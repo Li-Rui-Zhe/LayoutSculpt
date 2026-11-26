@@ -25,6 +25,12 @@ export default defineConfig({
       output: {
         codeSplitting: {
           groups: [
+            {
+              name: "gaussian-renderer",
+              test: /[\\/]three[\\/](?:build[\\/]three\.(?:webgpu|tsl)\.js|examples[\\/]jsm[\\/](?:objects[\\/]GaussianSplat|gpgpu[\\/]CountingSort)\.js)$/,
+              priority: 20,
+              includeDependenciesRecursively: false,
+            },
             { name: "three", test: /node_modules[\\/]three/ },
             {
               name: "react",

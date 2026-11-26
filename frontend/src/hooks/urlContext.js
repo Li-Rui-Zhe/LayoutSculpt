@@ -6,7 +6,7 @@ export function readContext(key, fallback = "") {
   const allowed = {
     tab: ["design", "source", "activity", "assets", "edit", "review"],
     editorView: ["plan", "scene"],
-    diyMode: ["furniture", "walls", "floor"],
+    diyMode: ["furniture", "walls", "floor", "gaussian"],
     assetType: ["models", "materials", "architecture", "lighting"],
     materialCategory: ["walls", "floor"],
     librarySource: ["all", "builtin", "imported", "diy", "generated", "sample"],
