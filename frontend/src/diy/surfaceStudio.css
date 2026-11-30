@@ -259,6 +259,7 @@
   display: none;
 }
 .surface-painter > canvas {
+  background: white center / 100% 100% no-repeat;
   display: block;
   width: min(100%, 490px);
   height: auto;

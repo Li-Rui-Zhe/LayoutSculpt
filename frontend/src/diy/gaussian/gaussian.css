@@ -174,3 +174,13 @@
     height: clamp(235px, 40vh, 380px);
   }
 }
+.gs-refine {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.gs-refine input,
+.gs-refine p {
+  width: 100%;
+  min-width: 0;
+}

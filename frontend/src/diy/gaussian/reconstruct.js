@@ -1,9 +1,9 @@
-// Orthographic visual hull of a centred, evenly spaced turntable capture.
+// Visual hull of a centred, evenly spaced turntable capture.
 // Intersect silhouettes, then fit oriented surface Gaussians and sample only visible views.
 const median = (values) =>
   values.sort((a, b) => a - b)[Math.floor(values.length / 2)];
 
-function silhouette(frame) {
+function silhouette(frame, contrast) {
   const { width: w, height: h, data } = frame,
     total = w * h;
   const borders = [[], [], []];
@@ -26,7 +26,7 @@ function silhouette(frame) {
     const distance = Math.max(...bg.map((v, c) => Math.abs(data[b + c] - v)));
     mask[i] = hasAlpha
       ? Number(data[b + 3] >= 128)
-      : Number(distance > 31 && data[b + 3] >= 128);
+      : Number(distance > contrast && data[b + 3] >= 128);
   }
   // Isolate the largest connected subject and keep interior holes between e.g. chair legs.
   const queue = new Int32Array(total);
@@ -49,9 +49,7 @@ function silhouette(frame) {
     if (end > largest.length) largest = queue.slice(0, end);
   }
   if (largest.length < total * 0.025 || largest.length > total * 0.88)
-    throw Error(
-      "无法分离家具轮廓，请用纯色背景，保持整件家具入镜，或使用透明背景照片。",
-    );
+    return null;
   let left = w,
     right = 0,
     top = h,
@@ -71,6 +69,11 @@ function silhouette(frame) {
     height: h,
     data,
     mask,
+    whiteBackdrop:
+      !hasAlpha &&
+      borders.every(
+        (channel) => channel[0] >= 235 && channel.at(-1) - channel[0] <= 8,
+      ),
     touchesEdge: left === 0 || right === w - 1 || top === 0 || bottom === h - 1,
     cx: (left + right) / 2,
     cy: (top + bottom) / 2,
@@ -80,12 +83,16 @@ function silhouette(frame) {
 
 export function reconstruct(
   frames,
-  { clockwise = null, elevation = null } = {},
+  { clockwise = null, elevation = null, strategy = "default" } = {},
   progress = () => {},
 ) {
   if (frames.length < 8 || frames.length > 48)
     throw Error("一圈需要 8 至 48 个不同角度。");
-  const views = frames.map(silhouette);
+  let views = frames.map((frame) => silhouette(frame, 31));
+  if (views.some((v) => !v))
+    throw Error(
+      "无法分离家具轮廓，请用纯色背景，保持整件家具入镜，或使用透明背景照片。",
+    );
   if (views.filter((v) => v.touchesEdge).length > views.length / 4)
     throw Error(
       "多张素材中的主体碰到画面边缘。请保留统一取景和四周留白，避免逐张裁切或变焦。",
@@ -114,16 +121,7 @@ export function reconstruct(
   }
   if (change / (views.length - 1) < 1.2)
     throw Error("各视角几乎相同，请绕家具完整拍摄一圈。");
-  // Opposite silhouettes mirror across the turntable axis. Recentring each
-  // silhouette separately would shorten asymmetric features such as chair arms.
-  const centres = views.map((v) => [v.cx / v.width, v.cy / v.height]);
-  for (let i = 0; i < views.length; i++) {
-    const opposite = (i + views.length / 2) % views.length;
-    const a = centres[Math.floor(opposite)],
-      b = centres[Math.ceil(opposite) % views.length];
-    views[i].cx = (views[i].width * (centres[i][0] + (a[0] + b[0]) / 2)) / 2;
-    views[i].cy = (views[i].height * (centres[i][1] + (a[1] + b[1]) / 2)) / 2;
-  }
+  centreViews(views);
   let direction = clockwise,
     angle = elevation;
   if (direction == null || angle == null) {
@@ -140,13 +138,130 @@ export function reconstruct(
       }
     }
   }
-  const n = 88;
-  const hull = buildHull(views, direction, angle, n, progress);
-  if (hull.agreement < 0.76 || hull.surface.length < 180)
+  let n = strategy === "default" ? 88 : 144;
+  let hull = buildHull(views, direction, angle, n, progress, strategy);
+  // On white studio backgrounds a pale surface can merge into the backdrop.
+  // Accept a softer mask only if the whole orbit supports the recovered shape.
+  if (
+    usableHull(hull) &&
+    hull.agreement < 0.86 &&
+    views.every((v) => v.whiteBackdrop)
+  ) {
+    const pale = frames.map((frame) => silhouette(frame, 16));
+    if (pale.every((view) => view && !view.touchesEdge)) {
+      centreViews(pale);
+      const alternative = buildHull(
+        pale,
+        direction,
+        angle,
+        n,
+        undefined,
+        strategy,
+      );
+      if (
+        usableHull(alternative) &&
+        alternative.agreement >= hull.agreement + 0.08
+      ) {
+        hull = alternative;
+        views = pale;
+      }
+    }
+  }
+  if (!usableHull(hull)) {
+    const camera = recoverCamera(views, clockwise, elevation);
+    if (camera) {
+      n = Math.max(n, 128);
+      hull = buildHull(
+        views,
+        camera.direction,
+        camera.pitch,
+        n,
+        () => {},
+        strategy,
+        camera.distance,
+      );
+    }
+  }
+  if (!usableHull(hull))
     throw Error(
       "重建轮廓与原图吻合不足，请检查照片顺序、拍摄俯角和取景距离后重试。",
     );
-  return colourSurface(views, hull, n, progress);
+  return colourSurface(views, hull, n, progress, strategy);
+}
+
+function centreViews(views) {
+  // Opposite silhouettes mirror across the turntable axis. Recentring each
+  // silhouette separately would shorten asymmetric features such as chair arms.
+  const centres = views.map((v) => [v.cx / v.width, v.cy / v.height]);
+  for (let i = 0; i < views.length; i++) {
+    const opposite = (i + views.length / 2) % views.length;
+    const a = centres[Math.floor(opposite)],
+      b = centres[Math.ceil(opposite) % views.length];
+    views[i].cx = (views[i].width * (centres[i][0] + (a[0] + b[0]) / 2)) / 2;
+    views[i].cy = (views[i].height * (centres[i][1] + (a[1] + b[1]) / 2)) / 2;
+  }
+}
+
+function usableHull(hull) {
+  return hull.agreement >= 0.76 && hull.surface.length >= 180;
+}
+
+// Estimate perspective only when the initial silhouettes disagree. Fine legs
+// can move several pixels between near and far views of a turntable.
+function recoverCamera(views, clockwise, elevation) {
+  const small = views.map((view) => {
+    const step = Math.ceil(Math.max(view.width, view.height) / 110);
+    const width = Math.ceil(view.width / step),
+      height = Math.ceil(view.height / step);
+    const data = new Uint8ClampedArray(width * height * 4),
+      mask = new Uint8Array(width * height);
+    for (let y = 0; y < height; y++) {
+      const row = Math.floor(((y + 0.5) * view.height) / height) * view.width;
+      for (let x = 0; x < width; x++) {
+        const p = row + Math.floor(((x + 0.5) * view.width) / width),
+          to = y * width + x;
+        data.set(view.data.subarray(p * 4, p * 4 + 4), to * 4);
+        mask[to] = view.mask[p];
+      }
+    }
+    return {
+      width,
+      height,
+      data,
+      mask,
+      span: view.span,
+      cx: (view.cx * width) / view.width,
+      cy: (view.cy * height) / view.height,
+    };
+  });
+  let best,
+    bestScore = Infinity;
+  function evaluate(direction, pitch, distance) {
+    const hull = buildHull(
+      small,
+      direction,
+      pitch,
+      44,
+      undefined,
+      "default",
+      distance,
+    );
+    const score = appearanceError(small, hull) + 65 * (1 - hull.agreement);
+    if (score < bestScore) {
+      best = { direction, pitch, distance };
+      bestScore = score;
+    }
+  }
+  for (const direction of clockwise == null ? [false, true] : [clockwise])
+    for (const pitch of elevation == null ? [0, 8, 16, 24] : [elevation])
+      for (const distance of [3.4, Infinity])
+        evaluate(direction, pitch, distance);
+  if (best && elevation == null) {
+    const { direction, pitch, distance } = best;
+    if (pitch >= 4) evaluate(direction, pitch - 4, distance);
+    evaluate(direction, pitch + 4, distance);
+  }
+  return best;
 }
 
 // Select the camera motion for which the same visible surface has consistent colours.
@@ -180,7 +295,15 @@ function appearanceError(views, { surface, agreement, project, cp, sp }) {
   return observed ? error / observed + 32 * (1 - agreement) : Infinity;
 }
 
-function buildHull(views, clockwise, elevation, n, progress = () => {}) {
+function buildHull(
+  views,
+  clockwise,
+  elevation,
+  n,
+  progress = () => {},
+  strategy = "default",
+  distance = Infinity,
+) {
   const plane = n * n,
     volume = new Uint8Array(n * plane);
   const pitch = (elevation * Math.PI) / 180,
@@ -196,16 +319,21 @@ function buildHull(views, clockwise, elevation, n, progress = () => {}) {
     v.depth = new Float32Array(v.width * v.height).fill(-Infinity);
   }
   function project(v, x, y, z) {
-    const u = Math.round(v.cx + (v.cos * x - v.sin * z) * v.scale);
-    const t = Math.round(
-      v.cy - (y * cp - (v.sin * x + v.cos * z) * sp) * v.scale,
-    );
+    const along = v.sin * x + v.cos * z;
+    const scale =
+      distance === Infinity
+        ? v.scale
+        : v.scale / (1 - (along * cp + y * sp) / (n * distance));
+    const u = Math.round(v.cx + (v.cos * x - v.sin * z) * scale);
+    const t = Math.round(v.cy - (y * cp - along * sp) * scale);
     return u >= 0 && t >= 0 && u < v.width && t < v.height
       ? t * v.width + u
       : -1;
   }
   const half = (n - 1) / 2,
-    allowed = Math.floor(views.length * 0.07);
+    allowed = Math.floor(
+      views.length * (strategy === "structure" ? 0.11 : 0.07),
+    );
   for (let z = 1; z < n - 1; z++) {
     for (let y = 1; y < n - 1; y++)
       for (let x = 1; x < n - 1; x++) {
@@ -288,7 +416,13 @@ function buildHull(views, clockwise, elevation, n, progress = () => {}) {
   });
   return { surface, cp, sp, project, agreement: median(overlap) };
 }
-function colourSurface(views, { surface, cp, sp, project }, n, progress) {
+function colourSurface(
+  views,
+  { surface, cp, sp, project },
+  n,
+  progress,
+  strategy,
+) {
   const buffer = new ArrayBuffer(surface.length * 32),
     floats = new Float32Array(buffer),
     bytes = new Uint8ClampedArray(buffer);
@@ -305,7 +439,7 @@ function colourSurface(views, { surface, cp, sp, project }, n, progress) {
       const depth = (v.sin * x + v.cos * z) * cp + y * sp;
       const facing = (nx * v.sin + nz * v.cos) * cp + ny * sp;
       const w =
-        Math.max(0.02, facing) ** 8 /
+        Math.max(0.02, facing) ** (strategy === "texture" ? 18 : 8) /
         (1 + Math.max(0, v.depth[p] - depth) ** 2);
       r += w * v.data[p * 4];
       g += w * v.data[p * 4 + 1];

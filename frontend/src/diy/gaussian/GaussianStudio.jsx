@@ -9,12 +9,12 @@ import {
 } from "lucide-react";
 import GaussianPreview from "./GaussianPreview.jsx";
 import { exportAsset, maxFileBytes, readAsset } from "./asset.js";
-import { buildCapture, captureFrames } from "./capture.js";
+import { reconstructCapture, reviewEvidence } from "./capture.js";
 import { getFile, listAssets, removeAsset, saveAsset } from "./storage.js";
 import { api } from "../../api.js";
 import "./gaussian.css";
 
-const sampleName = "休闲椅示例";
+const sampleName = "松木斗柜示例";
 const defaults = { height: 0.8, turn: 0, tilt: 0 };
 export default function GaussianStudio({ onLibrary }) {
   const [asset, setAsset] = useState(null),
@@ -32,12 +32,27 @@ export default function GaussianStudio({ onLibrary }) {
   const [clockwise, setClockwise] = useState(null),
     [elevation, setElevation] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(null);
+  const [capture, setCapture] = useState(null);
+  const [feedback, setFeedback] = useState("");
+  const [otherVersion, setOtherVersion] = useState(null);
+  const [showingNew, setShowingNew] = useState(false);
   const upload = useRef(null),
     photos = useRef(null),
     active = useRef(null);
   const validHeight = Number(height) >= 0.01 && Number(height) <= 20;
   const canSave = asset && name.trim() && validHeight && !busy;
-  function install(next, label, origin, key = null, pose = null) {
+  function install(
+    next,
+    label,
+    origin,
+    key = null,
+    pose = null,
+    inputs = null,
+  ) {
+    setCapture(inputs);
+    setOtherVersion(null);
+    setShowingNew(false);
+    setFeedback("");
     const size = Number(
       Math.max(0.01, Math.min(20, next.max[1] - next.min[1])).toFixed(3),
     );
@@ -70,10 +85,10 @@ export default function GaussianStudio({ onLibrary }) {
     }
   }
   function demo() {
-    return run("正在读取示例椅…", async (signal) => {
-      const r = await fetch("/gaussian/lounge-chair.splat", { signal });
-      if (!r.ok) throw Error("示例椅读取失败，请重试。");
-      const value = readAsset(await r.arrayBuffer(), "chair.splat");
+    return run("正在读取松木斗柜…", async (signal) => {
+      const r = await fetch("/gaussian/pine-chest.splat", { signal });
+      if (!r.ok) throw Error("松木斗柜示例读取失败，请重试。");
+      const value = readAsset(await r.arrayBuffer(), "pine-chest.splat");
       signal.throwIfAborted();
       install(value, sampleName, "内置示例");
     });
@@ -106,26 +121,77 @@ export default function GaussianStudio({ onLibrary }) {
   function fromCapture(files) {
     if (!files.length) return;
     return run("正在读取环拍素材…", async (signal) => {
-      const frames = await captureFrames(files, signal, (n, total) => {
-        if (!signal.aborted) setBusy(`正在读取视角 ${n} / ${total}`);
-      });
-      const buffer = await buildCapture(
-        frames,
+      const {
+        buffer,
+        views,
+        source,
+        capture: inputs,
+      } = await reconstructCapture(
+        files,
         { clockwise, elevation },
         signal,
-        (n) => {
-          if (!signal.aborted) setBusy(`正在重建高斯表面 ${n}%`);
+        (status) => {
+          if (!signal.aborted) setBusy(status);
         },
       );
       signal.throwIfAborted();
       install(
         readAsset(buffer, "capture.splat"),
         "环拍家具",
-        "环拍重建",
+        source,
         null,
         { ...defaults },
+        inputs,
       );
-      setNotice(`已根据 ${frames.length} 个视角生成，请按实物填写高度。`);
+      setNotice(`已根据 ${views} 个视角生成，请按实物填写高度。`);
+    });
+  }
+  function snapshot() {
+    return { asset, source, id, capture, name };
+  }
+  function switchVersion() {
+    if (!otherVersion || busy) return;
+    setOtherVersion(snapshot());
+    setAsset(otherVersion.asset);
+    setName(otherVersion.name);
+    setSource(otherVersion.source);
+    setCapture(otherVersion.capture);
+    setId(otherVersion.id);
+    setShowingNew(!showingNew);
+    setNotice("");
+  }
+  function refine() {
+    if (!capture || busy) return;
+    return run("正在请 AI 分析环拍重建指标…", async (signal) => {
+      const plan = await api("/diy/gaussian/refinement", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(reviewEvidence(asset, capture, feedback.trim())),
+        signal,
+        timeoutMs: 120000,
+      });
+      signal.throwIfAborted();
+      const result = await reconstructCapture(
+        null,
+        capture.options,
+        signal,
+        (status) => {
+          if (!signal.aborted) setBusy(status);
+        },
+        capture,
+        plan.strategy,
+      );
+      signal.throwIfAborted();
+      const next = readAsset(result.buffer, "refined.splat");
+      if (!showingNew) setOtherVersion(snapshot());
+      setAsset(next);
+      if (!showingNew)
+        setName(name.replace(/ · 优化版$/, "").slice(0, 73) + " · 优化版");
+      setSource("AI 优化 · " + result.source);
+      setCapture(result.capture);
+      setId(null);
+      setShowingNew(true);
+      setNotice(plan.model + " · " + plan.reason);
     });
   }
   const changeFile = (event, read) => {
@@ -142,7 +208,7 @@ export default function GaussianStudio({ onLibrary }) {
       count: asset.count,
       updated: Date.now(),
     };
-    await saveAsset(item, asset.buffer);
+    await saveAsset(item, asset.buffer, capture);
     signal.throwIfAborted();
     setId(item.id);
     setItems((previous) => [item, ...previous.filter((v) => v.id !== item.id)]);
@@ -158,11 +224,18 @@ export default function GaussianStudio({ onLibrary }) {
   }
   function open(item) {
     return run("正在打开作品…", async (signal) => {
-      const buffer = await getFile(item.id);
-      if (!buffer) throw Error("作品文件已被移除。");
-      const value = readAsset(buffer, "saved.splat");
+      const record = await getFile(item.id);
+      if (!record) throw Error("作品文件已被移除。");
+      const value = readAsset(record.buffer ?? record, "saved.splat");
       signal.throwIfAborted();
-      install(value, item.name, item.source, item.id, item.settings);
+      install(
+        value,
+        item.name,
+        item.source,
+        item.id,
+        item.settings,
+        record.capture || null,
+      );
     });
   }
   function discard(item) {
@@ -388,7 +461,7 @@ export default function GaussianStudio({ onLibrary }) {
           {busy && (
             <div className="gs-feedback" role="status">
               {busy}{" "}
-              {mode === "capture" && /环拍|视角|重建/.test(busy) && (
+              {/环拍|视角|重建/.test(busy) && (
                 <button type="button" onClick={() => active.current?.abort()}>
                   取消
                 </button>
@@ -399,6 +472,30 @@ export default function GaussianStudio({ onLibrary }) {
             <p role="alert" className="gs-error">
               {error}
             </p>
+          )}
+          {capture && (
+            <section className="gs-refine" aria-label="优化环拍作品">
+              <input
+                aria-label="希望优化哪里（选填）"
+                placeholder="希望优化哪里？（选填）"
+                maxLength={400}
+                value={feedback}
+                disabled={!!busy}
+                onChange={(e) => setFeedback(e.target.value)}
+              />
+              <button type="button" disabled={!!busy} onClick={refine}>
+                AI 再优化
+              </button>
+              {otherVersion && (
+                <button type="button" disabled={!!busy} onClick={switchVersion}>
+                  {showingNew ? "对比原版" : "查看优化版"}
+                </button>
+              )}
+              <p>
+                AI
+                根据重建指标和反馈选择策略，环拍原图留在本机。可直接保存当前版本。
+              </p>
+            </section>
           )}
           <div className="gs-save">
             <label>
@@ -476,7 +573,7 @@ export default function GaussianStudio({ onLibrary }) {
               disabled={!!busy}
               onClick={demo}
             >
-              打开示例椅
+              打开松木斗柜示例
             </button>
           </section>
         </div>

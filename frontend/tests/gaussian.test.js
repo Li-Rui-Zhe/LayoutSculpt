@@ -99,13 +99,13 @@ test("CPU 环拍对轮廓求交，输出有深度的彩色高斯，并拒绝静�
   assert.throws(() => reconstruct(Array(12).fill(views[0])), /几乎相同/);
   assert.throws(() => reconstruct(Array(12).fill(image(0, true))), /画面边缘/);
 });
-test("内置椅使用有效的标准 SPLAT", async () => {
+test("内置松木斗柜使用有效的标准 SPLAT", async () => {
   const file = await readFile(
-    new URL("../../public/gaussian/lounge-chair.splat", import.meta.url),
+    new URL("../../public/gaussian/pine-chest.splat", import.meta.url),
   );
   const sample = readAsset(
     file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength),
-    "chair.splat",
+    "pine-chest.splat",
   );
   assert.ok(sample.count > 1000);
   assert.ok(sample.max[1] - sample.min[1] > 0.6);

@@ -7,13 +7,45 @@ import {
   writeArtwork,
 } from "./paintTools.js";
 
-const loadImage = (url) =>
-  new Promise((resolve, reject) => {
-    const image = new Image();
-    image.onload = () => resolve(image);
-    image.onerror = () => reject(Error("底图加载失败，请重新导入"));
-    image.src = url;
-  });
+async function loadImage(source) {
+  const image = new Image();
+  const objectUrl = source instanceof Blob ? URL.createObjectURL(source) : null;
+  try {
+    image.src = objectUrl || source;
+    await image.decode();
+    return image;
+  } finally {
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+  }
+}
+
+function newLayer() {
+  const sheet = document.createElement("canvas");
+  sheet.width = sheet.height = PAINT_SIZE;
+  return sheet;
+}
+
+function copyLayer(layer) {
+  const copy = newLayer();
+  copy.getContext("2d").drawImage(layer, 0, 0);
+  return copy;
+}
+
+function restoreLayer(layer, copy) {
+  const ctx = layer.getContext("2d");
+  ctx.save();
+  ctx.globalCompositeOperation = "copy";
+  ctx.drawImage(copy, 0, 0);
+  ctx.restore();
+}
+
+const png = (sheet) =>
+  new Promise((resolve, reject) =>
+    sheet.toBlob(
+      (blob) => (blob ? resolve(blob) : reject(Error("画布编码失败"))),
+      "image/png",
+    ),
+  );
 
 export default function SurfacePainter({
   category,
@@ -23,7 +55,6 @@ export default function SurfacePainter({
   disabled,
 }) {
   const canvas = useRef(null),
-    layer = useRef(null),
     base = useRef(null),
     gesture = useRef(null),
     history = useRef({ past: [], future: [] }),
@@ -38,141 +69,156 @@ export default function SurfacePainter({
     [revision, setRevision] = useState(0);
   const previewCallback = useRef(onPreview);
   previewCallback.current = onPreview;
-  const render = () => {
-    const ctx = canvas.current.getContext("2d");
+  // The visible canvas only holds ink. Its CSS background shows the base,
+  // so erasing and drawing need no full-canvas composite during a stroke.
+  function publish(save) {
+    const overlay = canvas.current;
+    const sheet = newLayer();
+    const ctx = sheet.getContext("2d");
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, PAINT_SIZE, PAINT_SIZE);
     if (base.current) ctx.drawImage(base.current, 0, 0, PAINT_SIZE, PAINT_SIZE);
-    ctx.drawImage(layer.current, 0, 0);
-  };
-  const publish = () => {
-    render();
-    const value = canvas.current.toDataURL("image/png");
-    previewCallback.current(value);
-    return value;
-  };
-  const remember = () => {
+    ctx.drawImage(overlay, 0, 0);
+    const image = png(sheet);
+    // Mark the parent preview pending immediately, before PNG encoding finishes.
+    previewCallback.current(image);
+    if (save) {
+      const current = ++version.current;
+      setRevision(current);
+      const baseUrl = base.current?.src || null;
+      const record = Promise.all([image, png(overlay)]).then(
+        ([image, overlay]) => ({
+          image,
+          overlay,
+          base: baseUrl,
+        }),
+      );
+      void writeArtwork(category, record).catch(() => {
+        if (current === version.current)
+          setMessage("浏览器草稿保存失败，请及时保存到素材库。");
+      });
+    } else {
+      // The parent reports encoding errors when synchronizing the preview.
+      image.catch(() => {});
+    }
+  }
+  function remember() {
     const stack = history.current;
-    stack.past.push(
-      layer.current.getContext("2d").getImageData(0, 0, PAINT_SIZE, PAINT_SIZE),
-    );
+    const copy = copyLayer(canvas.current);
+    stack.past.push(copy);
     if (stack.past.length > 16) stack.past.shift();
     stack.future = [];
-  };
-  const persist = () => {
-    render();
-    const url = canvas.current.toDataURL("image/png");
-    previewCallback.current(url);
-    version.current++;
-    setRevision(version.current);
-    void writeArtwork(category, {
-      image: url,
-      overlay: layer.current.toDataURL("image/png"),
-      base: base.current?.src || null,
-    }).catch(() => setMessage("浏览器草稿保存失败，请及时保存到素材库。"));
-  };
+    return copy;
+  }
   useEffect(() => {
     let live = true;
     setReady(false);
     setMessage("");
     history.current = { past: [], future: [] };
-    layer.current = document.createElement("canvas");
-    layer.current.width = layer.current.height = PAINT_SIZE;
+    const sheet = canvas.current;
+    const ctx = sheet.getContext("2d");
+    ctx.clearRect(0, 0, PAINT_SIZE, PAINT_SIZE);
+    sheet.style.backgroundImage = "";
     base.current = null;
     (async () => {
       try {
         const saved = seed ? null : await readArtwork(category);
-        const baseUrl = seed?.url || saved?.base;
-        const loaded = baseUrl ? await loadImage(baseUrl) : null;
+        const url = seed?.url || saved?.base;
+        const [background, overlay] = await Promise.all([
+          url ? loadImage(url) : null,
+          saved?.overlay ? loadImage(saved.overlay) : null,
+        ]);
         if (!live) return;
-        if (loaded) {
-          const stable = document.createElement("canvas");
-          stable.width = stable.height = PAINT_SIZE;
-          stable
-            .getContext("2d")
-            .drawImage(loaded, 0, 0, PAINT_SIZE, PAINT_SIZE);
-          const stableImage = await loadImage(stable.toDataURL("image/png"));
-          if (!live) return;
-          base.current = stableImage;
-        }
-        if (saved?.overlay) {
-          const image = await loadImage(saved.overlay);
-          if (!live) return;
-          layer.current.getContext("2d").drawImage(image, 0, 0);
-        }
-        render();
+        base.current = background;
+        if (background)
+          sheet.style.backgroundImage = `url("${background.src}")`;
+        if (overlay) ctx.drawImage(overlay, 0, 0);
+        publish(!!seed);
         setReady(true);
-        if (seed) persist();
-        else publish();
       } catch (e) {
         if (live) {
           setMessage(e.message);
           onError?.(e.message);
           setReady(true);
-          render();
         }
       }
     })();
     return () => {
       live = false;
+      version.current++;
+      cancelAnimationFrame(gesture.current?.frame);
       gesture.current = null;
     };
   }, [category, seed]);
-  const point = (event) =>
-    canvasPoint(
-      canvas.current.getBoundingClientRect(),
-      event.clientX,
-      event.clientY,
-    );
-  const start = (event) => {
-    if (!ready || disabled || event.button !== 0) return;
+  const point = (rect, event) =>
+    canvasPoint(rect, event.clientX, event.clientY);
+  function start(event) {
+    if (!ready || disabled || gesture.current || event.button !== 0) return;
     event.preventDefault();
-    canvas.current.setPointerCapture(event.pointerId);
-    remember();
-    const p = point(event);
+    const sheet = canvas.current;
+    sheet.setPointerCapture(event.pointerId);
+    const snapshot = remember();
+    const p = point(sheet.getBoundingClientRect(), event);
+    const options = { tool, color, width, opacity, wrap };
     gesture.current = {
+      pointerId: event.pointerId,
       start: p,
       last: p,
-      snapshot: layer.current
-        .getContext("2d")
-        .getImageData(0, 0, PAINT_SIZE, PAINT_SIZE),
-      options: { tool, color, width, opacity, wrap },
+      options,
+      frame: 0,
+      snapshot: tool === "brush" || tool === "eraser" ? null : snapshot,
     };
-    paintMark(layer.current.getContext("2d"), p, p, gesture.current.options);
-    render();
-  };
-  const move = (event) => {
+    paintMark(sheet.getContext("2d"), p, p, options);
+  }
+  function drawShape(g) {
+    g.frame = 0;
+    restoreLayer(canvas.current, g.snapshot);
+    paintMark(canvas.current.getContext("2d"), g.start, g.last, g.options);
+  }
+  function updateStroke(event) {
     const g = gesture.current;
-    if (!g) return;
-    const p = point(event),
-      ctx = layer.current.getContext("2d");
-    if (["line", "rect", "ellipse"].includes(g.options.tool))
-      ctx.putImageData(g.snapshot, 0, 0);
-    paintMark(
-      ctx,
-      ["brush", "eraser"].includes(g.options.tool) ? g.last : g.start,
-      p,
-      g.options,
-    );
-    g.last = p;
-    render();
-  };
-  const end = () => {
-    if (!gesture.current) return;
+    if (!g || g.pointerId !== event.pointerId) return;
+    const sheet = canvas.current;
+    const rect = sheet.getBoundingClientRect();
+    if (g.snapshot) {
+      const p = point(rect, event);
+      if (p.x === g.last.x && p.y === g.last.y) return;
+      g.last = p;
+      if (!g.frame) g.frame = requestAnimationFrame(() => drawShape(g));
+    } else {
+      const samples = event.nativeEvent.getCoalescedEvents?.() || [];
+      const ctx = sheet.getContext("2d");
+      function add(sample) {
+        const p = point(rect, sample);
+        if (p.x !== g.last.x || p.y !== g.last.y) {
+          paintMark(ctx, g.last, p, g.options);
+          g.last = p;
+        }
+      }
+      for (const sample of samples) add(sample);
+      add(event);
+    }
+  }
+  function end(event) {
+    const g = gesture.current;
+    if (!g || g.pointerId !== event.pointerId) return;
+    if (event.type === "pointerup") updateStroke(event);
+    if (g.frame) {
+      cancelAnimationFrame(g.frame);
+      drawShape(g);
+    }
     gesture.current = null;
-    persist();
-  };
+    publish(true);
+  }
   const undo = (redo = false) => {
-    if (disabled) return;
+    if (disabled || gesture.current) return;
     const stack = history.current,
       from = redo ? stack.future : stack.past,
       to = redo ? stack.past : stack.future;
     if (!from.length) return;
-    to.push(
-      layer.current.getContext("2d").getImageData(0, 0, PAINT_SIZE, PAINT_SIZE),
-    );
-    layer.current.getContext("2d").putImageData(from.pop(), 0, 0);
-    persist();
+    to.push(copyLayer(canvas.current));
+    restoreLayer(canvas.current, from.pop());
+    publish(true);
   };
   return (
     <section className="surface-painter" aria-label="材质绘制画布">
@@ -254,7 +300,7 @@ export default function SurfacePainter({
         height={PAINT_SIZE}
         aria-label="手绘材质画布"
         onPointerDown={start}
-        onPointerMove={move}
+        onPointerMove={updateStroke}
         onPointerUp={end}
         onPointerCancel={end}
         onLostPointerCapture={end}
@@ -264,10 +310,10 @@ export default function SurfacePainter({
           disabled={!ready || disabled}
           onClick={() => {
             remember();
-            const ctx = layer.current.getContext("2d");
+            const ctx = canvas.current.getContext("2d");
             ctx.fillStyle = color;
             ctx.fillRect(0, 0, PAINT_SIZE, PAINT_SIZE);
-            persist();
+            publish(true);
           }}
         >
           铺满画笔颜色
@@ -276,10 +322,10 @@ export default function SurfacePainter({
           disabled={!ready || disabled}
           onClick={() => {
             remember();
-            layer.current
+            canvas.current
               .getContext("2d")
               .clearRect(0, 0, PAINT_SIZE, PAINT_SIZE);
-            persist();
+            publish(true);
           }}
         >
           清空笔画

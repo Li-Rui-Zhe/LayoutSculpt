@@ -28,10 +28,13 @@ export const listAssets = () =>
   transact(["items"], "readonly", (tx) => tx.objectStore("items").getAll());
 export const getFile = (id) =>
   transact(["files"], "readonly", (tx) => tx.objectStore("files").get(id));
-export const saveAsset = (item, buffer) =>
+export const saveAsset = (item, buffer, capture = null) =>
   transact(["items", "files"], "readwrite", (tx) => {
     tx.objectStore("items").put(item);
-    tx.objectStore("files").put(buffer, item.id);
+    tx.objectStore("files").put(
+      capture ? { buffer, capture } : buffer,
+      item.id,
+    );
   });
 export const removeAsset = (id) =>
   transact(["items", "files"], "readwrite", (tx) => {
