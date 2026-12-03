@@ -1,0 +1,4 @@
+# Optional CPU reconstruction for the Gaussian furniture studio.
+pycolmap==3.12.5
+opencv-python-headless>=4.9,<5
+scipy>=1.11,<2

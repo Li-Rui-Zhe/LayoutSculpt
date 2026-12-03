@@ -28,6 +28,8 @@ from .config import ROOT, Settings
 from .consistency import source_hash, structure_hash
 from .deliverables import install_delivery_routes
 from .diy import DiyService, install_diy_routes
+from .gaussian_routes import install_gaussian_routes
+from .gaussian_refinement import install_gaussian_refinement
 from .generation_errors import generation_validation_message
 from .idempotency import install_idempotency
 from .instance_lock import instance_lock
@@ -204,6 +206,7 @@ def create_app(settings=None, *, client=None, model_builder=None):
     app.state.surface_generations = surfaces
     install_ai_routes(app, settings, codex)
     install_maintenance_routes(app, settings)
+    install_gaussian_routes(app)
     install_idempotency(app, store, lambda job: public(job))
     app.add_middleware(RequestLimits)
     app.add_middleware(
@@ -376,6 +379,7 @@ def create_app(settings=None, *, client=None, model_builder=None):
         )
         return options
 
+    install_gaussian_refinement(app, codex, resolve_model)
     install_workspace_routes(app, store, settings, library)
     install_local_review_routes(app, store, settings, codex, registry, resolve_model)
     resume_interior_images, close_interior_images = install_interior_image_route(

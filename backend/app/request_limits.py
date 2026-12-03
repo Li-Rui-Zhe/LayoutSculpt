@@ -24,6 +24,7 @@ class RequestLimits:
             "/api/library/import": 101 * MiB,
             "/api/materials/custom": 11 * MiB,
             "/api/materials/source": 11 * MiB,
+            "/api/diy/gaussian/reconstruct": 96 * MiB,
             "/api/diy/references": 11 * MiB,
             "/api/interior-image": INTERIOR_VIEW_LIMIT + 8 * 1024,
             "/api/interior-images/batch": PANORAMA_BATCH_LIMIT

@@ -13,6 +13,7 @@ from langchain_core.prompts import ChatPromptTemplate
 from langgraph.graph import END, START, StateGraph
 
 from .codex import CodexChatModel, codex_error_message
+from .timeouts import timeout_scope
 from .diy_geometry import design_glb
 from .diy_reference import MAX_REFERENCE_BYTES, reference_path, save_reference
 from .diy_schema import DiyDesign, DiyGenerate, DiySave
@@ -307,7 +308,7 @@ class DiyService:
                 graph.add_edge(START, "design")
                 graph.add_edge("design", "validate")
                 graph.add_edge("validate", END)
-                async with asyncio.timeout(self.settings.codex_timeout):
+                async with timeout_scope(self.settings.codex_timeout):
                     result = await graph.compile().ainvoke(
                         {"request": request.model_dump()}
                     )

@@ -68,7 +68,9 @@ try {
   }
   if (!ready) throw new Error(`验收服务启动超时：${serverLog}`);
   process.env.REVIEW_URL = base;
-  if (sourceEvidence) {
+  if (process.argv.includes("--gaussian")) {
+    await import("./review/verify_gaussian_studio.mjs");
+  } else if (sourceEvidence) {
     await import("./review/verify_source_evidence.mjs");
   } else if (recognitionCheckpoint) {
     await import("./review/verify_recognition_checkpoint.mjs");

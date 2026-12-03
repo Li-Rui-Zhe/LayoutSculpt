@@ -1,0 +1,343 @@
+import { guardedFetch } from "../../connectionGuard.js";
+
+// Downsampling can merge a narrow background margin into the silhouette.
+// Verify every pixel of the original perimeter before restoring that margin.
+function uniformBorder(source, width, height) {
+  if (Math.max(width, height) > 16384) return null;
+  const strip = document.createElement("canvas");
+  strip.width = Math.max(width, height);
+  strip.height = 1;
+  const ctx = strip.getContext("2d", { willReadFrequently: true });
+  const low = [255, 255, 255],
+    high = [0, 0, 0];
+  let transparent;
+  function read(x, y, length, vertical) {
+    ctx.save();
+    ctx.clearRect(0, 0, length, 1);
+    if (vertical) ctx.transform(0, 1, 1, 0, 0, 0);
+    const w = vertical ? 1 : length,
+      h = vertical ? length : 1;
+    ctx.drawImage(source, x, y, w, h, 0, 0, w, h);
+    ctx.restore();
+    const { data } = ctx.getImageData(0, 0, length, 1);
+    for (let i = 0; i < data.length; i += 4) {
+      const alpha = data[i + 3];
+      if (alpha > 0 && alpha < 255) return false;
+      transparent ??= alpha === 0;
+      if (transparent !== (alpha === 0)) return false;
+      if (transparent) continue;
+      for (let c = 0; c < 3; c++) {
+        low[c] = Math.min(low[c], data[i + c]);
+        high[c] = Math.max(high[c], data[i + c]);
+        if (high[c] - low[c] > 30) return false;
+      }
+    }
+    return true;
+  }
+  if (
+    !read(0, 0, width, false) ||
+    !read(0, height - 1, width, false) ||
+    !read(0, 0, height, true) ||
+    !read(width - 1, 0, height, true)
+  )
+    return null;
+  return transparent ? "transparent" : `rgb(${high.join(",")})`;
+}
+
+function drawFrame(source, width, height, limit, border) {
+  const scale = Math.min(1, limit / Math.max(width, height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(width * scale));
+  canvas.height = Math.max(1, Math.round(height * scale));
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+  if (scale < 1 && border && Math.min(canvas.width, canvas.height) > 2) {
+    const { width: w, height: h } = canvas;
+    ctx.fillStyle = border;
+    for (const rect of [
+      [0, 0, w, 1],
+      [0, h - 1, w, 1],
+      [0, 0, 1, h],
+      [w - 1, 0, 1, h],
+    ]) {
+      if (border === "transparent") ctx.clearRect(...rect);
+      else ctx.fillRect(...rect);
+    }
+  }
+  return canvas;
+}
+async function frame(source, width, height, details, inputType, limit) {
+  const border =
+    Math.max(width, height) > limit
+      ? uniformBorder(source, width, height)
+      : null;
+  if (details) {
+    if (Math.max(width, height) <= 320) details.highResolution = false;
+    const large = drawFrame(source, width, height, 1280, border);
+    const blob = await new Promise((resolve) =>
+      large.toBlob(
+        resolve,
+        inputType === "image/jpeg" ? "image/jpeg" : "image/webp",
+        0.97,
+      ),
+    );
+    if (!blob) throw Error("无法保存环拍帧，请重新选择素材。");
+    const ext =
+      blob.type === "image/jpeg"
+        ? "jpg"
+        : blob.type === "image/png"
+          ? "png"
+          : "webp";
+    details.photos.push(
+      new File(
+        [blob],
+        "view-" + String(details.photos.length).padStart(3, "0") + "." + ext,
+        { type: blob.type },
+      ),
+    );
+  }
+  const canvas = drawFrame(source, width, height, limit, border);
+  return canvas
+    .getContext("2d")
+    .getImageData(0, 0, canvas.width, canvas.height);
+}
+function videoEvent(video, event, signal, change) {
+  return new Promise((resolve, reject) => {
+    const clean = () => {
+      clearTimeout(timer);
+      video.removeEventListener(event, done);
+      video.removeEventListener("error", failed);
+      signal.removeEventListener("abort", failed);
+    };
+    const done = () => {
+      clean();
+      resolve();
+    };
+    const failed = () => {
+      clean();
+      reject(
+        signal.aborted
+          ? signal.reason
+          : Error("视频无法解码或取帧，请使用浏览器支持的 MP4 或 WebM。"),
+      );
+    };
+    const timer = setTimeout(failed, 15000);
+    video.addEventListener(event, done, { once: true });
+    video.addEventListener("error", failed, { once: true });
+    signal.addEventListener("abort", failed, { once: true });
+    change();
+  });
+}
+export async function captureFrames(
+  files,
+  signal,
+  onProgress,
+  details = null,
+  limit = 240,
+) {
+  const frames = [];
+  const isVideo = (f) =>
+    f.type.startsWith("video/") || /\.(mp4|mov|webm)$/i.test(f.name);
+  if (files.some(isVideo)) {
+    if (files.length !== 1) throw Error("请单独选择一段完整环拍视频。");
+    const url = URL.createObjectURL(files[0]),
+      video = document.createElement("video");
+    video.muted = true;
+    video.playsInline = true;
+    video.preload = "auto";
+    try {
+      await videoEvent(video, "loadeddata", signal, () => {
+        video.src = url;
+      });
+      if (!Number.isFinite(video.duration) || video.duration < 1)
+        throw Error("视频需要包含至少 1 秒的完整环拍，且带有有效时长。");
+      for (let i = 0; i < 24; i++) {
+        signal.throwIfAborted();
+        await videoEvent(video, "seeked", signal, () => {
+          video.currentTime = (video.duration * (i + 0.25)) / 24;
+        });
+        frames.push(
+          await frame(
+            video,
+            video.videoWidth,
+            video.videoHeight,
+            details,
+            "image/jpeg",
+            limit,
+          ),
+        );
+        onProgress(i + 1, 24);
+      }
+    } finally {
+      video.removeAttribute("src");
+      video.load();
+      URL.revokeObjectURL(url);
+    }
+  } else {
+    if (files.length < 8 || files.length > 48)
+      throw Error("请选择同一件家具的 8 至 48 张环拍照片。");
+    const sorted = [...files].sort((a, b) =>
+      a.name.localeCompare(b.name, undefined, { numeric: true }),
+    );
+    for (const file of sorted) {
+      signal.throwIfAborted();
+      let bitmap;
+      try {
+        bitmap = await createImageBitmap(file);
+        frames.push(
+          await frame(
+            bitmap,
+            bitmap.width,
+            bitmap.height,
+            details,
+            file.type,
+            limit,
+          ),
+        );
+      } catch {
+        throw Error("无法读取照片，请使用 JPG、PNG 或 WebP。");
+      } finally {
+        bitmap?.close();
+      }
+      onProgress(frames.length, files.length);
+    }
+  }
+  return frames;
+}
+export function buildCapture(frames, options, signal, onProgress) {
+  signal.throwIfAborted();
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(
+      new URL("./reconstruct.worker.js", import.meta.url),
+      { type: "module" },
+    );
+    const stop = () => {
+      worker.terminate();
+      signal.removeEventListener("abort", cancel);
+    };
+    const cancel = () => {
+      stop();
+      reject(signal.reason);
+    };
+    signal.addEventListener("abort", cancel, { once: true });
+    worker.onerror = () => {
+      stop();
+      reject(Error("环拍重建未完成，请重新选择素材。"));
+    };
+    worker.onmessage = ({ data }) => {
+      if (data.progress != null) {
+        onProgress(data.progress);
+        return;
+      }
+      stop();
+      if (data.error) reject(Error(data.error));
+      else resolve(data.buffer);
+    };
+    worker.postMessage(
+      { frames, options },
+      frames.map((f) => f.data.buffer),
+    );
+  });
+}
+
+export async function reconstructCapture(
+  files,
+  options,
+  signal,
+  onStatus,
+  previous = null,
+  strategy = "default",
+) {
+  // The same normalized frames are used for review, local camera caching and saved versions.
+  const photos = previous?.photos || [];
+  const detail = { photos, highResolution: true };
+  const frames = await captureFrames(
+    previous ? photos : files,
+    signal,
+    (n, total) => onStatus(`正在读取视角 ${n} / ${total}`),
+    previous ? null : detail,
+    strategy === "default" ? 240 : 420,
+  );
+  signal.throwIfAborted();
+  const highResolution = previous?.highResolution ?? detail.highResolution;
+  const capture = {
+    photos,
+    options,
+    highResolution,
+    registered: 0,
+    alignmentFailed: previous?.alignmentFailed ?? false,
+  };
+  if (
+    options.clockwise == null &&
+    options.elevation == null &&
+    highResolution &&
+    !capture.alignmentFailed
+  ) {
+    try {
+      const runtime = await fetch("/api/diy/gaussian/runtime", {
+        signal: AbortSignal.any([signal, AbortSignal.timeout(3000)]),
+      });
+      if (runtime.ok && (await runtime.json()).available) {
+        const form = new FormData();
+        photos.forEach((photo) => form.append("frames", photo));
+        form.append("strategy", strategy);
+        onStatus("正在本机 CPU 上对齐环拍视角并重建高清表面…");
+        const response = await guardedFetch("/api/diy/gaussian/reconstruct", {
+          method: "POST",
+          body: form,
+          signal: AbortSignal.any([signal, AbortSignal.timeout(255000)]),
+        });
+        if (response.status === 422) capture.alignmentFailed = true;
+        if (
+          response.ok &&
+          response.headers
+            .get("Content-Type")
+            ?.includes("application/octet-stream")
+        ) {
+          const buffer = await response.arrayBuffer(),
+            views = Number(response.headers.get("X-Registered-Views"));
+          if (
+            buffer.byteLength &&
+            buffer.byteLength % 32 === 0 &&
+            views >= 8 &&
+            views <= photos.length
+          )
+            return {
+              buffer,
+              views,
+              source: "COLMAP 环拍重建",
+              capture: { ...capture, registered: views },
+            };
+        }
+      }
+    } catch {
+      signal.throwIfAborted();
+    }
+  }
+  if (previous?.registered > 0)
+    throw Error("本次 COLMAP 优化未完成，请稍后重试。当前版本仍可预览和保存。");
+  const buffer = await buildCapture(
+    frames,
+    { ...options, strategy },
+    signal,
+    (n) => onStatus(`正在重建环拍轮廓 ${n}%`),
+  );
+  return { buffer, views: frames.length, source: "环拍轮廓重建", capture };
+}
+
+export function reviewEvidence(asset, capture, feedback) {
+  const size = asset.max.map((v, i) => v - asset.min[i]);
+  const ceiling = asset.min[1] + size[1] * 0.25;
+  const floats = new Float32Array(asset.buffer);
+  let lower = 0;
+  for (let i = 0; i < asset.count; i++)
+    if (floats[i * 8 + 1] < ceiling) lower++;
+  return {
+    feedback,
+    views: capture.photos.length,
+    registered: capture.registered,
+    points: asset.count,
+    lower_surface_fraction: lower / asset.count,
+    dimensions: size.map((v) => v / Math.max(...size, 1e-12)),
+  };
+}

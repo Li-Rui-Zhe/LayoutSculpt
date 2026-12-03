@@ -52,8 +52,10 @@ class Settings:
     codex_effort: str = field(
         default_factory=lambda: os.getenv("CODEX_EFFORT", "medium")
     )
+    # 单阶段墙钟上限。30 分钟能盖住 grok 中等推理约 11 分钟的静默思考，
+    # 又不会在连接真死时无限挂住。0 表示不限时。
     codex_timeout: int = field(
-        default_factory=lambda: int(os.getenv("CODEX_TIMEOUT_SECONDS", "600"))
+        default_factory=lambda: int(os.getenv("CODEX_TIMEOUT_SECONDS", "1800"))
     )
     review_timeout: float = field(
         default_factory=lambda: max(
