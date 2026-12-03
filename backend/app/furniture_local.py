@@ -13,6 +13,7 @@ from langchain_core.output_parsers import PydanticOutputParser
 from langgraph.graph import StateGraph, START, END
 from .schemas import StrictModel, ManualEditRequest, JobOptions
 from .codex import CodexChatModel, CodexError
+from .timeouts import timeout_scope
 from .disconnect import while_connected
 from .ai_requests import asset_input, layout_input
 from .public_errors import public_message
@@ -119,7 +120,7 @@ def install_furniture_local(
             ][:24]
             allowed = {item["asset_id"] for item in catalog}
             instructions, skills = registry.compose("furniture-local-edit")
-            async with asyncio.timeout(min(settings.codex_timeout, 180)), gate:
+            async with timeout_scope(settings.codex_timeout, 180), gate:
                 with TemporaryDirectory(
                     prefix="furniture-proposal-", dir=settings.data_dir
                 ) as directory:

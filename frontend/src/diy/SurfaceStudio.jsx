@@ -156,7 +156,8 @@ export default function SurfaceStudio({ category, onLibrary, onApply }) {
     const timer = setTimeout(async () => {
       setPaintStatus("syncing");
       try {
-        const blob = await (await fetch(paintImage)).blob();
+        const blob = await paintImage;
+        if (!live || latestPaint.current !== paintImage) return;
         const form = new FormData();
         form.append("file", blob, "手绘材质.png");
         form.append("category", category);
@@ -166,7 +167,7 @@ export default function SurfaceStudio({ category, onLibrary, onApply }) {
           body: form,
           signal: controller.signal,
         });
-        if (!live) return;
+        if (!live || latestPaint.current !== paintImage) return;
         setDrafts((all) => ({
           ...all,
           draw: sourceRecipe(all.draw, source, false),

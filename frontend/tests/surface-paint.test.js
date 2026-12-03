@@ -35,7 +35,7 @@ function context() {
   };
 }
 
-test("跨边绘图覆盖相邻八块纹理，关闭后只画本块", () => {
+test("跨边笔迹只补画实际触及的邻块，中间笔迹只画一次", () => {
   const ctx = context(),
     p = { x: 0, y: 0 };
   paintMark(
@@ -44,8 +44,21 @@ test("跨边绘图覆盖相邻八块纹理，关闭后只画本块", () => {
     { x: 20, y: 20 },
     { tool: "brush", color: "#aaaaaa", width: 4, opacity: 0.5 },
   );
-  assert.equal(ctx.offsets.length, 9);
+  assert.deepEqual(ctx.offsets, [
+    [0, 0],
+    [0, 1024],
+    [1024, 0],
+    [1024, 1024],
+  ]);
   assert.ok(ctx.offsets.some(([x, y]) => x === 1024 && y === 0));
+  ctx.offsets.length = 0;
+  paintMark(
+    ctx,
+    { x: 200, y: 300 },
+    { x: 250, y: 350 },
+    { tool: "brush", width: 10 },
+  );
+  assert.deepEqual(ctx.offsets, [[0, 0]]);
   ctx.offsets.length = 0;
   paintMark(ctx, p, p, { tool: "eraser", width: 10, wrap: false });
   assert.deepEqual(ctx.offsets, [[0, 0]]);

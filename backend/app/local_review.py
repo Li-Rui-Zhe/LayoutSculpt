@@ -23,6 +23,7 @@ from .ai_contracts import (
 from .architecture import validate_generated_structure
 from .disconnect import while_connected
 from .codex import CodexChatModel, CodexError
+from .timeouts import timeout_scope
 from .consistency import source_hash, structure_hash
 from .schemas import StrictModel, Layout, JobOptions, Furnishing, ManualEditRequest
 
@@ -227,7 +228,7 @@ def install_local_review_routes(app, store, settings, client, registry, resolve_
             graph.add_edge(START, "recognize")
             graph.add_edge("recognize", "validate")
             graph.add_edge("validate", END)
-            async with asyncio.timeout(min(settings.codex_timeout, 180)), gate:
+            async with timeout_scope(settings.codex_timeout, 180), gate:
                 if await request.is_disconnected():
                     raise HTTPException(499, "局部复核已取消")
                 result = await while_connected(request, graph.compile().ainvoke({}))

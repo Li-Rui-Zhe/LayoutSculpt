@@ -121,7 +121,7 @@ MESSAGES = {
     "invalid_request": "AI 服务未接受本次请求，请检查模型设置与本地服务配置。",
     "service_unavailable": "AI 服务暂时不可用，请稍后重试。",
     "connection_lost": "AI 连接中断，未取得完整结果，请稍后重试。",
-    "timeout": "AI 未在等待上限内完成，请稍后重试，或调整推理强度。",
+    "timeout": "AI 未在等待上限内完成，请稍后重试。",
     "invalid_result": "AI 返回的结构未通过校验，自动修正后仍有问题。请重试；若原图模糊，可补充更清晰的户型图。",
 }
 

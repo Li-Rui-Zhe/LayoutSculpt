@@ -13,6 +13,7 @@ import {
   Armchair,
   Layers,
   Grid2X2,
+  Scan,
   PlugZap,
   Compass,
   CircleHelp,
@@ -29,6 +30,7 @@ const AiConnections = lazy(() => import("./settings/AiConnections.jsx"));
 const RealRoam = lazy(() => import("./components/RealRoam.jsx"));
 const SurfaceStudio = lazy(() => import("./diy/SurfaceStudio.jsx"));
 const DiyStudio = lazy(() => import("./diy/DiyStudio.jsx"));
+const GaussianStudio = lazy(() => import("./diy/gaussian/GaussianStudio.jsx"));
 import WorkspaceHelp from "./components/WorkspaceHelp.jsx";
 import ConnectionNotice from "./components/ConnectionNotice.jsx";
 import BuildNotice from "./components/BuildNotice.jsx";
@@ -95,7 +97,8 @@ export default function App() {
       sessionStorage.setItem("diy-mode", diyMode);
     } catch {}
   }, [diyMode]);
-  const surfaceDiy = surface === "diy" && diyMode !== "furniture";
+  const surfaceDiy = surface === "diy" && ["walls", "floor"].includes(diyMode);
+  const furnitureDiy = surface === "diy" && diyMode === "furniture";
   const [placementRequest, setPlacementRequest] = useState(null);
   const [furnitureDestination, setFurnitureDestination] = useState(null);
   const [boundaryRequest, setBoundaryRequest] = useState(null);
@@ -462,6 +465,7 @@ export default function App() {
                     ["furniture", "家具 DIY", Armchair],
                     ["walls", "墙面 DIY", Layers],
                     ["floor", "地板 DIY", Grid2X2],
+                    ["gaussian", "高斯溅射 DIY", Scan],
                   ].map(([id, title, Icon]) => (
                     <button
                       type="button"
@@ -476,6 +480,24 @@ export default function App() {
                 </nav>
               </WorkspaceSidebar>
               <div className="diy-workspace-body">
+                {surface === "diy" && diyMode === "gaussian" && (
+                  <ProgressBoundary label="正在打开高斯家具工作台…">
+                    <GaussianStudio
+                      onLibrary={(name) => {
+                        writeContext({
+                          assetType: "models",
+                          librarySource: "imported",
+                          q: name,
+                          libraryAsset: null,
+                          category: "all",
+                          family: "all",
+                          furnitureStyle: "all",
+                        });
+                        navigate("library");
+                      }}
+                    />
+                  </ProgressBoundary>
+                )}
                 {surfaceDiy && (
                   <ProgressBoundary label="正在打开材质设计…">
                     <SurfaceStudio
@@ -496,11 +518,11 @@ export default function App() {
                 )}
                 <div
                   className="studio-page-host"
-                  hidden={surface !== "diy" || surfaceDiy}
+                  hidden={!furnitureDiy}
                 >
                   <ProgressBoundary label="正在打开家具设计…">
                     <DiyStudio
-                      active={surface === "diy" && !surfaceDiy}
+                      active={furnitureDiy}
                       openAssetRequest={diyAssetId}
                       saveBeforeUse
                       closeAfterUse={false}

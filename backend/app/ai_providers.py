@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import time
+from contextlib import nullcontext
 from uuid import uuid4
 
 import httpx
@@ -54,14 +55,15 @@ class DeepSeekClient:
             for name in ("HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy")
         ):
             proxy = windows_system_proxies().get("HTTPS_PROXY")
+        limited = isinstance(timeout, (int, float)) and timeout > 0
         try:
             async with (
-                asyncio.timeout(timeout),
+                asyncio.timeout(timeout) if limited else nullcontext(),
                 httpx.AsyncClient(
                     transport=self.transport,
                     proxy=proxy,
                     trust_env=self.transport is None,
-                    timeout=httpx.Timeout(timeout, connect=15),
+                    timeout=httpx.Timeout(timeout, connect=15) if limited else httpx.Timeout(None, connect=15),
                     follow_redirects=False,
                 ) as client,
                 client.stream(

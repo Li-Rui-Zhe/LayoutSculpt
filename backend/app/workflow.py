@@ -84,6 +84,7 @@ from .source_evidence import (
     update_comparison,
     validate_evidence,
 )
+from .timeouts import timeout_scope
 from .wall_evidence import apply_wall_detail, combine_wall_observations
 
 
@@ -284,7 +285,7 @@ def create_graph(
         recognition_candidate = None
         try:
             async with (
-                asyncio.timeout(settings.codex_timeout),
+                timeout_scope(settings.codex_timeout),
                 cache.lock(key) if enabled else nullcontext(),
             ):
                 cached = await asyncio.to_thread(cache.read, key) if enabled else None
@@ -312,13 +313,16 @@ def create_graph(
                             temporary = transient_ai_error(exc) or (
                                 role == "recognition" and isinstance(exc, TimeoutError)
                             )
-                            remaining = settings.codex_timeout - (
-                                time.perf_counter() - started_at
+                            budget = settings.codex_timeout
+                            remaining = (
+                                None
+                                if budget <= 0
+                                else budget - (time.perf_counter() - started_at)
                             )
                             if (
                                 local_review or not temporary
                                 or trace.get("connection_retries", 0) >= 1
-                                or remaining < 15
+                                or (remaining is not None and remaining < 15)
                             ):
                                 raise
                             trace["connection_retries"] = 1
@@ -788,9 +792,7 @@ def create_graph(
                 raise ValueError("局部修正后没有证据表明疑点减少")
 
         try:
-            async with asyncio.timeout(
-                min(settings.review_timeout, settings.codex_timeout)
-            ):
+            async with timeout_scope(settings.review_timeout, settings.codex_timeout):
                 patch, trace = await run_agent(
                     state,
                     "structure_detail",
@@ -857,7 +859,7 @@ def create_graph(
                     raise ValueError("修正引入了新的原图分歧，请核对候选结构")
 
         try:
-            async with asyncio.timeout(min(settings.review_timeout, settings.codex_timeout)):
+            async with timeout_scope(settings.review_timeout, settings.codex_timeout):
                 patch, trace = await run_agent(state, "wall_detail", "floorplan-review", LayoutReviewPatch,
                     {"task": "仅复核所列墙段。第一张是整图，其后局部图按 image_views 对应。只提交有图像依据的局部增量补丁；保留洞口、开放空间和无关结构，拿不准时在 warnings 说明。",
                      "layout": layout_input(candidate), "base_revision": structure_hash(candidate),
@@ -885,9 +887,7 @@ def create_graph(
             "local_findings": structure_issues(candidate),
         }
         try:
-            async with asyncio.timeout(
-                min(settings.review_timeout, settings.codex_timeout)
-            ):
+            async with timeout_scope(settings.review_timeout, settings.codex_timeout):
                 patch, trace = await run_agent(
                     state,
                     "review",
@@ -931,7 +931,7 @@ def create_graph(
         }
 
     async def read_source_audit(state, size, views, images):
-        async with asyncio.timeout(min(settings.review_timeout, settings.codex_timeout)):
+        async with timeout_scope(settings.review_timeout, settings.codex_timeout):
             return await run_agent(
                 state, "source_audit", "floorplan-source-evidence", SourceEvidence,
                 {"image_size": list(size), "image_views": views, "task": "独立读取原图像素证据；不参考之前的识别结果或结论。第一张是整图，局部图按 image_views 对应裁切矩形，局部点需加左上角回到整图。所有输出仍用整图像素坐标。"},
@@ -1228,7 +1228,7 @@ def create_graph(
             selected, selected_alignment = apply_evidence_patch(state, workspace, candidate, patch)
 
         try:
-            async with asyncio.timeout(min(settings.review_timeout, settings.codex_timeout)):
+            async with timeout_scope(settings.review_timeout, settings.codex_timeout):
                 patch, trace = await run_agent(
                     state, "automatic_review", "floorplan-review", LayoutReviewPatch,
                     {"task": "根据原图裁定剩余疑点。有明确依据时作最小修正；证据不足时保留可建模结构，将估算写入 warnings。",

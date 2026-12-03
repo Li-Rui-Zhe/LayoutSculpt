@@ -28,8 +28,17 @@ export function paintMark(
   context.lineCap = "round";
   context.lineJoin = "round";
   context.globalAlpha = tool === "eraser" ? 1 : opacity;
-  for (const x of wrap ? [-PAINT_SIZE, 0, PAINT_SIZE] : [0])
-    for (const y of wrap ? [-PAINT_SIZE, 0, PAINT_SIZE] : [0]) {
+  // Only repeat a mark where its stroke can actually cross the tile edge.
+  const margin = (tool === "rect" ? width : width / 2) + 1;
+  function offsets(a, b) {
+    const result = [0];
+    if (wrap && Math.min(a, b) <= margin) result.push(PAINT_SIZE);
+    if (wrap && Math.max(a, b) >= PAINT_SIZE - margin) result.push(-PAINT_SIZE);
+    return result;
+  }
+  const ys = offsets(from.y, to.y);
+  for (const x of offsets(from.x, to.x))
+    for (const y of ys) {
       context.save();
       context.translate(x, y);
       context.beginPath();
@@ -85,7 +94,11 @@ function database() {
     request.onerror = () => fail(request.error || Error("无法读取手绘草稿"));
   });
 }
+const pendingWrites = new Map();
+
 export async function readArtwork(category) {
+  // A quick category switch can reopen a draft while its PNGs are encoding.
+  await pendingWrites.get(category)?.catch(() => {});
   const db = await database();
   try {
     return await new Promise((resolve, reject) => {
@@ -99,7 +112,20 @@ export async function readArtwork(category) {
     db.close();
   }
 }
-export async function writeArtwork(category, value) {
+export function writeArtwork(category, value) {
+  const previous = pendingWrites.get(category);
+  const write = Promise.all([value, previous?.catch(() => {})]).then(
+    ([record]) => storeArtwork(category, record),
+  );
+  pendingWrites.set(category, write);
+  const clear = () => {
+    if (pendingWrites.get(category) === write) pendingWrites.delete(category);
+  };
+  write.then(clear, clear);
+  return write;
+}
+
+async function storeArtwork(category, value) {
   const db = await database();
   try {
     await new Promise((resolve, reject) => {
