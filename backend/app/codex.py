@@ -20,6 +20,7 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 from pydantic import ConfigDict, Field
 
 from .config import ROOT, Settings
+from .timeouts import timeout_scope
 from .codex_environment import child_environment, environment_mode, isolated_args, isolated_home
 from .toolchain_paths import selected_tool
 
@@ -592,7 +593,7 @@ class CodexClient:
                         "model": effective_model or model,
                     }
                 )
-            async with asyncio.timeout(self.settings.codex_timeout):
+            async with timeout_scope(self.settings.codex_timeout):
                 started = await self.request(
                     "turn/start",
                     {

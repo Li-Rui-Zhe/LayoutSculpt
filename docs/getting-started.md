@@ -97,7 +97,7 @@ Copy-Item .env.example .env
 | `CODEX_CMD` | 可选，指定已经安装的 CLI 路径；默认从 PATH 查找 |
 | `CODEX_MODEL` | 可选，项目优先使用的模型，不改全局配置 |
 | `CODEX_EFFORT` | `medium`，按实际模型能力适配 |
-| `CODEX_TIMEOUT_SECONDS` | `600`，单阶段 AI 总预算，包含修正和重连 |
+| `CODEX_TIMEOUT_SECONDS` | `1800`，单阶段 AI 总预算，包含修正和重连；`0` 表示不限时 |
 | `AI_REVIEW_TIMEOUT_SECONDS` | `300`，可选 AI 复核上限，不超过阶段预算 |
 | `AI_CACHE_ENABLED` | `true`，复用完全匹配且通过当前校验的阶段结果 |
 | `MODEL_TIMEOUT_SECONDS` | `180`，本地模型构建等待上限 |
