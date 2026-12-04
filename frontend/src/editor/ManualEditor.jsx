@@ -20,7 +20,6 @@ import EditorSaveBar from "./EditorSaveBar.jsx";
 import { editorReturnAction } from "./saveStatus.js";
 import "./editorWorkspace.css";
 import "./editorPolish.css";
-import PlanReferenceTools from "./PlanReferenceTools.jsx";
 import { lazy, useEffect, useMemo, useRef, useState } from "react";
 import {
   Armchair,
@@ -41,6 +40,7 @@ import {
   ArrowUp,
   ArrowDown,
   MousePointer2,
+  Columns2,
   Check,
   AlertTriangle,
   Copy,
@@ -69,7 +69,6 @@ import {
   useUrlContext,
 } from "../hooks/urlContext.js";
 import { LiveParameterContext } from "./LiveParameterContext.js";
-import { UnitContext } from "./UnitContext.js";
 import WallElevation from "./WallElevation.jsx";
 import LightGroupControls from "./LightGroupControls.jsx";
 import FloorTiling from "./FloorTiling.jsx";
@@ -158,18 +157,6 @@ const tools = [
   ["passages", Route, "通道"],
   ["lights", Lightbulb, "灯具"],
 ];
-const hints = {
-  lights:
-    "支持灯泡、吊灯、落地灯、吸顶灯、筒灯和台灯，可调整位置、高度、亮度、色温及灯组。保存后可在设计预览查看灯光效果。",
-  furniture: "拖动家具移动，拖动绿色手柄旋转；右侧精确调整位置、尺寸和角度。",
-  walls:
-    "拖动墙线移动整面墙，拖两端圆点调整长度；相连墙角与邻近地板角点会联动，户型轮廓自动适配。",
-  rooms:
-    "拖动空间整体或角点；右侧可新增、拆分、删除空间。户型轮廓随墙体与空间自动适配，无需单独调整。",
-  openings: "门和窗户沿墙拖动；可调整尺寸、窗台及门扇开启方式。",
-  passages:
-    "独立管理无门扇的开放通道，沿墙调整位置和宽高。走廊区域可在地板 / 空间中绘制。",
-};
 const floorColors = {
   default: "#e3d6b8",
   oak: "#dbc395",
@@ -245,39 +232,10 @@ function ManualEditorContent({
   );
   const [focusRequest, setFocusRequest] = useState(null);
   const focusSerial = useRef(0);
-  const [displayUnit, setDisplayUnit] = useState("m");
   const [multi, setMulti] = useState([]);
-  const [hideFurniture, setHideFurniture] = useState(false);
-  const [measureMode, setMeasureMode] = useState(false),
-    [measure, setMeasure] = useState([]);
-  const [boxMode, setBoxMode] = useState(false),
-    [selectionBox, setSelectionBox] = useState(null);
-  const marquee = useRef(null);
-  const [snap, setSnap] = useState(true);
-  const [overlay, setOverlay] = useState(false),
-    [opacity, setOpacity] = useState(0.35);
-  const [registration, setRegistration] = useState(() => {
-    try {
-      return (
-        JSON.parse(localStorage.getItem(`plan-registration:${job.id}`)) || {
-          x: 0,
-          y: 0,
-          scale: 1,
-          rotation: 0,
-        }
-      );
-    } catch {
-      return { x: 0, y: 0, scale: 1, rotation: 0 };
-    }
-  });
-  useEffect(() => {
-    try {
-      localStorage.setItem(
-        `plan-registration:${job.id}`,
-        JSON.stringify(registration),
-      );
-    } catch {}
-  }, [job.id, registration]);
+  const [compareSource, setCompareSource] = useState(false);
+  const [sourceLoadFailed, setSourceLoadFailed] = useState(false);
+  const sourceUrl = job.source_url || `/api/jobs/${job.id}/artifacts/source.png`;
 
   const [editorView, setEditorView] = useUrlContext(
     "editorView",
@@ -510,13 +468,9 @@ function ManualEditorContent({
     drag.current = null;
     sceneDrag.current = null;
     rotationDrag.current = null;
-    marquee.current = null;
     setPreview(null);
     setDrawing(null);
     setPendingDelete(null);
-    setMeasureMode(false);
-    setBoxMode(false);
-    setSelectionBox(null);
     setMulti([]);
     setPickingWall(false);
     setOpeningKind(null);
@@ -779,8 +733,6 @@ function ManualEditorContent({
     setSelected(null);
     setMulti([]);
     setError("");
-    setMeasureMode(false);
-    setBoxMode(false);
     navigation.setPanMode(false);
     setTool(
       preset.light
@@ -1093,10 +1045,6 @@ function ManualEditorContent({
       movePlacement(pointAt(event));
       return;
     }
-    if (marquee.current) {
-      setSelectionBox({ ...marquee.current, end: pointAt(event) });
-      return;
-    }
     if (navigation.movePan(event)) return;
     if (!drag.current) return;
     const p = pointAt(event),
@@ -1138,27 +1086,6 @@ function ManualEditorContent({
     setPreview(fitted);
   };
   const end = (event, cancel = false) => {
-    if (marquee.current) {
-      const a = marquee.current.start,
-        b = pointAt(event);
-      marquee.current = null;
-      setSelectionBox(null);
-      if (svg.current.hasPointerCapture(event.pointerId))
-        svg.current.releasePointerCapture(event.pointerId);
-      if (!cancel)
-        setMulti(
-          document.furniture.items.flatMap((f, i) =>
-            !f.edit_hidden &&
-            f.x >= Math.min(a.x, b.x) &&
-            f.x <= Math.max(a.x, b.x) &&
-            f.y >= Math.min(a.y, b.y) &&
-            f.y <= Math.max(a.y, b.y)
-              ? [i]
-              : [],
-          ),
-        );
-      return;
-    }
     if (navigation.finishPan(event, cancel)) return;
     const current = drag.current;
     drag.current = null;
@@ -1166,8 +1093,7 @@ function ManualEditorContent({
       svg.current.releasePointerCapture(event.pointerId);
     if (!cancel && current?.latest)
       draft.commit(
-        snap &&
-          current.target.type === "furniture" &&
+        current.target.type === "furniture" &&
           !current.handle &&
           multi.length < 2
           ? snapFurniture(current.latest, current.target.index)
@@ -1184,9 +1110,6 @@ function ManualEditorContent({
     setDrawing(null);
     setPendingDelete(null);
     navigation.setPanMode(false);
-    setMeasureMode(false);
-    setBoxMode(false);
-    setHideFurniture(false);
     setSelected(null);
     setMulti([]);
     setTool("furniture");
@@ -1876,7 +1799,6 @@ function ManualEditorContent({
     />
   );
   return (
-    <UnitContext.Provider value={displayUnit}>
       <div
         className={`manual-editor editor-view-${editorView}${focusCanvas ? " canvas-focused" : ""}`}
         ref={root}
@@ -2023,6 +1945,20 @@ function ManualEditorContent({
               ))}
           </div>
           <div className="edit-history">
+            {!isScene && (
+              <button
+                type="button"
+                className="secondary-button plan-compare-toggle"
+                aria-pressed={compareSource}
+                onClick={() => {
+                  setSourceLoadFailed(false);
+                  setCompareSource(!compareSource);
+                }}
+              >
+                <Columns2 size={15} aria-hidden="true" />
+                原图左右对照
+              </button>
+            )}
             <button
               type="button"
               className="secondary-button"
@@ -2123,35 +2059,6 @@ function ManualEditorContent({
             </button>
           </div>
         </div>
-        <div
-          className="editor-plan-tools"
-          hidden={isScene || (!!placement && !drawing)}
-        >
-          {!placement && !isScene && (
-            <details className="editor-tools-disclosure">
-              <summary>操作说明与步长</summary>
-              <div className="edit-intro">
-                <MousePointer2 size={15} />
-                <p>
-                  {isScene
-                    ? "直接拖动物体摆放；需要精调时修改右侧参数，停输后自动更新。"
-                    : hints[tool]}
-                </p>
-                <label>
-                  {isScene ? "微移步长" : "吸附 / 微移"}
-                  <select
-                    aria-label="移动步长"
-                    value={step}
-                    onChange={(e) => setStep(Number(e.target.value))}
-                  >
-                    <option value={0.1}>10 厘米</option>
-                    <option value={0.05}>5 厘米</option>
-                    <option value={0.01}>1 厘米</option>
-                  </select>
-                </label>
-              </div>
-            </details>
-          )}
           {drawing && !isScene && (
             <div className="edit-drawing-bar" role="status">
               <span>
@@ -2190,111 +2097,6 @@ function ManualEditorContent({
               </button>
             </div>
           )}
-          {!isScene && !placement && (
-            <details className="editor-tools-disclosure">
-              <summary>辅助工具 · 测量、原图与批量操作</summary>
-              {!isScene && !placement && (
-                <PlanReferenceTools
-                  displayUnit={displayUnit}
-                  setDisplayUnit={setDisplayUnit}
-                  measureMode={measureMode}
-                  setMeasureMode={setMeasureMode}
-                  setBoxMode={setBoxMode}
-                  measure={measure}
-                  setMeasure={setMeasure}
-                  overlay={overlay}
-                  setOverlay={setOverlay}
-                  opacity={opacity}
-                  setOpacity={setOpacity}
-                  snap={snap}
-                  setSnap={setSnap}
-                  registration={registration}
-                  setRegistration={setRegistration}
-                  constraintError={draft.constraintError}
-                />
-              )}
-              {!isScene && !placement && tool === "furniture" && (
-                <div className="batch-toolbar">
-                  <button
-                    aria-pressed={boxMode}
-                    onClick={() => {
-                      setBoxMode(!boxMode);
-                      setMeasureMode(false);
-                    }}
-                  >
-                    框选家具
-                  </button>
-                  <button
-                    onClick={() =>
-                      setMulti(document.furniture.items.map((_, i) => i))
-                    }
-                  >
-                    全选家具
-                  </button>
-                  <button onClick={() => setMulti([])}>清除多选</button>
-                  <button
-                    onClick={() =>
-                      draft.commit((next) => {
-                        next.furniture.items.forEach(
-                          (f) => (f.edit_hidden = false),
-                        );
-                        return next;
-                      }, false)
-                    }
-                  >
-                    显示隐藏对象
-                  </button>
-                  <button
-                    aria-pressed={hideFurniture}
-                    onClick={() => setHideFurniture(!hideFurniture)}
-                  >
-                    {hideFurniture ? "显示家具" : "隐藏家具"}
-                  </button>
-                  {multi.length > 1 && (
-                    <>
-                      <span>选中 {multi.length} 件</span>
-                      {[
-                        ["group", "编为一组"],
-                        ["ungroup", "解除组合"],
-                        ["hide", "隐藏选中"],
-                        ["align-x", "左右居中"],
-                        ["align-y", "前后对齐"],
-                        ["distribute", "横向等距"],
-                        ["copy", "批量复制"],
-                        ["delete", "批量删除"],
-                      ].map(([op, title]) => (
-                        <button
-                          key={op}
-                          onClick={() => {
-                            try {
-                              draft.commit(
-                                batchFurniture(
-                                  draft.document,
-                                  multi.filter(
-                                    (i) => !locked.includes(`furniture:${i}`),
-                                  ),
-                                  op,
-                                ),
-                              );
-                              if (op === "delete") {
-                                setMulti([]);
-                                setSelected(null);
-                              }
-                            } catch (e) {
-                              setError(e.message);
-                            }
-                          }}
-                        >
-                          {title}
-                        </button>
-                      ))}
-                    </>
-                  )}
-                </div>
-              )}
-            </details>
-          )}
-        </div>
         <div className="edit-columns">
           <aside
             className="edit-library edit-properties"
@@ -2401,6 +2203,19 @@ function ManualEditorContent({
                     </button>
                   ))}
                 </div>
+                {tool === "furniture" && document.furniture.items.some((f) => f.edit_hidden) && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      draft.commit((next) => {
+                        next.furniture.items.forEach((f) => (f.edit_hidden = false));
+                        return next;
+                      }, false)
+                    }
+                  >
+                    显示隐藏家具
+                  </button>
+                )}
                 {query && !filteredEntries.length && (
                   <p className="field-note">
                     没有匹配的对象，修改关键词或清空搜索。
@@ -2620,7 +2435,21 @@ function ManualEditorContent({
           {isScene ? (
             sceneCanvas
           ) : (
-            <section className="plan-editor-canvas">
+            <section className={`plan-editor-canvas${compareSource ? " comparing-source" : ""}`}>
+              {compareSource && (
+                <figure className="plan-source-pane">
+                  <figcaption>上传原图</figcaption>
+                  {sourceLoadFailed ? (
+                    <p role="status">原图未能加载</p>
+                  ) : (
+                    <img
+                      src={sourceUrl}
+                      alt="上传的原始户型图"
+                      onError={() => setSourceLoadFailed(true)}
+                    />
+                  )}
+                </figure>
+              )}
               {movementFeedback && (
                 <div
                   className="placement-advice"
@@ -2633,7 +2462,7 @@ function ManualEditorContent({
               <div className="plan-sheet-head">
                 <span>
                   <i />
-                  俯视设计 · 图纸坐标：米
+                  {compareSource ? "当前平面" : "俯视设计 · 图纸坐标：米"}
                 </span>
                 <small>平面设计 · 修改自动保留为草稿</small>
               </div>
@@ -2671,22 +2500,6 @@ function ManualEditorContent({
                     if (architecturePlacement)
                       moveArchitecturePlacement(pointAt(event));
                     else movePlacement(pointAt(event));
-                    return;
-                  }
-                  if (event.button === 0 && measureMode) {
-                    event.stopPropagation();
-                    event.preventDefault();
-                    const p = pointAt(event);
-                    setMeasure((v) => (v.length === 1 ? [...v, p] : [p]));
-                    return;
-                  }
-                  if (event.button === 0 && boxMode && tool === "furniture") {
-                    event.stopPropagation();
-                    event.preventDefault();
-                    const p = pointAt(event);
-                    marquee.current = { start: p };
-                    setSelectionBox({ start: p, end: p });
-                    svg.current.setPointerCapture(event.pointerId);
                     return;
                   }
                   navigation.onPointerDownCapture(event);
@@ -3097,8 +2910,7 @@ function ManualEditorContent({
                     </g>
                   );
                 })}
-                {!hideFurniture &&
-                  document.furniture.items.map(
+                {document.furniture.items.map(
                     (f, index) =>
                       !f.edit_hidden && (
                         <g
@@ -3369,59 +3181,6 @@ function ManualEditorContent({
                       {side.label}
                     </text>
                   ))}
-                {measure.length === 2 && (
-                  <g pointerEvents="none">
-                    <line
-                      x1={measure[0].x}
-                      y1={measure[0].y}
-                      x2={measure[1].x}
-                      y2={measure[1].y}
-                      stroke="#b15819"
-                      strokeWidth=".025"
-                      strokeDasharray=".08 .04"
-                    />
-                    <text
-                      x={(measure[0].x + measure[1].x) / 2}
-                      y={(measure[0].y + measure[1].y) / 2 - 0.1}
-                      fontSize=".18"
-                      fill="#73340b"
-                    >
-                      {Math.hypot(
-                        measure[1].x - measure[0].x,
-                        measure[1].y - measure[0].y,
-                      ).toFixed(2)}{" "}
-                      m
-                    </text>
-                  </g>
-                )}
-                {selectionBox && (
-                  <rect
-                    x={Math.min(selectionBox.start.x, selectionBox.end.x)}
-                    y={Math.min(selectionBox.start.y, selectionBox.end.y)}
-                    width={Math.abs(selectionBox.start.x - selectionBox.end.x)}
-                    height={Math.abs(selectionBox.start.y - selectionBox.end.y)}
-                    fill="#63987533"
-                    stroke="#28613b"
-                    strokeWidth=".025"
-                    pointerEvents="none"
-                  />
-                )}
-                {overlay && (
-                  <image
-                    transform={`translate(${box.x + box.width / 2 + registration.x} ${box.y + box.height / 2 + registration.y}) rotate(${registration.rotation}) scale(${registration.scale}) translate(${-box.x - box.width / 2} ${-box.y - box.height / 2})`}
-                    href={
-                      job.source_url ||
-                      `/api/jobs/${job.id}/artifacts/source.png`
-                    }
-                    x={box.x}
-                    y={box.y}
-                    width={box.width}
-                    height={box.height}
-                    opacity={opacity}
-                    preserveAspectRatio="xMidYMid meet"
-                    pointerEvents="none"
-                  />
-                )}
                 {architectureResult?.item && (
                   <polygon
                     points={furnitureCorners(architectureResult.item)
@@ -4748,6 +4507,7 @@ function ManualEditorContent({
           </div>
         )}
         <div className="edit-feedback">
+          {draft.constraintError && <p role="alert">{draft.constraintError}</p>}
           <DimensionStatus layout={document.layout} />
           <div
             className={`edit-check-summary ${hasFeedback ? "has-problems" : "is-clear"}`}
@@ -4916,7 +4676,6 @@ function ManualEditorContent({
           draft={draft}
           reviewing={reviewing}
           isScene={isScene}
-          job={job}
           busy={busy}
           name={name}
           onNameChange={(value) => {
@@ -4933,6 +4692,5 @@ function ManualEditorContent({
           onPreview={returnToPreview}
         />
       </div>
-    </UnitContext.Provider>
   );
 }

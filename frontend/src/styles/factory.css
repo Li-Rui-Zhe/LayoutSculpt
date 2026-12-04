@@ -11,6 +11,8 @@
   --accent: #b9d6b7;
   --accent-dark: #1c332d;
   --gold: #cbb68a;
+  --hover-on-light: #244938;
+  --hover-on-dark: #fff;
   color-scheme: dark;
 }
 * {
@@ -50,9 +52,6 @@ a {
 button:disabled {
   opacity: 0.4;
   cursor: not-allowed;
-}
-button:hover:not(:disabled) {
-  color: #fff;
 }
 button:focus-visible,
 a:focus-visible,
@@ -251,6 +250,7 @@ button {
 }
 .secondary-button:hover:not(:disabled) {
   background: #2b3a40;
+  color: var(--hover-on-dark);
 }
 .text-button {
   display: inline-flex;
@@ -394,6 +394,7 @@ button {
 }
 .task-card:hover {
   background: #23353b;
+  color: var(--hover-on-dark);
 }
 .task-card.selected {
   background: #273c3e;
@@ -526,6 +527,7 @@ button {
 }
 .sample-entry:where(:not([aria-current])):hover {
   background: #edf4ec;
+  color: var(--hover-on-light);
 }
 .sample-entry:active {
   background: #dcebdc;
@@ -1369,6 +1371,7 @@ input[type="checkbox"] {
 .deliverable-card:hover {
   border-color: #859b7c;
   background: #293e43;
+  color: var(--hover-on-dark);
 }
 .file-type {
   position: absolute;
@@ -1489,10 +1492,6 @@ input[type="checkbox"] {
   color: var(--studio-muted);
   font-size: 12px;
 }
-.new-task-page {
-  max-width: 1180px;
-  margin: 0 auto;
-}
 .page-heading {
   display: flex;
   align-items: center;
@@ -1560,6 +1559,7 @@ input[type="checkbox"] {
 .upload-drop:hover {
   background: #344a433d;
   border-color: #b9d6b7;
+  color: var(--hover-on-dark);
 }
 .upload-symbol {
   width: 67px;

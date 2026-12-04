@@ -18,7 +18,7 @@ try {
     .first()
     .click();
   await expect(page.getByLabel("家具方案")).not.toBeVisible();
-  await page.getByText("高级设置", { exact: true }).click();
+  await page.locator("summary").filter({ hasText: "高级设置" }).click();
   await page.getByRole("radio", { name: /快速识别/ }).check();
   await expect(
     page.getByRole("checkbox", {
@@ -77,7 +77,7 @@ try {
   await page.route("**/api/jobs/changes*", (route) =>
     route.fulfill({ json: { items: [current], cursor: "test" } }),
   );
-  await page.route(`**/api/jobs/${created.id}/events`, (route) =>
+  await page.route(`**/api/jobs/${created.id}/events*`, (route) =>
     route.fulfill({ contentType: "text/event-stream", body: ": ready\n\n" }),
   );
   await page.route(`**/api/jobs/${created.id}/continue`, async (route) => {

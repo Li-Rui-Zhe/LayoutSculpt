@@ -137,10 +137,29 @@ def validate_evidence(evidence, image_size):
     return evidence
 
 
+def consistent_door_widths(evidence):
+    """重复标记同一洞口不能当作独立的比例参考。"""
+    doors = []
+    for opening in evidence.openings_px:
+        width = math.dist(opening.a, opening.b)
+        if opening.kind != "door" or opening.certainty != "clear" or width < 8:
+            continue
+        center = tuple((a + b) / 2 for a, b in zip(opening.a, opening.b))
+        if not any(math.dist(center, old_center) < min(width, old_width) / 2
+                   for old_center, old_width in doors):
+            doors.append((center, width))
+    if len(doors) < 3:
+        return []
+    typical = median(width for _, width in doors)
+    cluster = [width for _, width in doors if abs(width / typical - 1) <= 0.15]
+    return cluster if len(cluster) >= max(3, math.ceil(len(doors) * 2 / 3)) else []
+
+
 def alignment_from_evidence(evidence, image_size):
     xs, ys = zip(*evidence.outline_px)
     ratios = [d.meters / math.dist(d.a, d.b) for d in evidence.dimensions if math.dist(d.a, d.b) >= 8]
     warnings = list(evidence.warnings)
+    basis = {"method": "median_read_dimensions", "anchor_count": len(ratios)}
     uncertain_scale = not ratios
     if ratios:
         scale = median(ratios)
@@ -149,14 +168,27 @@ def alignment_from_evidence(evidence, image_size):
             warnings.append("不同尺寸标注推算的比例不一致，请对照原图确认尺寸。")
     else:
         scale = 10 / max(max(xs) - min(xs), max(ys) - min(ys))
-        warnings.append("未读到可靠尺寸，暂按建筑长边 10 米估算，请确认实际尺寸。")
+        basis["method"] = "estimated_long_edge_10m"
+        widths = consistent_door_widths(evidence)
+        # 只在默认比例把多处相似且清晰的门洞都压得明显过窄时替换估值。
+        if widths and 0.34 <= median(widths) * scale < 0.60:
+            scale = 0.85 / median(widths)
+            basis.update(method="estimated_door_width", door_count=len(widths), assumed_width_m=0.85)
+            warnings.append(door_scale_note(basis))
+        else:
+            warnings.append("未读到可靠尺寸，暂按建筑长边 10 米估算，请确认实际尺寸。")
     if min(image_size) < 700:
         warnings.append(f"原图为 {image_size[0]}×{image_size[1]} 像素，小字和门窗细节可能不清楚；有高清原图时建议替换。")
     return {"version": 1, "image_width": image_size[0], "image_height": image_size[1],
             "origin_px": [min(xs), min(ys)], "meters_per_pixel": scale,
             "scale_uncertain": uncertain_scale, "warnings": list(dict.fromkeys(warnings)),
-            "scale_basis": {"method": "median_read_dimensions" if ratios else "estimated_long_edge_10m", "anchor_count": len(ratios)},
+            "scale_basis": basis,
             "evidence_outline": evidence.outline_px, "findings": [], "views": []}
+
+
+def door_scale_note(basis):
+    return (f"图中缺少可靠尺寸，参考 {basis['door_count']} 处宽度相近的门洞，"
+            f"暂按典型门宽 {basis['assumed_width_m']:.2f} 米估算整屋比例，可用已知墙长校准。")
 
 
 def _apply_door_leaf(opening, wall, leaf, alignment):
@@ -189,7 +221,12 @@ def pixel_wire(output, alignment):
     origin, scale = alignment["origin_px"], alignment["meters_per_pixel"]
     basis = alignment.get("scale_basis", {}).get("method")
     count = alignment.get("scale_basis", {}).get("anchor_count", 0)
-    data["scale_note"] = f"尺寸由程序根据 AI 读取的 {count} 条图上标注统一估算，实际尺寸仍需对照原图核对。" if basis == "median_read_dimensions" else "未读取可靠尺寸，暂按建筑长边 10 米估算，请确认实际尺寸。"
+    if basis == "median_read_dimensions":
+        data["scale_note"] = f"尺寸由程序根据 AI 读取的 {count} 条图上标注统一估算，实际尺寸仍需对照原图核对。"
+    elif basis == "estimated_door_width":
+        data["scale_note"] = door_scale_note(alignment["scale_basis"])
+    else:
+        data["scale_note"] = "未读取可靠尺寸，暂按建筑长边 10 米估算，请确认实际尺寸。"
 
     def point(p):
         if p[0] > alignment["image_width"] or p[1] > alignment["image_height"]:
@@ -351,7 +388,8 @@ def compare_source(layout, evidence, alignment, *, source=None):
                              "box": [max(0, x - 20), max(0, y - 20), min(alignment["image_width"], x + 20), min(alignment["image_height"], y + 20)]})
     findings.extend(wall_findings(layout, evidence, alignment, source=source))
     if alignment["scale_uncertain"]:
-        findings.append({"code": "scale_uncertain", "message": "尺寸比例仍需确认，请先检查平面图。", "blocking": True})
+        findings.append({"code": "scale_uncertain", "message": "尺寸比例为估算，可用已知墙长校准。",
+                         "blocking": bool(alignment.get("scale_basis", {}).get("anchor_count"))})
     return {"outline_overlap": round(overlap, 4), "findings": findings}
 
 

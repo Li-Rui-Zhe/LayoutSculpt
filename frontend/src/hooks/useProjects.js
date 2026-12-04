@@ -210,7 +210,8 @@ export function useProjects() {
       })
       .catch(() => {});
     setTimeline({ id: selectedId, items: [] });
-    const stream = new EventSource(`/api/jobs/${selectedId}/events`);
+    let stream;
+    let snapshotTimer;
     const addEvents = (items) => {
       if (!alive) return;
       setTimeline((current) => ({
@@ -231,33 +232,38 @@ export function useProjects() {
       while (alive) {
         const data = await api(`/jobs/${selectedId}/timeline?after=${after}`);
         addEvents(data.items);
+        after = data.items.at(-1)?.id ?? after;
         if (data.items.length < 100) break;
-        after = data.items.at(-1).id;
       }
+      return after;
     };
-    loadTimeline().catch(() => {});
-    stream.onmessage = (message) => {
-      if (!alive) return;
-      let event;
-      try {
-        event = JSON.parse(message.data);
-      } catch {
-        refresh();
-        return;
-      }
-      addEvents([event]);
-      api(`/jobs/${selectedId}`)
-        .then((item) => {
-          if (alive) {
-            merge([item]);
-            if (terminal(item.status)) stream.close();
+    loadTimeline().catch(() => 0).then((after) => {
+      if (!alive || !selectedActive) return;
+      stream = new EventSource(`/api/jobs/${selectedId}/events?after=${after}`);
+      stream.onmessage = (message) => {
+        if (!alive) return;
+        try {
+          addEvents([JSON.parse(message.data)]);
+        } catch {
+          refresh();
+          return;
+        }
+        if (snapshotTimer) return;
+        snapshotTimer = setTimeout(async () => {
+          snapshotTimer = null;
+          try {
+            const item = await api(`/jobs/${selectedId}`);
+            if (alive) merge([item]);
+          } catch {
+            // The regular changes poll recovers a missed snapshot.
           }
-        })
-        .catch(() => {});
-    };
+        }, 80);
+      };
+    });
     return () => {
       alive = false;
-      stream.close();
+      clearTimeout(snapshotTimer);
+      stream?.close();
     };
   }, [selectedId, selectedActive, merge, refresh]);
   const create = async (form, importing = false) => {

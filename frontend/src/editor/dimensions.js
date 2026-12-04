@@ -45,7 +45,7 @@ export function dimensionStatus(layout) {
     return {
       label: "尺寸估算 · 尚未校准",
       detail:
-        "未读取可靠尺寸，识别时按建筑长边 10 米估算；当前仅适合布局示意。",
+        layout.scale_note || "图中缺少可靠尺寸，可选一段墙，用已知长度校准。",
     };
   return {
     label: "尺寸依据待核实",

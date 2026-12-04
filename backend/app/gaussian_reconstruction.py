@@ -11,10 +11,56 @@ from PIL import Image
 from scipy import ndimage
 from scipy.spatial import Delaunay, QhullError
 
+try:
+    from .furniture_segmentation import segment_foreground
+except ImportError:  # the reconstruction worker is launched as a script
+    from furniture_segmentation import segment_foreground
+
+
+def color_foreground(rgb, alpha):
+    if (alpha < 64).mean() > 0.03:
+        return (alpha >= 128).astype("uint8")
+    edges = np.concatenate((rgb[0], rgb[-1], rgb[:, 0], rgb[:, -1]))
+    background = np.median(edges, axis=0).astype(np.int16)
+    return (np.max(abs(rgb.astype(np.int16) - background), axis=2) > 31).astype("uint8")
+
+
+def largest_subject(foreground):
+    if foreground is None:
+        return None
+    binary = foreground.astype("uint8")
+    if binary.max() > 1:
+        binary = (binary > 127).astype("uint8")
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(binary, connectivity=8)
+    if count < 2:
+        return None
+    largest = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
+    mask = (labels == largest).astype("uint8")
+    if not 0.025 < float(mask.mean()) < 0.88:
+        return None
+    return mask
+
+
+def touches_border(mask):
+    return bool(
+        mask[0].any() or mask[-1].any() or mask[:, 0].any() or mask[:, -1].any()
+    )
+
+
+def select_foreground(color, model):
+    """Use the segmentation mask only when background colour reaches the frame."""
+    if model is None:
+        return color
+    if color is None or (touches_border(color) and not touches_border(model)):
+        return model
+    return color
+
 
 def prepare_views(root):
     images = root / "images"
     images.mkdir()
+    masks = root / "masks"
+    masks.mkdir()
     views = {}
     cropped = 0
     for source in sorted((root / "inputs").iterdir()):
@@ -24,31 +70,23 @@ def prepare_views(root):
             rgba = np.asarray(photo.convert("RGBA"))
         rgb = rgba[:, :, :3].copy()
         alpha = rgba[:, :, 3]
-        if (alpha < 64).mean() > 0.03:
-            foreground = alpha >= 128
-            rgb[~foreground] = 255
-        else:
-            edges = np.concatenate((rgb[0], rgb[-1], rgb[:, 0], rgb[:, -1]))
-            background = np.median(edges, axis=0).astype(np.int16)
-            foreground = np.max(abs(rgb.astype(np.int16) - background), axis=2) > 31
-        count, labels, stats, _ = cv2.connectedComponentsWithStats(
-            foreground.astype("uint8"), connectivity=8
-        )
-        if count < 2:
+        color = largest_subject(color_foreground(rgb, alpha))
+        # The 1024 model is only worth the CPU time when a flat-colour cut fails.
+        model = None
+        if color is None or touches_border(color):
+            model = largest_subject(segment_foreground(rgb))
+        mask = select_foreground(color, model)
+        if mask is None:
             raise ValueError("未检测到家具")
-        largest = 1 + np.argmax(stats[1:, cv2.CC_STAT_AREA])
-        mask = (labels == largest).astype("uint8")
-        if not 0.025 < mask.mean() < 0.88:
-            raise ValueError("家具轮廓不完整")
-        left, top, width, height, _ = stats[largest]
-        cropped += int(
-            left == 0
-            or top == 0
-            or left + width == mask.shape[1]
-            or top + height == mask.shape[0]
-        )
+        cropped += int(touches_border(mask))
         name = source.stem + ".png"
-        Image.fromarray(rgb).save(images / name, compress_level=1)
+        stored = rgb.copy()
+        if (alpha < 64).mean() > 0.03:
+            stored[alpha < 128] = 255
+        elif model is not None and mask is not color:
+            stored[mask == 0] = 255
+        Image.fromarray(stored).save(images / name, compress_level=1)
+        Image.fromarray(mask * 255, mode="L").save(masks / f"{name}.png")
         views[name] = (rgb, mask)
     if cropped > len(views) / 4:
         raise ValueError("多张环拍中的主体碰到画面边缘")
@@ -66,11 +104,17 @@ def solve_cameras(root, views):
     extraction.use_gpu = False
     if len({mask.shape for _, mask in views.values()}) != 1:
         raise ValueError("环拍画幅不一致")
+    reader = pycolmap.ImageReaderOptions()
+    reader.camera_model = "SIMPLE_PINHOLE"
+    mask_root = root / "masks"
+    if mask_root.exists():
+        reader.mask_path = str(mask_root)
     pycolmap.extract_features(
         database,
         images,
         camera_mode=pycolmap.CameraMode.SINGLE,
         camera_model="SIMPLE_PINHOLE",
+        reader_options=reader,
         sift_options=extraction,
         device=pycolmap.Device.cpu,
     )

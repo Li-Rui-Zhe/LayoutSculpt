@@ -151,17 +151,20 @@ def test_crop_budget_keeps_cloud_context_and_flags_strong_disagreements():
     assert report["new_crop_count"] == 0
     assert deferred == {0}
     assert report["possible_missing_count"] == 1
-    assert [hint["hypothesis"] for hint in cloud_opening_context(report)] == [
-        "本地像素支持窗"
-    ]
+    hints = cloud_opening_context(report)
+    assert [hint["hypothesis"] for hint in hints] == ["本地像素支持窗", "本地像素支持门"]
+    assert hints[1]["first_read"] == "此处未定位洞口"
 
     original.regions = original.regions[:1]
     regions, report, deferred = plan_opening_review(original, mask, (200, 150))
-    assert regions[0] == original.regions[0]
-    assert len(regions) == 2
-    assert report["new_crop_count"] == 1
+    assert regions == original.regions
+    assert report["new_crop_count"] == 0
     assert report["selected_count"] == 2
     assert deferred == {0}
+    assert [hint["first_read"] for hint in cloud_opening_context(report)] == [
+        "门",
+        "此处未定位洞口",
+    ]
 
 
 def test_outer_edge_hints_are_independent_in_each_axis():

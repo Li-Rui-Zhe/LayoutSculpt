@@ -1,3 +1,4 @@
+import ImageCompare from "./ImageCompare.jsx";
 import { useEffect, useState, useRef } from "react";
 import { api } from "../api.js";
 import Modal from "./Modal.jsx";
@@ -190,6 +191,8 @@ export default function VersionCompare({ job, versions, onClose, onRestore }) {
               <ComparisonScene key={other} job={job} other={otherJob} />
             </ViewportProvider>
           )}
+          {otherJob && <ImageCompare title="放大两版平面图" sources={[`/api/jobs/${otherJob.id}/drawing/svg`]} sourceLabel={`对比版本 · ${otherJob.name}`}
+            result={`/api/jobs/${job.id}/drawing/svg`} resultLabel={`当前版本 · ${job.name}`} />}
           <div className="compare-plans">
             {data.map((d, i) => (
               <div key={i}>

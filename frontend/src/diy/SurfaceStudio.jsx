@@ -1,3 +1,4 @@
+import ImageCompare from "../components/ImageCompare.jsx";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { surfaceHistory, surfacePixelKey } from "./surfaceHistory.js";
 import { materials, materialCategories } from "../catalog.js";
@@ -91,6 +92,7 @@ export default function SurfaceStudio({ category, onLibrary, onApply }) {
     paintPanel = useRef(null),
     paintIntent = useRef(0);
   const [storageError, setStorageError] = useState("");
+  const snapshotRef = useRef(null);
   const importPicker = useRef(null),
     appliedAiJob = useRef(readJson(`surface-ai-applied:${category}`)),
     saveLock = useRef(false),
@@ -625,6 +627,7 @@ export default function SurfaceStudio({ category, onLibrary, onApply }) {
                   />
                 ) : (
                   <SurfacePreview
+                    snapshotRef={snapshotRef}
                     url={preview}
                     roughness={draft.roughness}
                     optics={draft.optics}
@@ -636,6 +639,12 @@ export default function SurfaceStudio({ category, onLibrary, onApply }) {
                   <span className="surface-preview-loading">正在更新材质…</span>
                 )}
               </div>
+              {!tileView && <ImageCompare title="贴图与铺贴效果对照" sources={[preview]} sourceLabel="当前材质贴图"
+                result={() => snapshotRef.current?.()} resultLabel="三维铺贴效果" disabled={previewBusy || !!previewError} />}
+              {draft.base_id.startsWith("source:") && (
+                <ImageCompare title="原始纹理与当前贴图对照" sources={[`/api/materials/sources/${draft.base_id.slice(7)}.png`]}
+                  sourceLabel="原始纹理" result={preview} resultLabel="调整后的材质贴图" disabled={previewBusy || !!previewError} />
+              )}
               <h2>{draft.name || `我的${label}材质`}</h2>
               <small>
                 拖动旋转，滚轮缩放 · 轻量预览，保存使用 2160 像素高清贴图

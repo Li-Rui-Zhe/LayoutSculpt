@@ -9,6 +9,8 @@ import {
   FolderOpen,
   Box,
   Compass,
+  ChevronDown,
+  RotateCcw,
   X,
 } from "lucide-react";
 import { useModels } from "../hooks/useModels.js";
@@ -39,6 +41,8 @@ export default function GenerationForm({
   mode = "model",
   onModeChange,
   onImportModel,
+  overviewName,
+  onOpenOverview,
 }) {
   const whiteModel = mode === "roam";
   const completion = useProgressGate();
@@ -48,7 +52,6 @@ export default function GenerationForm({
     initialModel: replacementJob?.options?.model,
     initialEffort: replacementJob?.options?.reasoning_effort,
   });
-  const modelOptions = useRef(null);
   const picker = useRef(null);
   const backupPicker = useRef(null);
   const submitLock = useRef(false);
@@ -58,23 +61,6 @@ export default function GenerationForm({
   const [file, setFile] = useState(null);
   const [image, setImage] = useState("");
   const [imageInfo, setImageInfo] = useState(null);
-  useEffect(() => {
-    let live = true;
-    setImageInfo(null);
-    if (file)
-      createImageBitmap(file)
-        .then((bitmap) => {
-          if (live)
-            setImageInfo({ width: bitmap.width, height: bitmap.height });
-          bitmap.close();
-        })
-        .catch(() => {
-          if (live) setError("图片无法读取，请选择有效的户型图。");
-        });
-    return () => {
-      live = false;
-    };
-  }, [file]);
   const [name, setName] = useState("");
   const [selectedStyle, setStyle] = useState("natural");
   const style = whiteModel ? "natural" : selectedStyle;
@@ -84,7 +70,8 @@ export default function GenerationForm({
   const [manualReview, setManualReview] = useState(false);
   const [recognitionMode, setRecognitionMode] = useState("precise");
   const [selectedFurnitureMode, setFurnitureMode] = useState("library");
-  const furnitureMode = whiteModel ? "basic" : selectedFurnitureMode;
+  const libraryUnavailable = projects.health?.furniture_library?.available === false;
+  const furnitureMode = whiteModel || libraryUnavailable ? "basic" : selectedFurnitureMode;
   const [busy, setBusy] = useState(false);
   const [importing, setImporting] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -239,11 +226,11 @@ export default function GenerationForm({
     style === "custom" &&
     projects.health &&
     !projects.health.capabilities?.includes("custom_style");
-  const preciseUnsupported =
-    recognitionMode === "precise" &&
-    projects.health &&
-    !projects.health.capabilities?.includes("evidence_recognition");
+  const fastOnly = Array.isArray(projects.health?.capabilities) &&
+    !projects.health.capabilities.includes("evidence_recognition");
+  const effectiveRecognitionMode = fastOnly ? "fast" : recognitionMode;
   useEffect(() => {
+    setImageInfo(null);
     if (!file) {
       setImage("");
       return;
@@ -266,25 +253,21 @@ export default function GenerationForm({
     setName((current) => current || value.name.replace(/\.[^.]+$/, ""));
     setError("");
   };
+  const blockedReason = !file
+    ? "请选择户型图"
+    : models.loading
+      ? "正在读取识图模型"
+      : !models.ready
+        ? `请在${whiteModel ? "识别设置" : "高级设置"}中选择可用的识图模型`
+        : styleUnsupported
+          ? "当前服务暂不支持自定义风格，请更新服务"
+          : style === "custom" && !styleDescription.trim()
+            ? "描述一下你想要的空间风格"
+            : "";
+  const cannotSubmit = busy || clearing || !draftLoaded || Boolean(blockedReason);
   const submit = async (event) => {
     event.preventDefault();
-    if (!file || !models.ready || busy || submitLock.current) return;
-    if (preciseUnsupported) {
-      setError(
-        "精细识别需要更新并重启工作台服务。填写内容已保留，也可以选择快速识别继续。",
-      );
-      return;
-    }
-    if (styleUnsupported) {
-      setError(
-        "当前后端尚未更新，请重启本项目服务后再使用自定义风格；填写内容已保留。",
-      );
-      return;
-    }
-    if (style === "custom" && !styleDescription.trim()) {
-      setError("请填写自定义空间风格。");
-      return;
-    }
+    if (cannotSubmit || submitLock.current) return;
     submitLock.current = true;
     completion.reset();
     setBusy(true);
@@ -294,12 +277,13 @@ export default function GenerationForm({
       for (const [key, value] of Object.entries({
         file,
         name,
+        creation_mode: mode,
         style,
         style_description: style === "custom" ? styleDescription.trim() : "",
         notes,
         collaboration: String(collaboration),
         review_mode: manualReview ? "manual" : "preview",
-        recognition_mode: recognitionMode,
+        recognition_mode: effectiveRecognitionMode,
         model: models.model,
         reasoning_effort: models.effort,
         furniture_mode: furnitureMode,
@@ -319,24 +303,6 @@ export default function GenerationForm({
       setBusy(false);
     }
   };
-  const blockedReason = !file
-    ? "请选择户型图"
-    : models.loading
-      ? "正在检查 AI 接入，请稍候"
-      : !models.ready
-        ? "请在高级设置中选择可用的识图模型"
-        : preciseUnsupported
-          ? "精细识别需要更新工作台，暂可选择快速识别"
-          : styleUnsupported
-            ? "当前服务暂不支持自定义风格，请更新服务"
-            : style === "custom" && !styleDescription.trim()
-              ? "描述一下你想要的空间风格"
-              : furnitureMode === "library" &&
-                  !projects.health?.furniture_library?.available
-                ? "精细家具库尚未就绪，请检查服务或在高级设置中更换方案"
-                : whiteModel
-                  ? "可以生成白模"
-                  : "可以生成 3D 模型";
   const nameField = (
     <div className="field">
       <label htmlFor="task-name">
@@ -354,6 +320,31 @@ export default function GenerationForm({
       />
     </div>
   );
+  const notesField = (
+    <div className="field">
+      <label htmlFor="project-notes">
+        {whiteModel ? "户型备注" : "设计要求"} <small>选填</small>
+      </label>
+      <textarea
+        id="project-notes"
+        value={notes}
+        maxLength={3000}
+        onChange={(e) => setNotes(e.target.value)}
+        placeholder={
+          whiteModel
+            ? "例如：厨房与客厅相通，阳台保留推拉门。"
+            : "例如：保留原图墙体与门窗，客厅使用三人沙发和原木家具。"
+        }
+      />
+    </div>
+  );
+  const modelStatus = models.loading
+    ? "正在检测识图模型…"
+    : !models.ready
+      ? "请选择可用的识图模型"
+      : models.selected?.supports_image === true
+        ? "AI 已就绪 · 自动识别户型"
+        : "已选用配置的模型";
   return (
     <div className="new-task-page" data-mode={mode}>
       {draftError && <p role="alert">{draftError}</p>}
@@ -362,13 +353,24 @@ export default function GenerationForm({
           <h1>新建方案</h1>
         </div>
         <div className="creation-import">
+          <button
+            type="button"
+            className="secondary-button"
+            title={overviewName ? `查看已生成方案：${overviewName}` : "查看内置示例空间"}
+            disabled={busy || clearing || !draftLoaded || projects.loading}
+            onClick={onOpenOverview}
+          >
+            <Box size={16} aria-hidden="true" />
+            {overviewName ? "查看方案俯视图" : "查看示例俯视图"}
+          </button>
           {hasDraft && (
             <button
               type="button"
-              className="text-button"
+              className="text-button clear-draft"
               disabled={busy || clearing || !draftLoaded}
               onClick={clearDraft}
             >
+              <RotateCcw size={14} aria-hidden="true" />
               {clearing ? "正在清空…" : "清空重填"}
             </button>
           )}
@@ -443,7 +445,7 @@ export default function GenerationForm({
       <div className="creation-modes" role="group" aria-label="创建模式">
         {[
           ["model", Box, "自主 3D 模型", "编辑户型、家具和材质"],
-          ["roam", Compass, "真实漫游", "生成写实全景，跨房间浏览"],
+          ["roam", Compass, "真实漫游", "先看漫游白模，可按需生成写实全景"],
         ].map(([id, Icon, title, description]) => (
           <button
             key={id}
@@ -502,7 +504,16 @@ export default function GenerationForm({
             >
               {image ? (
                 <>
-                  <img src={image} alt="待上传的户型图" />
+                  <img
+                    key={image}
+                    src={image}
+                    alt="待上传的户型图"
+                    onLoad={({ currentTarget }) => setImageInfo({
+                      width: currentTarget.naturalWidth,
+                      height: currentTarget.naturalHeight,
+                    })}
+                    onError={() => setError("图片无法预览，请检查原文件。")}
+                  />
                   <span className="replace-image">点击更换户型图</span>
                 </>
               ) : (
@@ -598,9 +609,6 @@ export default function GenerationForm({
             {imageInfo && (
               <p className="field-note" role="status">
                 原图 {imageInfo.width} × {imageInfo.height} 像素
-                {Math.min(imageInfo.width, imageInfo.height) < 800
-                  ? " · 分辨率偏低，建议上传更清晰的原图，重点核对识别后的门窗和尺寸。"
-                  : " · 请确认尺寸文字可辨认、户型边界完整。"}
               </p>
             )}
             <input
@@ -636,7 +644,7 @@ export default function GenerationForm({
                   }
                 }}
               >
-                使用示例户型 ↗
+                使用示例户型
               </button>
             </div>
             {replacementJob && !file && (
@@ -644,10 +652,6 @@ export default function GenerationForm({
                 设计偏好已带入，请选择新的户型图。原任务和原图仍保留。
               </p>
             )}
-            <details className="roam-plan-guide">
-              <summary>查看上传示例</summary>
-              <FloorplanExamples />
-            </details>
             {file && (
               <div className="upload-actions">
                 <button
@@ -669,12 +673,15 @@ export default function GenerationForm({
                 </button>
               </div>
             )}
+            <FloorplanExamples />
             {!whiteModel && nameField}
           </section>
           <section className="generation-options">
-            <div className="section-heading">
-              <h2>{whiteModel ? "漫游设置" : "设计偏好"}</h2>
-            </div>
+            {!whiteModel && (
+              <div className="section-heading">
+                <h2>设计偏好</h2>
+              </div>
+            )}
             <OperationStatus
               active={busy && !completion.completed}
               onIdle={completion.onIdle}
@@ -683,7 +690,19 @@ export default function GenerationForm({
               label={importing ? "正在导入项目" : "正在上传户型并创建任务"}
               detail="提交成功后会进入任务页，请勿重复提交。"
             />
-            {whiteModel && nameField}
+            {whiteModel && (
+              <details className="roam-details">
+                <summary>
+                  漫游名称与备注
+                  <small>
+                    {name.trim() || (notes.trim() ? "已填写备注" : "选填")}
+                  </small>
+                  <ChevronDown size={16} aria-hidden="true" />
+                </summary>
+                {nameField}
+                {notesField}
+              </details>
+            )}
             <div className="field" hidden={whiteModel}>
               <label>
                 空间风格 <small>材质搭配参考</small>
@@ -779,22 +798,7 @@ export default function GenerationForm({
                 </div>
               )}
             </div>
-            <div className="field">
-              <label htmlFor="project-notes">
-                {whiteModel ? "户型备注" : "设计要求"} <small>选填</small>
-              </label>
-              <textarea
-                id="project-notes"
-                value={notes}
-                maxLength={3000}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder={
-                  whiteModel
-                    ? "例如：厨房与客厅相通，阳台保留推拉门。"
-                    : "例如：保留原图墙体与门窗，客厅使用三人沙发和原木家具。"
-                }
-              />
-            </div>
+            {!whiteModel && notesField}
 
             <details className="creation-materials" hidden={whiteModel}>
               <summary>
@@ -854,8 +858,16 @@ export default function GenerationForm({
                 ))}
               </div>
             </details>
-            <details className="model-advanced" ref={modelOptions}>
-              <summary>{whiteModel ? "识别设置" : "高级设置"}</summary>
+            <details
+              className={
+                whiteModel ? "model-advanced roam-details" : "model-advanced"
+              }
+            >
+              <summary>
+                {whiteModel ? "识别设置" : "高级设置"}
+                <small role="status" data-ready={models.ready}>{modelStatus}</small>
+                <ChevronDown size={16} aria-hidden="true" />
+              </summary>
               <ModelFields models={models} />
               <div className="field" hidden={whiteModel}>
                 <label htmlFor="furniture-mode">家具方案</label>
@@ -864,7 +876,7 @@ export default function GenerationForm({
                   value={furnitureMode}
                   onChange={(e) => setFurnitureMode(e.target.value)}
                 >
-                  <option value="library">
+                  <option value="library" disabled={libraryUnavailable}>
                     精细家具 · 实木、织物与软包细节
                   </option>
                   <option value="basic">基础几何 · 快速查看空间布局</option>
@@ -892,12 +904,13 @@ export default function GenerationForm({
                     "先定位墙线，再按疑点细读，耗时较长。",
                   ],
                 ].map(([id, title, description]) => (
-                  <label key={id} data-selected={recognitionMode === id}>
+                  <label key={id} data-selected={effectiveRecognitionMode === id}>
                     <input
                       type="radio"
                       name="recognition-mode"
                       value={id}
-                      checked={recognitionMode === id}
+                      checked={effectiveRecognitionMode === id}
+                      disabled={id === "precise" && fastOnly}
                       onChange={() => setRecognitionMode(id)}
                     />
                     <span>
@@ -907,11 +920,6 @@ export default function GenerationForm({
                   </label>
                 ))}
               </fieldset>
-              {preciseUnsupported && (
-                <p className="field-note" role="status">
-                  当前运行的工作台尚未支持精细识别，请更新并重启服务，或先选择快速识别。
-                </p>
-              )}
               <div
                 className="generation-review-choice"
                 data-selected={manualReview}
@@ -941,36 +949,6 @@ export default function GenerationForm({
                 </p>
               </div>
             </details>
-            <div
-              className="model-capability"
-              data-ready={models.ready}
-              role="status"
-            >
-              <span>
-                {models.loading
-                  ? "正在检测识图模型…"
-                  : models.ready
-                    ? models.selected?.supports_image === true
-                      ? "AI 已就绪 · 自动识别户型"
-                      : "AI 已连接 · 识图能力待确认"
-                    : "当前接入无法识别户型图，请选择可用的识图模型"}
-              </span>
-              <button
-                type="button"
-                className="text-button"
-                onClick={() => {
-                  modelOptions.current.open = true;
-                  modelOptions.current.querySelector("select")?.focus();
-                }}
-              >
-                {models.ready ? "更改" : "设置接入"}
-              </button>
-            </div>
-            {!whiteModel && (
-              <p className="field-note">
-                AI 会处理识别分歧，并在结果中标出仍有疑问的位置。
-              </p>
-            )}
           </section>
         </fieldset>
         {error && (
@@ -978,13 +956,14 @@ export default function GenerationForm({
             {error}
           </div>
         )}
-        {furnitureMode === "library" &&
-          projects.health &&
-          !projects.health.furniture_library?.available && (
-            <div className="form-error">
-              家具库尚未就绪，请使用基础几何方案。
-            </div>
-          )}
+        {((!whiteModel && libraryUnavailable && selectedFurnitureMode === "library") ||
+          (fastOnly && recognitionMode === "precise")) && (
+          <p className="field-note" role="status">
+            {fastOnly && recognitionMode === "precise" && "当前服务支持快速识别，本次将使用快速识别。"}
+            {!whiteModel && libraryUnavailable && selectedFurnitureMode === "library" &&
+              "精细家具库暂不可用，本次将使用基础几何家具。"}
+          </p>
+        )}
         <div className="generation-footer">
           <div className="creation-readiness" role="status">
             <span className="readiness-dot" />
@@ -993,7 +972,7 @@ export default function GenerationForm({
                 ? importing
                   ? "正在导入，请稍候…"
                   : "正在创建，请稍候…"
-                : blockedReason}
+                : blockedReason || (whiteModel ? "可以生成白模" : "可以生成 3D 模型")}
             </span>
           </div>
           <div>
@@ -1008,16 +987,7 @@ export default function GenerationForm({
             <button
               className="primary-button"
               type="submit"
-              disabled={
-                busy ||
-                preciseUnsupported ||
-                styleUnsupported ||
-                !file ||
-                !models.ready ||
-                (style === "custom" && !styleDescription.trim()) ||
-                (furnitureMode === "library" &&
-                  !projects.health?.furniture_library?.available)
-              }
+              disabled={cannotSubmit}
             >
               <InlineProgress
                 active={busy && !completion.completed}

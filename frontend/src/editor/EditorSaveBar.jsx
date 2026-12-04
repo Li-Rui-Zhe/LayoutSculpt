@@ -5,7 +5,6 @@ import { editorSaveStatus, editorPrimaryAction } from "./saveStatus.js";
 export default function EditorSaveBar({
   draft,
   reviewing,
-  job,
   busy,
   name,
   onNameChange,
@@ -56,16 +55,6 @@ export default function EditorSaveBar({
         </span>
         {!action.disabled && !action.preview && (
           <small className="editor-next-step">{action.detail}</small>
-        )}
-        {reviewing && (
-          <a
-            className="text-button"
-            href={job.source_url}
-            target="_blank"
-            rel="noreferrer"
-          >
-            打开原图对照 ↗
-          </a>
         )}
       </div>
       {!reviewing && draft.dirty && (

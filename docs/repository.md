@@ -46,11 +46,11 @@
 - npm / Yarn 锁文件；本项目统一使用 pnpm。
 - 环境文件、账号登录信息和密钥。
 
-`.gitignore` 负责阻止这些本地文件被重新加入。新增对外截图时使用 `docs/images/`，仅放当前产品、有明确说明的图片，不堆积开发截图。
+`.gitignore` 负责阻止这些本地文件被重新加入。根目录的 `.ignore` 给 ripgrep 等搜索工具使用，略过二进制模型和文档动图。已发布的 GIF 和 WebP 仍由 Git 跟踪，录制原始帧和浏览器测试报告在忽略范围内。新增对外截图时使用 `docs/images/`，仅放当前产品、有明确说明的图片，不堆积开发截图。
 
 ### README 展示素材
 
-README 使用轻量 SVG 横幅、六段实机 GIF 与对应 WebP 静态封面。顺序为「空间预览 → 材质搭配 → 家具素材 → 家具创作 → 模型接入 → 户型图转 3D」，统一宽度、章节编号和字幕。接入页保留更高画幅以展示模型和保存按钮。浏览器偏好减少动态效果时展示静态封面。
+README 使用轻量 SVG 横幅、七段实机 GIF 与对应 WebP 静态封面。顺序为「空间预览 → 材质搭配 → 家具素材 → 家具创作 → 模型接入 → 户型图转 3D → 白模与原图对照」，统一宽度、章节编号和字幕。接入页保留更高画幅以展示模型和保存按钮。浏览器偏好减少动态效果时展示静态封面。
 
 空间采用当前「林间光庭」，家具素材组从仓库读取日床、转角桌和烟机的 GLB，家具创作组采用内置玄关柜模板。AI 接入页使用示例模型、`DEMO` 密钥标识和浏览器内存中的演示设置，展示保存与未保存状态。录制使用隔离的任务列表、素材列表与草稿。原始帧、中间文件和检查报告默认保存在 `data/readme-recording/`。
 
@@ -69,6 +69,13 @@ Python 使用项目 `.venv`，Windows 可执行 `.venv\Scripts\python.exe script
 ```sh
 node scripts/review/record_recognition.mjs <报告路径> <案例名>
 python scripts/build_readme_gifs.py recognition
+```
+
+「白模与原图对照」使用仓库的 `public/sample-floorplan.png`。先用这张图完成一个真实漫游任务，再取地址栏中的 `project` 值执行下列命令。录制脚本会核对任务原图，只截取白模画布，草稿写入隔离在浏览器内存中。
+
+```sh
+node scripts/review/record_white_model.mjs <任务ID>
+python scripts/build_readme_gifs.py white-model
 ```
 
 详细用法移至 [设计工作流](design-workflows.md)，相关功能截图放在 `docs/images/` 并由文档引用。日常反馈与可选的私密报告入口见根目录 [SECURITY.md](../SECURITY.md)。

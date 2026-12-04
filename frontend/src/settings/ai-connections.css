@@ -771,6 +771,7 @@
 }
 .ai-provider-card:hover:not(:disabled) {
   background: #f3f7f1;
+  color: var(--hover-on-light);
 }
 .ai-provider-card[aria-pressed="true"] {
   border-color: #a2bca5;
@@ -904,6 +905,7 @@
 }
 .ai-model-test-button:hover:not(:disabled) {
   background: #edf4eb;
+  color: var(--hover-on-light);
 }
 .ai-model-test-status {
   grid-column: 1 / -1;

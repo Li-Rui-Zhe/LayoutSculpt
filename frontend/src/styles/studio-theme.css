@@ -2,7 +2,7 @@
    组件保留布局规则；这里统一导航、字阶、操作层级与工作台表面。 */
 :root {
   --studio-ink: #243d35;
-  --studio-muted: #69766f;
+  --studio-muted: #5e6c63;
   --studio-paper: #f5f4ef;
   --studio-line: #e2e5dd;
   --studio-green: #244e40;
@@ -126,6 +126,7 @@
   width: var(--studio-nav-width);
   padding: 17px 8px;
   gap: 9px;
+  overflow-x: hidden;
   overflow-y: auto;
   background: #213f34;
   border-right: 0;
@@ -133,6 +134,8 @@
 .studio-shell .navigation-strip button {
   position: relative;
   width: 66px;
+  max-width: 100%;
+  min-width: 0;
   min-height: 64px;
   border-radius: 12px;
   color: #bfcdc3;
@@ -174,6 +177,33 @@
 .studio-shell .task-card {
   border-radius: 10px;
   background: #f7f8f3;
+}
+.task-mode-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  padding: 3px;
+  margin-bottom: 8px;
+  background: #eff2ec;
+  border-radius: 8px;
+}
+.task-mode-tabs button { padding: 6px 2px; border-radius: 5px; color: #395547; }
+.task-mode-tabs button:hover { color: #183e31; background: #e0e9df; }
+.task-mode-tabs button[aria-pressed="true"] { color: white; background: #315c49; }
+.task-type {
+  margin-inline: auto 6px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  color: #475950;
+  background: #e6ebe5;
+}
+.task-type[data-mode="roam"] { color: #295575; background: #dfedf5; }
+.task-type[data-mode="model"] { color: #28543d; background: #deeddf; }
+.studio-shell .task-card:hover:not(:disabled) {
+  background: #eef3ec;
+  color: var(--hover-on-light);
+  border-color: #b4c7b9;
 }
 .studio-shell .task-card.selected {
   border-color: #92ad99;
@@ -303,22 +333,34 @@
   background: #fffefa;
   box-shadow: 0 -3px 12px #243d3505;
 }
-.studio-shell .editor-plan-tools {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  flex: none;
-  margin-bottom: 10px;
+.manual-editor .rotation-presets button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  border-radius: 6px;
+  padding-inline: 2px;
+  white-space: nowrap;
+  background: #eef3ed;
+  border-color: #bdcfc0;
+  color: #294438;
+  font-variant-numeric: tabular-nums;
 }
-.studio-shell .editor-plan-tools .editor-tools-disclosure {
-  margin: 0;
+@media (hover: hover) {
+  .manual-editor .rotation-presets button:hover:not(:disabled) {
+    color: #193e2e;
+    background: #e1ecdf;
+    border-color: #819e87;
+  }
+
 }
-.studio-shell .editor-plan-tools .editor-tools-disclosure[open],
-.studio-shell .editor-plan-tools .edit-drawing-bar {
-  grid-column: 1 / -1;
+.manual-editor .rotation-presets button:active:not(:disabled) {
+  color: white;
+  background: #254d3c;
 }
-.studio-shell .editor-plan-tools .edit-drawing-bar {
-  order: 1;
+.manual-editor .rotation-presets button:focus-visible {
+  outline: 2px solid #34644f;
+  outline-offset: 2px;
 }
 .studio-shell .manual-editor .edit-object-list button {
   padding: 10px 9px;
@@ -381,8 +423,7 @@
   display: none;
 }
 .studio-shell .new-task-page {
-  padding: 8px 8px 24px;
-  max-width: 1380px;
+  padding: 8px 0 24px;
 }
 .studio-eyebrow {
   display: block;
@@ -425,35 +466,12 @@
   background: var(--studio-green);
   border: 0;
 }
-.studio-shell .new-task-page[data-mode="roam"] {
-  max-width: 1120px;
-}
 .studio-shell .new-task-page[data-mode="roam"] .page-heading {
   padding-bottom: 16px;
   gap: 10px;
 }
-.studio-shell .new-task-page[data-mode="roam"] .upload-drop {
-  height: clamp(186px, 26vw, 232px);
-  gap: 8px;
-}
-.studio-shell .new-task-page[data-mode="roam"] .upload-plan-art {
-  height: 94px;
-  width: auto;
-}
 .studio-shell .new-task-page[data-mode="roam"] .upload-drop > img {
   object-fit: contain;
-}
-.studio-shell .new-task-page[data-mode="roam"] .generation-options > .field {
-  margin-bottom: 14px;
-}
-.studio-shell .new-task-page[data-mode="roam"] .roam-plan-guide {
-  margin-top: 12px;
-  color: var(--studio-muted);
-  font-size: 13px;
-}
-.studio-shell .new-task-page[data-mode="roam"] .roam-plan-guide > summary {
-  cursor: pointer;
-  color: var(--studio-green);
 }
 
 /* 素材库：提高缩略图与名称的可读性，选中状态保持稳定。 */
@@ -657,10 +675,6 @@
   .studio-shell .new-task-page {
     padding: 8px 2px 16px;
   }
-  .studio-shell .editor-plan-tools {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 6px;
-  }
   .studio-shell .new-task-page .page-heading {
     padding-bottom: 18px;
   }
@@ -742,12 +756,6 @@
   margin: 3px auto;
   border-top: 1px solid #ffffff30;
 }
-.studio-shell .new-task-page,
-.studio-shell .new-task-page[data-mode="roam"] {
-  width: 100%;
-  max-width: 1080px;
-  margin-inline: auto;
-}
 .studio-shell .new-task-page .page-heading {
   padding-bottom: 12px;
 }
@@ -786,13 +794,92 @@
 .studio-shell .new-task-page .upload-drop {
   height: clamp(186px, 26vw, 232px);
 }
-.roam-plan-guide {
-  margin: 12px 0;
-  font-size: 13px;
-  color: var(--studio-green);
+.new-task-page[data-mode="roam"] .generation-fields {
+  grid-template-columns: minmax(0, 1fr);
 }
-.roam-plan-guide summary {
+.new-task-page[data-mode="roam"] .upload-card {
+  padding: 18px clamp(16px, 3vw, 28px) 12px;
+  border: 0;
+}
+.new-task-page[data-mode="roam"] .section-heading,
+.new-task-page[data-mode="roam"] .file-caption {
+  margin-bottom: 8px;
+}
+.studio-shell .new-task-page[data-mode="roam"] .upload-drop:not(.has-image) {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-content: center;
+  gap: 4px clamp(8px, 3vw, 32px);
+  height: auto;
+  min-height: 122px;
+}
+.new-task-page[data-mode="roam"] .upload-plan-art {
+  width: clamp(74px, 14vw, 142px);
+  height: auto;
+  grid-row: span 2;
+}
+.studio-shell .new-task-page[data-mode="roam"] .upload-drop.has-image {
+  height: 156px;
+}
+@media (min-width: 801px) {
+  .new-task-page[data-mode="roam"] .upload-card:has(.has-image) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+    align-items: start;
+    column-gap: 24px;
+  }
+  .new-task-page[data-mode="roam"] .upload-card:has(.has-image)
+    > :is(.section-heading, .floorplan-examples) {
+    grid-column: 1 / -1;
+  }
+  .new-task-page[data-mode="roam"] .upload-drop.has-image {
+    grid-row: 2 / span 3;
+  }
+  .new-task-page[data-mode="roam"]
+    .upload-card:has(.has-image)
+    > :is(.field-note, .file-caption, .upload-actions) {
+    grid-column: 2;
+    margin-block: 4px;
+  }
+}
+.studio-shell .new-task-page[data-mode="roam"] .generation-options {
+  padding: 0 clamp(16px, 3vw, 28px);
+}
+.studio-shell .new-task-page .roam-details {
+  border-top: 1px solid var(--studio-line);
+}
+.studio-shell .new-task-page .roam-details > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  padding-block: 8px;
+  color: var(--studio-ink);
+  font-size: 14px;
   cursor: pointer;
+  list-style: none;
+}
+.roam-details > summary::-webkit-details-marker {
+  display: none;
+}
+.roam-details > summary small {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: right;
+  color: var(--studio-muted);
+  font-size: 12px;
+}
+.roam-details > summary small[data-ready="false"] {
+  color: #805a28;
+}
+.roam-details[open] > summary svg {
+  transform: rotate(180deg);
+}
+.roam-details[open] {
+  padding-bottom: 12px;
 }
 @media (max-width: 620px) {
   .creation-modes button {

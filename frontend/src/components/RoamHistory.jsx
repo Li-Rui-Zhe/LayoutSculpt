@@ -26,7 +26,8 @@ function buildTasks(jobs, records, project) {
     .filter(
       (job) =>
         !job.archived &&
-        (job.options?.furniture_mode === "basic" ||
+        (job.options?.creation_mode === "roam" ||
+          (!job.options?.creation_mode && job.options?.furniture_mode === "basic") ||
           byProject.has(job.id) ||
           job.id === project.id),
     )

@@ -28,6 +28,7 @@
 .editor-architecture-grid button:hover {
   background: #eaf2e9;
   border-color: #83a48c;
+  color: var(--hover-on-light);
 }
 .editor-architecture-grid button:focus-visible {
   outline: 2px solid #448365;

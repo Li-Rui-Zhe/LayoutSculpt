@@ -6,6 +6,7 @@
 /uploads/
 /exports/
 /screenshots/
+/tmp/
 
 # Local floor plan inference runtimes and model weights
 /floorplan-model/
@@ -20,6 +21,7 @@
 node_modules/
 /dist/
 .venv/
+/.venv-*/
 venv/
 .pnpm-store/
 .vite/
@@ -39,6 +41,8 @@ __pycache__/
 htmlcov/
 coverage/
 playwright-report/
+blob-report/
+/playwright/.cache/
 test-results/
 
 # Environment and local authentication; only the example is public

@@ -1,3 +1,5 @@
+import { ComparisonButton, ReferencePlan } from "./InlineComparison.jsx";
+import ImageCompare from "./ImageCompare.jsx";
 import OperationStatus from "./OperationStatus.jsx";
 import TaskProgress from "./TaskProgress.jsx";
 import InitialPreviewStatus from "./InitialPreviewStatus.jsx";
@@ -215,9 +217,9 @@ export default function TaskWorkspace({
   onInteriorView,
   interiorViewRequest,
   onInteriorViewRequestConsumed,
-  modelImport,
+  imported,
   onImportModel,
-  onModelImported,
+  onClearImport,
   diyMode = null,
   onExitDiy,
   onDiyModeChange,
@@ -228,6 +230,7 @@ export default function TaskWorkspace({
   const [rooms, setRooms] = useState([]);
   const [roomView, setRoomView] = useUrlContext("room", "", active);
   const [roomIsolated, setRoomIsolated] = useState(false);
+  const [comparePlan, setComparePlan] = useState(false);
   const [showOverlay, setShowOverlay] = useState(false);
   const [tour, setTour] = useState(null);
   const [savedCamera, setSavedCamera] = useState(() => {
@@ -347,17 +350,11 @@ export default function TaskWorkspace({
   const [captureError, setCaptureError] = useState("");
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState("");
-  const [imported, setImported] = useState(null);
   useEffect(() => {
-    if (!active || !modelImport) return;
+    if (!imported) return;
     setModelError("");
-    setImported({
-      url: URL.createObjectURL(modelImport),
-      name: modelImport.name,
-    });
     setTab("design");
-    onModelImported();
-  }, [active, modelImport, onModelImported, setTab]);
+  }, [imported, setTab]);
   const [notice, setNotice] = useState("");
   const [improving, setImproving] = useState(false);
   const [retrying, setRetrying] = useState(false);
@@ -451,6 +448,16 @@ export default function TaskWorkspace({
     setView(top ? "top" : "perspective");
     viewer.current?.reset(top);
   };
+  const selectRoom = (roomId) => {
+    setTab("design");
+    if (!roomId) {
+      reset();
+      return;
+    }
+    if (roomIsolated) viewer.current?.isolateRoom(roomId);
+    setRoomView(roomId);
+    viewer.current?.focusRoom(roomId, false);
+  };
   const selectMaterial = (material, category) =>
     update((s) =>
       materialSelection(
@@ -511,12 +518,6 @@ export default function TaskWorkspace({
       setNotice("当前视角无法截图，请等模型加载完成后重试。");
     }
   };
-  useEffect(
-    () => () => {
-      if (imported?.url) URL.revokeObjectURL(imported.url);
-    },
-    [imported],
-  );
   useEffect(() => {
     if (!notice) return;
     const timer = setTimeout(() => setNotice(""), 3000);
@@ -707,7 +708,7 @@ export default function TaskWorkspace({
           <div
             className={`work-surface ${tab === "design" ? "canvas-surface" : ""} ${tour ? "tour-active" : ""}`}
           >
-            <div className="design-panel" hidden={tab !== "design"}>
+            <div className="design-panel" data-compare={comparePlan && !!job?.source_url && !tour} hidden={tab !== "design"}>
               <OperationStatus
                 active={
                   hasModel || initialModel ? loading : !terminal(job?.status)
@@ -799,6 +800,7 @@ export default function TaskWorkspace({
                     <div className="canvas-controls">
                       <div>
                         <button
+                          aria-pressed={view === "perspective"}
                           className={view === "perspective" ? "active" : ""}
                           onClick={() => reset()}
                         >
@@ -806,6 +808,7 @@ export default function TaskWorkspace({
                           三维
                         </button>
                         <button
+                          aria-pressed={view === "top"}
                           className={view === "top" ? "active" : ""}
                           onClick={() => reset(true)}
                         >
@@ -862,6 +865,10 @@ export default function TaskWorkspace({
                       </div>
                       {settings.cutaway && <CutawayHint />}
                     </div>
+                    {job?.source_url && (
+                      <ComparisonButton label="原图与三维对照" active={comparePlan}
+                        onClick={() => setComparePlan(!comparePlan)} />
+                    )}
                     <div className="canvas-toolbar">
                       <EnvironmentPicker
                         value={state.preset}
@@ -910,6 +917,7 @@ export default function TaskWorkspace({
                       />
                     </div>
                   </div>
+                  {comparePlan && job?.source_url && !tour && <ReferencePlan key={job.source_url} src={job.source_url} />}
                   <div className="room-view-tools">
                     <button
                       className="tour-entry"
@@ -976,7 +984,7 @@ export default function TaskWorkspace({
                         onClick={() => {
                           setModelError("");
                           setTab(job ? "source" : "design");
-                          if (!job) setImported(null);
+                          if (!job) onClearImport();
                         }}
                       >
                         {" "}
@@ -1070,6 +1078,7 @@ export default function TaskWorkspace({
                     </button>
                   </div>
                 )}
+                {job.status === "succeeded" && <ImageCompare title="原图与平面成果对照" sources={[job.source_url]} sourceLabel="上传的户型图" result={`/api/jobs/${job.id}/drawing/svg`} resultLabel="生成的平面图" />}
                 {canViewOverlay && showOverlay ? (
                   <SourceOverlay key={job.id} job={job} />
                 ) : (
@@ -1122,7 +1131,9 @@ export default function TaskWorkspace({
                 ? job.status === "succeeded"
                   ? "任务与成果已保存到本机"
                   : "任务与原图已保存到本机"
-                : "示例空间 · 自由探索"}
+                : imported
+                  ? "本地模型 · 仅在当前页面预览"
+                  : "示例空间 · 自由探索"}
             </span>
             <span>
               {job ? `独立工作区 · ${id.slice(0, 8)}` : "Three.js 实时渲染"}
@@ -1130,7 +1141,7 @@ export default function TaskWorkspace({
           </div>
         </div>
         <WorkspaceSidebar
-          label="自主 3D 侧栏"
+          label="三维工作区侧栏"
           className="inspector"
           id={`inspector-${id}`}
           hidden={!inspectorVisible}
@@ -1149,22 +1160,23 @@ export default function TaskWorkspace({
 
             <button
               className={panel === "overview" ? "active" : ""}
+              aria-pressed={panel === "overview"}
               onClick={() => setPanel("overview")}
             >
               概览
             </button>
             <button
               className={panel === "design" ? "active" : ""}
+              aria-pressed={panel === "design"}
               onClick={() => setPanel("design")}
             >
-              <SlidersHorizontal size={14} />
               外观
             </button>
             <button
               className={panel === "task" ? "active" : ""}
+              aria-pressed={panel === "task"}
               onClick={() => setPanel("task")}
             >
-              <ListChecks size={14} />
               任务
             </button>
             <button
@@ -1184,30 +1196,26 @@ export default function TaskWorkspace({
           >
             {panel === "rooms" ? (
               <section className="model-room-panel" aria-label="三维房间">
-                <h2>房间</h2>
+                <div className="room-panel-heading">
+                  <h2>房间</h2>
+                  {rooms.length > 0 && <span>{rooms.length} 个</span>}
+                </div>
                 {rooms.length > 0 ? (
                   <>
-                    <select
-                      aria-label="定位房间"
-                      value={roomView}
-                      onChange={(e) => {
-                        setTab("design");
-                        if (roomIsolated)
-                          viewer.current?.isolateRoom(e.target.value || null);
-                        if (!e.target.value) setRoomIsolated(false);
-                        setRoomView(e.target.value);
-                        if (e.target.value)
-                          viewer.current?.focusRoom(e.target.value, false);
-                        else reset();
-                      }}
-                    >
-                      <option value="">全屋视角</option>
-                      {rooms.map((r) => (
-                        <option key={r.id} value={r.id}>
-                          {r.name}
-                        </option>
+                    <div className="room-views" role="radiogroup" aria-label="定位房间">
+                      {[{ id: "", name: "全屋视角" }, ...rooms].map((room) => (
+                        <label key={room.id} className="room-view-option">
+                          <span>{room.name}</span>
+                          <input
+                            type="radio"
+                            name={`room-view-${id}`}
+                            value={room.id}
+                            checked={roomView === room.id}
+                            onChange={() => selectRoom(room.id)}
+                          />
+                        </label>
                       ))}
-                    </select>
+                    </div>
                     <button
                       hidden={!roomView}
                       disabled={loading}
@@ -1393,7 +1401,11 @@ export default function TaskWorkspace({
                   </div>
                 )}
                 <p className="overview-footnote">
-                  {job ? "当前任务与成果保存在本机" : "示例空间可自由探索"}
+                  {job
+                    ? "当前任务与成果保存在本机"
+                    : imported
+                      ? "正在预览本地 GLB 文件"
+                      : "示例空间可自由探索"}
                 </p>
               </div>
             ) : panel === "design" ? (

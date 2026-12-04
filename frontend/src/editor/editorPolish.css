@@ -69,6 +69,7 @@
 }
 .manual-editor .edit-history > button:hover:not(:disabled) {
   background: #f0f4ef;
+  color: var(--hover-on-light);
 }
 .manual-editor .edit-history .editor-return {
   display: inline-flex;

@@ -172,7 +172,7 @@ export default function AssetLibrary({
   const inspector = useRef(null);
   const choose = (id) => {
     setSelectedId(id);
-    if (window.matchMedia("(max-width: 900px)").matches)
+    if (window.matchMedia("(max-width: 1100px)").matches)
       inspector.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     else inspector.current?.scrollTo({ top: 0, behavior: "smooth" });
   };

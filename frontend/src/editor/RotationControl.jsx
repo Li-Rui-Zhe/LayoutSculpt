@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { RotateCcw, RotateCw } from "lucide-react";
 import NumberField from "./NumberField.jsx";
 import { normalizeRotation } from "./geometry.js";
 
@@ -50,7 +51,8 @@ export default function RotationControl({
             aria-label={`${delta < 0 ? "向左" : "向右"}旋转 ${Math.abs(delta)} 度`}
             onClick={() => onChange(value + delta)}
           >
-            {delta < 0 ? "↶" : "↷"} {Math.abs(delta)}°
+            {delta < 0 ? <RotateCcw size={13} aria-hidden="true" /> : <RotateCw size={13} aria-hidden="true" />}
+            {Math.abs(delta)}°
           </button>
         ))}
       </div>

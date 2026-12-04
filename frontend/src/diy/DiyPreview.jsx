@@ -1,6 +1,6 @@
 import OperationStatus from "../components/OperationStatus.jsx";
 import ContextRecovery from "../viewer/ContextRecovery.jsx";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useImperativeHandle, useRef, useState } from "react";
 import * as THREE from "three";
 import { interactionQuality } from "../viewer/interactionQuality.js";
 import {
@@ -165,10 +165,17 @@ export default function DiyPreview({
   retainPrevious = false,
   loadRevision = 0,
   defaultGrid = true,
+  snapshotRef,
 }) {
   const host = useRef(null),
     runtime = useRef(null),
     callbacks = useRef({ onSelect, onInfo, onObjectSelect, onTransform });
+  useImperativeHandle(snapshotRef, () => () => {
+    const rt = runtime.current;
+    if (!rt?.group.children.length) return null;
+    rt.renderer.render(rt.scene, rt.camera);
+    return rt.renderer.domElement.toDataURL("image/png");
+  }, []);
   callbacks.current = {
     onSelect,
     onInfo,

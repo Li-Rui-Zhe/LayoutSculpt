@@ -97,6 +97,7 @@ def install_delivery_routes(app, store, settings):
 
         def pack():
             output = SpooledTemporaryFile(max_size=8 * 1024 * 1024)
+            mode = job["options"].get("creation_mode")
             with PortableArchive(output) as archive:
                 for filename in [
                     "model.glb",
@@ -108,7 +109,10 @@ def install_delivery_routes(app, store, settings):
                     "source.png",
                 ]:
                     path = settings.workspace(job_id.hex) / filename
-                    if path.is_file():
+                    if filename == "layout.json" and mode and mode != data.get("creation_mode"):
+                        # A legacy task can be classified after its model was built.
+                        archive.writestr(filename, json.dumps({**data, "creation_mode": mode}, ensure_ascii=False))
+                    elif path.is_file():
                         archive.write(path, filename)
                 for item in [*data.get("furniture", []), *data.get("presentation_layers", [])]:
                     if (item.get("asset_id") or "").startswith("snapshot:"):

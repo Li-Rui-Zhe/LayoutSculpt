@@ -52,7 +52,7 @@ export default function EnvironmentPicker({
           onClick={() => setOpen(!open)}
         >
           <Icon size={15} />
-          <span>环境 · {selected.name}</span>
+          <span><span className="environment-prefix">环境 · </span>{selected.name}</span>
           <ChevronDown size={12} />
         </button>
       )}

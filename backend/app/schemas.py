@@ -436,6 +436,7 @@ class CustomStyleFurnishing(Furnishing):
 
 
 class JobOptions(StrictModel):
+    creation_mode: Literal["model", "roam"] | None = None
     style: Literal["natural", "cream", "modern", "custom"] = "natural"
     style_description: str = Field(default="", max_length=1000)
     render_style: Literal["natural", "cream", "modern"] | None = None

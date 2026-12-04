@@ -1,3 +1,4 @@
+import ImageCompare from "./ImageCompare.jsx";
 import { useState } from "react";
 import {
   Archive,
@@ -222,6 +223,7 @@ export default function InteriorImageGallery({
               </figure>
             )}
           </div>
+          <ImageCompare title="放大对照" sources={[selected.view_url]} sourceLabel="生成时的三维底图" result={selected.image_url} resultLabel="保存的效果图" />
           {exteriorLabel(selected.context) && (
             <p className="interior-gallery-prompt">
               窗外景色 · {exteriorLabel(selected.context)}

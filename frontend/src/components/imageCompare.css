@@ -1,0 +1,57 @@
+.image-compare-dialog {
+  width: min(1120px, 96vw);
+  max-width: 96vw;
+  max-height: 92vh;
+  overflow: auto;
+  padding: 16px;
+  color: #244438;
+  border: 1px solid #cad6cb;
+  border-radius: 12px;
+  background: #fffefa;
+}
+.image-compare-dialog::backdrop {
+  background: #152a23a6;
+}
+.image-compare-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+.image-compare-pair[data-expanded="true"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.image-compare-pair figure {
+  min-width: 0;
+  margin: 0;
+}
+.image-compare-pair figcaption {
+  padding: 6px 0;
+  font-weight: 600;
+}
+.image-compare-pair button {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 1px solid #d5dfd4;
+  border-radius: 6px;
+  overflow: auto;
+  cursor: zoom-in;
+  background: #eef2ec;
+}
+.image-compare-pair img {
+  display: block;
+  width: 100%;
+  height: min(54vh, 40vw);
+  object-fit: contain;
+}
+.image-compare-pair .is-large {
+  max-height: 67vh;
+  cursor: zoom-out;
+}
+.image-compare-pair .is-large img {
+  width: auto;
+  min-width: 100%;
+  max-width: none;
+  height: auto;
+}

@@ -152,23 +152,54 @@
   font-size: 11px;
   line-height: 1.7;
 }
-.editor-tools-disclosure {
-  flex: none;
-  margin: 0 0 8px;
-  font-size: 12px;
-  border: 1px solid #dce5de;
-  border-radius: 8px;
+.manual-editor .plan-compare-toggle[aria-pressed="true"] {
+  background: #315c49;
+  color: #fff;
+}
+.manual-editor .comparing-source {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+}
+.comparing-source .plan-source-pane {
+  grid-area: 1 / 1 / 3 / 2;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  border-right: 1px solid #c7d3c9;
   background: #fff;
 }
-.editor-tools-disclosure > summary {
-  cursor: pointer;
-  padding: 9px 12px;
-  color: #5d7165;
-}
-.editor-tools-disclosure .edit-intro {
+.plan-source-pane figcaption,
+.comparing-source .plan-sheet-head {
+  padding: 8px 10px;
   margin: 0;
-  padding: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #345542;
+  background: #f3f6ef;
+  border-bottom: 1px solid #d6ded3;
 }
+.plan-source-pane img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.plan-source-pane p {
+  place-self: center;
+  color: #546659;
+}
+.comparing-source .plan-sheet-head { grid-area: 1 / 2; }
+.comparing-source .plan-sheet-head small { display: none; }
+.comparing-source > svg { grid-area: 2 / 2; }
+.manual-editor .comparing-source .plan-navigation {
+  grid-area: 3 / 1 / 4 / -1;
+  position: static;
+  justify-content: flex-end;
+  padding: 4px 8px;
+}
+.comparing-source .plan-legend { grid-area: 4 / 1 / 5 / -1; }
 .manual-editor .scene-editor-canvas {
   padding: 0;
   background: #edf1eb;
@@ -267,6 +298,7 @@
 }
 .scene-rendering-note button:hover {
   background: #e7eee2;
+  color: var(--hover-on-light);
 }
 .scene-rendering-note button:focus-visible {
   outline: 2px solid #5b8a6d;

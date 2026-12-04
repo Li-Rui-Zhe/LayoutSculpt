@@ -765,3 +765,19 @@ def test_local_geometry_hints_reach_the_detailed_reader_without_biasing_the_audi
         assert "local_outline_checks" not in audit["prompt"]
         assert len(detailed["reference_images"]) <= 3
         assert audit["reference_images"][0].name.startswith("independent-audit")
+
+
+def test_estimated_scale_uses_consistent_distinct_doors_only_without_dimensions():
+    source = evidence()
+    from backend.app.source_evidence import ImageOpening
+    doors = [ImageOpening(kind="door", a=[x, 10], b=[x + 9, 10], certainty="clear")
+             for x in (25, 65, 120)]
+    source.openings_px = doors
+    assert alignment_from_evidence(source, (200, 150))["meters_per_pixel"] == pytest.approx(.05)
+    source.dimensions = []
+    scale = alignment_from_evidence(source, (200, 150))
+    assert scale["meters_per_pixel"] * 9 == pytest.approx(.85)
+    assert scale["scale_uncertain"] and scale["scale_basis"]["anchor_count"] == 0
+    for insufficient in ([doors[0]] * 3, [o.model_copy(update={"certainty": "uncertain"}) for o in doors]):
+        source.openings_px = insufficient
+        assert alignment_from_evidence(source, (200, 150))["scale_basis"]["method"] == "estimated_long_edge_10m"

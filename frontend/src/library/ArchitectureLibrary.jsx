@@ -165,7 +165,7 @@ export default function ArchitectureLibrary({
     setOffset("auto");
     setReplaceKey("");
     setApplyError("");
-    if (matchMedia("(max-width: 900px)").matches)
+    if (matchMedia("(max-width: 1100px)").matches)
       inspector.current?.scrollIntoView({ block: "start", behavior: "smooth" });
   };
   const apply = async () => {

@@ -866,6 +866,7 @@ dialog.workspace-help[open] {
 }
 .rotation-compact .rotation-presets button:hover {
   background: #dfefe4;
+  color: var(--hover-on-light);
 }
 .rotation-compact .rotation-slider {
   flex: 1;

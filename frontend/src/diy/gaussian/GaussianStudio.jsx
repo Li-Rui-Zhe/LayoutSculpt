@@ -1,3 +1,4 @@
+import ImageCompare from "../../components/ImageCompare.jsx";
 import { useEffect, useRef, useState } from "react";
 import {
   Scan,
@@ -36,6 +37,7 @@ export default function GaussianStudio({ onLibrary }) {
   const [feedback, setFeedback] = useState("");
   const [otherVersion, setOtherVersion] = useState(null);
   const [showingNew, setShowingNew] = useState(false);
+  const snapshotRef = useRef(null);
   const upload = useRef(null),
     photos = useRef(null),
     active = useRef(null);
@@ -298,7 +300,7 @@ export default function GaussianStudio({ onLibrary }) {
       <div className="gs-layout">
         <div className="gs-workbench">
           {asset ? (
-            <GaussianPreview asset={asset} settings={settings} />
+            <GaussianPreview asset={asset} settings={settings} snapshotRef={snapshotRef} />
           ) : (
             <div className="gs-stage gs-empty">
               <Scan size={36} />
@@ -313,6 +315,8 @@ export default function GaussianStudio({ onLibrary }) {
                 : ""}
             </small>
           </div>
+          <ImageCompare title="环拍照片与重建对照" sources={capture?.photos} sourceLabel="环拍参考照片"
+            result={() => snapshotRef.current?.()} resultLabel="当前高斯重建视角" />
           <div className="gs-controls" role="group" aria-label="家具尺寸与朝向">
             <label>
               模型高度（米）

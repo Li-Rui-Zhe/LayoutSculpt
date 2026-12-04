@@ -1,4 +1,4 @@
-import { launchReviewBrowser } from "./browser.mjs";
+import { launchReviewBrowser, openInspector } from "./browser.mjs";
 import { expect } from "@playwright/test";
 import { mkdir, writeFile, readFile } from "node:fs/promises";
 const showcase = JSON.parse(await readFile(new URL("../../frontend/src/showcase.json", import.meta.url), "utf8"));
@@ -31,6 +31,7 @@ try {
   await expect(canvas).toBeVisible({ timeout: 120000 });
   await expect(canvas).toHaveAttribute("data-model-url", new RegExp(showcase.model_url.replaceAll(".", "\\.")));
   await expect(page.locator(".canvas-loading")).toHaveCount(0, { timeout: 120000 });
+  await openInspector(page, "概览");
   await expect(page.getByRole("heading", { name: showcase.title.split(" · ")[0], exact: true })).toBeVisible();
   await expect(page.locator(".overview-stats strong").nth(0)).toHaveText(`${showcase.area}㎡`);
   await expect(page.locator(".overview-stats strong").nth(1)).toHaveText(String(showcase.room_count));
@@ -51,12 +52,26 @@ try {
   await page.getByRole("button", { name: "切换到晴天", exact: true }).click();
   await page.waitForTimeout(900);
   await page.screenshot({ path: `${output}/desktop.png` });
-  for (const room of ["terrace", "living", "bedroom"]) {
-    await page.getByRole("combobox", { name: "定位房间" }).selectOption(room);
+  await openInspector(page, "房间");
+  const views = page.getByRole("radiogroup", { name: "定位房间" });
+  await expect(views.getByRole("radio")).toHaveCount(showcase.room_count + 1);
+  const tabLines = await page.locator(".inspector-tabs button[aria-pressed]").evaluateAll(
+    (buttons) => buttons.map((button) => {
+      const label = [...button.childNodes].find(
+        (node) => node.nodeType === Node.TEXT_NODE && node.textContent.trim(),
+      );
+      const range = document.createRange();
+      range.selectNodeContents(label);
+      return range.getClientRects().length;
+    }),
+  );
+  expect(tabLines).toEqual([1, 1, 1, 1]);
+  for (const [room, name] of [["terrace", "花园露台"], ["living", "客厅"], ["bedroom", "主卧"]]) {
+    await views.getByRole("radio", { name, exact: true }).check();
     await page.waitForTimeout(800);
     await canvas.screenshot({ path: `${output}/detail-${room}.png` });
   }
-  await page.getByRole("combobox", { name: "定位房间" }).selectOption("");
+  await views.getByRole("radio", { name: "全屋视角", exact: true }).check();
   checks.push("露台、客厅、主卧可以定位近看，复查家具支撑与摆放");
   await page.getByRole("button", { name: "完整墙体", exact: true }).click();
   await expect(canvas).toHaveAttribute("data-wall-view", "full");

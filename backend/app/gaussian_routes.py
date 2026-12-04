@@ -39,7 +39,7 @@ async def reconstruct_locally(root, strategy):
         stderr=asyncio.subprocess.DEVNULL,
     )
     try:
-        async with asyncio.timeout(240):
+        async with asyncio.timeout(480):
             code = await process.wait()
     finally:
         if process.returncode is None:

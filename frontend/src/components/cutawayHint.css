@@ -16,7 +16,10 @@
 }
 .cutaway-hint summary::-webkit-details-marker { display: none; }
 .cutaway-hint summary:hover,
-.cutaway-hint summary:focus-visible { background: #edf2ee; }
+.cutaway-hint summary:focus-visible {
+  background: #edf2ee;
+  color: var(--hover-on-light);
+}
 .cutaway-hint summary:focus-visible { outline: 2px solid #34634e; }
 .cutaway-hint p {
   position: absolute;

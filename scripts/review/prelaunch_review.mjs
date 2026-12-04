@@ -17,7 +17,17 @@ try {
       modelRequests.push(request.url());
   });
   await roam.goto(`${base}/#new-model`);
-  await expect(roam.getByText("高级设置", { exact: true })).toBeVisible();
+  await expect(roam.locator("summary").filter({ hasText: "高级设置" })).toBeVisible();
+  await expect(roam.getByRole("button", { name: /查看.*俯视图/ })).toBeVisible();
+  await roam.getByRole("button", { name: /真实漫游.*生成写实全景/ }).click();
+  const roamOptions = roam
+    .locator("summary")
+    .filter({ hasText: "漫游名称与备注" });
+  await expect(roam.getByLabel("漫游名称")).toBeHidden();
+  await roamOptions.click();
+  await expect(roam.getByLabel("漫游名称")).toBeVisible();
+  await roamOptions.click();
+  await expect(roam.getByRole("button", { name: "打开示例空间" })).toBeVisible();
   await expect(roam.locator("#viewport canvas")).toHaveCount(0);
   expect(modelRequests).toHaveLength(0);
   await roam.goto(`${base}/#roam`);
@@ -31,6 +41,14 @@ try {
     await expect(room).toHaveAttribute("aria-pressed", "true");
     await expect(resetView).toBeVisible({ timeout: 60000 });
   }
+  await roam.getByRole("button", { name: "整屋俯视", exact: true }).click();
+  await expect(
+    roam.getByRole("region", { name: "整屋白模俯视" }).locator("canvas"),
+  ).toBeVisible();
+  await roam.getByRole("button", { name: "垂直俯视" }).click();
+  await roam.getByRole("button", { name: "立体鸟瞰" }).click();
+  await roam.getByRole("button", { name: "室内白模", exact: true }).click();
+  await expect(resetView).toBeVisible();
   expect(modelRequests).toHaveLength(1);
   await roam.close();
   checks.push("直达新建页不加载 GLB，进入漫游和切换房间共请求一次示例模型");
@@ -50,7 +68,7 @@ try {
   await page.getByRole("button", { name: /使用示例户型/ }).click();
   await expect(page.locator(".upload-drop img")).toBeVisible();
   await page.getByLabel("任务名称").fill("浏览器验收 · 独立测试数据");
-  await page.getByText("高级设置", { exact: true }).click();
+  await page.locator("summary").filter({ hasText: "高级设置" }).click();
   await page
     .getByRole("checkbox", { name: "先看平面图，确认后再生成 3D", exact: true })
     .check();
@@ -61,6 +79,9 @@ try {
   await expect(
     page.getByRole("heading", { name: "先确认结构，再生成三维" }),
   ).toBeVisible({ timeout: 30000 });
+  await expect(
+    page.getByRole("button", { name: "打开3D 设计" }),
+  ).toHaveAttribute("aria-current", "page");
   const confirm = page.getByRole("button", {
     name: "已核对，继续生成",
     exact: true,
@@ -275,7 +296,7 @@ try {
     .first()
     .click();
   await expect(blocked.getByLabel("任务名称")).toBeVisible();
-  await blocked.getByText("高级设置", { exact: true }).click();
+  await blocked.locator("summary").filter({ hasText: "高级设置" }).click();
   await expect(blocked.getByLabel("生成模型", { exact: true })).toHaveValue(
     "test-default",
   );

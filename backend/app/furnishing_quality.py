@@ -132,6 +132,12 @@ def functional_gaps(layout, plan, requirements=""):
             or Polygon([(p.x, p.y) for p in room.polygon]).area < 2
         ):
             continue
+        # 桑拿房和独立淋浴间有时归在 bathroom，大类本身不足以推断有马桶或洗手池。
+        if room.kind == "bathroom" and re.fullmatch(
+            r"(?:桑拿[间房室]|蒸汽[间房室]|淋浴[间房室]|洗浴间|sauna|shower room)(?:\s*[（(][^()（）]*[)）])?",
+            room.name.strip(), re.IGNORECASE,
+        ):
+            continue
         for kinds, label in rules[room.kind]:
             # 仅识别清晰的否定要求，不从含糊描述推断用户意图。
             aliases = {"坐便器": "坐便器|马桶", "洗手台": "洗手台|洗漱台|洗脸盆", "厨房操作台": "厨房操作台|操作台"}.get(label, label)

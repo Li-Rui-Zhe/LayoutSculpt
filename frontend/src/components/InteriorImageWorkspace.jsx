@@ -1,3 +1,4 @@
+import ImageCompare from "./ImageCompare.jsx";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
@@ -388,6 +389,7 @@ export default function InteriorImageWorkspace({
                     </figure>
                   )}
                 </div>
+                <ImageCompare title="放大对照" sources={[current?.view_url]} sourceLabel="生成时的三维底图" result={imageUrl} resultLabel="生成的效果图" />
                 <p className="interior-stage-note">
                   效果图用于比较光线与氛围，尺寸和布局请以三维方案为准。
                 </p>

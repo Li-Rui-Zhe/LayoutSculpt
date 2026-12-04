@@ -1,7 +1,5 @@
-/* 新建页：统一工作面板；提交区参与正常排版，不遮挡表单。 */
+/* 新建页 */
 .result-first .new-task-page {
-  max-width: 1380px;
-  margin: 0 auto;
   padding: 0 20px 24px;
   color: #263d35;
   font-family: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
@@ -39,9 +37,30 @@
   gap: 8px;
   flex-shrink: 0;
 }
-.result-first .new-task-page .creation-import button {
+.result-first .new-task-page .creation-import button:not(.text-button) {
   background: #fff;
   color: #405a4d;
+}
+.result-first .new-task-page .creation-import .clear-draft {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 12px;
+  border: 1px solid #e4d5cc;
+  border-radius: 9px;
+  background: #fff;
+  box-shadow: none;
+  color: #8a4d38;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-decoration: none;
+}
+.result-first .new-task-page .creation-import .clear-draft:hover:not(:disabled) {
+  background: #fbf6f3;
+  border-color: #d9b6a8;
+  color: #6e3828;
 }
 .result-first .new-task-page > form {
   background: #fff;
@@ -50,8 +69,10 @@
   box-shadow: 0 12px 40px #273b2c06;
   overflow: clip;
 }
+.result-first .new-task-page :is(.creation-modes, .generation-fields) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
 .result-first .new-task-page .generation-fields {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
   gap: 0;
   align-items: stretch;
 }
@@ -113,6 +134,7 @@
 .result-first .new-task-page .upload-drop:is(:hover, .is-dragging) {
   border-color: #5b896c;
   background-color: #e7efe5;
+  color: var(--hover-on-light);
 }
 .result-first .new-task-page .upload-plan-art {
   width: 210px;
@@ -429,7 +451,6 @@
   font-size: 12px;
 }
 .result-first .new-task-page .generation-footer {
-  position: static;
   display: flex;
   flex-direction: row;
   justify-content: space-between;
@@ -665,5 +686,22 @@
 @media (prefers-reduced-motion: reduce) {
   .result-first .new-task-page button {
     transition: none;
+  }
+}
+
+.result-first .new-task-page .model-advanced > summary small {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 400;
+}
+.result-first .new-task-page .model-advanced > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+@media (max-width: 800px) {
+  .result-first .new-task-page .generation-footer {
+    gap: 4px;
+    padding: 8px 14px;
   }
 }

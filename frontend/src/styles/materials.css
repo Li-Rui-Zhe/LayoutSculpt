@@ -193,6 +193,7 @@
 .inspector-materials .swatch:hover {
   background: #f8faf4;
   border-color: #a5b89b;
+  color: var(--hover-on-light);
 }
 .inspector-materials .swatch.active {
   border-color: #608269;
