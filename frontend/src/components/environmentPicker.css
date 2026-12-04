@@ -20,6 +20,7 @@
 .environment-picker .environment-trigger[aria-expanded="true"] {
   background: #e8f0e5;
   border-color: #99b19f;
+  color: var(--hover-on-light);
 }
 .environment-panel {
   position: absolute;
@@ -71,6 +72,7 @@
 .environment-picker .environment-option:hover {
   border-color: #a7bcab;
   background: #f2f6ef;
+  color: var(--hover-on-light);
 }
 .environment-picker .environment-option[aria-pressed="true"] {
   border-color: #649576;

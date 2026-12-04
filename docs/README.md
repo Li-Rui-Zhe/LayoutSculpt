@@ -13,6 +13,7 @@
 | 我想…… | 阅读路线 |
 | :--- | :--- |
 | 先把工作台运行起来 | [开始使用](getting-started.md) → [连接 AI](ai-connections.md) |
+| 看白模、核对原图或生成写实全景 | [真实漫游](room-tour.md) → [白模动图](../README.md#workflow) |
 | 把户型变成可以调整的空间 | [设计工作流](design-workflows.md) → [原图核对](source-evidence-recognition.md) → [三维编辑](live-3d-editing.md) |
 | 创作家具、材质和建筑构件 | [素材与家具](design-workflows.md#家具-diy) → [墙地面创作](surface-creation.md) → [建筑构件](balcony-boundaries.md) |
 | 理解实现或参与开发 | [生成链路](ai-pipeline-design.md) → [测试方法](testing.md) → [贡献说明](../CONTRIBUTING.md) |

@@ -1,3 +1,4 @@
+import ImageCompare from "../components/ImageCompare.jsx";
 import { InlineProgress } from "../components/LoadingProgress.jsx";
 import { useEffect, useId, useRef, useState, useMemo } from "react";
 import { flushSync } from "react-dom";
@@ -85,6 +86,7 @@ export default function DiyStudio({
   const [referenceVersion, setReferenceVersion] = useState(0);
   const [referenceUploading, setReferenceUploading] = useState(false);
   const models = useModels({ requiresImage: !!referenceId });
+  const snapshotRef = useRef(null);
   const root = useRef(null),
     token = useRef(0),
     operation = useRef(false);
@@ -1064,7 +1066,12 @@ export default function DiyStudio({
                 {compareBase ? "返回 AI 修改后" : "查看 AI 修改前"}
               </button>
             )}
+            {design && !compareBase && asset?.request?.reference_id && (
+              <ImageCompare title="参考图与家具对照" sources={[`/api/diy/references/${asset.request.reference_id}.png`]}
+                sourceLabel="生成时的家具参考图" result={() => snapshotRef.current?.()} resultLabel="当前家具" />
+            )}
             <DiyPreview
+              snapshotRef={snapshotRef}
               emptyContent={
                 <div className="diy-canvas-welcome">
                   <div className="diy-welcome-symbol">

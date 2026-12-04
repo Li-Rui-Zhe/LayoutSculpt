@@ -106,7 +106,9 @@
 
 从模板或空白设计开始，也可以描述想法，让 AI 返回可编辑的家具部件。尺寸、位置、形状与材质都能继续调整；保存的素材可以放进不同户型复用。
 
-在 **DIY 设计 → 高斯溅射 DIY**，可以导入标准 SPLAT 或 3DGS PLY，也可以从 8–48 张顺序照片或一段完整的环拍视频重建。环拍时使用纯色背景，保持拍摄高度与距离，给家具四周留白。在项目 Python 环境运行 `python -m pip install -r backend/requirements-gaussian.txt` 可启用 COLMAP。在默认的自动方向和俯角下，本机 CPU 从照片估计相机位置，结合轮廓与稀疏深度恢复形状，并从最长边 1280 像素的环拍帧取色。缺少依赖、画面较小或对齐不足时，浏览器自动使用轮廓重建。拍摄不到的凹陷、透明件和反光面仍可能失真。
+在 **DIY 设计 → 高斯溅射 DIY**，可导入 SPLAT 或 3DGS PLY，也可上传一圈 8–48 张顺序照片或一段完整环拍视频。拍摄时尽量用纯色背景，保持高度和距离，让家具四周留白。
+
+在项目 Python 环境运行 `python -m pip install -r backend/requirements-gaussian.txt` 可启用 CPU 相机求解。纯色背景优先按颜色提取轮廓。若使用可选的 BiRefNet-general-lite 分割模型，把对应的 ONNX 权重放在数据目录的 `furniture-model/birefnet-lite.onnx`。当颜色轮廓缺失或贴边时，程序才调用模型。照片对齐后，程序结合轮廓与稀疏深度重建形状。缺少重建依赖或照片无法可靠对齐时，浏览器会回退到轮廓重建；未拍到的凹陷、透明件和反光面可能失真。
 
 内置的松木斗柜由 24 张环拍照片重建，原始影像来自 Amazon.com 的 [Amazon Berkeley Objects 数据集](https://amazon-berkeley-objects.s3.amazonaws.com/index.html)（商品 B01MG6BPC6），按 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 授权。
 
@@ -139,7 +141,12 @@
 
 ## 把你的户型带进来
 
-上传 PNG、JPEG 或 WebP 户型图（最大 20 MB），默认由 AI 完成平面识别、复核和三维建模。你会先看到建筑初稿，随后可以在成品中查看家具、调整方案或导出 GLB。想亲自把关时，在新建页勾选「先看平面图，确认后再生成 3D」，只在建模前确认一次。
+在新建页选用途，上传 PNG、JPEG 或 WebP 户型图（最大 20 MB）。默认自动完成识别、复核和建模。勾选「先看平面图，确认后再生成 3D」时，只在平面转三维前停一次。
+
+| 新建时选择 | 生成后可以做什么 |
+| --- | --- |
+| **真实漫游** | 打开整屋白模，与原图并排核对，或进入房间环顾。需要写实效果时，再生成单个房间或整屋全景。 |
+| **自主 3D 模型** | 打开三维设计，调整布局、家具和材质，保存方案或导出 GLB。 |
 
 <p align="center">
   <a href="docs/images/recognition.gif">
@@ -153,6 +160,21 @@
 演示回放的是同一张合成测试图的实际生成结果。打开成品的「原始户型 → 原图叠加」可对照最终墙线和开口，玫红色短虚线表示无门通道。装有可选 CPU 小模型时，还能勾选「本地墙、门、窗分割」查看它提供的像素证据。小模型只标墙、门、窗，通道由精细识别结合原图判定。
 
 [精细识别与原图对照 →](docs/source-evidence-recognition.md)　[完整生成流程 →](docs/ai-pipeline-design.md)
+
+### 真实漫游里怎样核对原图？
+
+打开「整屋俯视」里的「原图对照」，点「垂直俯视」看墙线和开口，或拖动白模观察空间。下面用仓库自带户型图生成的白模实录，整个操作都在同一块画布里完成。
+
+<p align="center">
+  <a href="docs/images/white-model.gif">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/white-model-poster.webp" />
+      <img src="docs/images/white-model.gif" alt="打开原始户型与白模对照，切换正上方视角，再旋转模型查看房间" width="100%" />
+    </picture>
+  </a>
+</p>
+
+[漫游操作与写实全景 →](docs/room-tour.md)
 
 ---
 

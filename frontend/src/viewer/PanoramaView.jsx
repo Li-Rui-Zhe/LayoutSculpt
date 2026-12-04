@@ -47,6 +47,8 @@ export default function PanoramaView({
   initialHeading = 0,
   initialPitch = 0,
   smoothSeam = false,
+  linkedViews,
+  caption,
   doors = [],
   onRoomChange,
 }) {
@@ -147,6 +149,8 @@ export default function PanoramaView({
     };
     view.current = {
       screen,
+      camera,
+      controls,
       draw,
       reset: () => controls.reset(),
       setDoors(doors) {
@@ -219,6 +223,29 @@ export default function PanoramaView({
 
   useEffect(() => {
     const current = view.current;
+    if (!linkedViews || !current) return;
+    const [peer] = linkedViews;
+    if (peer) {
+      current.camera.position.copy(peer.camera.position);
+      current.controls.update();
+    }
+    linkedViews.add(current);
+    const sync = () => {
+      for (const other of linkedViews) {
+        if (other === current || other.camera.position.distanceToSquared(current.camera.position) < 1e-14) continue;
+        other.camera.position.copy(current.camera.position);
+        other.controls.update();
+      }
+    };
+    current.controls.addEventListener("change", sync);
+    return () => {
+      current.controls.removeEventListener("change", sync);
+      linkedViews.delete(current);
+    };
+  }, [linkedViews, initialHeading, initialPitch]);
+
+  useEffect(() => {
+    const current = view.current;
     if (!current) return;
     let active = true;
     setState("loading");
@@ -257,6 +284,7 @@ export default function PanoramaView({
   return (
     <div className="roam-panorama" role="region" aria-label={label}>
       <div className="roam-canvas" ref={host} />
+      {caption && <span className="roam-pane-caption">{caption}</span>}
       <div
         className="roam-hotspots"
         ref={hotspotLayer}

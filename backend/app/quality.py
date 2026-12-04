@@ -147,7 +147,7 @@ def furnishing_issues(plan, layout):
             if overlap > max(0.012, min(shape.area, other_shape.area) * allowed):
                 issues.append(f"{label} 与 {other.name or other.kind} 重叠，请调整位置")
         if item.kind == "bed" and (
-            item.width < 0.85 or item.depth < 1.8 or item.height < 0.55
+            item.width < 0.85 or item.depth < 1.8
         ):
             issues.append(
                 f"{label} 尺寸不符合床的基本使用要求（宽 ≥ 0.85、长 ≥ 1.8 米）"
@@ -167,7 +167,7 @@ def validate_generated_furnishing(plan, layout):
     return plan
 
 
-def prepare_generated_furnishing(plan, layout, *, assets=None, fixed_items=()):
+def prepare_generated_furnishing(plan, layout, *, assets=None, fixed_items=(), preserve_rooms=False):
     """Fit generated furniture locally without changing any confirmed structure.
 
     This is deliberately not used for manual edits. Missing space omits only the
@@ -265,7 +265,7 @@ def prepare_generated_furnishing(plan, layout, *, assets=None, fixed_items=()):
     for index, original in sorted(enumerate(result.items), key=lambda pair: priority.get(pair[1].kind, 14)):
         item = original.model_copy(deep=True)
         label = item.name or item.kind
-        if item.room_id not in rooms or not shapes[item.room_id].covers(Point(item.x, item.y)):
+        if not preserve_rooms and (item.room_id not in rooms or not shapes[item.room_id].covers(Point(item.x, item.y))):
             room_id = next((key for key, shape in shapes.items() if shape.covers(Point(item.x, item.y))), None)
             if room_id and room_id != item.room_id:
                 item.room_id = room_id
@@ -274,7 +274,13 @@ def prepare_generated_furnishing(plan, layout, *, assets=None, fixed_items=()):
         for scale in ((1,) if item.asset_id else (1, 0.95, 0.9)):
             if min(item.width * scale, item.depth * scale) < 0.1:
                 continue
-            candidates = ((dx, dy, angle) for angle in ([0, 90, -90, 180] if item.kind in SHOWER_KINDS or assets.get(item.asset_id, {}).get("placement_surface") == "wall" else [0]) for dx, dy in offsets)
+            if item.kind in SHOWER_KINDS or assets.get(item.asset_id, {}).get("placement_surface") == "wall":
+                angles = (0, 90, -90, 180)
+            elif item.kind == "bed":
+                angles = (0, 90, -90)
+            else:
+                angles = (0,)
+            candidates = ((dx, dy, angle) for angle in angles for dx, dy in offsets)
             for dx, dy, angle in candidates:
                 candidate = item.model_copy(update={
                     "x": round(item.x + dx, 6) if dx else item.x,

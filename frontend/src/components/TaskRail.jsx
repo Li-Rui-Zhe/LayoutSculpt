@@ -39,6 +39,11 @@ export function StatusBadge({ status }) {
     </span>
   );
 }
+const modeLabels = { model: "自主 3D", roam: "漫游白模", unknown: "待归类" };
+function taskMode(job) {
+  return job.options?.creation_mode || "unknown";
+}
+
 export default function TaskRail({
   projects,
   creating,
@@ -54,25 +59,31 @@ export default function TaskRail({
   const [busy, setBusy] = useState(false);
   const [groupId, setGroupId] = useState("all");
   const [query, setQuery] = useState("");
+  const [mode, setMode] = useState("all");
   const [filter, setFilter] = useState("all");
+  const matchingType = projects.jobs.filter(
+    (job) =>
+      (groupId === "all" || job.projectId === groupId) &&
+      (mode === "all" || taskMode(job) === mode),
+  );
+  const currentJobs = matchingType.filter((job) => !job.archived);
   const counts = {
-    all: projects.jobs.filter((j) => !j.archived).length,
-    active: projects.jobs.filter((j) => !j.archived && !terminal(j.status))
-      .length,
-    done: projects.jobs.filter((j) => !j.archived && j.status === "succeeded")
-      .length,
+    all: currentJobs.length,
+    active: currentJobs.filter((job) => !terminal(job.status)).length,
+    done: currentJobs.filter((job) => job.status === "succeeded").length,
+    failed: currentJobs.filter((job) => job.status === "failed").length,
+    archived: matchingType.length - currentJobs.length,
   };
-  const jobs = projects.jobs.filter(
+  const jobs = matchingType.filter(
     (j) =>
       (filter === "archived" ? j.archived : !j.archived) &&
-      (groupId === "all" || j.projectId === groupId) &&
       (filter === "all" ||
         filter === "archived" ||
         (filter === "failed" && j.status === "failed") ||
         (filter === "active"
           ? !terminal(j.status)
           : filter === "done" && j.status === "succeeded")) &&
-      `${j.name} ${j.result?.title || ""} ${j.id}`
+      `${j.name} ${j.result?.title || ""} ${j.id} ${modeLabels[taskMode(j)]}`
         .toLowerCase()
         .includes(query.toLowerCase()),
   );
@@ -103,7 +114,24 @@ export default function TaskRail({
         <div className="rail-title">
           <LayoutGrid size={17} />
           <h2>我的方案</h2>
-          <span>{counts.all.toString().padStart(2, "0")}</span>
+          <span>
+            {projects.jobs
+              .filter((job) => !job.archived)
+              .length.toString()
+              .padStart(2, "0")}
+          </span>
+        </div>
+        <div className="task-mode-tabs" role="group" aria-label="生成类型">
+          {Object.entries({ all: "全部", ...modeLabels }).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={mode === id}
+              onClick={() => setMode(id)}
+            >
+              {label}
+            </button>
+          ))}
         </div>
         <label className="task-search">
           <Search size={14} />
@@ -111,8 +139,8 @@ export default function TaskRail({
             aria-label="搜索任务"
             placeholder={
               projects.hasMoreHistory
-                ? "搜索已加载任务名称或编号"
-                : "搜索任务名称或编号"
+                ? "搜索已加载任务的名称、类型或编号"
+                : "搜索任务名称、类型或编号"
             }
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -133,14 +161,7 @@ export default function TaskRail({
               onClick={() => setFilter(id)}
             >
               {label}
-              <span>
-                {counts[id] ??
-                  projects.jobs.filter((j) =>
-                    id === "archived"
-                      ? j.archived
-                      : !j.archived && j.status === "failed",
-                  ).length}
-              </span>
+              <span>{counts[id]}</span>
             </button>
           ))}
         </div>
@@ -198,6 +219,17 @@ export default function TaskRail({
                   {projects.hasMoreHistory ? "版本" : `V${job.version}`} · #
                   {job.id.slice(0, 6).toUpperCase()}
                 </span>
+                <span
+                  className="task-type"
+                  data-mode={job.options?.creation_mode}
+                  title={
+                    job.options?.creation_mode
+                      ? "任务类型"
+                      : "旧任务可在版本操作中归类"
+                  }
+                >
+                  {modeLabels[taskMode(job)]}
+                </span>
                 <StatusBadge status={job.status} />
               </div>
               <div className="task-card-body">
@@ -234,6 +266,36 @@ export default function TaskRail({
             <details className="task-more">
               <summary aria-label={`${job.name}的版本操作`}>版本操作</summary>
               <div className="project-version-actions">
+                <label>
+                  任务类型
+                  <select
+                    aria-label={`${job.name}的任务类型`}
+                    value={taskMode(job)}
+                    disabled={busy}
+                    onChange={async (event) => {
+                      const creation_mode = event.target.value;
+                      setError("");
+                      setBusy(true);
+                      try {
+                        await projects.changeMetadata(job.id, {
+                          creation_mode,
+                        });
+                      } catch (e) {
+                        setError(e.message);
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                  >
+                    {taskMode(job) === "unknown" && (
+                      <option value="unknown" disabled>
+                        待归类
+                      </option>
+                    )}
+                    <option value="model">自主 3D</option>
+                    <option value="roam">漫游白模</option>
+                  </select>
+                </label>
                 {job.status === "succeeded" && (
                   <button onClick={() => setComparing(job)}>比较</button>
                 )}
@@ -285,9 +347,11 @@ export default function TaskRail({
                 ? "正在读取任务…"
                 : query
                   ? "没有找到匹配任务"
-                  : filter === "active"
-                    ? "暂无进行中的任务"
-                    : "这里将保存你的设计任务"}
+                  : mode !== "all"
+                    ? `没有符合条件的「${modeLabels[mode]}」任务`
+                    : filter === "active"
+                      ? "暂无进行中的任务"
+                      : "这里将保存你的设计任务"}
             </p>
           </div>
         )}

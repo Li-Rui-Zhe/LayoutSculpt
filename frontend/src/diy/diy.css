@@ -557,6 +557,7 @@
 }
 .diy-color-swatches button:hover:not(:disabled) {
   background: #e3ecd9;
+  color: var(--hover-on-light);
 }
 .diy-color-swatches i {
   width: 24px;

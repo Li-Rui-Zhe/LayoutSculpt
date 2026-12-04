@@ -45,16 +45,61 @@
 }
 .model-room-panel {
   display: grid;
-  gap: 9px;
-  padding: 14px;
+  gap: 12px;
+  padding: 16px 14px;
+}
+.room-panel-heading,
+.room-view-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
 }
 .model-room-panel h2 {
+  margin: 0;
   font-size: 15px;
+}
+.room-panel-heading span {
+  font-size: 12px;
+  color: var(--studio-muted);
+}
+.room-views {
+  display: grid;
+  gap: 2px;
+}
+.room-view-option {
+  min-height: 38px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.room-view-option span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.room-view-option input {
+  flex: none;
+  margin: 0;
+  accent-color: var(--studio-green);
+}
+.room-view-option:hover {
+  background: #f4f6f1;
+  color: var(--hover-on-light);
+}
+.room-view-option:has(input:checked) {
+  background: #e9f1e9;
+  color: var(--studio-green);
+  font-weight: 600;
+}
+.room-view-option:has(input:focus-visible) {
+  outline: 2px solid var(--studio-green);
+  outline-offset: -2px;
 }
 .model-room-panel > p {
   color: var(--studio-muted);
 }
-.model-room-panel :is(select, button) {
+.model-room-panel button {
   min-height: 36px;
   padding: 6px 9px;
   border: 1px solid var(--studio-line);
@@ -138,7 +183,26 @@
   width: auto;
   min-width: 0;
 }
+@media (width > 1100px) {
+  .asset-sidebar-layout {
+    flex: 1;
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .asset-sidebar-body {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .asset-filter-sidebar {
+    max-height: 100%;
+    overflow: auto;
+  }
+}
 @media (max-width: 1100px) {
+  .asset-library-page.library-workspace {
+    overflow: auto;
+  }
   .studio-shell
     .library-workspace.asset-library-page
     .asset-sidebar-body
@@ -203,8 +267,5 @@
     width: min(340px, calc(100% - 12px));
     max-height: calc(100% - 58px);
     box-shadow: 0 8px 28px #20342d30;
-  }
-  .studio-shell .model-preview-columns .inspector-tabs {
-    gap: 7px;
   }
 }

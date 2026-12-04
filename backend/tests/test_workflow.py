@@ -244,6 +244,28 @@ def wait_job(client, job_id, timeout=10):
     raise AssertionError(f"测试任务在 {timeout} 秒内未结束：{job.get('stage') if job else '未读取'}")
 
 
+def test_design_quality_runs_outside_api_event_loop(tmp_path, monkeypatch):
+    from backend.app import workflow
+
+    finish = workflow.finish_design
+    ran_off_loop = []
+
+    def checked_finish(*args, **kwargs):
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            ran_off_loop.append(True)
+        else:
+            ran_off_loop.append(False)
+        return finish(*args, **kwargs)
+
+    monkeypatch.setattr(workflow, "finish_design", checked_finish)
+    with TestClient(app_for(tmp_path, FakeCodex())) as client:
+        job = wait_job(client, create_job(client)["id"])
+    assert job["status"] == "succeeded"
+    assert ran_off_loop == [True]
+
+
 @pytest.mark.parametrize("collaboration,expected_calls", [(False, 2), (True, 3)])
 def test_end_to_end_graph_skills_and_artifacts(tmp_path, collaboration, expected_calls):
     codex = FakeCodex()
@@ -321,8 +343,8 @@ def test_invalid_upload_and_untrusted_origin(tmp_path):
         assert not codex.calls
 
 
-@pytest.mark.parametrize("effort,expected", [(None, "high"), ("low", "low")])
-def test_selected_model_persists_across_agents_and_retry(tmp_path, effort, expected):
+@pytest.mark.parametrize("effort,expected,mode", [(None, "high", "model"), ("low", "low", "roam")])
+def test_selected_model_persists_across_agents_and_retry(tmp_path, effort, expected, mode):
     codex = FakeCodex(malformed=True)
     with TestClient(app_for(tmp_path, codex)) as client:
         assert (
@@ -342,6 +364,7 @@ def test_selected_model_persists_across_agents_and_retry(tmp_path, effort, expec
             files={"file": ("plan.png", image_bytes(), "image/png")},
             data={
                 "model": "test-chosen",
+                "creation_mode": mode,
                 **({"reasoning_effort": effort} if effort else {}),
             },
         )
@@ -367,6 +390,8 @@ def test_selected_model_persists_across_agents_and_retry(tmp_path, effort, expec
         restored = client.get(f"/api/jobs/{result['id']}").json()
         assert restored["options"]["model"] == "test-chosen"
         assert restored["options"]["reasoning_effort"] == expected
+        assert restored["options"]["creation_mode"] == mode
+        assert all(job["options"]["creation_mode"] == mode for job in client.get("/api/jobs/page").json()["items"])
 
 
 def test_unsupported_effort_does_not_create_job(tmp_path):

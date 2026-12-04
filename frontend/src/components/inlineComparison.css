@@ -1,0 +1,46 @@
+button.comparison-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 5px 9px;
+  border: 1px solid var(--studio-line);
+  border-radius: 7px;
+  background: white;
+  color: var(--studio-ink);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+button.comparison-toggle:is(:hover:not(:disabled), :focus-visible, [aria-pressed="true"]) {
+  background: #e8f1ea;
+  border-color: #a6bfac;
+  color: #244c36;
+}
+.comparison-reference {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  border-inline-end: 1px solid var(--studio-line);
+  background: #fff;
+  color: var(--studio-ink);
+}
+.comparison-reference img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 35px 10px 12px;
+  object-fit: contain;
+}
+.comparison-reference figcaption {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.comparison-reference p { margin: 45px 12px; }

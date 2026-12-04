@@ -283,12 +283,12 @@ async function record(name) {
       await environment("夜晚");
       await shot("夜晚 · 查看分区照明与家具关系", 1500);
       await environment("晴天");
-      await page
-        .getByRole("combobox", { name: "定位房间" })
-        .selectOption("terrace");
+      await openInspector(page, "房间");
+      const views = page.getByRole("radiogroup", { name: "定位房间" });
+      await views.getByRole("radio", { name: "花园露台", exact: true }).check();
       await page.waitForTimeout(900);
       await shot("走近花园露台 · 细看家具与围护", 1500);
-      await page.getByRole("combobox", { name: "定位房间" }).selectOption("");
+      await views.getByRole("radio", { name: "全屋视角", exact: true }).check();
       await page.getByRole("button", { name: "俯视", exact: true }).click();
       await page.waitForTimeout(700);
       await shot("切换俯视 · 看清房间与动线", 1300);

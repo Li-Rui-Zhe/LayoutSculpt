@@ -16,6 +16,7 @@ GROUPS = {
     "furniture": ("03", "家具素材", "CATALOG", "furniture-poster.webp"),
     "diy": ("04", "家具创作", "FURNITURE", "diy-poster.webp"),
     "ai-connections": ("05", "模型接入", "CONNECTIONS", "ai-connections-poster.webp"),
+    "white-model": ("07", "白模与原图对照", "WHITE MODEL", "white-model-poster.webp"),
     "recognition": ("06", "户型图转 3D", "FLOOR PLAN", "recognition-poster.webp"),
 }
 
@@ -38,7 +39,7 @@ def main():
     group = parser.parse_args().group
     names = [group] if group else [
         name for name in GROUPS
-        if name != "recognition" or (SOURCE / "recognition.json").is_file()
+        if name not in {"recognition", "white-model"} or (SOURCE / f"{name}.json").is_file()
     ]
     manifests = {
         name: json.loads((SOURCE / f"{name}.json").read_text(encoding="utf-8-sig"))
@@ -121,7 +122,7 @@ def main():
             optimize=True,
             disposal=1,
         )
-        cover = frames[0]
+        cover = frames[2] if name == "white-model" else frames[0]
         if name == "recognition":
             cover = Image.new("RGB", (1024, 362), "#f5f3ec")
             draw = ImageDraw.Draw(cover)

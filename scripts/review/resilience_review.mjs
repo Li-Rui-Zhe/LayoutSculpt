@@ -28,7 +28,7 @@ try {
   await page.route(`**/api/jobs/${completed.id}`, (route) =>
     route.fulfill({ json: current }),
   );
-  await page.route(`**/api/jobs/${completed.id}/events`, (route) =>
+  await page.route(`**/api/jobs/${completed.id}/events*`, (route) =>
     route.fulfill({ contentType: "text/event-stream", body: ": waiting\n\n" }),
   );
   await page.goto(`${base}/?project=${completed.id}&tab=assets`);
@@ -61,6 +61,10 @@ try {
   expect(count).toBeLessThanOrEqual(48);
   const more = page.getByRole("button", { name: /加载更多素材/ });
   if (await more.count()) {
+    const list = page.locator(".library-browser");
+    await list.hover({ position: { x: 40, y: 40 } });
+    await page.mouse.wheel(0, await list.evaluate((el) => el.scrollHeight));
+    await expect(more).toBeInViewport({ ratio: 1 });
     await more.click();
     expect(await page.locator(".library-card").count()).toBeGreaterThan(count);
   }

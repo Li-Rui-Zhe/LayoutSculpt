@@ -19,7 +19,7 @@ try {
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(base);
   await page.getByRole("button", { name: "新建方案", exact: true }).click();
-  await page.getByText("高级设置", { exact: true }).click();
+  await page.locator("summary").filter({ hasText: "高级设置" }).click();
   await page.getByRole("radio", { name: /快速识别/ }).check();
   const choice = page.getByRole("checkbox", {
     name: "先看平面图，确认后再生成 3D",

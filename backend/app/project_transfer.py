@@ -94,6 +94,7 @@ def read_project_archive(content):
                     image.verify()
                 textures[digest] = raw
             options = JobOptions(
+                creation_mode=data.get("creation_mode"),
                 style=data.get("style_choice", data.get("style", "natural")),
                 style_description=data.get("style_description", ""),
                 render_style=data.get("style", "natural"),
@@ -180,8 +181,10 @@ def install_transfer_routes(app, store, settings, public, normalize_image):
                 width=max(2, round(w["thickness"] * scale)),
             )
         image.save(workspace / "source.png")
-        _, _, quality = finish_design(layout, furniture, automatic=False)
-        quality.update(model_lighting_summary(workspace / "model.glb", (light.id for light in layout.lights)))
+        _, _, quality = await asyncio.to_thread(finish_design, layout, furniture, automatic=False)
+        quality.update(await asyncio.to_thread(
+            model_lighting_summary, workspace / "model.glb", [light.id for light in layout.lights]
+        ))
         consistency = await asyncio.to_thread(verify_export, data, workspace / "model.glb")
         consistency.update(source_reviewed=False, source_kind="authored_sample")
         (workspace / "quality-report.json").write_text(json.dumps(quality, ensure_ascii=False), encoding="utf-8")
@@ -189,7 +192,7 @@ def install_transfer_routes(app, store, settings, public, normalize_image):
         await store.create(
             identifier,
             f"{layout.title.split(' · ')[0]} · 我的设计副本",
-            JobOptions(style="natural").model_dump(),
+            JobOptions(style="natural", creation_mode="model").model_dump(),
         )
         await store.update(
             identifier,

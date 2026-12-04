@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import {
   WebGPURenderer,
   Scene,
@@ -13,10 +13,16 @@ import { SPLATLoader } from "three/addons/loaders/SPLATLoader.js";
 import { RotateCcw } from "lucide-react";
 import { assetPose } from "./asset.js";
 
-export default function GaussianPreview({ asset, settings }) {
+export default function GaussianPreview({ asset, settings, snapshotRef }) {
   const host = useRef(null),
     runtime = useRef(null),
     current = useRef(settings);
+  useImperativeHandle(snapshotRef, () => () => {
+    const rt = runtime.current;
+    if (!rt) return null;
+    rt.draw();
+    return rt.canvas.toDataURL("image/png");
+  }, []);
   current.current = settings;
   const [message, setMessage] = useState("正在打开三维预览…");
   const [retry, setRetry] = useState(0);
@@ -110,7 +116,7 @@ export default function GaussianPreview({ asset, settings }) {
       const draw = () => {
         if (!dead) renderer.render(scene, camera);
       };
-      runtime.current = { camera, model, grid, controls, draw };
+      runtime.current = { camera, model, grid, controls, draw, canvas };
       const resize = () => {
         const w = element.clientWidth,
           h = element.clientHeight;

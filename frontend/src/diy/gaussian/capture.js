@@ -285,7 +285,7 @@ export async function reconstructCapture(
         const response = await guardedFetch("/api/diy/gaussian/reconstruct", {
           method: "POST",
           body: form,
-          signal: AbortSignal.any([signal, AbortSignal.timeout(255000)]),
+          signal: AbortSignal.any([signal, AbortSignal.timeout(510000)]),
         });
         if (response.status === 422) capture.alignmentFailed = true;
         if (

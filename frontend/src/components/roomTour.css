@@ -274,6 +274,7 @@
 .tour-room-list button[aria-current],
 .tour-room-list button:hover {
   background: #e4eddf;
+  color: var(--hover-on-light);
 }
 .tour-room-list button:disabled {
   opacity: 0.5;

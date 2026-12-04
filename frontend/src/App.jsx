@@ -52,15 +52,6 @@ const surfaceTitles = {
   roam: "真实漫游 · 实验",
 };
 
-const workspaceLinks = [
-  ["workspace", Box, "自主 3D"],
-  ["roam", Compass, "真实漫游"],
-  ["diy", Sparkles, "DIY 创作"],
-  ["effects", ImagePlus, "效果图"],
-  ["library", Boxes, "素材库"],
-  ["ai", PlugZap, "AI 接入"],
-];
-
 function surfaceFromHash() {
   const hash = location.hash.slice(1);
   return ["new-model", "new-roam"].includes(hash) ||
@@ -135,7 +126,7 @@ export default function App() {
       navigate("roam");
   }, [surface, projects.job?.id, projects.job?.status]);
   const [roamEditorRequest, setRoamEditorRequest] = useState(null);
-  const [modelImport, setModelImport] = useState(null);
+  const [importedModel, setImportedModel] = useState(null);
   const [replacementJob, setReplacementJob] = useState(null);
   const [draft, setDraft] = useState(0);
   const [railOpen, setRailOpen] = useState(false);
@@ -164,8 +155,35 @@ export default function App() {
     setRailOpen(false);
   };
   const sampleSelected = projects.selectedId === "sample";
-  const sampleActive = surface === "workspace" && !creating && sampleSelected;
+  const overviewJob = projects.job?.result?.model_url
+    ? projects.job
+    : projects.jobs.find((job) => job.result?.model_url);
+  const workspaceLabel = !sampleSelected
+    ? "3D 设计"
+    : importedModel
+      ? "模型预览"
+      : "示例空间";
+  const workspaceLinks = [
+    ["workspace", Box, workspaceLabel],
+    ["roam", Compass, "真实漫游"],
+    ["diy", Sparkles, "DIY 创作"],
+    ["effects", ImagePlus, "效果图"],
+    ["library", Boxes, "素材库"],
+    ["ai", PlugZap, "AI 接入"],
+  ];
+  const sampleActive =
+    surface === "workspace" && sampleSelected && !importedModel;
+  useEffect(() => {
+    if (!sampleSelected) setImportedModel(null);
+  }, [sampleSelected]);
+  useEffect(
+    () => () => {
+      if (importedModel) URL.revokeObjectURL(importedModel.url);
+    },
+    [importedModel],
+  );
   const openSample = () => {
+    setImportedModel(null);
     if (sampleSelected) navigate("workspace");
     else select(null);
     taskMenu.current?.focus();
@@ -210,7 +228,10 @@ export default function App() {
           event.target.value = "";
           if (file) {
             select(null);
-            setModelImport(file);
+            setImportedModel({
+              name: file.name,
+              url: URL.createObjectURL(file),
+            });
           }
         }}
       />
@@ -221,7 +242,7 @@ export default function App() {
           href="#"
           onClick={(e) => {
             e.preventDefault();
-            select(null);
+            openSample();
           }}
         >
           <span className="brand-symbol">
@@ -397,14 +418,11 @@ export default function App() {
           projects={projects}
           creating={creating}
           open={railOpen}
-          onSelect={(job) =>
-            select(
-              job,
-              surface === "roam" || surface === "new-roam"
-                ? "roam"
-                : "workspace",
-            )
-          }
+          onSelect={(job) => {
+            const mode = job.options?.creation_mode;
+            const openRoam = mode ? mode === "roam" : surface === "roam" || surface === "new-roam";
+            select(job, openRoam ? "roam" : "workspace");
+          }}
           sampleActive={sampleActive}
           onOpenSample={openSample}
         />
@@ -429,6 +447,7 @@ export default function App() {
               <RealRoam
                 key={projects.selectedId}
                 projectId={projects.selectedId}
+                headingHost={headingHost}
                 job={projects.job}
                 jobs={projects.jobs}
                 projects={projects}
@@ -448,6 +467,7 @@ export default function App() {
                     writeContext({
                       roamRoom: version.context.roomId,
                       roamVersion: version.id,
+                      roamView: "room",
                     });
                 }}
               />
@@ -662,6 +682,11 @@ export default function App() {
                 key={`${draft}:${creationMode}`}
                 replacementJob={replacementJob}
                 mode={creationMode}
+                overviewName={overviewJob?.name}
+                onOpenOverview={() => {
+                  select(overviewJob, "roam");
+                  writeContext({ roamView: "overview" });
+                }}
                 onModeChange={(mode) => {
                   if (mode === creationMode) return;
                   setReplacementJob(null);
@@ -703,11 +728,9 @@ export default function App() {
               job={projects.job}
               headingHost={headingHost}
               projects={projects}
-              modelImport={
-                projects.selectedId === "sample" ? modelImport : null
-              }
+              imported={sampleSelected ? importedModel : null}
               onImportModel={() => modelPicker.current.click()}
-              onModelImported={() => setModelImport(null)}
+              onClearImport={() => setImportedModel(null)}
               onConnections={() => navigate("ai")}
               onInteriorView={(view) => {
                 interiorDraft.choose(view);

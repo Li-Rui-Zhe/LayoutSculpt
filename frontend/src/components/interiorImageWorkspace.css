@@ -272,6 +272,7 @@
 }
 .interior-prompt-options button:hover:not(:disabled) {
   background: #f1f5e9;
+  color: var(--hover-on-light);
 }
 .interior-prompt-options span {
   color: #a1ad95;

@@ -295,6 +295,7 @@
 .diy-page .diy-templates button:hover:not(:disabled) {
   background: #edf3e9;
   border-color: #a3b39b;
+  color: var(--hover-on-light);
 }
 .diy-page .diy-personal-heading {
   display: flex;

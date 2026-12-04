@@ -5,6 +5,7 @@ export function readContext(key, fallback = "") {
   const value = new URL(location.href).searchParams.get(key);
   const allowed = {
     tab: ["design", "source", "activity", "assets", "edit", "review"],
+    roamView: ["overview", "room"],
     editorView: ["plan", "scene"],
     diyMode: ["furniture", "walls", "floor", "gaussian"],
     assetType: ["models", "materials", "architecture", "lighting"],

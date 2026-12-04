@@ -435,6 +435,7 @@ def create_app(settings=None, *, client=None, model_builder=None):
         style_description: str = Form("", max_length=1000),
         notes: str = Form(""),
         collaboration: bool = Form(True),
+        creation_mode: str | None = Form(None),
         review_mode: str = Form("preview"),
         recognition_mode: str = Form("fast"),
         model: str = Form(""),
@@ -445,6 +446,7 @@ def create_app(settings=None, *, client=None, model_builder=None):
     ):
         try:
             options = JobOptions(
+                creation_mode=creation_mode,
                 style=style,
                 style_description=style_description,
                 notes=notes,

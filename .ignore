@@ -1,0 +1,6 @@
+# Keep text searches focused on source and documentation.
+# Git uses .gitignore separately. These published assets are still tracked.
+*.glb
+*.splat
+/docs/images/*.gif
+/docs/images/*.webp

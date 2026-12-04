@@ -66,7 +66,7 @@ def opening_blobs(mask, image_size):
 
 
 def plan_opening_review(evidence, mask, image_size):
-    """Keep the primary reader's context and spend up to two crops on local doubts."""
+    """Keep the primary read. Crops are only for type conflicts; missing openings stay hints."""
     matches = 0
     uncertain = 0
     candidates = []
@@ -126,12 +126,18 @@ def plan_opening_review(evidence, mask, image_size):
     new_crops = 0
     missing = [item for item in candidates if item["decision"] == "possible_missing"]
     conflicts = [item for item in candidates if item["decision"] == "conflict"]
-    for candidate in [*missing, *conflicts]:
-        extent = box(*candidate["box"])
-        if any(
+
+    def overlaps(extent, items):
+        return any(
             extent.intersection(box(*item["box"])).area >= extent.area * 0.6
-            for item in chosen
-        ):
+            for item in items
+        )
+
+    # Type conflicts can spend the two-crop budget. A possible missing opening
+    # only rides along as a hint, so it cannot start another local reread.
+    for candidate in conflicts:
+        extent = box(*candidate["box"])
+        if overlaps(extent, chosen):
             continue
         covered = any(
             extent.intersection(view).area >= extent.area * 0.6 for view in occupied
@@ -150,15 +156,22 @@ def plan_opening_review(evidence, mask, image_size):
         chosen.append(candidate)
         if len(chosen) == 3:
             break
+    hinted = list(chosen)
+    for candidate in missing:
+        if len(hinted) == 3:
+            break
+        if overlaps(box(*candidate["box"]), hinted):
+            continue
+        hinted.append(candidate)
 
     summaries = {
         "agreement_count": matches,
         "uncertain_count": uncertain,
         "conflict_count": len(conflicts),
         "possible_missing_count": len(missing),
-        "selected_count": len(chosen),
+        "selected_count": len(hinted),
         "new_crop_count": new_crops,
-        "candidates": chosen,
+        "candidates": hinted,
     }
     return regions, summaries, disputed_types
 

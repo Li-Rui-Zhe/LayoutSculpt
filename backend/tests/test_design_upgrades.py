@@ -107,15 +107,19 @@ def test_bundle_can_restore_without_overwriting_original_and_incremental_list(tm
             ).json()["items"]
             == []
         )
+        classified = client.post(f"/api/jobs/{job['id']}/metadata", json={"creation_mode": "roam"})
+        assert classified.status_code == 200
         package = client.get(f"/api/jobs/{job['id']}/bundle")
         assert package.status_code == 200
-        layout, _, _, _, _, _ = read_project_archive(package.content)
+        layout, _, options, _, _, _ = read_project_archive(package.content)
+        assert options.creation_mode == "roam"
         assert layout.title
         restored = client.post(
             "/api/projects/import",
             files={"file": ("project.zip", package.content, "application/zip")},
         )
         assert restored.status_code == 201, restored.text
+        assert restored.json()["options"]["creation_mode"] == "roam"
         assert restored.json()["id"] != job["id"]
         assert wait_job(client, restored.json()["id"])["status"] == "succeeded"
         assert client.get(f"/api/jobs/{job['id']}").json()["status"] == "succeeded"
@@ -288,3 +292,18 @@ def test_custom_wall_floor_texture_is_embedded_in_glb(tmp_path):
             and m.visual.material.baseColorTexture is not None
             for m in scene.geometry.values()
         )
+
+
+def test_classify_legacy_task_without_changing_its_design(tmp_path):
+    import asyncio
+
+    app = app_for(tmp_path, FakeCodex())
+    identifier = "a" * 32
+    with TestClient(app) as client:
+        asyncio.run(app.state.store.create(identifier, "历史任务", {"furniture_mode": "basic"}))
+        path = f"/api/jobs/{identifier}/metadata"
+        assert client.post(path, json={"creation_mode": "other"}).status_code == 422
+        for mode in ("roam", "model"):
+            assert client.post(path, json={"creation_mode": mode}).status_code == 200
+            record = client.get("/api/jobs/page").json()["items"][0]
+            assert record["options"] == {"furniture_mode": "basic", "creation_mode": mode}

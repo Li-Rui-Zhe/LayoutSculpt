@@ -1135,7 +1135,8 @@ def create_graph(
         # 仅补明确用途的必需项；用户明确不要的项目已由检查器排除。
         recover = [gap for gap in gaps if (
             gap["room_id"] in state.get("furnishing_targets", []) if continuing else (
-                any(room == gap["room_id"] and kind in gap["kinds"] for room, kind in planned_rooms)
+                state["options"].get("furniture_mode") == "basic"
+                or any(room == gap["room_id"] and kind in gap["kinds"] for room, kind in planned_rooms)
                 or any(asset.get("kind") in gap["kinds"] for asset in allowed_assets.values())
             )
         )]
@@ -1151,7 +1152,9 @@ def create_graph(
                         raise ValueError("只补充指定房间缺少的核心家具，不重复添加其他物件")
                 if len(plan.items) > 10:
                     raise ValueError("局部补充最多 10 件家具")
-                return prepare_generated_furnishing(plan, layout, assets=allowed_assets, fixed_items=retained.items)
+                return prepare_generated_furnishing(
+                    plan, layout, assets=allowed_assets, fixed_items=retained.items, preserve_rooms=True,
+                )
             try:
                 additions, completion_trace = await run_agent(
                     state, "furnishing_completion", "furniture-planning", Furnishing,
@@ -1165,8 +1168,8 @@ def create_graph(
                 if len(retained.items) + len(extra.items) <= 90:
                     retained.items.extend(extra.items)
                     retained.notes = list(dict.fromkeys([*extra.notes, *retained.notes]))[:20]
-                    remaining = {gap["room_id"] for gap in functional_gaps(layout, retained, state["options"].get("notes", ""))}
-                    resolved = [gap for gap in recover if gap["room_id"] not in remaining]
+                    remaining = {(gap["room_id"], gap["need"]) for gap in functional_gaps(layout, retained, state["options"].get("notes", ""))}
+                    resolved = [gap for gap in recover if (gap["room_id"], gap["need"]) not in remaining]
                     labels = {name for gap in resolved for room, kind, name in planned_names
                               if room == gap["room_id"] and kind in gap["kinds"]}
                     retained.notes = [note for note in retained.notes if not any(
@@ -1327,7 +1330,8 @@ def create_graph(
         if state.get("source_sha256") and state["source_sha256"] != source_hash(workspace / "source.png"):
             raise ValueError("原图在生成期间发生变化，请重新识别")
         layout = Layout.model_validate(state["layout"])
-        layout, furniture, quality = finish_design(
+        layout, furniture, quality = await asyncio.to_thread(
+            finish_design,
             layout,
             Furnishing.model_validate(state["furniture"]),
             automatic=not bool(state.get("edited_of") or state.get("preserve_design") or state.get("furnishing_resume")),
@@ -1465,6 +1469,7 @@ def create_graph(
         if layout_path.is_file():
             document = json.loads(layout_path.read_text(encoding="utf-8"))
             document.update(
+                creation_mode=state["options"].get("creation_mode"),
                 style_choice=state["options"]["style"],
                 style_description=state["options"].get("style_description", ""),
             )

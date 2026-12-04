@@ -13,9 +13,8 @@ const browser = await launchReviewBrowser();
 const checks = [],
   errors = [];
 async function start(page, manual) {
-  await page.goto(base);
-  await page.getByRole("button", { name: "新建方案", exact: true }).click();
-  await page.getByText("高级设置", { exact: true }).click();
+  await page.goto(base + "/#new-model");
+  await page.locator("summary").filter({ hasText: "高级设置" }).click();
   await expect(page.getByRole("radio", { name: /精细识别/ })).toBeChecked();
   const choice = page.getByRole("checkbox", {
     name: "先看平面图，确认后再生成 3D",
@@ -176,21 +175,20 @@ try {
       },
     }),
   );
-  await old.goto(base);
-  await old.getByRole("button", { name: "新建方案", exact: true }).click();
-  await old.getByText("高级设置", { exact: true }).click();
+  await old.goto(base + "/#new-model");
+  await old.locator("summary").filter({ hasText: "高级设置" }).click();
   await old.getByRole("button", { name: /使用示例户型/ }).click();
-  await expect(
-    old.getByRole("button", { name: "生成 3D 模型", exact: true }),
-  ).toBeDisabled();
-  await expect(
-    old.getByText("当前运行的工作台尚未支持精细识别", { exact: false }),
-  ).toBeVisible();
-  await old.getByRole("radio", { name: /快速识别/ }).check();
-  await expect(
-    old.getByRole("button", { name: "生成 3D 模型", exact: true }),
-  ).toBeEnabled();
-  checks.push("旧后端不误报支持精细识别，可明确选择快速模式继续");
+  await expect(old.getByRole("radio", { name: /精细识别/ })).toBeDisabled();
+  await expect(old.getByRole("radio", { name: /快速识别/ })).toBeChecked();
+  await expect(old.getByText(/本次将使用快速识别/)).toBeVisible();
+  const submitted = old.waitForResponse(
+    (response) => response.url().endsWith("/api/jobs") && response.request().method() === "POST",
+  );
+  await old.getByRole("button", { name: "生成 3D 模型", exact: true }).click();
+  const fast = await submitted;
+  expect(fast.status()).toBe(201);
+  expect((await fast.json()).options.recognition_mode).toBe("fast");
+  checks.push("仅支持快速识别时自动降级，直接提交可用模式");
   expect(errors).toEqual([]);
   await writeFile(
     output + "/report.json",

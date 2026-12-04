@@ -1091,6 +1091,7 @@
 }
 .rotation-presets button:hover {
   background: #45624f;
+  color: var(--hover-on-dark);
 }
 .rotation-handle {
   cursor: grab;

@@ -1,7 +1,7 @@
 """Workspace persistence and design inspection shared by all editing pages."""
 
 import json
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from fastapi import HTTPException, Request
@@ -21,6 +21,7 @@ class DraftWrite(BaseModel):
 
 
 class ProjectMetadata(BaseModel):
+    creation_mode: Literal["model", "roam"] | None = None
     model_config = ConfigDict(extra="forbid")
     name: str | None = Field(default=None, min_length=1, max_length=120)
     archived: bool | None = None
@@ -237,6 +238,11 @@ def install_workspace_routes(app, store, settings=None, library=None):
                 await db.execute(
                     "UPDATE jobs SET name=?,updated_at=? WHERE id=?",
                     (body.name.strip(), now(), job_id.hex),
+                )
+            if body.creation_mode is not None:
+                await db.execute(
+                    "UPDATE jobs SET options=json_set(options,'$.creation_mode',?),updated_at=? WHERE id=?",
+                    (body.creation_mode, now(), job_id.hex),
                 )
             if body.archived is not None:
                 await db.execute(

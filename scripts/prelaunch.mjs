@@ -68,7 +68,9 @@ try {
   }
   if (!ready) throw new Error(`验收服务启动超时：${serverLog}`);
   process.env.REVIEW_URL = base;
-  if (process.argv.includes("--gaussian")) {
+  if (process.argv.includes("--hover")) {
+    await import("./review/verify_hover_contrast.mjs");
+  } else if (process.argv.includes("--gaussian")) {
     await import("./review/verify_gaussian_studio.mjs");
   } else if (sourceEvidence) {
     await import("./review/verify_source_evidence.mjs");
@@ -76,6 +78,7 @@ try {
     await import("./review/verify_recognition_checkpoint.mjs");
   } else {
     if (!process.argv.includes("--progressive")) {
+      await import("./review/verify_hover_contrast.mjs");
       await import("./review/prelaunch_review.mjs");
       await import("./review/resilience_review.mjs");
     }

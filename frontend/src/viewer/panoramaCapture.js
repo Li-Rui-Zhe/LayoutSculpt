@@ -113,6 +113,7 @@ function landmarksFor(model, eye, room) {
     return {
       label: Array.from(label).slice(0, 80).join(""),
       yaw: Math.atan2(center.z, center.x),
+      pitch: Math.atan2(center.y, Math.hypot(center.x, center.z)),
     };
   }).slice(0, 32);
 }
@@ -196,6 +197,7 @@ export async function loadPanoramaProject(modelUrl) {
         return {
           id: room.id,
           name: room.name,
+          eye,
           doors,
           landmarks: landmarksFor(model, eye, room),
         };
@@ -206,12 +208,13 @@ export async function loadPanoramaProject(modelUrl) {
       );
     return {
       rooms,
+      createOverviewScene: () => createWhiteModelScene(model.clone(true)),
       capture(id, heading) {
         if (session?.lost()) {
           session.dispose();
           session = null;
         }
-        session ??= openPanoramaCapture(model.clone(true), available);
+        session ??= openPanoramaCapture(model.clone(true), rooms);
         return session.capture(id, heading);
       },
       dispose() {
@@ -225,9 +228,7 @@ export async function loadPanoramaProject(modelUrl) {
   }
 }
 
-function openPanoramaCapture(model, rooms) {
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
-  let ceiling, target, quad, screen;
+function createWhiteModelScene(model) {
   const clay = new THREE.MeshStandardMaterial({
     color: "#e9e8e4",
     roughness: 1,
@@ -241,15 +242,85 @@ function openPanoramaCapture(model, rooms) {
     side: THREE.DoubleSide,
   });
   const floor = new THREE.MeshStandardMaterial({
-    color: "#cfcfc9",
+    color: "#d6d6d1",
     roughness: 1,
   });
   const walls = new THREE.MeshStandardMaterial({
     color: "#f1f1ed",
     roughness: 1,
   });
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color("#e1e6e8");
+  scene.add(model);
+  hidePlaceholderVisuals(model);
+
+  model.traverse((mesh) => {
+    if (mesh.isLight) mesh.visible = false;
+    if (!mesh.isMesh) return;
+    const originals = [mesh.material].flat();
+    mesh.material = originals.map((material) =>
+      (mesh.userData.opening_glass ||
+        mesh.userData.boundary_glass ||
+        material.transparent) &&
+      material.opacity < 0.85
+        ? glass
+        : mesh.userData.structure_kind === "room"
+          ? floor
+          : mesh.userData.wall_id
+            ? walls
+            : clay,
+    );
+    mesh.castShadow =
+      mesh.userData.structure_kind !== "ceiling" &&
+      mesh.material.every((material) => !material.transparent);
+    mesh.receiveShadow = true;
+    if (mesh.material.length === 1) mesh.material = mesh.material[0];
+  });
+  const bounds = new THREE.Box3().setFromObject(model);
+  const center = bounds.getCenter(new THREE.Vector3());
+  const radius = Math.max(
+    1,
+    bounds.getSize(new THREE.Vector3()).length() * 0.58,
+  );
+  scene.add(new THREE.HemisphereLight("#ffffff", "#d3d1cb", 2));
+  const key = new THREE.DirectionalLight("#fffaf3", 1.65);
+  key.position.set(-0.65, 1.7, 0.75).multiplyScalar(radius).add(center);
+  key.target.position.copy(center);
+  key.castShadow = true;
+  key.shadow.mapSize.set(1024, 1024);
+  Object.assign(key.shadow.camera, {
+    left: -radius,
+    right: radius,
+    top: radius,
+    bottom: -radius,
+    far: radius * 4,
+  });
+  key.shadow.camera.updateProjectionMatrix();
+  key.shadow.normalBias = 0.008;
+  key.shadow.bias = -0.00015;
+  key.shadow.radius = 2;
+  scene.add(key, key.target);
+  return {
+    model,
+    scene,
+    bounds,
+    dispose() {
+      key.shadow.dispose();
+      for (const material of [clay, glass, floor, walls]) material.dispose();
+    },
+  };
+}
+
+function openPanoramaCapture(model, rooms) {
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
+  const white = createWhiteModelScene(model);
+  const { scene } = white;
+  let ceiling, target, quad, screen;
   function dispose() {
-    for (const material of [clay, glass, floor, walls]) material.dispose();
+    white.dispose();
     ceiling?.dispose();
     target?.dispose();
     quad?.geometry.dispose();
@@ -258,35 +329,8 @@ function openPanoramaCapture(model, rooms) {
     renderer.forceContextLoss();
   }
   try {
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color("#c8d2dc");
-    scene.add(model);
     ceiling = new TourCeiling(scene, model);
     ceiling.material.color.set("#eeeeea");
-    hidePlaceholderVisuals(model);
-
-    model.traverse((mesh) => {
-      if (mesh.isLight) mesh.visible = false;
-      if (!mesh.isMesh) return;
-      const originals = [mesh.material].flat();
-      mesh.material = originals.map((material) =>
-        (mesh.userData.opening_glass ||
-          mesh.userData.boundary_glass ||
-          material.transparent) &&
-        material.opacity < 0.85
-          ? glass
-          : mesh.userData.structure_kind === "room"
-            ? floor
-            : mesh.userData.wall_id
-              ? walls
-              : clay,
-      );
-      if (mesh.material.length === 1) mesh.material = mesh.material[0];
-    });
-    scene.add(new THREE.HemisphereLight("#ffffff", "#a3a3a0", 2.4));
-    const key = new THREE.DirectionalLight("#ffffff", 1.2);
-    key.position.set(-4, 7, 3);
-    scene.add(key);
     target = new THREE.WebGLCubeRenderTarget(768, {
       minFilter: THREE.LinearFilter,
       magFilter: THREE.LinearFilter,
@@ -308,8 +352,7 @@ function openPanoramaCapture(model, rooms) {
     function capture(roomId, preferredHeading) {
       const room = rooms.find((value) => value.id === roomId);
       if (!room) throw new Error("这个房间暂时没有可用的站位。");
-      const eye = eyePoint(room);
-      camera.position.copy(eye);
+      camera.position.copy(room.eye);
       camera.update(renderer, scene);
       screen.uniforms.rotation.value = 0;
       const rotation = seamRotation(renderer, output, outputCamera);
@@ -319,29 +362,32 @@ function openPanoramaCapture(model, rooms) {
       const image = renderer.domElement.toDataURL("image/jpeg", 0.94);
       if (!image.startsWith("data:image/jpeg;base64,"))
         throw new Error("白模全景导出失败。");
-      const landmarks = landmarksFor(model, eye, room).map(
-        ({ label, yaw }) => ({
-          label,
-          x: Math.round(
-            (relativeLongitude(yaw, rotation) / (2 * Math.PI) + 0.5) * 100,
-          ),
-        }),
+      const landmarks = room.landmarks.map(({ label, yaw }) => ({
+        label,
+        x: Math.round(
+          (relativeLongitude(yaw, rotation) / (2 * Math.PI) + 0.5) * 100,
+        ),
+      }));
+      const focus = room.landmarks.find(
+        ({ label }) =>
+          /床|沙发|餐桌|浴缸|水槽|洗手盆/.test(label) &&
+          !label.includes("床头柜"),
       );
-      const focus = landmarks.find(({ label }) =>
-        /床|沙发|餐桌|浴缸/.test(label),
-      );
-      const heading =
-        preferredHeading == null && focus
-          ? (focus.x / 100 - 0.5) * 360
-          : THREE.MathUtils.radToDeg(
-              relativeLongitude(preferredHeading ?? 0, rotation),
-            );
+      const yaw = preferredHeading ?? focus?.yaw ?? room.doors[0]?.yaw ?? 0;
       return {
         image,
         roomId: room.id,
         roomName: room.name,
         landmarks,
-        heading,
+        heading: THREE.MathUtils.radToDeg(relativeLongitude(yaw, rotation)),
+        pitch:
+          preferredHeading == null && focus
+            ? THREE.MathUtils.clamp(
+                THREE.MathUtils.radToDeg(focus.pitch),
+                -32,
+                20,
+              )
+            : undefined,
         rotation: THREE.MathUtils.radToDeg(relativeLongitude(rotation, 0)),
       };
     }

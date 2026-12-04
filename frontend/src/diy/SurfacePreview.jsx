@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useImperativeHandle, useRef } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
@@ -6,9 +6,15 @@ import { applyOptics } from "../materials/optics.js";
 import { environmentTarget } from "../viewer/environment.js";
 
 // 与保存材质使用同一张烘焙贴图和粗糙度，拖动可检查墙角与铺装。
-export default function SurfacePreview({ url, roughness, optics, category }) {
+export default function SurfacePreview({ url, roughness, optics, category, snapshotRef }) {
   const host = useRef(null),
     runtime = useRef(null);
+  useImperativeHandle(snapshotRef, () => () => {
+    const rt = runtime.current;
+    if (!rt || rt.loadedUrl !== url) return null;
+    rt.render();
+    return rt.renderer.domElement.toDataURL("image/png");
+  }, [url]);
   useEffect(() => {
     const element = host.current;
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -180,6 +186,7 @@ export default function SurfacePreview({ url, roughness, optics, category }) {
       texture.anisotropy = 4;
       rt.finish.map?.dispose();
       rt.finish.map = texture;
+      rt.loadedUrl = url;
       rt.finish.needsUpdate = true;
       rt.render();
     });
