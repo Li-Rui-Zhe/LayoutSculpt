@@ -83,3 +83,13 @@ test("审核时一个按钮提交，未完成的编辑仍须处理", () => {
     /布局/,
   );
 });
+
+test("漫游编辑在有修改时保存，无修改时直接返回", () => {
+  for (const action of [editorPrimaryAction, editorReturnAction]) {
+    const roam = { ...state, returnToRoam: true };
+    assert.equal(action(roam).label, "返回漫游");
+    const changed = { ...roam, draft: { dirty: true } };
+    assert.equal(action(changed).label, "保存并返回漫游");
+    assert.equal(action({ ...changed, issues: ["墙体异常"] }).disabled, true);
+  }
+});

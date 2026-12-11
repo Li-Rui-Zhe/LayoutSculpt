@@ -5,6 +5,7 @@ import { editorSaveStatus, editorPrimaryAction } from "./saveStatus.js";
 export default function EditorSaveBar({
   draft,
   reviewing,
+  returnToRoam,
   busy,
   name,
   onNameChange,
@@ -21,6 +22,7 @@ export default function EditorSaveBar({
 }) {
   const status = editorSaveStatus(draft, proposalPreview);
   const action = editorPrimaryAction({
+    returnToRoam,
     draft,
     reviewing,
     busy,

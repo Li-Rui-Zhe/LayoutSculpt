@@ -1,0 +1,114 @@
+// 通过实际画布取景，拦截提交以免向用户的队列写入或调用生图服务。
+import { expect } from "@playwright/test";
+import { launchReviewBrowser } from "./browser.mjs";
+
+const base = process.env.REVIEW_URL || "http://127.0.0.1:8000";
+const browser = await launchReviewBrowser();
+try {
+  const page = await browser.newPage({
+    viewport: { width: 1450, height: 980 },
+  });
+  // 记录实际室内白模导出，验证单房间提交直接复用用户看到的底图。
+  await page.addInitScript(() => {
+    const exportCanvas = HTMLCanvasElement.prototype.toDataURL;
+    window.whitePreviews = [];
+    HTMLCanvasElement.prototype.toDataURL = function (...args) {
+      const result = exportCanvas.apply(this, args);
+      if (
+        this.width === 2048 &&
+        this.height === 1024 &&
+        args[0] === "image/jpeg"
+      )
+        window.whitePreviews.push(result);
+      return result;
+    };
+  });
+  const requests = [];
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  let items = [];
+  await page.route("**/api/interior-images", (route) =>
+    route.fulfill({ json: { items } }),
+  );
+  async function intercept(route) {
+    const req = route.request();
+    const form = await new Response(req.postDataBuffer(), {
+      headers: { "content-type": req.headers()["content-type"] },
+    }).formData();
+    const contexts = form.getAll("context").map(JSON.parse);
+    const views = form.getAll("view");
+    const guides = form.getAll("guide");
+    requests.push({ contexts, views, guides, prompt: form.get("prompt") });
+    const generated = contexts.map((context, index) => ({
+      id: (requests.length * 1000 + index).toString(16).padStart(32, "0"),
+      status: "ready",
+      prompt: form.get("prompt"),
+      context,
+      created_at: new Date().toISOString(),
+      view_url: "/sample-floorplan.png",
+      image_url: "/sample-floorplan.png",
+    }));
+    items = [...generated, ...items];
+    await route.fulfill({
+      status: 202,
+      json: req.url().endsWith("/batch") ? { items: generated } : generated[0],
+    });
+  }
+  await page.route("**/api/interior-image", intercept);
+  await page.route("**/api/interior-images/batch", intercept);
+  await page.goto(base + "/?project=sample#roam");
+  const style = page.getByLabel("全屋风格");
+  await expect(style).toHaveValue("原木奶油");
+  await page.getByRole("button", { name: "整屋俯视", exact: true }).click();
+  await expect(page.getByLabel("整屋白模，可拖动旋转和缩放")).toBeVisible();
+  await page.getByRole("button", { name: "室内白模", exact: true }).click();
+  await expect(
+    page.getByRole("region", { name: "白模全景", exact: true }),
+  ).toBeVisible();
+  const previews = await page.evaluate(() => ({
+    count: window.whitePreviews.length,
+    last: window.whitePreviews.at(-1),
+  }));
+  expect(previews.count).toBeGreaterThan(0);
+  await page.getByRole("button", { name: "生成本房间", exact: true }).click();
+  await expect.poll(() => requests.length, { timeout: 30000 }).toBe(1);
+  expect(requests[0].contexts).toHaveLength(1);
+  expect(
+    Buffer.from(await requests[0].views[0].arrayBuffer()).toString("base64"),
+  ).toBe(previews.last.split(",")[1]);
+  expect(await page.evaluate(() => window.whitePreviews.length)).toBe(
+    previews.count,
+  );
+  await style.selectOption("现代胡桃木");
+  await page.getByRole("button", { name: /按当前风格生成整屋/ }).click();
+  await expect
+    .poll(() => requests.length, { timeout: 120000 })
+    .toBeGreaterThan(1);
+  await expect(
+    page.getByRole("button", { name: /按当前风格生成整屋|生成剩余房间/ }),
+  ).toHaveCount(0, { timeout: 120000 });
+  expect(requests[1].contexts.length).toBeGreaterThan(1);
+  expect(requests[1].prompt).toContain("深胡桃木");
+  expect(
+    requests[1].contexts.some(
+      (c) => c.roomId === requests[0].contexts[0].roomId,
+    ),
+  ).toBe(true);
+  for (const request of requests) {
+    expect(request.views).toHaveLength(request.contexts.length);
+    expect(request.guides).toHaveLength(request.contexts.length);
+    for (const [i, guide] of request.guides.entries()) {
+      const png = Buffer.from(await guide.arrayBuffer());
+      expect(guide.type).toBe("image/png");
+      expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([
+        2048, 1024,
+      ]);
+      expect(guide.size).toBeGreaterThan(2000);
+      expect(request.views[i].type).toBe("image/jpeg");
+    }
+  }
+  expect(errors).toEqual([]);
+  console.log("白模单房间、整屋双图、全屋换风格与去重已通过。");
+} finally {
+  await browser.close();
+}

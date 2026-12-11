@@ -453,14 +453,14 @@ class Builder:
                         mesh.visual.material = self.materials[role]
                     geom_name = f"asset_{entry['kind']}_{index}"
                     self.scene.geometry[geom_name] = mesh
-                    parts.append((geom_name, transform))
+                    parts.append((geom_name, transform, node.rsplit("_", 1)[0]))
                 self.asset_cache[entry["kind"]] = parts
             scale = trimesh.transformations.scale_matrix(1)
             scale[0, 0] = item["width"] / entry["dimensions"][0]
             scale[1, 1] = item["height"] / entry["dimensions"][2]
             scale[2, 2] = item["depth"] / entry["dimensions"][1]
             place = placement @ scale
-            for part, transform in self.asset_cache[entry["kind"]]:
+            for part, transform, role in self.asset_cache[entry["kind"]]:
                 self.scene.graph.update(
                     frame_to=f"家具_{item['room_id']}_{number}_{part}",
                     matrix=place @ transform,
@@ -469,6 +469,7 @@ class Builder:
                         "room_id": item["room_id"],
                         "furniture_index": number - 1,
                         "asset_id": entry["id"],
+                        "panorama_part": role,
                     },
                 )
             self.part_transform = placement
@@ -675,6 +676,7 @@ class Builder:
                     "structure_kind": "room",
                     "room_id": room["id"],
                     "room_name": room["name"],
+                    "room_type": room["kind"],
                     "floor_rotation": room.get("floor_rotation", 0),
                     "floor_scale": room.get("floor_scale", 1),
                     "floor_pattern": room.get("floor_pattern", "texture"),

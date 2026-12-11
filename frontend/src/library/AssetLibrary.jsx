@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Box,
   Boxes,
+  Armchair,
   Search,
   RotateCcw,
   Download,
@@ -26,6 +27,7 @@ import { useLibraryPreferences } from "../hooks/useLibraryPreferences.js";
 import MaterialLibrary from "./MaterialLibrary.jsx";
 import ArchitectureLibrary from "./ArchitectureLibrary.jsx";
 import LightingLibrary from "./LightingLibrary.jsx";
+import WhiteFurnitureLibrary from "./WhiteFurnitureLibrary.jsx";
 import AssetManager from "./AssetManager.jsx";
 import { readContext, writeContext } from "../hooks/urlContext.js";
 import {
@@ -392,12 +394,14 @@ export default function AssetLibrary({
                     ? "建筑构件"
                     : assetType === "lighting"
                       ? "灯具"
-                      : "装修材质"}
+                      : assetType === "white-model"
+                        ? "白模家具"
+                        : "装修材质"}
               </small>
             </h1>
           </div>
         </div>
-        <div className="library-actions">
+        <div className="library-actions" hidden={assetType === "white-model"}>
           <AssetManager onChange={() => setRevision((r) => r + 1)} />
           <details className="library-import" hidden={assetType !== "models"}>
             <summary>
@@ -522,6 +526,15 @@ export default function AssetLibrary({
                 <Box size={16} />
                 三维模型
               </button>
+              {!onClose && (
+                <button
+                  aria-pressed={assetType === "white-model"}
+                  onClick={() => setAssetType("white-model")}
+                >
+                  <Armchair size={16} />
+                  白模家具
+                </button>
+              )}
               <button
                 aria-pressed={assetType === "materials"}
                 onClick={() => setAssetType("materials")}
@@ -688,7 +701,9 @@ export default function AssetLibrary({
           )}
         </WorkspaceSidebar>
         <div className="asset-sidebar-body">
-          {assetType === "lighting" ? (
+          {assetType === "white-model" ? (
+            <WhiteFurnitureLibrary />
+          ) : assetType === "lighting" ? (
             <LightingLibrary
               job={architectureJob}
               jobs={jobs}

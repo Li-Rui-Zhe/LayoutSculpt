@@ -38,6 +38,7 @@ export default function GenerationForm({
   onCancel,
   onCreated,
   replacementJob,
+  initialFile,
   mode = "model",
   onModeChange,
   onImportModel,
@@ -45,6 +46,7 @@ export default function GenerationForm({
   onOpenOverview,
 }) {
   const whiteModel = mode === "roam";
+  const replacementId = replacementJob?.id;
   const completion = useProgressGate();
   const textureStatus = useCustomTextures();
   const [finishes, setFinishes] = useState({ walls: "", floor: "" });
@@ -115,7 +117,7 @@ export default function GenerationForm({
     flushDraft.current = null;
     clearTimeout(draftTimer.current);
     try {
-      await clearGenerationDraft(mode);
+      await clearGenerationDraft(mode, replacementId);
       applyDraft();
       setPreparing(false);
       setError("");
@@ -130,37 +132,36 @@ export default function GenerationForm({
   };
   useEffect(() => {
     let live = true;
-    readGenerationDraft(mode)
-      .then((value) => {
+    async function restoreDraft() {
+      let saved;
+      try {
+        saved = await readGenerationDraft(mode, replacementId);
         draftReadable.current = true;
-        if (
-          live &&
-          !replacementJob &&
-          value?.version === 1 &&
-          hasGenerationDraft(value)
-        )
-          applyDraft(value);
-      })
-      .catch(() => {
+      } catch {
         if (live) setDraftError("浏览器草稿存储不可用，请在离开前提交任务。");
-      })
-      .finally(() => {
-        if (live && replacementJob) {
-          const o = replacementJob.options || {};
-          applyDraft({
-            name: replacementJob.name,
-            style: o.style,
-            styleDescription: o.style_description,
-            notes: o.notes,
-            finishes: { walls: o.wall_material, floor: o.floor_material },
-            collaboration: o.collaboration,
-            manualReview: o.review_mode === "manual",
-            recognitionMode: o.recognition_mode || "fast",
-            furnitureMode: o.furniture_mode,
-          });
-        }
-        if (live) setDraftLoaded(true);
-      });
+      }
+      if (!live) return;
+      if (saved?.version === 1 && hasGenerationDraft(saved)) {
+        applyDraft(saved);
+      } else if (replacementJob) {
+        const o = replacementJob.options || {};
+        applyDraft({
+          name: replacementJob.name,
+          style: o.style,
+          styleDescription: o.style_description,
+          notes: o.notes,
+          finishes: { walls: o.wall_material, floor: o.floor_material },
+          collaboration: o.collaboration,
+          manualReview: o.review_mode === "manual",
+          recognitionMode: o.recognition_mode || "fast",
+          furnitureMode: o.furniture_mode,
+        });
+      } else if (initialFile) {
+        choose(initialFile);
+      }
+      setDraftLoaded(true);
+    }
+    void restoreDraft();
     return () => {
       live = false;
     };
@@ -185,8 +186,8 @@ export default function GenerationForm({
       });
       return (
         hasGenerationDraft(value)
-          ? saveGenerationDraft(value, mode)
-          : clearGenerationDraft(mode)
+          ? saveGenerationDraft(value, mode, replacementId)
+          : clearGenerationDraft(mode, replacementId)
       )
         .then(() => setDraftError(""))
         .catch(() => setDraftError("生成草稿未能保存到浏览器，请勿关闭页面。"));
@@ -215,6 +216,7 @@ export default function GenerationForm({
     recognitionMode,
     selectedFurnitureMode,
     mode,
+    replacementId,
   ]);
   useEffect(
     () => () => {
@@ -294,7 +296,7 @@ export default function GenerationForm({
       await projects.create(form);
       submitted.current = true;
       clearTimeout(draftTimer.current);
-      await clearGenerationDraft(mode).catch(() => {});
+      await clearGenerationDraft(mode, replacementId).catch(() => {});
       if (await completion.finish()) onCreated();
     } catch (e) {
       setError(e.message);
@@ -452,7 +454,7 @@ export default function GenerationForm({
             type="button"
             aria-pressed={mode === id}
             disabled={busy || clearing || !draftLoaded}
-            onClick={() => onModeChange(id)}
+            onClick={() => onModeChange(id, file)}
           >
             <Icon size={19} aria-hidden="true" />
             <span>

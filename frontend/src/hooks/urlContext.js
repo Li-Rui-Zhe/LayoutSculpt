@@ -5,10 +5,10 @@ export function readContext(key, fallback = "") {
   const value = new URL(location.href).searchParams.get(key);
   const allowed = {
     tab: ["design", "source", "activity", "assets", "edit", "review"],
-    roamView: ["overview", "room"],
+    roamView: ["overview", "room", "white"],
     editorView: ["plan", "scene"],
     diyMode: ["furniture", "walls", "floor", "gaussian"],
-    assetType: ["models", "materials", "architecture", "lighting"],
+    assetType: ["models", "white-model", "materials", "architecture", "lighting"],
     materialCategory: ["walls", "floor"],
     librarySource: ["all", "builtin", "imported", "diy", "generated", "sample"],
     librarySort: ["source", "name", "recent"],

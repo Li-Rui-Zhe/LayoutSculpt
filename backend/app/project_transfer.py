@@ -6,6 +6,7 @@ import io
 import json
 import re
 import zipfile
+from typing import Literal
 from uuid import uuid4
 
 from fastapi import File, HTTPException, Request, UploadFile
@@ -114,7 +115,7 @@ def read_project_archive(content):
 
 def install_transfer_routes(app, store, settings, public, normalize_image):
     @app.post("/api/projects/sample", status_code=201)
-    async def copy_sample():
+    async def copy_sample(creation_mode: Literal["model", "roam"] = "model"):
         from PIL import Image, ImageDraw
 
         from scripts.build_showcase import document
@@ -192,7 +193,7 @@ def install_transfer_routes(app, store, settings, public, normalize_image):
         await store.create(
             identifier,
             f"{layout.title.split(' · ')[0]} · 我的设计副本",
-            JobOptions(style="natural", creation_mode="model").model_dump(),
+            JobOptions(style="natural", creation_mode=creation_mode).model_dump(),
         )
         await store.update(
             identifier,

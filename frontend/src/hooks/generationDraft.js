@@ -26,10 +26,13 @@ function ordered(mode, action) {
   queue = result.catch(() => {});
   return result;
 }
-const draftKey = (mode) => (mode === "roam" ? "roam" : "current");
-export const readGenerationDraft = (mode) =>
-  ordered("readonly", (store) => store.get(draftKey(mode)));
-export const saveGenerationDraft = (value, mode) =>
-  ordered("readwrite", (store) => store.put(value, draftKey(mode)));
-export const clearGenerationDraft = (mode) =>
-  ordered("readwrite", (store) => store.delete(draftKey(mode)));
+function draftKey(mode, replacementId) {
+  if (replacementId) return `replacement:${mode}:${replacementId}`;
+  return mode === "roam" ? "roam" : "current";
+}
+export const readGenerationDraft = (mode, replacementId) =>
+  ordered("readonly", (store) => store.get(draftKey(mode, replacementId)));
+export const saveGenerationDraft = (value, mode, replacementId) =>
+  ordered("readwrite", (store) => store.put(value, draftKey(mode, replacementId)));
+export const clearGenerationDraft = (mode, replacementId) =>
+  ordered("readwrite", (store) => store.delete(draftKey(mode, replacementId)));

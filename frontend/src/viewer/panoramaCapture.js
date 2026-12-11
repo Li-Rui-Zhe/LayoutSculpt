@@ -1,5 +1,15 @@
 import * as THREE from "three";
+import categoryColors from "../../../assets/panorama-categories.json";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { whiteFurnitureInstances } from "./whiteFurnitureInstances.js";
+import { panoramaFurniture } from "./panoramaFurniture.js";
+import { panoramaAnchorFinder } from "./panoramaAnchors.js";
+import {
+  bindLiveFurniture,
+  syncLiveFurniture,
+  liveKey,
+} from "../editor/liveModel.js";
+import { canSyncLiveScene } from "../editor/liveSceneUpdates.js";
 import { buildTour } from "./tourModel.js";
 import { recommendedRooms } from "./RoomViews.js";
 import { TourCeiling } from "./TourCeiling.js";
@@ -168,11 +178,56 @@ function modelResources(model) {
   };
 }
 
-export async function loadPanoramaProject(modelUrl) {
-  const { scene: model } = await new GLTFLoader().loadAsync(modelUrl);
+export async function loadPanoramaProject(
+  modelUrl,
+  edit = null,
+  layoutUrl = null,
+) {
+  const [{ scene: model }, layout] = await Promise.all([
+    new GLTFLoader().loadAsync(modelUrl),
+    !edit && layoutUrl
+      ? fetch(layoutUrl, { signal: AbortSignal.timeout(5000) })
+          .then((response) => (response.ok ? response.json() : null))
+          .catch(() => null)
+      : null,
+  ]);
+  let captureLayout = layout;
   const disposeModel = modelResources(model);
-  let session;
+  const sessions = new Map();
+  let disposed = false;
   try {
+    if (edit) {
+      const current = new Map(
+        edit.current.furniture.items.map((item, i) => [liveKey(item, i), item]),
+      );
+      captureLayout = {
+        outline: edit.base.layout.outline,
+        furniture: edit.base.furniture.items.map((item, i) =>
+          current.get(liveKey(item, i)),
+        ),
+      };
+      const groups = bindLiveFurniture(model, edit.base);
+      if (
+        !canSyncLiveScene(edit.base, edit.current, {
+          furnitureKeys: [...groups.keys()],
+        })
+      )
+        throw new Error("正在导出修改后的完整模型。");
+      syncLiveFurniture(groups, edit.current);
+      edit.current.furniture.items.forEach((item, index) => {
+        const group = groups.get(liveKey(item, index));
+        if (!group) return;
+        if (!group.visible) {
+          // 隐藏的家具也不能占用站位或影响取景。
+          group.removeFromParent();
+          return;
+        }
+        group.traverse((node) => {
+          if (node.userData.furniture_index != null)
+            node.userData.room_id = item.room_id;
+        });
+      });
+    }
     const { available, portals } = buildTour(model, tourOptions);
     const preferred = recommendedRooms(available)[0];
     const rooms = available
@@ -206,19 +261,62 @@ export async function loadPanoramaProject(modelUrl) {
         (a, b) =>
           Number(b.id === preferred?.id) - Number(a.id === preferred?.id),
       );
+    function getSession(templates = true) {
+      if (disposed) throw new Error("当前户型已切换。");
+      // 旧版无顶点法线的构件依赖当时的 WebGL 绘制状态。单独按需取景，
+      // 避免新版平面着色影响旧全景的逐像素比对。
+      const current = templates === true || templates === "v3";
+      let session = sessions.get(current);
+      if (!session || session.lost()) {
+        session?.dispose();
+        session = openPanoramaCapture(
+          model.clone(true),
+          rooms,
+          captureLayout,
+          current,
+        );
+        sessions.set(current, session);
+      }
+      return session;
+    }
     return {
       rooms,
-      createOverviewScene: () => createWhiteModelScene(model.clone(true)),
+      createOverviewScene() {
+        const white = createWhiteModelScene(model.clone(true));
+        const furniture = whiteFurnitureInstances(
+          white.model,
+          captureLayout,
+          white.clay,
+        );
+        furniture.set(true);
+        return {
+          ...white,
+          dispose() {
+            furniture.dispose();
+            white.dispose();
+          },
+        };
+      },
       capture(id, heading) {
-        if (session?.lost()) {
-          session.dispose();
-          session = null;
-        }
-        session ??= openPanoramaCapture(model.clone(true), rooms);
-        return session.capture(id, heading);
+        return getSession().capture(id, heading, true);
+      },
+      async captureForGeneration(id, heading, rotation) {
+        return getSession().capture(id, heading, true, rotation);
+      },
+      referenceForComparison(id, rotation, templates = false) {
+        return getSession(templates).referenceForComparison(
+          id,
+          rotation,
+          templates,
+        );
+      },
+      captureGuide(view) {
+        return getSession(view.templates ?? false).captureGuide(view);
       },
       dispose() {
-        session?.dispose();
+        disposed = true;
+        for (const session of sessions.values()) session.dispose();
+        sessions.clear();
         disposeModel();
       },
     };
@@ -228,7 +326,7 @@ export async function loadPanoramaProject(modelUrl) {
   }
 }
 
-function createWhiteModelScene(model) {
+function createWhiteModelScene(model, useFaceNormals = true) {
   const clay = new THREE.MeshStandardMaterial({
     color: "#e9e8e4",
     roughness: 1,
@@ -254,6 +352,17 @@ function createWhiteModelScene(model) {
   scene.add(model);
   hidePlaceholderVisuals(model);
 
+  // glTF 允许省略顶点法线。GLTFLoader 对这些面使用平面着色，
+  // 换成白模材质时同样需要保留，否则墙体在鸟瞰下会变黑。
+  const flatMaterials = new Map();
+  function flatVersion(material) {
+    if (!flatMaterials.has(material)) {
+      const flat = material.clone();
+      flat.flatShading = true;
+      flatMaterials.set(material, flat);
+    }
+    return flatMaterials.get(material);
+  }
   model.traverse((mesh) => {
     if (mesh.isLight) mesh.visible = false;
     if (!mesh.isMesh) return;
@@ -275,6 +384,11 @@ function createWhiteModelScene(model) {
       mesh.material.every((material) => !material.transparent);
     mesh.receiveShadow = true;
     if (mesh.material.length === 1) mesh.material = mesh.material[0];
+    if (useFaceNormals && !mesh.geometry.hasAttribute("normal")) {
+      mesh.material = Array.isArray(mesh.material)
+        ? mesh.material.map(flatVersion)
+        : flatVersion(mesh.material);
+    }
   });
   const bounds = new THREE.Box3().setFromObject(model);
   const center = bounds.getCenter(new THREE.Vector3());
@@ -304,24 +418,55 @@ function createWhiteModelScene(model) {
     model,
     scene,
     bounds,
+    clay,
     dispose() {
       key.shadow.dispose();
-      for (const material of [clay, glass, floor, walls]) material.dispose();
+      for (const material of [
+        clay,
+        glass,
+        floor,
+        walls,
+        ...flatMaterials.values(),
+      ])
+        material.dispose();
     },
   };
 }
 
-function openPanoramaCapture(model, rooms) {
+function openPanoramaCapture(model, rooms, layout, useFaceNormals) {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
-  const white = createWhiteModelScene(model);
+  const white = createWhiteModelScene(model, useFaceNormals);
   const { scene } = white;
   let ceiling, target, quad, screen;
+  const guideMaterials = new Map();
+  const variants = new Map();
+  let activeMode = false;
+  const anchors = new Map();
+  function useFurniture(mode) {
+    if (mode === activeMode) return;
+    let changed = variants.get(activeMode)?.set(false);
+    if (mode) {
+      if (!variants.has(mode)) {
+        variants.set(
+          mode,
+          mode === "v1"
+            ? panoramaFurniture(model)
+            : whiteFurnitureInstances(model, layout, white.clay, mode),
+        );
+      }
+      changed = variants.get(mode).set(true) || changed;
+    }
+    activeMode = mode;
+    if (changed) renderer.shadowMap.needsUpdate = true;
+  }
   function dispose() {
+    for (const variant of variants.values()) variant.dispose();
     white.dispose();
     ceiling?.dispose();
+    for (const material of guideMaterials.values()) material.dispose();
     target?.dispose();
     quad?.geometry.dispose();
     screen?.dispose();
@@ -349,13 +494,35 @@ function openPanoramaCapture(model, rooms) {
     const output = new THREE.Scene();
     output.add(quad);
     const outputCamera = new THREE.Camera();
-    function capture(roomId, preferredHeading) {
+    function referenceForComparison(roomId, rotation, templates) {
+      useFurniture(templates);
+      const room = rooms.find((value) => value.id === roomId);
+      camera.position.copy(room.eye);
+      camera.update(renderer, scene);
+      screen.uniforms.rotation.value = THREE.MathUtils.degToRad(rotation);
+      renderer.setSize(width, width / 2, false);
+      renderer.render(output, outputCamera);
+      return renderer.domElement;
+    }
+    function capture(
+      roomId,
+      preferredHeading,
+      templates = false,
+      fixedRotation,
+    ) {
+      useFurniture(templates);
       const room = rooms.find((value) => value.id === roomId);
       if (!room) throw new Error("这个房间暂时没有可用的站位。");
       camera.position.copy(room.eye);
       camera.update(renderer, scene);
       screen.uniforms.rotation.value = 0;
-      const rotation = seamRotation(renderer, output, outputCamera);
+      // 存档和重拍共用同一个规范化接缝角，避免 GPU 对相差一整圈的浮点数取样略有差异。
+      const rotationDegrees = Number.isFinite(fixedRotation)
+        ? fixedRotation
+        : THREE.MathUtils.radToDeg(
+            relativeLongitude(seamRotation(renderer, output, outputCamera), 0),
+          );
+      const rotation = THREE.MathUtils.degToRad(rotationDegrees);
       screen.uniforms.rotation.value = rotation;
       renderer.setSize(width, width / 2, false);
       renderer.render(output, outputCamera);
@@ -374,10 +541,14 @@ function openPanoramaCapture(model, rooms) {
           !label.includes("床头柜"),
       );
       const yaw = preferredHeading ?? focus?.yaw ?? room.doors[0]?.yaw ?? 0;
+      if (!anchors.has(templates))
+        anchors.set(templates, panoramaAnchorFinder(model));
       return {
         image,
+        templates,
         roomId: room.id,
         roomName: room.name,
+        anchors: anchors.get(templates)(room.eye, rotation),
         landmarks,
         heading: THREE.MathUtils.radToDeg(relativeLongitude(yaw, rotation)),
         pitch:
@@ -388,11 +559,56 @@ function openPanoramaCapture(model, rooms) {
                 20,
               )
             : undefined,
-        rotation: THREE.MathUtils.radToDeg(relativeLongitude(rotation, 0)),
+        rotation: rotationDegrees,
       };
+    }
+    // Generate only on submission, from the exact eye and seam of the saved white view.
+    function captureGuide({ roomId, rotation, templates = false }) {
+      useFurniture(templates);
+      const room = rooms.find((item) => item.id === roomId);
+      const originals = new Map();
+      const background = scene.background;
+      try {
+        scene.traverse((mesh) => {
+          if (!mesh.isMesh) return;
+          const kind =
+            mesh.userData.opening_kind ||
+            mesh.userData.guide_kind ||
+            mesh.userData.furniture_kind;
+          const color = categoryColors[kind] || "#191919";
+          if (!guideMaterials.has(color)) {
+            guideMaterials.set(
+              color,
+              new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }),
+            );
+          }
+          originals.set(mesh, mesh.material);
+          mesh.material = guideMaterials.get(color);
+        });
+        scene.background = new THREE.Color(0x191919);
+        camera.position.copy(room.eye);
+        camera.update(renderer, scene);
+        screen.uniforms.rotation.value = THREE.MathUtils.degToRad(rotation);
+        renderer.setSize(width, width / 2, false);
+        renderer.render(output, outputCamera);
+        return new Promise((resolve, reject) =>
+          renderer.domElement.toBlob(
+            (blob) =>
+              blob
+                ? resolve(blob)
+                : reject(new Error("家具区域图导出失败，请重试。")),
+            "image/png",
+          ),
+        );
+      } finally {
+        scene.background = background;
+        for (const [mesh, material] of originals) mesh.material = material;
+      }
     }
     return {
       capture,
+      referenceForComparison,
+      captureGuide,
       lost: () => renderer.getContext().isContextLost(),
       dispose,
     };

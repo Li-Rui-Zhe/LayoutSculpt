@@ -1,0 +1,120 @@
+import { useEffect, useRef, useState } from "react";
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { frameBounds } from "../viewer/viewFraming.js";
+import { whiteFurnitureGeometry } from "../viewer/whiteModelFurniture.js";
+
+export default function WhiteFurniturePreview({ item }) {
+  const host = useRef(null);
+  const [fallback, setFallback] = useState(false);
+  useEffect(() => {
+    if (fallback) return;
+    const container = host.current;
+    let renderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true });
+    } catch {
+      setFallback(true);
+      return;
+    }
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    const canvas = renderer.domElement;
+    container.append(canvas);
+    const showThumbnail = () => setFallback(true);
+    canvas.addEventListener("webglcontextlost", showThumbnail);
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color("#eeeee8");
+    const geometry = whiteFurnitureGeometry(item.key, ...item.size);
+    const material = new THREE.MeshStandardMaterial({
+      color: "#e9e8e4",
+      roughness: 1,
+    });
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.castShadow = mesh.receiveShadow = true;
+    geometry.computeBoundingBox();
+    const size = geometry.boundingBox.getSize(new THREE.Vector3());
+    const center = geometry.boundingBox.getCenter(new THREE.Vector3());
+    const extent = size.length();
+    const plane = new THREE.Mesh(
+      new THREE.PlaneGeometry(extent * 10, extent * 10),
+      new THREE.ShadowMaterial({ opacity: 0.14 }),
+    );
+    plane.position.y = -0.006;
+    plane.rotation.x = -Math.PI / 2;
+    plane.receiveShadow = true;
+    const sun = new THREE.DirectionalLight(0xfffaf0, 2);
+    sun.position.set(-3, 6, 5);
+    sun.castShadow = true;
+    sun.shadow.normalBias = 0.004;
+    scene.add(
+      mesh,
+      plane,
+      sun,
+      new THREE.HemisphereLight(0xffffff, 0x96938a, 1.6),
+    );
+    const camera = new THREE.OrthographicCamera(
+      -1,
+      1,
+      1,
+      -1,
+      0.01,
+      extent * 12,
+    );
+    const direction = new THREE.Vector3(0.75, 0.56, 1).normalize();
+    camera.position.copy(center).addScaledVector(direction, extent * 3);
+    const controls = new OrbitControls(camera, canvas);
+    controls.target.copy(center);
+    controls.enablePan = false;
+    controls.minZoom = 0.5;
+    controls.maxZoom = 4;
+    controls.maxPolarAngle = Math.PI / 2;
+    controls.update();
+    const draw = () => renderer.render(scene, camera);
+    const resize = () => {
+      const { clientWidth: w, clientHeight: h } = container;
+      if (!w || !h) return;
+      const aspect = w / h;
+      const { halfHeight } = frameBounds(size, direction, aspect, 35, 1.22);
+      camera.top = halfHeight;
+      camera.bottom = -halfHeight;
+      camera.left = -halfHeight * aspect;
+      camera.right = halfHeight * aspect;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h, false);
+      draw();
+    };
+    controls.addEventListener("change", draw);
+    const observer = new ResizeObserver(resize);
+    observer.observe(container);
+    resize();
+    return () => {
+      observer.disconnect();
+      controls.dispose();
+      canvas.removeEventListener("webglcontextlost", showThumbnail);
+      geometry.dispose();
+      material.dispose();
+      plane.geometry.dispose();
+      plane.material.dispose();
+      sun.shadow.dispose();
+      renderer.dispose();
+      renderer.forceContextLoss();
+      canvas.remove();
+    };
+  }, [item, fallback]);
+  return (
+    <>
+      <div
+        className="white-furniture-stage"
+        ref={host}
+        role="img"
+        aria-label={`${item.label}白模预览`}
+      >
+        {fallback && <img src={item.thumbnail} alt="" />}
+      </div>
+      <p>
+        {fallback ? "当前设备显示静态预览。" : "拖动旋转，可缩放查看细节。"}
+      </p>
+    </>
+  );
+}

@@ -20,6 +20,7 @@ import {
   exteriorDescriptionLimit,
   interiorExteriors,
 } from "../hooks/interiorDraft.js";
+import roomIllustration from "./interior-viewfinder.svg";
 import "./interiorImageWorkspace.css";
 
 const suggestions = [
@@ -47,6 +48,7 @@ export default function InteriorImageWorkspace({
 }) {
   const [history, setHistory] = useState({
     items: [],
+    panoramaBusy: false,
     loading: true,
     error: "",
   });
@@ -63,7 +65,7 @@ export default function InteriorImageWorkspace({
     alive = useRef(true);
   const current = history.items.find((item) => item.id === draft.submissionId);
   const running = history.items.find((item) => item.status === "generating");
-  const busy = sending || !!running;
+  const busy = sending || history.loading || history.panoramaBusy || !!running;
   const ready = capability?.available && !offline;
   const imageUrl = current?.image_url;
   const { prompt, exterior, exteriorDescription } = draft;
@@ -90,6 +92,13 @@ export default function InteriorImageWorkspace({
   }, [reference]);
   useEffect(() => {
     if (!active) return;
+    const onFocus = () => setRevision((value) => value + 1);
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [active]);
+  useEffect(() => {
+    if (!active) return;
+    setHistory((previous) => ({ ...previous, loading: true }));
     const controller = new AbortController();
     const stop = pollInteriorHistory({
       load: () =>
@@ -100,6 +109,11 @@ export default function InteriorImageWorkspace({
       onData: (value) =>
         setHistory({
           ...value,
+          panoramaBusy: value.items.some(
+            (item) =>
+              item.context?.framing === "panorama" &&
+              ["queued", "generating"].includes(item.status),
+          ),
           items: value.items.filter(
             (item) => item.context?.framing !== "panorama",
           ),
@@ -406,18 +420,9 @@ export default function InteriorImageWorkspace({
               </>
             ) : (
               <div className="interior-image-empty">
-                <div className="interior-room-sketch" aria-hidden="true">
-                  <div className="sketch-window" />
-                  <div className="sketch-sofa" />
-                  <div className="sketch-rug" />
-                  <Camera size={28} />
-                </div>
-                <h3>镜头里，就是你设计的家</h3>
-                <p>
-                  在三维中旋转查看，也可以走进房间。
-                  <br />
-                  找到喜欢的角度，再带它来这里。
-                </p>
+                <img className="interior-room-sketch" src={roomIllustration} width="320" height="176" alt="" />
+                <h3>选择一个室内视角</h3>
+                <p>选好的角度会作为效果图的底图。</p>
                 <button
                   className="primary-button"
                   disabled={!draft.loaded}
@@ -425,9 +430,6 @@ export default function InteriorImageWorkspace({
                 >
                   去三维取景 <ArrowRight size={16} />
                 </button>
-                <span className="interior-empty-note">
-                  取景 → 描述想法 → 预览与下载
-                </span>
               </div>
             )}
             <p className="interior-draft-status" role="status">
@@ -551,13 +553,17 @@ export default function InteriorImageWorkspace({
                 <Sparkles size={17} />
                 {sending
                   ? "正在提交…"
-                  : running
-                    ? "正在生成，请稍候"
-                    : current?.error
-                      ? "用当前描述重新生成"
-                      : imageUrl
-                        ? "再生成一张"
-                        : "生成效果图"}
+                  : history.panoramaBusy
+                    ? "全景生成中，请稍候"
+                    : history.loading
+                      ? "正在同步生成状态…"
+                      : running
+                        ? "正在生成，请稍候"
+                        : current?.error
+                          ? "用当前描述重新生成"
+                          : imageUrl
+                            ? "再生成一张"
+                            : "生成效果图"}
               </button>
               {!reference && <p className="field-note">请先选择三维视角。</p>}
               <div className="interior-connection">

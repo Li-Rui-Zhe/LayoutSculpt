@@ -338,7 +338,13 @@ class Layout(StrictModel):
         return self
 
 
+class PanoramaAsset(StrictModel):
+    snapshot: str = Field(pattern=r"^snapshot:[a-f0-9]{64}$")
+    catalog_kind: str = Field(pattern=r"^[a-z0-9_]{1,64}$")
+
+
 class Furniture(EditableObject):
+    panorama_asset: PanoramaAsset | None = None
     placement_surface: Literal["floor", "wall", "countertop"] | None = None
     size_reference: FurnitureSizeReference | None = None
     parent_furniture_id: str | None = Field(default=None, min_length=1, max_length=100)

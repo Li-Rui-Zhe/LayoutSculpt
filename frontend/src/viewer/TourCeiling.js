@@ -1,4 +1,9 @@
 import * as THREE from "three";
+import {
+  topTriangles,
+  ceilingGapTriangles,
+  floorFootprint,
+} from "./ceilingGaps.js";
 
 // 鸟瞰模型通常没有顶面。漫游时按真实地面三角形补齐室内遮挡，
 // 保留凹轮廓与孔洞；不写入原模型，不改变灯光与导航。
@@ -18,6 +23,8 @@ export class TourCeiling {
     model.updateMatrixWorld(true);
     const floors = [],
       walls = [],
+      networks = [],
+      footprints = [],
       existing = new Set();
     model.traverse((o) => {
       if (!o.isMesh || !o.geometry?.attributes.position) return;
@@ -33,18 +40,18 @@ export class TourCeiling {
       ) {
         const box = new THREE.Box3().setFromObject(o);
         walls.push(box);
+        if (d.architecture_network && !d.cutaway_only && !d.boundary_glass)
+          networks.push({ mesh: o, box });
       }
     });
     for (const floor of floors) {
       const d = floor.userData;
-      if (
-        existing.has(d.room_id) ||
-        d.outdoor === true ||
-        outdoor.test(
+      const indoor =
+        !existing.has(d.room_id) &&
+        d.outdoor !== true &&
+        !outdoor.test(
           [d.room_id, d.room_name, d.room_type, floor.name].join(" "),
-        )
-      )
-        continue;
+        );
       const box = new THREE.Box3().setFromObject(floor);
       // 只采用有实际墙高依据的房间；矮栏杆不作为室内顶面高度。
       const heights = walls
@@ -60,42 +67,66 @@ export class TourCeiling {
         )
         .map((w) => w.max.y)
         .sort((a, b) => a - b);
-      if (!heights.length) continue;
       const height = heights[Math.floor(heights.length / 2)];
-      const { position } = floor.geometry.attributes;
-      const index = floor.geometry.index;
-      const points = Array.from({ length: position.count }, (_, i) =>
-        new THREE.Vector3()
-          .fromBufferAttribute(position, i)
-          .applyMatrix4(floor.matrixWorld),
-      );
-      const vertices = [];
-      for (let i = 0; i < (index?.count ?? position.count); i += 3) {
-        const triangle = [0, 1, 2].map(
-          (k) => points[index ? index.getX(i + k) : i + k],
-        );
-        if (triangle.some((p) => Math.abs(p.y - box.max.y) > 0.0001)) continue;
-        // 朝室内的法线；保留原三角剖分，不用包围盒封住露台或中庭。
-        const normal = new THREE.Vector3().crossVectors(
-          triangle[1].clone().sub(triangle[0]),
-          triangle[2].clone().sub(triangle[0]),
-        );
-        if (normal.y > 0) triangle.reverse();
-        for (const p of triangle) vertices.push(p.x, height - 0.005, p.z);
+      const faces = topTriangles(floor, box.max.y);
+      if (!faces.length) continue;
+      if (networks.length) footprints.push({ height, indoor, faces });
+      if (indoor && height != null) this.addFaces(faces, height, d);
+    }
+    if (networks.length && footprints.length > 1) {
+      try {
+        this.fillGaps(networks, footprints);
+      } catch (error) {
+        // 旧模型可能含退化或自交网格。逐房间顶面已就绪，仍可进入漫游。
+        console.warn("无法拼合局部顶面", error);
       }
-      if (!vertices.length) continue;
-      const geometry = new THREE.BufferGeometry();
-      geometry.setAttribute(
-        "position",
-        new THREE.Float32BufferAttribute(vertices, 3),
-      );
-      geometry.computeVertexNormals();
-      const ceiling = new THREE.Mesh(geometry, this.material);
-      ceiling.name = `漫游顶面_${d.room_name || d.room_id}`;
-      ceiling.userData = { presentationOnly: true, room_id: d.room_id };
-      this.root.add(ceiling);
     }
     scene.add(this.root);
+  }
+
+  fillGaps(networks, footprints) {
+    const shapes = footprints.map((f) => ({
+      ...f,
+      shape: floorFootprint(f.faces),
+    }));
+    const levels = new Map();
+    for (const network of networks) {
+      const mm = Math.round(network.box.max.y * 1000);
+      if (!levels.has(mm)) levels.set(mm, []);
+      levels.get(mm).push(network);
+    }
+    for (const [mm, group] of levels) {
+      const height = mm / 1000;
+      const faces = group.flatMap(({ mesh, box }) =>
+        topTriangles(mesh, box.max.y),
+      );
+      const floorsAtHeight = shapes.map((f) => ({
+        ...f,
+        indoor: f.indoor && Math.abs(f.height - height) < 0.001,
+      }));
+      const gaps = ceilingGapTriangles(faces, floorsAtHeight);
+      if (gaps.length)
+        this.addFaces(gaps, height, { room_name: "开放空间接缝" });
+    }
+  }
+  addFaces(faces, height, { room_name, room_id }) {
+    const vertices = [];
+    for (const [a, b, c] of faces) {
+      const cross =
+        (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+      for (const [x, z] of cross < 0 ? [c, b, a] : [a, b, c])
+        vertices.push(x, height - 0.005, z);
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute(
+      "position",
+      new THREE.Float32BufferAttribute(vertices, 3),
+    );
+    geometry.computeVertexNormals();
+    const ceiling = new THREE.Mesh(geometry, this.material);
+    ceiling.name = `漫游顶面_${room_name || room_id}`;
+    ceiling.userData = { presentationOnly: true, room_id };
+    this.root.add(ceiling);
   }
   dispose() {
     for (const o of this.root.children) o.geometry.dispose();

@@ -1,0 +1,87 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { api } from "../api.js";
+import { editAncestors, matchesSavedView } from "./panoramaReuse.js";
+
+export function useRoamInheritance(
+  parent,
+  model,
+  rooms,
+  records,
+  historyLoaded,
+) {
+  const [lineage, setLineage] = useState(null);
+  const [checked, setChecked] = useState(null);
+  const cache = useRef(new WeakMap());
+  useEffect(() => {
+    if (!parent) return;
+    const controller = new AbortController();
+    editAncestors(parent, (id) =>
+      api(`/jobs/${id}`, { signal: controller.signal }),
+    )
+      .then((ids) => {
+        if (!controller.signal.aborted) setLineage({ parent, ids });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted)
+          setLineage({ parent, ids: new Set([parent]) });
+      });
+    return () => controller.abort();
+  }, [parent]);
+  const ids = lineage && lineage.parent === parent ? lineage.ids : null;
+  const candidates = useMemo(
+    () =>
+      records.filter(
+        (r) =>
+          ids?.has(r.context?.projectId) &&
+          !r.archived &&
+          r.status === "ready" &&
+          r.context.framing === "panorama" &&
+          r.image_url,
+      ),
+    [records, ids],
+  );
+  const key = JSON.stringify(candidates.map((r) => r.id));
+  useEffect(() => {
+    if (!model || !candidates.length) return;
+    const controller = new AbortController();
+    let results = cache.current.get(model);
+    if (!results) cache.current.set(model, (results = new Map()));
+    async function compare() {
+      for (const record of candidates) {
+        if (results.has(record.id)) continue;
+        const room = rooms.find((r) =>
+          record.context.roomId
+            ? r.id === record.context.roomId
+            : r.name === record.context.roomName,
+        );
+        if (!room) continue;
+        // Let room switching and the current white view paint first.
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        controller.signal.throwIfAborted();
+        try {
+          const compatible = await matchesSavedView(
+            model,
+            room.id,
+            record,
+            controller.signal,
+          );
+          controller.signal.throwIfAborted();
+          results.set(record.id, compatible);
+        } catch (e) {
+          if (controller.signal.aborted) throw e;
+          // Keep the original in its history when the reference cannot be verified.
+        }
+      }
+      setChecked({ model, key, results });
+    }
+    compare().catch(() => {});
+    return () => controller.abort();
+  }, [model, rooms, key]);
+  const done = checked?.model === model && checked?.key === key;
+  return {
+    pending:
+      !!parent && (!historyLoaded || !ids || (!!candidates.length && !done)),
+    candidates,
+    inherited: done ? candidates.filter((r) => checked.results.get(r.id)) : [],
+  };
+}

@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="176" viewBox="0 0 320 176" fill="none">
+  <defs>
+    <linearGradient id="daylight" x2=".7" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#cadcda"/>
+      <stop offset="1" stop-color="#fbefd3"/>
+    </linearGradient>
+    <linearGradient id="plaster" x2="1" y2=".3">
+      <stop stop-color="#f3ecd9"/>
+      <stop offset="1" stop-color="#e6dcc8"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Two walls and the oak floor share the same vanishing edges. -->
+  <path d="M38 45 208 17v77L38 126Z" fill="url(#plaster)"/>
+  <path d="m208 17 72 27v78l-72-28Z" fill="#e1d8c5"/>
+  <path d="m38 126 170-32 72 28-168 35Z" fill="#e4cdb0"/>
+  <path d="m38 126 170-32 72 28M208 17v77" stroke="#bcae96" stroke-width="1.1"/>
+  <g stroke="#b69976" stroke-width=".8" opacity=".55">
+    <path d="m54 133 169-33m-151 40 168-34m-148 43 169-35m-151 42 166-34"/>
+    <path d="m92 116 16 7m66-7 17 7m-69 13 19 8"/>
+  </g>
+
+  <!-- A recessed window and its projected afternoon light. -->
+  <g transform="matrix(1 -.165 0 1 53 49)">
+    <path d="M0 0h63v55H0Z" fill="#b3a68d"/>
+    <path d="M3 3h57v49H3Z" fill="url(#daylight)"/>
+    <path d="M3 43q10-14 18-6 8-16 19-7 9-9 20-6v28H3Z" fill="#aebeaa"/>
+    <path d="M3 47q13-6 23-3 17-12 34-5v13H3Z" fill="#90a994"/>
+    <path d="M30 2v51M2 22h58" stroke="#fff9e9" stroke-width="2.8"/>
+    <path d="M-2 55h65l4 2H1Z" fill="#fcf6e5"/>
+  </g>
+  <path d="m53 105 64-11 49 18-60 12Z" fill="#fff4cf" opacity=".74"/>
+
+  <!-- Woven rug, timber feet and a two-seat upholstered sofa. -->
+  <path d="m81 128 93-18 65 22-98 20Z" fill="#c3b7a3"/>
+  <path d="m88 128 86-16 57 20-90 17Z" stroke="#e9deca" stroke-width="1.2"/>
+  <g transform="matrix(1 -.18 0 1 84 90)" stroke-linejoin="round">
+    <path d="m7 36 4 1-1 9-3-1Zm100 1 4-1-1 8-3 1Z" fill="#705b43"/>
+    <path d="M3 8q0-6 6-6h79q7 0 9 7l1 13-91 4Z" fill="#83917b"/>
+    <path d="M6 8q0-4 4-4h37q4 0 5 5l1 11H8Zm48 1q-1-5 4-5h29q6 0 7 5l2 11H55Z" fill="#b3bea3"/>
+    <path d="m8 20 87-1 17 10-91 3Z" fill="#cad0b6"/>
+    <path d="m52 20 13 10" stroke="#929e86"/>
+    <path d="M17 30h96v8H20Z" fill="#89997f"/>
+    <path d="m2 19 7-1 13 10v11l-6 1L2 30Z" fill="#9fad93"/>
+    <path d="m2 19 6-2 14 10-6 2Z" fill="#c4ccb3"/>
+    <path d="m91 17 6-1 16 10v12l-6 1V28Z" fill="#99a98e"/>
+    <path d="m91 17 6-2 16 10-6 3Z" fill="#c4ccb3"/>
+    <path d="m15 12 14-1 5 12-15 1Z" fill="#eee1c4"/>
+    <path d="m72 12 12-1 7 12-14 1Z" fill="#bc8768"/>
+  </g>
+
+  <!-- Reading lamp and low coffee table. -->
+  <ellipse cx="233" cy="110" rx="9" ry="2.4" fill="#ac9982"/>
+  <path d="M233 109V70" stroke="#736b58" stroke-width="1.8"/>
+  <path d="m222 74 5-17h12l6 17q-11 4-23 0Z" fill="#cfac7f"/>
+  <ellipse cx="233.5" cy="74" rx="11.5" ry="2" fill="#ebd4ac"/>
+  <g stroke="#785d45" stroke-width="2.8" stroke-linecap="round">
+    <path d="m164 132-1 10m30-16 2 10m-15-4 1 12"/>
+  </g>
+  <ellipse cx="178" cy="129" rx="25" ry="6.4" transform="rotate(-7 178 129)" fill="#967451"/>
+  <ellipse cx="178" cy="127" rx="25" ry="6.2" transform="rotate(-7 178 127)" fill="#bf9871"/>
+  <path d="m165 126 12-2 6 3-12 2Z" fill="#f4ead0"/>
+  <path d="m184 121 5-.2-.6 4q-2 1.3-4 0Z" fill="#697d70"/>
+
+  <path d="M26 38V23h17m234 0h17v15m0 100v15h-17m-234 0H26v-15"
+    stroke="#7c8b79" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

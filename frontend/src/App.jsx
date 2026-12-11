@@ -52,9 +52,11 @@ const surfaceTitles = {
   roam: "真实漫游 · 实验",
 };
 
+const creationRoute = /^new-(model|roam)(?:\/([a-f0-9]{32}))?$/;
+
 function surfaceFromHash() {
   const hash = location.hash.slice(1);
-  return ["new-model", "new-roam"].includes(hash) ||
+  return creationRoute.test(hash) ||
     Object.hasOwn(surfaceTitles, hash)
     ? hash
     : "workspace";
@@ -97,8 +99,26 @@ export default function App() {
   const [materialRequest, setMaterialRequest] = useState(null);
   const [surfaceToApply, setSurfaceToApply] = useState(null);
   const [materialContext, setMaterialContext] = useState({ id: "", rooms: [] });
-  const navigate = (next, reviewId = null) => {
-    writeContext({ roamReview: reviewId });
+  const [roamBrief, setRoamBrief] = useState(() => {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem("roam-layout-brief"));
+      return saved?.projectId === readContext("roamEdit") ? saved : null;
+    } catch {
+      return null;
+    }
+  });
+  useEffect(() => {
+    try {
+      if (roamBrief && surface === "workspace")
+        sessionStorage.setItem("roam-layout-brief", JSON.stringify(roamBrief));
+      else sessionStorage.removeItem("roam-layout-brief");
+    } catch {
+      // 同一页面往返仍可使用内存中的风格与窗景。
+    }
+  }, [roamBrief, surface]);
+  const navigate = (next, { reviewId = null, layoutId = null } = {}) => {
+    writeContext({ roamReview: reviewId, roamEdit: layoutId });
+    setRoamBrief(null);
     setSurface(next);
     setRailOpen(false);
     if (next === "diy") setDiyVisited(true);
@@ -114,8 +134,11 @@ export default function App() {
     window.addEventListener("hashchange", change);
     return () => window.removeEventListener("hashchange", change);
   }, []);
-  const creating = surface === "new-model" || surface === "new-roam";
-  const creationMode = surface === "new-roam" ? "roam" : "model";
+  const creation = creationRoute.exec(surface);
+  const creating = !!creation;
+  const creationMode = creation?.[1] || "model";
+  const replacementId = creation?.[2];
+  const replacementJob = replacementId && projects.jobs.find((job) => job.id === replacementId);
   useEffect(() => {
     const job = projects.job;
     if (
@@ -127,8 +150,10 @@ export default function App() {
   }, [surface, projects.job?.id, projects.job?.status]);
   const [roamEditorRequest, setRoamEditorRequest] = useState(null);
   const [importedModel, setImportedModel] = useState(null);
-  const [replacementJob, setReplacementJob] = useState(null);
   const [draft, setDraft] = useState(0);
+  const [modeSwitchFile, setModeSwitchFile] = useState(null);
+  // The newly mounted form reads this file once during draft restoration.
+  useEffect(() => setModeSwitchFile(null), [surface]);
   const [railOpen, setRailOpen] = useState(false);
   const [headingHost, setHeadingHost] = useState(null);
   const creationHost = useRef(null);
@@ -154,6 +179,34 @@ export default function App() {
     projects.select(job);
     setRailOpen(false);
   };
+  const editingRoamLayout = surface === "workspace" && !!projects.job &&
+    readContext("roamEdit") === projects.job.id && projects.job.status === "succeeded";
+
+  function openRoamLayout(target, roomId, brief) {
+    if (target.id !== projects.selectedId) projects.select(target);
+    writeContext({ tab: "edit", editorView: "scene", roamRoom: roomId, roamVersion: null });
+    navigate("workspace", { layoutId: target.id });
+    setRoamBrief({ projectId: target.id, ...brief });
+  }
+
+  const [roamLayoutPreview, setRoamLayoutPreview] = useState(null);
+
+  useEffect(() => {
+    if (roamLayoutPreview && (roamLayoutPreview.projectId !== projects.selectedId ||
+        ["succeeded", "failed", "cancelled"].includes(projects.job?.status)))
+      setRoamLayoutPreview(null);
+  }, [roamLayoutPreview, projects.selectedId, projects.job?.status]);
+
+  function returnFromRoamLayout(result, edit) {
+    setRoamLayoutPreview(result && edit ? { projectId: result.id, ...edit } : null);
+    const room = readContext("roamRoom");
+    if (result) projects.select(result);
+    writeContext({ roamRoom: room, roamView: readContext("roamView") === "overview" ? "overview" : "white", roamVersion: null, tab: "design" });
+    navigate("roam");
+    if (roamBrief?.projectId === projects.selectedId)
+      setRoamBrief({ ...roamBrief, projectId: result?.id || projects.selectedId });
+  }
+
   const sampleSelected = projects.selectedId === "sample";
   const overviewJob = projects.job?.result?.model_url
     ? projects.job
@@ -207,8 +260,7 @@ export default function App() {
     });
   };
   const newFloorPlan = (mode = "model", replacement = null) => {
-    setReplacementJob(replacement);
-    navigate(mode === "roam" ? "new-roam" : "new-model");
+    navigate(replacement ? `new-${mode}/${replacement.id}` : `new-${mode}`);
   };
   return (
     <main className="factory result-first studio-shell">
@@ -420,7 +472,9 @@ export default function App() {
           open={railOpen}
           onSelect={(job) => {
             const mode = job.options?.creation_mode;
-            const openRoam = mode ? mode === "roam" : surface === "roam" || surface === "new-roam";
+            const openRoam = mode
+              ? mode === "roam"
+              : surface === "roam" || creationMode === "roam";
             select(job, openRoam ? "roam" : "workspace");
           }}
           sampleActive={sampleActive}
@@ -449,26 +503,14 @@ export default function App() {
                 projectId={projects.selectedId}
                 headingHost={headingHost}
                 job={projects.job}
-                jobs={projects.jobs}
                 projects={projects}
                 onProject={() => navigate("workspace")}
+                onEditLayout={openRoamLayout}
+                layoutPreview={roamLayoutPreview?.projectId === projects.selectedId ? roamLayoutPreview : null}
+                initialBrief={roamBrief?.projectId === projects.selectedId ? roamBrief : null}
                 onEditStructure={() => {
                   setRoamEditorRequest({ id: projects.selectedId });
-                  navigate("workspace", projects.selectedId);
-                }}
-                onHistoryTask={async (id, version) => {
-                  const job =
-                    id === "sample"
-                      ? null
-                      : projects.jobs.find((item) => item.id === id) ||
-                        (await api(`/jobs/${id}`));
-                  select(job, "roam");
-                  if (version)
-                    writeContext({
-                      roamRoom: version.context.roomId,
-                      roamVersion: version.id,
-                      roamView: "room",
-                    });
+                  navigate("workspace", { reviewId: projects.selectedId });
                 }}
               />
             </ProgressBoundary>
@@ -536,10 +578,7 @@ export default function App() {
                     />
                   </ProgressBoundary>
                 )}
-                <div
-                  className="studio-page-host"
-                  hidden={!furnitureDiy}
-                >
+                <div className="studio-page-host" hidden={!furnitureDiy}>
                   <ProgressBoundary label="正在打开家具设计…">
                     <DiyStudio
                       active={furnitureDiy}
@@ -678,33 +717,49 @@ export default function App() {
           )}
           {creating && (
             <div ref={creationHost} className="creation-shell">
-              <GenerationForm
-                key={`${draft}:${creationMode}`}
-                replacementJob={replacementJob}
-                mode={creationMode}
-                overviewName={overviewJob?.name}
-                onOpenOverview={() => {
-                  select(overviewJob, "roam");
-                  writeContext({ roamView: "overview" });
-                }}
-                onModeChange={(mode) => {
-                  if (mode === creationMode) return;
-                  setReplacementJob(null);
-                  navigate(mode === "roam" ? "new-roam" : "new-model");
-                }}
-                onImportModel={() => modelPicker.current.click()}
-                projects={projects}
-                onCancel={() =>
-                  creationMode === "roam"
-                    ? navigate("roam")
-                    : navigate("workspace")
-                }
-                onCreated={() => {
-                  setReplacementJob(null);
-                  navigate(creationMode === "roam" ? "roam" : "workspace");
-                  setDraft((value) => value + 1);
-                }}
-              />
+              {replacementId && !replacementJob ? (
+                <div className="empty-state">
+                  <p role="status">
+                    {projects.loading
+                      ? "正在读取原任务…"
+                      : "暂时无法读取原任务。"}
+                  </p>
+                  <button
+                    className="secondary-button"
+                    onClick={() => newFloorPlan(creationMode)}
+                  >
+                    打开新建草稿
+                  </button>
+                </div>
+              ) : (
+                <GenerationForm
+                  key={`${draft}:${surface}`}
+                  replacementJob={replacementJob}
+                  mode={creationMode}
+                  initialFile={modeSwitchFile}
+                  overviewName={overviewJob?.name}
+                  onOpenOverview={() => {
+                    select(overviewJob, "roam");
+                    writeContext({ roamView: "overview" });
+                  }}
+                  onModeChange={(mode, file) => {
+                    if (mode === creationMode) return;
+                    setModeSwitchFile(file);
+                    navigate(mode === "roam" ? "new-roam" : "new-model");
+                  }}
+                  onImportModel={() => modelPicker.current.click()}
+                  projects={projects}
+                  onCancel={() =>
+                    creationMode === "roam"
+                      ? navigate("roam")
+                      : navigate("workspace")
+                  }
+                  onCreated={() => {
+                    navigate(creationMode === "roam" ? "roam" : "workspace");
+                    setDraft((value) => value + 1);
+                  }}
+                />
+              )}
             </div>
           )}
           {projects.selectedId === "sample" || projects.job ? (
@@ -716,6 +771,7 @@ export default function App() {
                   ? roamEditorRequest
                   : null
               }
+              onReturnFromLayout={editingRoamLayout ? returnFromRoamLayout : null}
               onReturnToRoamReview={
                 projects.job?.id &&
                 readContext("roamReview") === projects.job.id
@@ -764,11 +820,13 @@ export default function App() {
               onMaterialConsumed={() => setMaterialRequest(null)}
               onMaterialContext={setMaterialContext}
               onCreate={(source) => {
+                const rejected =
+                  source?.result?.failure?.code === "input_image_rejected";
                 newFloorPlan(
-                  "model",
-                  source?.result?.failure?.code === "input_image_rejected"
-                    ? source
-                    : null,
+                  rejected && source.options?.creation_mode === "roam"
+                    ? "roam"
+                    : "model",
+                  rejected ? source : null,
                 );
               }}
             />
