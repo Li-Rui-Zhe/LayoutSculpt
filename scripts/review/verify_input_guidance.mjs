@@ -36,6 +36,8 @@ const job = {
     failure: { code: "input_image_rejected" },
   },
 };
+const submittedId = "bbbb0000000000000000000000000002";
+let submittedJob, submittedForm;
 const browser = await launchReviewBrowser();
 const page = await browser.newPage({ viewport: { width: 1440, height: 1050 } });
 const errors = [],
@@ -46,6 +48,19 @@ try {
     const req = route.request(),
       p = new URL(req.url()).pathname;
     const json = (value) => route.fulfill({ json: value });
+    if (p === "/api/jobs" && req.method() === "POST") {
+      submittedForm = await new Response(req.postDataBuffer(), {
+        headers: { "content-type": req.headers()["content-type"] },
+      }).formData();
+      submittedJob = {
+        ...job,
+        id: submittedId,
+        name: submittedForm.get("name"),
+      };
+      return json(submittedJob);
+    }
+    if (p === `/api/jobs/${submittedId}`) return json(submittedJob);
+    if (p === `/api/jobs/${submittedId}/timeline`) return json({ items: [] });
     if (p === "/api/jobs/page")
       return json({ items: [job], cursor: "fixture", before: null });
     if (p === "/api/jobs/changes")
@@ -118,10 +133,50 @@ try {
   await expect(page.getByLabel("设计要求", { exact: false })).toHaveValue(
     job.options.notes,
   );
+  job.options.creation_mode = "roam";
+  await page.goto(base + "/#new-roam");
+  const caption = page.locator(".file-caption");
+  const name = page.locator("#task-name");
+  const details = page.locator("summary").filter({ hasText: "漫游名称与备注" });
+  await page
+    .getByLabel("选择户型图", { exact: true })
+    .setInputFiles("public/sample-floorplan.png");
+  await details.click();
+  await name.fill("独立的漫游草稿");
+  await page.getByRole("button", { name: "打开效果图", exact: true }).click();
+  await page.goto(`${base}/?project=${id}&tab=activity#workspace`);
+  await page.getByRole("button", { name: "更换图片", exact: true }).click();
+  const generate = page.getByRole("button", {
+    name: "生成漫游白模",
+    exact: true,
+  });
+  await expect(generate).toBeVisible();
+  await expect(name).toHaveValue(job.name);
+  await page.getByRole("button", { name: /使用示例户型/ }).click();
+  await details.click();
+  await name.fill("更换后的漫游");
+  await page.getByRole("button", { name: "新建方案", exact: true }).click();
+  await expect(name).toHaveValue("独立的漫游草稿");
+  await expect(caption).toContainText("sample-floorplan.png");
+  await page.goBack();
+  await page.reload();
+  await expect(name).toHaveValue("更换后的漫游");
+  await expect(caption).toContainText("示例户型.png");
+  await page.getByRole("button", { name: "清空重填" }).click();
+  await expect(name).toHaveValue("");
+  await expect(page.locator(".upload-drop img")).toHaveCount(0);
+  await page.getByRole("button", { name: /使用示例户型/ }).click();
+  await generate.click();
+  await expect(page).toHaveURL(/#roam$/);
+  expect(submittedForm.get("creation_mode")).toBe("roam");
+  expect(submittedForm.get("file").name).toBe("示例户型.png");
+  await page.getByRole("button", { name: "新建方案", exact: true }).click();
+  await expect(name).toHaveValue("独立的漫游草稿");
+  await expect(caption).toContainText("sample-floorplan.png");
   expect(errors).toEqual([]);
   expect(writes).toEqual([]);
   console.log(
-    "通过：原图拒绝回退、换图保留偏好、四项正反示例、移动端布局；未写入用户任务。",
+    "通过：旧任务换图、漫游换图刷新恢复、清空并提交后原草稿完整、移动端布局。提交已隔离。",
   );
 } catch (e) {
   await page.screenshot({ path: `${output}/failure.png`, fullPage: true });

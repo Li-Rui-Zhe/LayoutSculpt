@@ -182,10 +182,10 @@ def test_panorama_preserves_landmarks_and_requires_equirectangular_input():
         interior_image.normalize_view(ordinary.getvalue(), panorama=True)
 
 
-def post_panorama_batch(client, *rooms):
+def post_panorama_batch(client, *rooms, prompt="自然光", guides=None):
     view = io.BytesIO()
     Image.new("RGB", (40, 20), "white").save(view, format="JPEG")
-    multipart = [("prompt", (None, "自然光"))]
+    multipart = [("prompt", (None, prompt))]
     for name in rooms:
         multipart.extend(
             [
@@ -208,6 +208,8 @@ def post_panorama_batch(client, *rooms):
                 ("view", ("view.jpg", view.getvalue(), "image/jpeg")),
             ]
         )
+    for guide in guides or []:
+        multipart.append(("guide", ("guide.png", guide, "image/png")))
     return client.post("/api/interior-images/batch", files=multipart)
 
 
@@ -348,3 +350,191 @@ def test_generated_png_uses_thread_directory_and_strips_metadata(tmp_path):
         interior_image.generated_png(
             b'{"type":"thread.started","thread_id":"../private"}', tmp_path
         )
+
+
+def test_panorama_templates_survive_queue_restart_and_distinguish_styles(
+    tmp_path, monkeypatch
+):
+    def map_png(color, size=(40, 20)):
+        output = io.BytesIO()
+        Image.new("RGB", size, color).save(output, format="PNG")
+        return output.getvalue()
+
+    red, blue = map_png("red"), map_png("blue")
+    received = []
+    hold = asyncio.Event()
+
+    async def generate(client, brief, reference, *, panorama, guide):
+        assert panorama
+        request = json.loads(brief)
+        with (
+            Image.open(io.BytesIO(reference)) as white,
+            Image.open(io.BytesIO(guide)) as mask,
+        ):
+            assert white.size == mask.size
+            color = mask.getpixel((0, 0))
+        room = request["sourceView"]["roomName"]
+        received.append((request["visualBrief"], room, color))
+        if room == "living" and len(received) == 1:
+            await hold.wait()
+        return blue
+
+    monkeypatch.setattr(interior_image, "generate_interior_png", generate)
+
+    def open_client():
+        return TestClient(app_for(tmp_path, FakeCodex()), client=("127.0.0.1", 1234))
+
+    with open_client() as client:
+        assert (
+            post_panorama_batch(client, "living", "bedroom", guides=[red]).status_code
+            == 422
+        )
+        assert (
+            post_panorama_batch(
+                client, "living", guides=[map_png("red", (20, 10))]
+            ).status_code
+            == 422
+        )
+        assert client.get("/api/interior-images").json()["items"] == []
+        response = post_panorama_batch(client, "living", "bedroom", guides=[red, blue])
+        assert response.status_code == 202
+        wait_for_gallery(client, lambda _: bool(received))
+    with open_client() as client:
+        wait_for_gallery(
+            client, lambda items: any(i["status"] == "ready" for i in items)
+        )
+        assert received == [
+            ("自然光", "living", (255, 0, 0)),
+            ("自然光", "bedroom", (0, 0, 255)),
+        ]
+        assert not post_panorama_batch(client, "bedroom", guides=[blue]).json()["items"]
+        assert post_panorama_batch(
+            client, "bedroom", prompt="胡桃木", guides=[blue]
+        ).json()["items"]
+        wait_for_gallery(
+            client, lambda items: len([i for i in items if i["status"] == "ready"]) == 2
+        )
+        assert received[-1] == ("胡桃木", "bedroom", (0, 0, 255))
+
+        jpeg = io.BytesIO()
+        Image.new("RGB", (40, 20)).save(jpeg, format="JPEG")
+        files = {"view": ("view.jpg", jpeg.getvalue()), "guide": ("guide.png", red)}
+        assert (
+            client.post(
+                "/api/interior-image", files=files, data={"prompt": "原木"}
+            ).status_code
+            == 422
+        )
+        assert (
+            client.post(
+                "/api/interior-image",
+                files=files,
+                data={
+                    "prompt": "原木",
+                    "context": json.dumps(
+                        {"framing": "panorama", "roomName": "单房间"}
+                    ),
+                },
+            ).status_code
+            == 202
+        )
+        wait_for_gallery(
+            client, lambda items: len([i for i in items if i["status"] == "ready"]) == 3
+        )
+        assert received[-1] == ("原木", "单房间", (255, 0, 0))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("detail", [None, b"furniture crop"])
+async def test_codex_edits_white_view_with_aligned_guide(tmp_path, monkeypatch, detail):
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    thread = str(uuid4())
+    output = tmp_path / "generated_images" / thread
+    output.mkdir(parents=True)
+    Image.new("RGB", (40, 20)).save(output / "result.png")
+    references = []
+
+    async def launch(*args, **kwargs):
+        files = [Path(args[n + 1]) for n, arg in enumerate(args) if arg == "--image"]
+        references.extend(path.read_bytes() for path in files)
+        instructions = next(
+            arg for arg in args if arg.startswith("developer_instructions=")
+        )
+        assert f"num_last_images_to_include={3 if detail else 2}" in instructions
+        assert "sofa" in instructions
+
+        async def communicate(data):
+            assert data == b"test brief"
+            return json.dumps(
+                {"type": "thread.started", "thread_id": thread}
+            ).encode(), None
+
+        return SimpleNamespace(returncode=0, communicate=communicate)
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", launch)
+    client = SimpleNamespace(
+        command="codex", environment=lambda: {"CODEX_HOME": str(tmp_path)}
+    )
+    result = await interior_image.generate_interior_png(
+        client,
+        "test brief",
+        b"original",
+        panorama=True,
+        guide=b"map",
+        shared_reference=detail,
+    )
+    assert references == [b"original", b"map"] + ([detail] if detail else [])
+    assert Image.open(io.BytesIO(result)).size == (40, 20)
+
+
+def test_shared_furniture_crop_wraps_and_stays_in_same_home_and_style(tmp_path):
+    from backend.app.interior_image_gallery import InteriorImageGallery
+    from backend.app.panorama_reference import shared_furniture_reference
+
+    gallery = InteriorImageGallery(tmp_path)
+    anchor = {
+        "index": 3,
+        "kind": "table",
+        "room": "dining",
+        "span": 30,
+        "x": 0,
+        "y": 55,
+    }
+    context = {
+        "projectId": "sample",
+        "framing": "panorama",
+        "roomId": "dining",
+        "anchors": [anchor],
+    }
+    src = gallery.create("walnut", b"clay", context)
+    image = Image.new("RGB", (400, 200), "red")
+    image.paste((0, 0, 255), (200, 0, 400, 200))
+    png = io.BytesIO()
+    image.save(png, format="PNG")
+    gallery.complete(src["id"], png.getvalue())
+    target = {
+        "prompt": "walnut",
+        "context": {**context, "roomId": "kitchen", "anchors": [{**anchor, "x": 65}]},
+    }
+    jpeg, position = shared_furniture_reference(gallery, target)
+    assert position == {"kind": "table", "x": 65, "y": 55}
+    with Image.open(io.BytesIO(jpeg)) as crop:
+        assert crop.getpixel((1, 5))[2] > 240
+        assert crop.getpixel((crop.width - 2, 5))[0] > 240
+    for change in (
+        {"projectId": "a" * 32},
+        {"exterior": "city"},
+        {"roomId": "dining"},
+        {"anchors": []},
+    ):
+        assert (
+            shared_furniture_reference(
+                gallery, {**target, "context": {**target["context"], **change}}
+            )
+            is None
+        )
+    assert shared_furniture_reference(gallery, {**target, "prompt": "cream"}) is None
+    gallery.archive(src["id"], True)
+    assert shared_furniture_reference(gallery, target) is None

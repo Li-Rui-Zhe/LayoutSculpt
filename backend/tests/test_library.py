@@ -77,11 +77,13 @@ def test_placement_api_returns_independent_diy_and_glb_snapshots(tmp_path):
         assert placed.status_code == 200, placed.text
         placed = placed.json()
         assert placed["asset_id"].startswith("snapshot:")
+        assert placed["panorama_asset"] == {"snapshot": placed["asset_id"], "catalog_kind": "chair"}
         assert snapshot_file(tmp_path / "library", placed["asset_id"]).is_file()
         diy_copy = client.post(
             "/api/library/placement", json={"id": f"diy:{diy['id']}"}
         ).json()
         assert diy_copy["kind"] == "custom"
+        assert diy_copy["panorama_asset"] is None
         assert diy_copy["diy"]["name"] == design_data()["name"]
         client.post(f"/api/diy/assets/{diy['id']}/archive")
         assert Furnishing(items=[{**diy_copy, "room_id": "living"}], notes=[])
@@ -109,6 +111,7 @@ def test_external_glb_snapshot_survives_source_removal_and_real_build(tmp_path):
     identifier = next(iter(library.files().values()))["item"]["id"]
     template = asyncio.run(library.placement(identifier))
     assert template["kind"] == "model"
+    assert template["panorama_asset"] is None
     assert [template[k] for k in ["width", "depth", "height"]] == pytest.approx(
         [1, 0.5, 0.8]
     )

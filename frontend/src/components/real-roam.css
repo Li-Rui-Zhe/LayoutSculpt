@@ -426,14 +426,6 @@
   background: #f0f4ee;
   color: #416251;
 }
-.roam-history-filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin: 10px 0 14px;
-}
 .roam-history-list {
   display: grid;
   gap: 8px;
@@ -494,10 +486,6 @@
 .roam-history-status[data-status="ready"] {
   background: #e5f3e7;
   color: #25553b;
-}
-.roam-history-status[data-status="awaiting_review"] {
-  background: #fff0d8;
-  color: #7a4b18;
 }
 .roam-history-task-title {
   margin: 0 0 12px;

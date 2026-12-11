@@ -36,6 +36,13 @@ def points(x0, z0, x1, z1):
     return [{"x": x, "y": z} for x, z in [(x0, z0), (x1, z0), (x1, z1), (x0, z1)]]
 
 
+def white_layout(doc):
+    # 三个独立装饰是为原沙发量身搭的；随沙发一起换成通用白模。
+    sofa = next(i for i, item in enumerate(doc["furniture"]) if item["kind"] == "sofa")
+    return {"outline": doc["outline"], "furniture": doc["furniture"],
+            "furniture_attachments": {name: sofa for name in ("沙发垂落针织毯", "苔绿织物靠枕", "陶土织物靠枕")}}
+
+
 def document():
     rooms = [
         ("kitchen", "开放厨房", "kitchen", (0.12, 0.12, 3.0, 2.4), "tile"),
@@ -740,6 +747,8 @@ if __name__ == "__main__":
     scene.export(candidate)
     proof = verify_export(doc, candidate)
     path.write_bytes(candidate.read_bytes())
+    layout_path = ROOT / f"public/models/{SHOWCASE_ID}-layout.json"
+    layout_path.write_text(json.dumps(white_layout(doc), ensure_ascii=False), encoding="utf-8")
     metadata = {
         "id": SHOWCASE_ID,
         "title": doc["title"],
@@ -748,6 +757,7 @@ if __name__ == "__main__":
         "room_count": len(doc["rooms"]),
         "source": "authored_sample",
         "model_url": f"/models/{SHOWCASE_ID}.glb",
+        "layout_url": f"/models/{layout_path.name}",
         "revision": hashlib.sha256(candidate.read_bytes()).hexdigest()[:12],
         "description": "柚木花园会客厅 · 洞石与胡桃木 · 自然织物 · 温润光影",
         "geometry_verified": proof["geometry_verified"],

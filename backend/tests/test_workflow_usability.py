@@ -26,9 +26,10 @@ def test_actual_lighting_report_is_kept_in_result_and_artifact(tmp_path):
 def test_sample_copy_reports_geometry_lights_and_preserves_origin_after_edit(tmp_path):
     codex = FakeCodex()
     with TestClient(create_app(replace(Settings(), data_dir=tmp_path), client=codex, model_builder=fake_builder)) as client:
-        response = client.post('/api/projects/sample')
+        response = client.post('/api/projects/sample?creation_mode=roam')
         assert response.status_code == 201, response.text
         original = response.json()
+        assert original['options']['creation_mode'] == 'roam'
         result = original['result']
         assert result['quality']['light_count'] == 13
         assert result['quality']['decorative_light_count'] == 13
@@ -52,6 +53,7 @@ def test_sample_copy_reports_geometry_lights_and_preserves_origin_after_edit(tmp
         assert edited.status_code == 201, edited.text
         new = wait_job(client, edited.json()['id'])
         assert new['status'] == 'succeeded', new
+        assert new['options']['creation_mode'] == 'roam'
         assert new['result']['consistency']['source_kind'] == 'authored_sample'
         assert new['result']['consistency']['source_reviewed'] is False
         assert client.get(result['layout_url']).json() == data

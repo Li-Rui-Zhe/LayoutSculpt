@@ -206,6 +206,7 @@ export default function TaskWorkspace({
   headingHost,
   reviewEditorRequest,
   onReturnToRoamReview,
+  onReturnFromLayout,
   placementRequest,
   onPlacementConsumed,
   boundaryRequest,
@@ -286,6 +287,10 @@ export default function TaskWorkspace({
   useEffect(() => {
     if (active && reviewing && reviewEditorRequest) setTab("edit");
   }, [reviewEditorRequest, reviewing]);
+  const editingRoamLayout = !!onReturnFromLayout;
+  useEffect(() => {
+    if (editingRoamLayout) setTab("edit");
+  }, [editingRoamLayout, setTab]);
   const [panel, setPanel] = useState(hasModel ? "rooms" : "task");
   useEffect(() => {
     if (!materialRequest || lastMaterialRequest.current === materialRequest.id)
@@ -557,7 +562,7 @@ export default function TaskWorkspace({
               <PencilRuler size={16} />
               <span>编辑布局</span>
             </button>
-          ) : (
+          ) : !editingRoamLayout && (
             <button
               className="secondary-button export-button"
               aria-label="导出成果"
@@ -593,7 +598,8 @@ export default function TaskWorkspace({
       {tab === "edit" && job && (
         <ProgressBoundary label="正在打开人工设计…">
           <ManualEditor
-            key={job.id}
+            key={editingRoamLayout ? job.id + "-roam" : job.id}
+            onLayoutSaved={onReturnFromLayout}
             job={job}
             active={active}
             projects={projects}
@@ -610,7 +616,8 @@ export default function TaskWorkspace({
             onFloorConsumed={() => setFloorRequest(null)}
             onClose={() => {
               setTab(reviewing ? "review" : hasModel ? "design" : "activity");
-              if (onReturnToRoamReview) onReturnToRoamReview();
+              if (onReturnFromLayout) onReturnFromLayout();
+              else if (onReturnToRoamReview) onReturnToRoamReview();
               else if (diyMode) onExitDiy?.();
             }}
           />
@@ -1312,10 +1319,7 @@ export default function TaskWorkspace({
                       onClick={async () => {
                         setBusy(true);
                         try {
-                          const value = await api("/projects/sample", {
-                            method: "POST",
-                          });
-                          await projects.refresh();
+                          const value = await projects.copySample();
                           projects.select(value);
                         } catch (e) {
                           setActionError(e.message);

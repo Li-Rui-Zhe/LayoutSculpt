@@ -184,6 +184,7 @@ def prepare_generated_furnishing(plan, layout, *, assets=None, fixed_items=(), p
     # 补充阶段以已通过检查的家具作为不可移动障碍物。
     attach_countertop_items(result, assets, fixed_items)
     for item in result.items:
+        item.panorama_asset = None
         item.size_reference = None  # AI 生成不等于用户核实过商品尺寸。
     rooms = {room.id: room for room in layout.rooms}
     shapes = {

@@ -229,6 +229,8 @@ class LibraryService:
                 raise HTTPException(422, f"无法放置此模型：{exc}") from exc
             content = {"kind": entry["item"]["furniture_kind"], "asset_id": asset_id,
                        "placement_surface": entry["item"].get("placement_surface")}
+            if entry["item"]["source"] == "builtin" and entry["item"]["catalog_kind"]:
+                content["panorama_asset"] = {"snapshot": asset_id, "catalog_kind": entry["item"]["catalog_kind"]}
             name = entry["item"]["name"]
             family = entry["item"].get("family")
             elevation = entry["item"].get("default_elevation", 0)
@@ -318,7 +320,7 @@ class LibraryService:
                 else:
                     template = await self.placement(asset_id)
                     item.update(
-                        {key: template[key] for key in ["kind", "diy", "asset_id", "source_asset_id", "asset_family", "placement_surface"]}
+                        {key: template[key] for key in ["kind", "diy", "asset_id", "source_asset_id", "asset_family", "placement_surface", "panorama_asset"]}
                     )
             items.append(item)
         return Furnishing.model_validate({"items": items, "notes": document["notes"]})

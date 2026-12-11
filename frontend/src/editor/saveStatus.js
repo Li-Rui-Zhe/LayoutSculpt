@@ -15,6 +15,7 @@ export function editorSaveStatus(draft, proposalPreview = false) {
 export function editorPrimaryAction({
   draft,
   reviewing,
+  returnToRoam,
   busy,
   proposalPreview,
   issues = [],
@@ -48,12 +49,16 @@ export function editorPrimaryAction({
       : reason ||
         (reviewing
           ? "确认修改并继续生成"
-          : preview
+          : returnToRoam
+            ? (preview ? "返回漫游" : "保存并返回漫游")
+            : preview
             ? "查看三维效果"
             : "生成最新三维效果"),
     detail:
       reason ||
-      (reviewing
+      (returnToRoam
+        ? (preview ? "返回当前白模。" : "生成新版白模后回到当前漫游视图。")
+        : reviewing
         ? "对照原图核对结构后继续。"
         : preview
           ? "当前设计与三维成果一致，可直接查看。"
@@ -71,6 +76,7 @@ export function editorReturnAction(state) {
       detail: "保留草稿，返回结构核对。",
     };
   const action = editorPrimaryAction(state);
+  if (state.returnToRoam) return action;
   return {
     ...action,
     label: state.busy

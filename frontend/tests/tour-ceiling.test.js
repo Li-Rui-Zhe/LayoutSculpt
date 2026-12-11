@@ -107,7 +107,7 @@ test("顶面使用地面原三角形，保留中庭孔洞及模型坐标变换",
   ceiling.dispose();
 });
 
-test("真实示例只补六个室内区域，露台无遮挡，房间与家具数据保持原样", async () => {
+test("真实示例六个室内区域和开放空间的两厘米接缝有顶，露台保持敞开", async () => {
   const bytes = await readFile(
     new URL("../../public/models/forest-home-v3.glb", import.meta.url),
   );
@@ -129,7 +129,11 @@ test("真实示例只补六个室内区域，露台无遮挡，房间与家具�
     }),
   );
   const ceiling = new TourCeiling(new THREE.Scene(), model);
-  assert.equal(ceiling.root.children.length, 6);
+  assert.equal(
+    ceiling.root.children.filter((o) => o.userData.room_id).length,
+    6,
+  );
+  assert.ok(hit(ceiling.root, 1.09, 0).length, "相邻房间地板之间的缝");
   assert.ok(
     ceiling.root.children.every((o) => o.userData.room_id !== "terrace"),
   );
@@ -142,4 +146,34 @@ test("真实示例只补六个室内区域，露台无遮挡，房间与家具�
     ),
   );
   ceiling.dispose();
+});
+
+test("墙顶没有闭合或包括露台时，不向室外延伸顶面", () => {
+  const model = new THREE.Group();
+  function slab(w, h, depth, x, y, z, data) {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, depth));
+    mesh.position.set(x, y, z);
+    mesh.userData = data;
+    model.add(mesh);
+    return mesh;
+  }
+  const right = slab(2.8, 0.1, 4, 1.6, 0, 0, {
+    structure_kind: "room",
+    room_id: "right",
+  });
+  slab(2.8, 0.1, 4, -1.6, 0, 0, { structure_kind: "room", room_id: "left" });
+  for (const x of [-3.1, 3.1])
+    slab(0.2, 2.8, 4.4, x, 1.4, 0, { architecture_network: true });
+  slab(6, 2.8, 0.2, 0, 1.4, -2.1, { architecture_network: true });
+  function hasGapCeiling() {
+    const ceiling = new TourCeiling(new THREE.Scene(), model);
+    const result = hit(ceiling.root, 0, 0).length > 0;
+    ceiling.dispose();
+    return result;
+  }
+  assert.equal(hasGapCeiling(), false);
+  slab(6, 2.8, 0.2, 0, 1.4, 2.1, { architecture_network: true });
+  assert.equal(hasGapCeiling(), true);
+  right.userData.room_type = "balcony";
+  assert.equal(hasGapCeiling(), false);
 });

@@ -211,6 +211,7 @@ function ManualEditorContent({
   active: isActive,
   projects,
   onClose,
+  onLayoutSaved,
   placementRequest,
   onPlacementConsumed,
   boundaryRequest,
@@ -1457,8 +1458,10 @@ function ManualEditorContent({
           },
           { selectResult: false },
         );
-        if ((await completion.finish()) && activeNow.current)
-          projects.select(result);
+        if ((await completion.finish()) && activeNow.current) {
+          if (onLayoutSaved) onLayoutSaved(result, { base: draft.base, current: draft.document, url: job.result.model_url });
+          else projects.select(result);
+        }
       }
     } catch (e) {
       setError(e.message);
@@ -1468,6 +1471,7 @@ function ManualEditorContent({
     }
   };
   const returnAction = editorReturnAction({
+    returnToRoam: !!onLayoutSaved,
     draft,
     reviewing,
     busy,
@@ -1509,7 +1513,7 @@ function ManualEditorContent({
           </button>
         )}
         <button className="text-button" onClick={onClose}>
-          {reviewing ? "返回结构核对" : "返回三维预览"}
+          {reviewing ? "返回结构核对" : onLayoutSaved ? "返回漫游" : "返回三维预览"}
         </button>
       </div>
     );
@@ -4670,6 +4674,7 @@ function ManualEditorContent({
           )}
         </div>
         <EditorSaveBar
+          returnToRoam={!!onLayoutSaved}
           proposalPreview={!!aiPreview}
           error={error}
           completion={completion}

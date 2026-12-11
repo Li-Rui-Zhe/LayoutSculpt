@@ -330,78 +330,22 @@
     radial-gradient(ellipse at 50% 25%, #f9f3df 0, transparent 65%), #f3f5ed;
 }
 .interior-image-empty h3 {
-  margin: 22px 0 8px;
+  margin: 14px 0 8px;
   font-size: 20px;
   font-weight: 550;
 }
 .interior-image-empty p {
   margin: 0 0 22px;
   font-size: 12px;
-  color: #7c8778;
+  color: #526653;
   line-height: 1.9;
 }
-.interior-empty-note {
-  font-size: 10px;
-  margin-top: 17px;
-  color: #99a08f;
-}
 .interior-room-sketch {
-  position: relative;
-  width: 205px;
-  height: 130px;
-  border-bottom: 2px solid #cdd6c1;
-  background: linear-gradient(135deg, transparent 24%, #eef1e480 24%);
+  display: block;
+  width: min(100%, 300px);
+  height: auto;
 }
-.interior-room-sketch > svg {
-  position: absolute;
-  right: 0;
-  bottom: 15px;
-  color: #81966b;
-  background: #f8faf2;
-  padding: 10px;
-  width: 47px;
-  height: 47px;
-  border: 1px solid #dde5cf;
-  border-radius: 50%;
-}
-.sketch-window {
-  position: absolute;
-  width: 52px;
-  height: 72px;
-  top: 0;
-  left: 25px;
-  border: 5px solid #ced9bc;
-  background:
-    linear-gradient(
-      90deg,
-      transparent 47%,
-      #ced9bc 47%,
-      #ced9bc 53%,
-      transparent 53%
-    ),
-    linear-gradient(#fff7d6, #e5ead8);
-  box-shadow: 17px 14px 0 #f5e7b54a;
-}
-.sketch-sofa {
-  position: absolute;
-  bottom: 16px;
-  left: 32px;
-  width: 113px;
-  height: 43px;
-  background: #b5c4a2;
-  border: 5px solid #cbd6bb;
-  border-radius: 11px 11px 4px 4px;
-  box-shadow: 0 5px 0 #99ac85;
-}
-.sketch-rug {
-  position: absolute;
-  bottom: 0;
-  left: 12px;
-  width: 158px;
-  height: 9px;
-  border-radius: 50%;
-  background: #e0d8be;
-}
+
 .interior-notice {
   display: flex;
   align-items: center;

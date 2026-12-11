@@ -15,6 +15,7 @@ from .ai_credentials import atomic_private_write
 
 MEDIA_TYPES = {
     "view.jpg": "image/jpeg",
+    "guide.png": "image/png",
     "thumbnail.jpg": "image/jpeg",
     "result.png": "image/png",
 }
@@ -38,15 +39,15 @@ class InteriorImageGallery:
             json.dumps(record, ensure_ascii=False).encode("utf-8"),
         )
 
-    def create(self, prompt, view, context=None):
-        record = self.create_batch(prompt, [(view, context or {})])[0]
+    def create(self, prompt, view, context=None, guide=None):
+        record = self.create_batch(prompt, [(view, context or {}, guide)])[0]
         return self.public_record(record, active_id=record["id"])
 
     def create_batch(self, prompt, entries, batch_id=None):
         records = []
         self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
         with TemporaryDirectory(prefix=".new-", dir=self.root) as staging:
-            for view, context in entries:
+            for view, context, guide in entries:
                 identifier = uuid4().hex
                 record = {
                     "id": identifier,
@@ -59,6 +60,9 @@ class InteriorImageGallery:
                 folder = Path(staging) / identifier
                 folder.mkdir(mode=0o700)
                 atomic_private_write(folder / "view.jpg", view)
+                if guide is not None:
+                    atomic_private_write(folder / "guide.png", guide)
+                    record["has_guide"] = True
                 self._write_record(folder, record)
                 records.append(record)
             published = []
@@ -80,8 +84,14 @@ class InteriorImageGallery:
         if view is None:
             raise ValueError("missing saved reference")
         data = view.read_bytes()
+        guide = None
+        if record.get("has_guide"):
+            guide_file = self.media_file(identifier, "guide.png")
+            if guide_file is None:
+                raise ValueError("missing saved furniture guide")
+            guide = guide_file.read_bytes()
         self._write_record(self._folder(identifier), {**record, "queued": False})
-        return record, data
+        return record, data, guide
 
     def complete(self, identifier, png):
         folder = self._folder(identifier)

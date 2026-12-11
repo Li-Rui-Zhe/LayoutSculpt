@@ -357,6 +357,11 @@ export function useProjects() {
     loading,
     select,
     create,
+    copySample: async (mode = "model") => {
+      const item = await api(`/projects/sample?creation_mode=${mode}`, { method: "POST" });
+      merge([item]);
+      return item;
+    },
     importProject: (form) => create(form, true),
     refresh,
     recheck,
