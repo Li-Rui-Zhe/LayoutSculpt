@@ -248,6 +248,7 @@ try {
   });
   checks.push("390 像素移动端不横向溢出，任务栏可打开并收起");
 
+  await page.getByRole("button", { name: "更多导航", exact: true }).click();
   await page.getByRole("button", { name: "使用帮助", exact: true }).click();
   await page.getByText("本机数据与备份", { exact: true }).click();
   await expect(

@@ -1,5 +1,6 @@
 """发布素材的真实几何、预览和户型复用链路。"""
 import json
+import struct
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
@@ -28,11 +29,22 @@ def test_builtin_geometry_and_thumbnail(kind):
     Furniture(kind=entry.get("furniture_kind",kind), asset_id="snapshot:"+"a"*64,
               room_id="living", x=2, y=2, width=w, depth=d, height=h, rotation=90)
     data = (CATALOG.parent / "glb" / f"{kind}.glb").read_bytes()
+    # 加载器能临时补算缺失的法线，直接检查交付文件才可发现浏览器中的棱面。
+    size = struct.unpack_from("<I", data, 12)[0]
+    gltf = json.loads(data[20:20 + size])
+    for mesh in gltf["meshes"]:
+        for primitive in mesh["primitives"]:
+            attributes = primitive["attributes"]
+            positions = gltf["accessors"][attributes["POSITION"]]
+            normals = gltf["accessors"][attributes["NORMAL"]]
+            assert normals["count"] == positions["count"] and normals["type"] == "VEC3"
     scene = load_glb(data)
     assert scene.extents == pytest.approx([w, h, d], abs=1e-4)
     assert scene.bounds[0, 1] == pytest.approx(0, abs=1e-5)
     assert (scene.bounds[0] + scene.bounds[1])[[0, 2]] == pytest.approx([0, 0], abs=1e-5)
     assert all(np.isfinite(mesh.vertices).all() for mesh in scene.geometry.values())
+    assert all(np.allclose(np.linalg.norm(mesh.vertex_normals, axis=1), 1, atol=1e-3)
+               for mesh in scene.geometry.values())
     assert sum(len(mesh.faces) for mesh in scene.geometry.values()) < 100_000
     assert len(data) < 8 * 1024 * 1024
     with Image.open(CATALOG.parent / "thumbnails" / f"{kind}.png") as thumbnail:

@@ -5,9 +5,11 @@ import math
 import re
 from statistics import median
 
-from shapely.geometry import LineString, Polygon
+from shapely.affinity import rotate, translate
+from shapely.geometry import LineString, Polygon, box
 
 from .placement_geometry import walls_at_height
+from .white_furniture import TEMPLATE_BY_ASSET, WHITE_FURNITURE
 
 
 def normalize_catalog_sizes(plan, assets):
@@ -16,6 +18,28 @@ def normalize_catalog_sizes(plan, assets):
     for item in result.items:
         asset = assets.get(item.asset_id, {})
         size = asset.get("dimensions")
+        surface = asset.get("placement_surface")
+        if item.white_template:
+            asset = WHITE_FURNITURE[item.white_template]
+            surface = asset.get("placement_surface", "floor")
+            if not item.name:
+                item.name = asset["label"]
+            # 通用家具按户型伸缩。设备保留比例，圆桌按短边收圆，避免侵占过道。
+            if item.white_template in {"roundTable", "roundCoffee"}:
+                item.width = item.depth = min(item.width, item.depth)
+            if item.kind == "model":
+                size = asset["size"]
+        item.placement_surface = surface
+        if surface == "wall" and item.elevation < 0.3:
+            item.elevation = asset.get("default_elevation", 1.5)
+            notes.append(f"{item.name or item.kind}已调整到壁挂安装高度")
+        elif (
+            surface == "floor"
+            and item.elevation > 0.05
+            and item.kind not in {"wall_television"}
+        ):
+            item.elevation = 0
+            notes.append(f"{item.name or item.kind}已落地")
         if not size:
             continue
         ratios = [
@@ -34,18 +58,6 @@ def normalize_catalog_sizes(plan, assets):
             notes.append(
                 f"{item.name or asset.get('name', item.kind)}已按素材比例校正尺寸"
             )
-        surface = asset.get("placement_surface")
-        item.placement_surface = surface
-        if surface == "wall" and item.elevation < 0.3:
-            item.elevation = asset.get("default_elevation", 1.5)
-            notes.append(f"{item.name or item.kind}已调整到壁挂安装高度")
-        elif (
-            surface == "floor"
-            and item.elevation > 0.05
-            and item.kind not in {"wall_television"}
-        ):
-            item.elevation = 0
-            notes.append(f"{item.name or item.kind}已落地")
     result.notes = list(dict.fromkeys([*notes, *result.notes]))[:20]
     return result
 
@@ -90,29 +102,31 @@ def mounted_on_wall(item, layout):
     return True
 
 
-def attach_countertop_items(plan, assets, fixed_items=()):
-    """只在已有台面确实支撑设备时校准离地，不凭空添加桌柜。"""
-    from .quality import footprint
-
-    for item in plan.items:
-        if assets.get(item.asset_id, {}).get("placement_surface") != "countertop":
-            continue
-        shape = footprint(item)
-        supports = [
-            other
-            for other in [*fixed_items, *plan.items]
-            if other is not item
-            and other.room_id == item.room_id
-            and other.kind in {"desk", "table", "counter", "tv_console", "cabinet"}
-            and 0.45 <= other.elevation + other.height <= 1.25
-            and footprint(other).buffer(0.015).covers(shape)
-        ]
-        if supports:
-            support = min(
-                supports,
-                key=lambda other: abs(other.elevation + other.height - item.elevation),
+def supports_device(other, item, surface, shape):
+    template = other.white_template
+    if other.panorama_asset and other.panorama_asset.snapshot == other.asset_id:
+        template = TEMPLATE_BY_ASSET.get(other.panorama_asset.catalog_kind, template)
+    if (
+        other.room_id != item.room_id
+        or other.edit_hidden
+        or other.kind not in {"desk", "table", "counter", "tv_console", "cabinet"}
+        or template in {"sinkCounter", "hobCounter", "vanity"}
+        or not 0.45 <= other.elevation + other.height <= 1.25
+    ):
+        return False
+    if not surface.buffer(0.015).covers(shape):
+        return False
+    if template in {"cornerDesk", "roundTable", "ovalTable"}:
+        # 按桌面局部轮廓检查，避免设备落在转角缺口或圆桌外接矩形的空角。
+        local = rotate(translate(shape, -other.x, -other.y), -other.rotation, origin=(0, 0))
+        if template in {"roundTable", "ovalTable"}:
+            return all(
+                math.hypot(x / other.width, y / other.depth) <= 0.5
+                for x, y in local.exterior.coords
             )
-            item.elevation = round(support.elevation + support.height, 6)
+        cutout = box(-0.11 * other.width, 0.03 * other.depth, other.width / 2, other.depth / 2)
+        return local.intersection(cutout).area <= 1e-6
+    return True
 
 
 def functional_gaps(layout, plan, requirements=""):

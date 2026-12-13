@@ -7,6 +7,7 @@ import {
   ImagePlus,
   Images,
   PlugZap,
+  Plus,
   Sparkles,
   X,
   RefreshCw,
@@ -279,6 +280,32 @@ export default function InteriorImageWorkspace({
             </h1>
           </div>
         </div>
+        <nav className="interior-image-nav" aria-label="效果图工作区视图">
+          <button
+            aria-current={panel === "compose" ? "page" : undefined}
+            onClick={() => setPanel("compose")}
+          >
+            <Sparkles size={16} />
+            创作
+          </button>
+          <button
+            aria-current={panel === "gallery" ? "page" : undefined}
+            onClick={() => {
+              setPanel("gallery");
+              setRevision((v) => v + 1);
+            }}
+          >
+            <Images size={16} />
+            我的效果图{" "}
+            <span>
+              {
+                history.items.filter(
+                  (v) => v.status === "ready" && !v.archived,
+                ).length
+              }
+            </span>
+          </button>
+        </nav>
       </header>
       {(history.error || failure) && (
         <div className="interior-notice" role="alert">
@@ -339,27 +366,22 @@ export default function InteriorImageWorkspace({
           />
         ) : (
           <div className="interior-stage">
-            <div className="interior-stage-heading">
-              <div>
-                <span className="interior-image-eyebrow">
-                  {imageUrl ? "02 / 空间效果" : "01 / 当前取景"}
-                </span>
-                <h2>
-                  {reference?.title || "从一个喜欢的角度开始"}
-                  {reference?.roomName ? ` · ${reference.roomName}` : ""}
-                </h2>
-              </div>
-              {reference && (
-                <button
-                  className="secondary-button"
-                  disabled={sending}
-                  onClick={onChooseView}
-                >
-                  <Camera size={14} />
-                  重新取景
+            {reference && (
+              <div className="interior-stage-heading">
+                <div>
+                  <span className="interior-image-eyebrow">
+                    {imageUrl ? "空间效果" : "当前取景"}
+                  </span>
+                  <h2>
+                    {reference.title || "室内视角"}
+                    {reference.roomName ? ` · ${reference.roomName}` : ""}
+                  </h2>
+                </div>
+                <button className="secondary-button" disabled={sending} onClick={onChooseView}>
+                  <Camera size={14} /> 重新取景
                 </button>
-              )}
-            </div>
+              </div>
+            )}
             {reference ? (
               <>
                 {imageUrl && (
@@ -422,7 +444,7 @@ export default function InteriorImageWorkspace({
               <div className="interior-image-empty">
                 <img className="interior-room-sketch" src={roomIllustration} width="320" height="176" alt="" />
                 <h3>选择一个室内视角</h3>
-                <p>选好的角度会作为效果图的底图。</p>
+                <p>在三维预览中调整角度，点击「取景」带回底图。</p>
                 <button
                   className="primary-button"
                   disabled={!draft.loaded}
@@ -430,6 +452,11 @@ export default function InteriorImageWorkspace({
                 >
                   去三维取景 <ArrowRight size={16} />
                 </button>
+                {capability && !ready && (
+                  <button type="button" className="text-button" onClick={onConnections}>
+                    <PlugZap size={14} /> 检查 AI 接入
+                  </button>
+                )}
               </div>
             )}
             <p className="interior-draft-status" role="status">
@@ -438,34 +465,8 @@ export default function InteriorImageWorkspace({
             </p>
           </div>
         )}
-        <WorkspaceSidebar label="效果图侧栏" className="effects-sidebar">
-          <nav className="interior-image-nav" aria-label="效果图工作区视图">
-            <button
-              aria-current={panel === "compose" ? "page" : undefined}
-              onClick={() => setPanel("compose")}
-            >
-              <Sparkles size={16} />
-              创作
-            </button>
-            <button
-              aria-current={panel === "gallery" ? "page" : undefined}
-              onClick={() => {
-                setPanel("gallery");
-                setRevision((v) => v + 1);
-              }}
-            >
-              <Images size={16} />
-              我的效果图{" "}
-              <span>
-                {
-                  history.items.filter(
-                    (v) => v.status === "ready" && !v.archived,
-                  ).length
-                }
-              </span>
-            </button>
-          </nav>
-          {panel === "compose" && (
+        {panel === "compose" && reference && (
+          <WorkspaceSidebar label="效果图侧栏" className="effects-sidebar">
             <form
               className="interior-image-form"
               onSubmit={generate}
@@ -477,7 +478,7 @@ export default function InteriorImageWorkspace({
                 <select
                   id="interior-exterior-select"
                   value={exterior}
-                  disabled={!reference || sending}
+                  disabled={sending}
                   onChange={(event) =>
                     draft.update({ exterior: event.target.value })
                   }
@@ -498,7 +499,7 @@ export default function InteriorImageWorkspace({
                     onChange={(event) =>
                       draft.update({ exteriorDescription: event.target.value })
                     }
-                    disabled={!reference || sending}
+                    disabled={sending}
                     required
                   />
                 )}
@@ -512,7 +513,7 @@ export default function InteriorImageWorkspace({
                 onChange={(event) =>
                   draft.update({ prompt: event.target.value })
                 }
-                disabled={!reference || sending}
+                disabled={sending}
                 placeholder="比如：保留现在的布置，阳光落在木地板上，沙发是温暖的亚麻质感。"
                 maxLength={1200}
                 rows={6}
@@ -526,7 +527,7 @@ export default function InteriorImageWorkspace({
                   <button
                     key={label}
                     type="button"
-                    disabled={!reference || sending}
+                    disabled={sending}
                     onClick={() =>
                       draft.update({
                         prompt: prompt.trim()
@@ -535,7 +536,7 @@ export default function InteriorImageWorkspace({
                       })
                     }
                   >
-                    {label} <span>＋</span>
+                    {label} <Plus size={13} aria-hidden="true" />
                   </button>
                 ))}
               </div>
@@ -548,7 +549,7 @@ export default function InteriorImageWorkspace({
               <button
                 type="submit"
                 className="primary-button interior-generate"
-                disabled={!reference || !ready || busy || !!action || !hasBrief}
+                disabled={!ready || busy || !!action || !hasBrief}
               >
                 <Sparkles size={17} />
                 {sending
@@ -565,7 +566,6 @@ export default function InteriorImageWorkspace({
                             ? "再生成一张"
                             : "生成效果图"}
               </button>
-              {!reference && <p className="field-note">请先选择三维视角。</p>}
               <div className="interior-connection">
                 <span
                   className={`interior-connection-dot${ready ? " available" : ""}`}
@@ -604,8 +604,8 @@ export default function InteriorImageWorkspace({
                 </p>
               </details>
             </form>
-          )}
-        </WorkspaceSidebar>
+          </WorkspaceSidebar>
+        )}
       </div>
     </section>
   );

@@ -11,6 +11,9 @@ from pathlib import Path
 import bpy
 
 root = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(root))
+from tools.blender_finishes import finish
+
 assets = root / "assets" / "furniture"
 catalog = json.loads((assets / "catalog.json").read_text(encoding="utf-8"))
 source = assets / catalog["library"]
@@ -24,7 +27,7 @@ for entry in catalog["items"]:
     if selected and entry["kind"] != selected:
         continue
     print("EXPORTING", entry["kind"], flush=True)
-    if entry.get("generator") == "python":
+    if entry.get("generator") in {"python", "external"}:
         continue
     collection = bpy.data.collections.get(entry["collection"])
     objects = list(collection.all_objects) if collection else []
@@ -51,4 +54,5 @@ for entry in catalog["items"]:
     obj.location = old_location
     obj.rotation_euler = old_rotation
     obj.scale = old_scale
+    finish(output / f"{entry['kind']}.glb")
     print("EXPORTED", entry["kind"], flush=True)

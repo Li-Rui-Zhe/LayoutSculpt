@@ -30,6 +30,7 @@ from backend.app.sample_objects import sample_object
 from scripts.showcase_textiles import draped_throw, sofa_triangles, upper_surface, curtain_panel
 from scripts.showcase_finishes import travertine_texture, cushion_mesh, vessel_mesh, olive_tree
 from scripts.showcase_garden import Garden
+from tools.home_collection import surface_maps
 
 
 def points(x0, z0, x1, z1):
@@ -39,7 +40,12 @@ def points(x0, z0, x1, z1):
 def white_layout(doc):
     # 三个独立装饰是为原沙发量身搭的；随沙发一起换成通用白模。
     sofa = next(i for i, item in enumerate(doc["furniture"]) if item["kind"] == "sofa")
-    return {"outline": doc["outline"], "furniture": doc["furniture"],
+    # 目录水槽柜高度包含龙头，白模在台面之上另建龙头。
+    furniture = [dict(item) for item in doc["furniture"]]
+    for item in furniture:
+        if item["kind"] == "counter":
+            item.update(white_template="sinkCounter", height=.90)
+    return {"outline": doc["outline"], "furniture": furniture,
             "furniture_attachments": {name: sofa for name in ("沙发垂落针织毯", "苔绿织物靠枕", "陶土织物靠枕")}}
 
 
@@ -113,10 +119,10 @@ def document():
             }
         )
 
-    item("counter", "嵌入水槽操作台", "kitchen", 1.15, 0.51, 1.95, 0.65, 0.9)
+    item("counter", "嵌入水槽操作台", "kitchen", 1.15, 0.51, 1.95, 0.65, 1.2)
     item("refrigerator", "嵌入式冰箱", "kitchen", 2.58, 0.53, 0.62, 0.72, 1.95)
     item("bed", "亚麻软包大床", "bedroom", 7.82, 1.55, 1.85, 2.2, 1.08)
-    item("cabinet", "床尾胡桃木矮柜", "bedroom", 8.0, 3.72, 2.3, 0.35, 0.58, 180)
+    item("cabinet", "床尾胡桃木六斗柜", "bedroom", 7.82, 3.8, 1.6, 0.45, 0.76, 180)
     item("desk", "临窗工作台", "study", 9.08, 5.05, 1.3, 0.62, 0.76, 90)
     item("chair", "工作椅", "study", 8.3, 5.05, 0.52, 0.56, 0.85, 270)
     item("bookshelf", "胡桃木开放书架", "study", 7.42, 4.49, 1.20, 0.38, 1.65)
@@ -130,8 +136,8 @@ def document():
     item("wall_television", "超薄壁挂电视", "living", 5.8, 4.25, 0.94, 0.10, 0.54, 90, 0.96)
     # 窄餐区沿长向摆桌，椅子分居左右，避免北墙挤占拉椅空间。
     for z in [.93, 1.78]:
-        item("chair", "弧面软包餐椅", "dining", 3.72, z, 0.46, 0.5, 0.8, 270)
-        item("chair", "弧面软包餐椅", "dining", 5.1, z, 0.46, 0.5, 0.8, 90)
+        item("chair", "原木温莎椅", "dining", 3.72, z, 0.46, 0.5, 0.8, 270)
+        item("chair", "原木温莎椅", "dining", 5.1, z, 0.46, 0.5, 0.8, 90)
     for name, room, x, z, h in [
         ("客厅橄榄树", "living", 0.65, 6.5, 1.75),
         ("餐边绿植", "dining", 5.48, 0.4, 1.35),
@@ -212,15 +218,7 @@ def parquet_texture():
 
 def scanned_finish(target, family):
     """Reuse the library's licensed microtextures without changing the palette."""
-    folder = ROOT / "assets/materials/pbr"
-    for slot, suffix in [("baseColorTexture", "color.jpg"),
-                         ("normalTexture", "normal.png"),
-                         ("metallicRoughnessTexture", "roughness.png")]:
-        with Image.open(folder / f"{family}_{suffix}") as source:
-            image = source.copy()
-            if suffix.endswith("jpg"):
-                image.format = "JPEG"
-            setattr(target, slot, image)
+    target.baseColorTexture, target.normalTexture, target.metallicRoughnessTexture = surface_maps(family)
     target.roughnessFactor = 1.0
     return target
 
@@ -266,17 +264,23 @@ class Showcase(Builder):
     def furniture(self, item, number):
         """Use the authored Blender assets, with their actual bounds and materials."""
         kind = item["kind"]
-        if kind not in self.asset_cache:
+        model = {
+            ("dining", "chair"): "chair_windsor",
+            ("bedroom", "cabinet"): "dresser_wide",
+            ("living", "tv_console"): "tv_console_compact",
+            ("kitchen", "counter"): "counter_sink",
+        }.get((item["room_id"], kind), kind)
+        if model not in self.asset_cache:
             asset = olive_tree() if kind == "plant" else trimesh.load(
-                self.catalog_path.parent / "glb" / f"{kind}.glb", force="scene")
+                self.catalog_path.parent / "glb" / f"{model}.glb", force="scene")
             parts = []
             for index, node in enumerate(asset.graph.nodes_geometry):
                 transform, geometry = asset.graph[node]
-                key = f"showcase_{kind}_{index}"
-                self.scene.geometry[key] = asset.geometry[geometry].copy()
+                key = f"showcase_{model}_{index}"
+                self.scene.geometry[key] = asset.geometry[geometry].copy(include_cache=True)
                 parts.append((key, transform))
-            self.asset_cache[kind] = (asset.bounds, parts)
-        bounds, parts = self.asset_cache[kind]
+            self.asset_cache[model] = (asset.bounds, parts)
+        bounds, parts = self.asset_cache[model]
         extents = bounds[1] - bounds[0]
         origin = [(bounds[0, 0] + bounds[1, 0]) / 2, bounds[0, 1], (bounds[0, 2] + bounds[1, 2]) / 2]
         scale = np.diag([item["width"] / extents[0], item["height"] / extents[1], item["depth"] / extents[2], 1])
@@ -287,9 +291,9 @@ class Showcase(Builder):
             self.scene.graph.update(
                 frame_to=f"陈设_{number}_{index}", geometry=key,
                 matrix=placement @ rotation @ scale @ normalize @ transform,
-                metadata={"room_id": item["room_id"], "furniture_index": number - 1, "furniture_name": item["name"], "builtin_kind": kind},
+                metadata={"room_id": item["room_id"], "furniture_index": number - 1, "furniture_name": item["name"], "builtin_kind": kind, "catalog_kind": model},
             )
-        self.instances.append({"kind": kind, "room_id": item["room_id"], "asset_id": "showcase_olive" if kind == "plant" else f"builtin_{kind}", "dimensions": [item["width"], item["depth"], item["height"]]})
+        self.instances.append({"kind": kind, "room_id": item["room_id"], "asset_id": "showcase_olive" if kind == "plant" else f"builtin_{model}", "dimensions": [item["width"], item["depth"], item["height"]]})
 
     def add(self, name, mesh, role, transform=None, metadata=None, material=None):
         # 背景墙保留完整挂画；被剖低的墙面不留下悬空装饰。
@@ -471,10 +475,10 @@ class Showcase(Builder):
         for x in [4.15, 5.0]:
             self.disc("餐桌柱脚", x, 1.36, 0.17, 0.69, 0.05, "wood")
             for z in [1.14, 1.58]:
-                self.disc("亚麻餐垫", x, z, 0.17, 0.005, 0.816, "fabric")
-                self.disc("手作陶瓷餐盘", x, z, 0.12, 0.012, 0.822, "white")
-                self.disc("餐盘内沿", x, z, 0.095, 0.004, 0.835, "stone")
-                self.disc("早餐咖啡杯", x + 0.22, z, 0.037, 0.06, 0.82, "white")
+                self.disc("亚麻餐垫", x, z, 0.17, 0.005, 0.815, "fabric")
+                self.disc("手作陶瓷餐盘", x, z, 0.12, 0.012, 0.820, "white")
+                self.disc("餐盘内沿", x, z, 0.095, 0.004, 0.832, "stone")
+                self.disc("早餐咖啡杯", x + 0.22, z, 0.037, 0.06, 0.815, "white")
         # Restrained bedding, bedside objects, rugs and layered drapery.
         self.box("餐厅画框", self.pos(4.8, 1.72, 0.15), [1.1, 1.35, 0.05], "wood")
         self.box(
@@ -510,9 +514,9 @@ class Showcase(Builder):
         Garden(self).build()
         # Small decor is modelled at real scale, not painted into a preview.
         for x, z, h in [
-            (3.2, 4.65, 0.51),
-            (4.7, 1.4, 0.85),
-            (8.85, 5.62, 0.82),
+            (3.2, 4.65, 0.48),
+            (4.7, 1.4, 0.815),
+            (8.85, 5.62, 0.795),
         ]:
             vase = vessel_mesh()
             vase.apply_scale(.65)
@@ -533,14 +537,14 @@ class Showcase(Builder):
                 0.28,
                 0.2,
                 0.018,
-                0.50 + i * 0.019,
+                0.48 + i * 0.018,
                 "fabric",
                 self.paper if i % 2 else self.terracotta,
                 0.008,
                 i * 0.08,
             )
-        self.disc("托盘", 3.9, 5.4, 0.17, 0.018, 0.38, "metal")
-        self.disc("咖啡杯", 3.9, 5.4, 0.045, 0.065, 0.4, "white")
+        self.disc("托盘", 3.9, 5.4, 0.17, 0.018, 0.375, "metal")
+        self.disc("咖啡杯", 3.9, 5.4, 0.045, 0.065, 0.393, "white")
         # Proper fixtures; the bulbs remain inside the shades rather than hanging bare.
         for x in [1.15, 2.25]:
             self.lamp(f"岛台玻璃吊灯_{x}", x, 1.95, 2.05, 0.17, 290)
@@ -556,7 +560,9 @@ class Showcase(Builder):
                 radius=0.004,
                 metadata={"fixture_visual_placeholder": True},
             )
-        self.lamp("餐桌纸灯", 4.43, 1.42, 2.18, 0.32, 450)
+        self.lamp("餐桌纸灯", 4.43, 1.36, 2.18, 0.32, 450)
+        self.block("餐桌吊线", 4.43, 1.36, .008, .008, .39, 2.41,
+                   "metal", self.bronze, .002, metadata={"fixture_visual_placeholder": True})
         self.lamp("书房台灯", 9.1, 4.75, 1.08, 0.12, 240)
         self.lamp("浴室镜前灯", 7.15, 6.15, 1.94, 0.10, 240)
         # 桌面和餐具使用同一刚体变换，外观细节完整保留。
@@ -613,9 +619,9 @@ class Showcase(Builder):
         for index, (x, height, width) in enumerate([(7.45, .25, .18), (7.70, .36, .22), (8.01, .30, .28), (8.31, .19, .15)]):
             self.orb(f"主卧浮雕织物_{index}", x, .20, 1.82, [width / 2, height / 2, .012],
                      mat=self.olive if index == 1 else self.rug)
-        self.block("咖啡机机身", 1.92, 0.49, 0.25, 0.24, 0.28, 0.95, "dark", self.charcoal, 0.025)
+        self.block("咖啡机机身", 1.92, 0.49, 0.25, 0.24, 0.28, 0.935, "dark", self.charcoal, 0.025)
         self.block("咖啡机金属前面板", 1.92, 0.617, 0.2, 0.016, 0.18, 1.02, "metal", radius=0.006)
-        self.disc("咖啡机杯子", 1.92, 0.65, 0.035, 0.065, 0.95, "white")
+        self.disc("咖啡机杯子", 1.92, 0.65, 0.035, 0.065, 0.935, "white")
         # Two slim picture ledges add depth to the wall above the sofa.
         for z in [6.13, 6.6]:
             self.block("客厅艺术画框", 0.16, z, 0.055, 0.37, 0.55, 1.35, "wood", radius=0.008)
@@ -692,17 +698,17 @@ class Showcase(Builder):
             self.block("浴室门把手连轴", 6.81, 6.99 + side * .038, .022, .039, .023, 1.012,
                        "metal", self.bronze, .006)
         # Sculpted ceramic accents, authored geometry instead of flat colour blocks.
-        for name, x, z, height in [("岛台手作花瓶", 1.8, 1.95, 0.958),
-                                   ("床尾陶器", 7.42, 3.72, 0.62)]:
+        for name, x, z, height in [("岛台手作花瓶", 1.8, 1.95, 0.955),
+                                   ("床尾陶器", 7.42, 3.78, 0.795)]:
             vase = vessel_mesh()
             vase.apply_transform(trimesh.transformations.rotation_matrix(-math.pi / 2, [1, 0, 0]))
             self.smooth_detail(name, vase, x, z, height, self.terracotta)
         # Kitchen thin brass toe-kick and bookshelf accents give depth at close range.
         self.block("岛台铜色踢脚", 1.72, 2.295, 2.08, 0.018, 0.035, 0.09,
                    "metal", self.bronze, 0.006)
-        self.block("书房皮革桌垫", 9.08, 4.98, 0.47, 0.76, 0.006, 0.802,
+        self.block("书房皮革桌垫", 9.08, 4.98, 0.47, 0.76, 0.006, 0.795,
                    "fabric", self.olive, 0.025)
-        self.block("书房合上的画册", 9.05, 5.52, 0.25, 0.19, 0.025, 0.802,
+        self.block("书房合上的画册", 9.05, 5.52, 0.25, 0.19, 0.025, 0.795,
                    "fabric", self.paper, 0.008, angle=0.08)
 
     def export(self, output):
@@ -716,7 +722,7 @@ class Showcase(Builder):
                     else "floor"
                     if name.startswith("地板")
                     else "fabric"
-                    if name.startswith("软装")
+                    if name.startswith("软装") or name in {"家居系列_linen", "家居系列_cream", "家居系列_sage"}
                     else None
                 )
                 if category:

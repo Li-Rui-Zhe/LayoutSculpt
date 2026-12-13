@@ -6,9 +6,9 @@
     "elevation": 1.5,
     "lumens": 650,
     "temperature": 3000,
-    "revision": "a7d396184de7",
-    "model_url": "/models/lights/floor_lamp.glb?v=a7d396184de7",
-    "thumbnail_url": "/models/lights/floor_lamp.png?v=a7d396184de7"
+    "revision": "d8d5ce9907ac",
+    "model_url": "/models/lights/floor_lamp.glb?v=d8d5ce9907ac",
+    "thumbnail_url": "/models/lights/floor_lamp.png?v=d8d5ce9907ac"
   },
   {
     "kind": "table_lamp",
@@ -17,9 +17,9 @@
     "elevation": 1.1,
     "lumens": 350,
     "temperature": 3000,
-    "revision": "debf810c0c53",
-    "model_url": "/models/lights/table_lamp.glb?v=debf810c0c53",
-    "thumbnail_url": "/models/lights/table_lamp.png?v=debf810c0c53"
+    "revision": "3690e3de428b",
+    "model_url": "/models/lights/table_lamp.glb?v=3690e3de428b",
+    "thumbnail_url": "/models/lights/table_lamp.png?v=3690e3de428b"
   },
   {
     "kind": "pendant",
@@ -28,9 +28,9 @@
     "elevation": 2.2,
     "lumens": 800,
     "temperature": 3000,
-    "revision": "f15369f4aeff",
-    "model_url": "/models/lights/pendant.glb?v=f15369f4aeff",
-    "thumbnail_url": "/models/lights/pendant.png?v=f15369f4aeff"
+    "revision": "3a7a901b117b",
+    "model_url": "/models/lights/pendant.glb?v=3a7a901b117b",
+    "thumbnail_url": "/models/lights/pendant.png?v=3a7a901b117b"
   },
   {
     "kind": "ceiling",
@@ -39,9 +39,9 @@
     "elevation": 2.65,
     "lumens": 1200,
     "temperature": 3000,
-    "revision": "c5842c7bc470",
-    "model_url": "/models/lights/ceiling.glb?v=c5842c7bc470",
-    "thumbnail_url": "/models/lights/ceiling.png?v=c5842c7bc470"
+    "revision": "3617735c98e9",
+    "model_url": "/models/lights/ceiling.glb?v=3617735c98e9",
+    "thumbnail_url": "/models/lights/ceiling.png?v=3617735c98e9"
   },
   {
     "kind": "downlight",
@@ -50,9 +50,9 @@
     "elevation": 2.65,
     "lumens": 450,
     "temperature": 3000,
-    "revision": "1f507a393dfa",
-    "model_url": "/models/lights/downlight.glb?v=1f507a393dfa",
-    "thumbnail_url": "/models/lights/downlight.png?v=1f507a393dfa"
+    "revision": "ee5631fdf941",
+    "model_url": "/models/lights/downlight.glb?v=ee5631fdf941",
+    "thumbnail_url": "/models/lights/downlight.png?v=ee5631fdf941"
   },
   {
     "kind": "bulb",
@@ -61,8 +61,8 @@
     "elevation": 2.4,
     "lumens": 500,
     "temperature": 3000,
-    "revision": "f86525dbcc20",
-    "model_url": "/models/lights/bulb.glb?v=f86525dbcc20",
-    "thumbnail_url": "/models/lights/bulb.png?v=f86525dbcc20"
+    "revision": "512dd4186556",
+    "model_url": "/models/lights/bulb.glb?v=512dd4186556",
+    "thumbnail_url": "/models/lights/bulb.png?v=512dd4186556"
   }
 ]

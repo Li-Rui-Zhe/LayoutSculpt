@@ -2,6 +2,10 @@ import * as THREE from "three";
 import categoryColors from "../../../assets/panorama-categories.json";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { whiteFurnitureInstances } from "./whiteFurnitureInstances.js";
+import {
+  whiteFurnitureCatalog,
+  whiteFurnitureKey,
+} from "./whiteModelFurniture.js";
 import { panoramaFurniture } from "./panoramaFurniture.js";
 import { panoramaAnchorFinder } from "./panoramaAnchors.js";
 import {
@@ -98,30 +102,34 @@ function seamRotation(renderer, scene, camera) {
   return (2 * Math.PI * (boundary + 0.5)) / probeWidth;
 }
 
-function landmarksFor(model, eye, room) {
+function landmarksFor(model, eye, room, layout) {
   const groups = new Map();
   model.traverse((mesh) => {
     const {
       furniture_index: index,
-      furniture_name: label,
+      furniture_name: name,
       room_id,
     } = mesh.userData;
-    if (
-      !mesh.isMesh ||
-      !mesh.visible ||
-      index == null ||
-      !label ||
-      room_id !== room.id
-    )
+    if (!mesh.isMesh || !mesh.visible || index == null || room_id !== room.id)
       return;
-    const group = groups.get(index) || { label, bounds: new THREE.Box3() };
+    let group = groups.get(index);
+    if (!group) {
+      const item = layout?.furniture?.[index];
+      const key = whiteFurnitureKey(item);
+      // 给生图模型传稳定的用途名称，避免旧家具名称中的颜色和材质干扰换风格。
+      const guideLabel = whiteFurnitureCatalog[key]?.label;
+      const label = name || guideLabel;
+      if (!label) return;
+      group = { label, guideLabel, bounds: new THREE.Box3() };
+      groups.set(index, group);
+    }
     group.bounds.expandByObject(mesh);
-    groups.set(index, group);
   });
-  return Array.from(groups.values(), ({ label, bounds }) => {
+  return Array.from(groups.values(), ({ label, guideLabel, bounds }) => {
     const center = bounds.getCenter(new THREE.Vector3()).sub(eye);
     return {
       label: Array.from(label).slice(0, 80).join(""),
+      guideLabel,
       yaw: Math.atan2(center.z, center.x),
       pitch: Math.atan2(center.y, Math.hypot(center.x, center.z)),
     };
@@ -254,7 +262,7 @@ export async function loadPanoramaProject(
           name: room.name,
           eye,
           doors,
-          landmarks: landmarksFor(model, eye, room),
+          landmarks: landmarksFor(model, eye, room, captureLayout),
         };
       })
       .sort(
@@ -265,7 +273,8 @@ export async function loadPanoramaProject(
       if (disposed) throw new Error("当前户型已切换。");
       // 旧版无顶点法线的构件依赖当时的 WebGL 绘制状态。单独按需取景，
       // 避免新版平面着色影响旧全景的逐像素比对。
-      const current = templates === true || templates === "v3";
+      const current =
+        templates === true || templates === "v4" || templates === "v3";
       let session = sessions.get(current);
       if (!session || session.lost()) {
         session?.dispose();
@@ -529,8 +538,8 @@ function openPanoramaCapture(model, rooms, layout, useFaceNormals) {
       const image = renderer.domElement.toDataURL("image/jpeg", 0.94);
       if (!image.startsWith("data:image/jpeg;base64,"))
         throw new Error("白模全景导出失败。");
-      const landmarks = room.landmarks.map(({ label, yaw }) => ({
-        label,
+      const landmarks = room.landmarks.map(({ label, guideLabel, yaw }) => ({
+        label: guideLabel || label,
         x: Math.round(
           (relativeLongitude(yaw, rotation) / (2 * Math.PI) + 0.5) * 100,
         ),

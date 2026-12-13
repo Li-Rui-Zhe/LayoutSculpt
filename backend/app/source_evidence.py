@@ -138,13 +138,20 @@ def validate_evidence(evidence, image_size):
 
 
 def consistent_door_widths(evidence):
+    return _width_cluster(
+        (opening.a, opening.b) for opening in evidence.openings_px
+        if opening.kind == "door" and opening.certainty == "clear"
+    )
+
+
+def _width_cluster(spans):
     """重复标记同一洞口不能当作独立的比例参考。"""
     doors = []
-    for opening in evidence.openings_px:
-        width = math.dist(opening.a, opening.b)
-        if opening.kind != "door" or opening.certainty != "clear" or width < 8:
+    for start, end in spans:
+        width = math.dist(start, end)
+        if width < 8:
             continue
-        center = tuple((a + b) / 2 for a, b in zip(opening.a, opening.b))
+        center = tuple((a + b) / 2 for a, b in zip(start, end))
         if not any(math.dist(center, old_center) < min(width, old_width) / 2
                    for old_center, old_width in doors):
             doors.append((center, width))
@@ -153,6 +160,9 @@ def consistent_door_widths(evidence):
     typical = median(width for _, width in doors)
     cluster = [width for _, width in doors if abs(width / typical - 1) <= 0.15]
     return cluster if len(cluster) >= max(3, math.ceil(len(doors) * 2 / 3)) else []
+
+
+LONG_EDGE_WARNING = "未读到可靠尺寸，暂按建筑长边 10 米估算，请确认实际尺寸。"
 
 
 def alignment_from_evidence(evidence, image_size):
@@ -176,7 +186,7 @@ def alignment_from_evidence(evidence, image_size):
             basis.update(method="estimated_door_width", door_count=len(widths), assumed_width_m=0.85)
             warnings.append(door_scale_note(basis))
         else:
-            warnings.append("未读到可靠尺寸，暂按建筑长边 10 米估算，请确认实际尺寸。")
+            warnings.append(LONG_EDGE_WARNING)
     if min(image_size) < 700:
         warnings.append(f"原图为 {image_size[0]}×{image_size[1]} 像素，小字和门窗细节可能不清楚；有高清原图时建议替换。")
     return {"version": 1, "image_width": image_size[0], "image_height": image_size[1],
@@ -191,7 +201,7 @@ def door_scale_note(basis):
             f"暂按典型门宽 {basis['assumed_width_m']:.2f} 米估算整屋比例，可用已知墙长校准。")
 
 
-def _apply_door_leaf(opening, wall, leaf, alignment):
+def _door_leaf_pose(opening, wall, leaf, alignment):
     """Resolve a visibly open leaf in image axes (x right, y down)."""
     if not leaf or not wall or opening["kind"] != "door" or opening["door_style"] != "hinged":
         return
@@ -211,7 +221,38 @@ def _apply_door_leaf(opening, wall, leaf, alignment):
     cross = (opposite.x - fixed.x) * (tip[1] - hinge[1]) - (opposite.y - fixed.y) * (tip[0] - hinge[0])
     if abs(cross) < 0.2 * width * width:
         return
-    opening.update(hinge="end" if at_end else "start", swing="right" if cross > 0 else "left")
+    return ("end" if at_end else "start", "right" if cross > 0 else "left",
+            [point.coords[0] for point in jambs])
+
+
+def refine_estimated_scale(output, alignment):
+    """长边估值同时压缩多间卧室和多扇单开门时，用细读的门洞复核。"""
+    if alignment["scale_basis"]["method"] != "estimated_long_edge_10m":
+        return alignment
+    scale = alignment["meters_per_pixel"]
+    small = [
+        room for room in output.rooms if room.kind == "bedroom"
+        and Polygon(room.polygon).area * scale**2 < 4
+    ]
+    if len(small) < 2:
+        return alignment
+    walls = {wall.id: wall for wall in output.walls}
+    spans = []
+    for opening in output.openings:
+        if opening.leaf_px:
+            pose = _door_leaf_pose(
+                opening.model_dump(), walls.get(opening.wall_id), opening.leaf_px.model_dump(), alignment
+            )
+            if pose:
+                spans.append(pose[2])
+    widths = _width_cluster(spans)
+    if len(widths) < 4 or not 0.34 <= median(widths) * scale < 0.60:
+        return alignment
+    basis = {"method": "estimated_door_width", "anchor_count": 0, "door_count": len(widths),
+             "assumed_width_m": 0.85, "evidence": "pixel_door_leaves"}
+    warnings = [w for w in alignment["warnings"] if w != LONG_EDGE_WARNING]
+    return {**alignment, "meters_per_pixel": 0.85 / median(widths), "scale_basis": basis,
+            "warnings": [*warnings, door_scale_note(basis)]}
 
 
 def pixel_wire(output, alignment):
@@ -242,7 +283,9 @@ def pixel_wire(output, alignment):
     pixel_walls = {wall.id: wall for wall in output.walls}
     for opening in data["openings"]:
         leaf = opening.pop("leaf_px")
-        _apply_door_leaf(opening, pixel_walls.get(opening["wall_id"]), leaf, alignment)
+        pose = _door_leaf_pose(opening, pixel_walls.get(opening["wall_id"]), leaf, alignment)
+        if pose:
+            opening["hinge"], opening["swing"], _ = pose
         opening["offset"] *= scale
         opening["width"] *= scale
     return data

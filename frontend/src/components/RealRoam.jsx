@@ -1,3 +1,4 @@
+import RoomIcon from "./RoomIcon.jsx";
 import { createPortal } from "react-dom";
 import { ComparisonButton, ReferencePlan } from "./InlineComparison.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -89,11 +90,15 @@ export default function RealRoam({
   const [roomId, setRoomId] = useState("");
   const [versionId, setVersionId] = useUrlContext("roamVersion", "");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [roomListOpen, setRoomListOpen] = useState(false);
+  const roomListToggle = useRef(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [reviewActionsHost, setReviewActionsHost] = useState(null);
   const [roomError, setRoomError] = useState("");
   const [roamView, setRoamView] = useUrlContext("roamView", "room");
   const [prompt, setPrompt] = useState(initialBrief?.prompt ?? homeStyles.原木奶油);
+  const customPrompt = useRef("");
+  const selectedStyle = Object.keys(homeStyles).find((name) => homeStyles[name] === prompt) || "custom";
   const [exterior, setExterior] = useState(initialBrief?.exterior ?? "auto");
   const [exteriorDescription, setExteriorDescription] = useState(initialBrief?.exteriorDescription ?? "");
   const [busy, setBusy] = useState("");
@@ -115,7 +120,7 @@ export default function RealRoam({
   const browseUrl = project.url || pendingEdit?.url || previewUrl;
   const layoutUrl = project.id === "sample" ? showcase.layout_url : project.url ? job?.result?.layout_url : job?.result?.preview?.layout_url;
   const [loadedUrl, setLoadedUrl] = useState(null);
-  const inheritance = useRoamInheritance(job?.edited_of, loadedUrl === project.url ? panoramaProject.current : null, rooms, records, historyLoaded);
+  const inheritance = useRoamInheritance(job?.edited_of || job?.refine_of, loadedUrl === project.url ? panoramaProject.current : null, rooms, records, historyLoaded);
   const versions = records.filter(
     (item) =>
       !item.archived &&
@@ -205,6 +210,20 @@ export default function RealRoam({
   const stopped = ["failed", "cancelled"].includes(job?.status);
   const buildingModel = !viewable && !panorama;
   const structureOnly = job?.result?.delivery_status === "structure_ready";
+  const missingItems = structureOnly ? job.result.quality?.functional_gaps ?? [] : [];
+  const missingRooms = new Set(missingItems.map((item) => item.room_id));
+  const missingNames = [...new Set(missingItems.map((item) => item.need))].join("、");
+  const roomList = useRef(null);
+
+  useEffect(() => {
+    const list = roomList.current;
+    const current = list?.querySelector('[aria-pressed="true"]');
+    if (!current || !list.clientHeight) return;
+    const bounds = list.getBoundingClientRect();
+    const button = current.getBoundingClientRect();
+    if (button.top < bounds.top) list.scrollTop += button.top - bounds.top;
+    if (button.bottom > bounds.bottom) list.scrollTop += button.bottom - bounds.bottom;
+  }, [roomId, roomListOpen]);
 
   useEffect(() => {
     live.current = true;
@@ -348,6 +367,10 @@ export default function RealRoam({
   }, [overview, viewable, room, source, ready, historical, busy, roamView]);
 
   function selectRoom(id) {
+    if (roomListOpen) {
+      setRoomListOpen(false);
+      roomListToggle.current?.focus();
+    }
     if (id === roomId && !historical && !overview) return;
     const target = roomStates.find((item) => item.room.id === id);
     if (!target) return;
@@ -361,6 +384,7 @@ export default function RealRoam({
   }
 
   function openVersion(item) {
+    setRoomListOpen(false);
     setComparison("");
     const target = rooms.find((room) => belongsToRoom(item, room));
     if (target) {
@@ -373,6 +397,7 @@ export default function RealRoam({
   }
 
   function useHistoricalBrief() {
+    briefSet.current = true;
     setPrompt(historical.prompt);
     setExterior(historical.context.exterior || "auto");
     setExteriorDescription(historical.context.exteriorDescription || "");
@@ -526,9 +551,10 @@ export default function RealRoam({
       {headingHost ? createPortal(pageHeading, headingHost) : pageHeading}
       {structureOnly && (
         <p className="roam-model-status">
-          户型结构已生成，家具待补齐。
-          <button type="button" className="text-button" onClick={onProject}>
-            查看当前方案
+          {missingRooms.size ? `${missingRooms.size} 个房间还缺${missingNames}。` : "户型结构已生成，家具待补齐。"}
+          <button type="button" className="text-button" disabled={!!busy}
+            onClick={() => perform("furnish", () => projects.refine(job.id))}>
+            {busy === "furnish" ? "正在提交…" : "继续布置家具"}
           </button>
         </p>
       )}
@@ -644,6 +670,7 @@ export default function RealRoam({
                 type="button"
                 className={!overview && showingResult ? "active" : ""}
                 aria-pressed={!overview && showingResult}
+                title={displayed?.image_url ? "查看已生成的全景" : "请先为这个房间生成写实全景"}
                 disabled={!displayed?.image_url}
                 onClick={() => {
                   setComparison("");
@@ -676,7 +703,7 @@ export default function RealRoam({
                   initialPitch={pitch * Math.PI / 180} />
               )}
               {overview && panoramaProject.current ? (
-                <WhiteModelOverview project={panoramaProject.current} />
+                <WhiteModelOverview project={panoramaProject.current} onRoomChange={selectRoom} />
               ) : overview ? (
                 <div className="roam-placeholder" role="status">
                   {roomError || "正在读取整屋白模…"}
@@ -728,9 +755,16 @@ export default function RealRoam({
             <footer className="roam-viewbar">
               <span>
                 <strong>{overview ? "整屋白模" : viewName || project.title}</strong>
+                {overview && <small className="roam-pick-tip">点房间进入</small>}
                 <small className="roam-gesture">
                   {overview ? "拖动旋转 · 滚轮缩放" : "拖动环顾 · 点门口切换房间"}
                 </small>
+                {!overview && viewRoom && rooms.length > 1 && (
+                  <select className="roam-quick-room" aria-label="切换当前房间"
+                    value={viewRoom.id} onChange={(event) => selectRoom(event.target.value)}>
+                    {rooms.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                  </select>
+                )}
               </span>
               {project.url && (project.id === "sample" || job?.status === "succeeded") && (
                 <button type="button" className="secondary-button" disabled={!!busy}
@@ -770,6 +804,9 @@ export default function RealRoam({
             label="真实漫游侧栏"
             className="roam-sidebar"
             compactToggle={`房间与生成 · ${rooms.length} 间`}
+            compactExpanded={roomListOpen}
+            onCompactChange={setRoomListOpen}
+            toggleRef={roomListToggle}
           >
             <div className="roam-room-panel">
               <div className="room-panel-heading">
@@ -777,7 +814,7 @@ export default function RealRoam({
                 {rooms.length > 0 && <span>写实全景 {completed} / {rooms.length}</span>}
               </div>
               {rooms.length > 0 && (
-                <div className="roam-rooms" role="group" aria-label="切换房间">
+                <div className="roam-rooms" ref={roomList} role="group" aria-label="切换房间">
                   {roomStates.map(
                     ({
                       room: item,
@@ -796,17 +833,20 @@ export default function RealRoam({
                               : complete
                                 ? (inherited ? "已沿用" : "已生成")
                                 : outdated && !inheritance.pending ? "布局已变，待更新" : "白模";
+                      const needsFurniture = structureOnly && missingRooms.has(item.id) && !active;
                       return (
                         <button
                           key={item.id}
                           type="button"
-                          aria-label={`${item.name} · ${status}`}
-                          title={`${item.name} · ${status}`}
+                          aria-label={`${item.name} · ${needsFurniture ? "待布置" : status}`}
                           aria-pressed={item.id === roomId}
                           onClick={() => selectRoom(item.id)}
                         >
-                          {item.name}{" "}
-                          {status === "已生成" ? (
+                          <RoomIcon name={item.name} />
+                          <span>{item.name}</span>
+                          {needsFurniture ? (
+                            <small data-status="待布置">待布置</small>
+                          ) : status === "已生成" ? (
                             <Check size={13} aria-hidden="true" />
                           ) : status !== "白模" && (
                             <small data-status={status}>{status}</small>
@@ -818,17 +858,6 @@ export default function RealRoam({
                 </div>
               )}
 
-              <div className="roam-sidebar-actions">
-                <button
-                  type="button"
-                  className="secondary-button"
-                  aria-expanded={settingsOpen}
-                  aria-controls="roam-settings"
-                  onClick={() => setSettingsOpen(!settingsOpen)}
-                >
-                  <SlidersHorizontal size={15} /> 装修与窗景
-                </button>
-              </div>
             </div>
             <div className="roam-generation">
               {progressText && (
@@ -864,16 +893,24 @@ export default function RealRoam({
                 </section>
               )}
               <form className="roam-form" onSubmit={generate}>
-                <label htmlFor="roam-style">全屋风格</label>
+                <div className="roam-style-heading">
+                  <label htmlFor="roam-style">全屋风格</label>
+                  <button type="button" className="text-button" aria-expanded={settingsOpen}
+                    aria-controls="roam-settings" onClick={() => setSettingsOpen(!settingsOpen)}>
+                    <SlidersHorizontal size={14} /> {settingsOpen ? "收起设置" : "装修与窗景"}
+                  </button>
+                </div>
                 <select id="roam-style"
-                  value={Object.keys(homeStyles).find((name) => homeStyles[name] === prompt) || "custom"}
+                  value={selectedStyle}
                   disabled={!!busy}
                   onChange={(event) => {
                     briefSet.current = true;
                     const next = homeStyles[event.target.value];
-                    if (next) setPrompt(next);
-                    else {
-                      setPrompt("");
+                    if (next) {
+                      if (selectedStyle === "custom") customPrompt.current = prompt;
+                      setPrompt(next);
+                    } else {
+                      setPrompt(customPrompt.current);
                       setSettingsOpen(true);
                       requestAnimationFrame(() => document.getElementById("roam-prompt")?.focus());
                     }
@@ -916,6 +953,7 @@ export default function RealRoam({
                   </select>
                   {exterior === "custom" && (
                     <input
+                      id="roam-exterior-description"
                       type="text"
                       aria-label="自定义窗外景色"
                       value={exteriorDescription}
@@ -929,6 +967,14 @@ export default function RealRoam({
                     />
                   )}
                 </div>
+                {!hasBrief && !settingsOpen && (
+                  <button type="button" className="text-button" onClick={() => {
+                    setSettingsOpen(true);
+                    requestAnimationFrame(() => document.getElementById(!prompt.trim() ? "roam-prompt" : "roam-exterior-description")?.focus());
+                  }}>
+                    {!prompt.trim() ? "填写装修想法或选择预设风格" : "填写窗外景色或选择自动匹配"}
+                  </button>
+                )}
                 {remaining.length > 0 && (
                   <button
                     className="primary-button"
@@ -957,6 +1003,8 @@ export default function RealRoam({
                   <Sparkles size={16} />{" "}
                   {busy === "submit"
                     ? "正在提交…"
+                    : overview && room
+                      ? `${ready ? "重新生成" : "生成"}${room.name}全景`
                     : ready
                       ? "重新生成本房间"
                       : outdated ? "更新本房间全景" : "生成本房间"}

@@ -1,13 +1,73 @@
 """生成质量回归：不压扁、不悬空、不覆盖有效成果，灯光不漏配。"""
 
-from backend.app.furnishing_quality import normalize_catalog_sizes, mounted_on_wall
-from backend.app.quality import prepare_generated_furnishing, finish_design
-from backend.app.schemas import Furnishing, Furniture, Layout, LightFixture, Opening
-from backend.tests.test_workflow import layout_data, furniture_data
 from backend.app.asset_selection import select_candidates
+from backend.app.furnishing_quality import (
+    functional_gaps,
+    mounted_on_wall,
+    normalize_catalog_sizes,
+)
+from backend.app.quality import (
+    finish_design,
+    furnishing_issues,
+    prepare_generated_furnishing,
+)
+from backend.app.schemas import Furnishing, Furniture, Layout, LightFixture, Opening
+from backend.app.usability import access_issues, complete_missing_furniture, improve_access
 from backend.tests.test_asset_selection import asset
+from backend.tests.test_workflow import furniture_data, layout_data
 
 ASSET = "file:" + "a" * 24
+
+
+def test_compact_bedroom_uses_single_bed_and_respects_passage_and_existing_cabinet():
+    data = layout_data()
+    for point in data["outline"]:
+        point["x"] *= 1.95 / 8
+        point["y"] *= 3.7 / 6
+    data["rooms"][0].update(kind="bedroom", name="次卧")
+    data["openings"][0].update(kind="passage", offset=.85)
+    layout = Layout.model_validate(data)
+    cabinet = Furniture(kind="cabinet", name="衣柜", room_id="living", x=.4, y=.45,
+                        width=.55, depth=.5, height=2, rotation=0, edit_locked=True)
+    plan = Furnishing(items=[cabinet], notes=[])
+    original = cabinet.model_dump()
+    complete_missing_furniture(plan, layout, functional_gaps(layout, plan), {}, white=True)
+    assert plan.items[0].model_dump() == original
+    assert plan.items[1].white_template == "bedSingle"
+    assert not furnishing_issues(plan, layout) and not access_issues(plan, layout)
+    assert not functional_gaps(layout, plan)
+
+
+def test_no_fake_tiny_bed_and_no_forced_placement_in_occupied_space():
+    data = layout_data()
+    data["rooms"][0].update(kind="bedroom", name="次卧")
+    layout = Layout.model_validate(data)
+    items = [Furniture(kind="cabinet", room_id="living", x=x, y=3, width=3.8,
+                       depth=4.7, height=2, rotation=0) for x in (2, 6)]
+    plan = Furnishing(items=items, notes=[])
+    complete_missing_furniture(plan, layout, functional_gaps(layout, plan), {}, white=True)
+    assert plan.items == items
+    assert functional_gaps(layout, plan)[0]["need"] == "床"
+
+
+def test_sink_requires_toilet_and_clearance_and_reversed_cabinet_can_turn_in_place():
+    data = layout_data()
+    data["rooms"][0].update(kind="bathroom", name="卫生间")
+    layout = Layout.model_validate(data)
+    plan = Furnishing(items=[], notes=[])
+    complete_missing_furniture(plan, layout, functional_gaps(layout, plan), {}, white=True)
+    assert not plan.items
+    plan.items.append(Furniture(kind="toilet", room_id="living", x=4, y=.55, width=.4,
+                                depth=.7, height=.8, rotation=0))
+    complete_missing_furniture(plan, layout, functional_gaps(layout, plan), {}, white=True)
+    assert plan.items[1].white_template == "basin"
+    assert not furnishing_issues(plan, layout)
+    plan.items = [Furniture(kind="cabinet", room_id="living", x=4, y=5.6, width=1,
+                            depth=.6, height=2, rotation=0)]
+    assert improve_access(plan, layout)
+    cabinet = plan.items[0]
+    assert (cabinet.x, cabinet.y, abs(cabinet.rotation)) == (4, 5.6, 180)
+    assert not access_issues(plan, layout)
 
 
 def test_quality_candidate_ranks_after_fit_and_style_but_keeps_compact_option():

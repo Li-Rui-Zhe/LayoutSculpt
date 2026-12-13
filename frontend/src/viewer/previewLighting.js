@@ -55,7 +55,8 @@ export function createPreviewLighting(
       fill.intensity = target.fill;
       scene.background = target.background.clone();
       scene.environmentIntensity = target.environment;
-      renderer.toneMappingExposure = target.exposure;
+      // 单品没有墙面遮挡，浅色织物保留亮部细节。
+      renderer.toneMappingExposure = target.exposure * (shadows && !night ? 0.8 : 1);
       renderer.shadowMap.needsUpdate = shadows;
     },
     fit(group) {
@@ -69,7 +70,7 @@ export function createPreviewLighting(
       const side = Math.sign(light.position.z) || -1;
       light.position
         .copy(center)
-        .add(new THREE.Vector3(1, 2, side * 1.5).multiplyScalar(radius));
+        .add(new THREE.Vector3(-1.4, 2, side * 1.35).multiplyScalar(radius));
       Object.assign(light.shadow.camera, {
         left: -radius,
         right: radius,
@@ -78,6 +79,8 @@ export function createPreviewLighting(
         near: 0.01,
         far: radius * 7,
       });
+      fill.position.set(4, 2.5, -side * 3);
+      light.shadow.normalBias = Math.min(0.006, radius * 0.003);
       light.shadow.camera.updateProjectionMatrix();
       ground.position.set(center.x, bounds.min.y - 0.008, center.z);
       ground.scale.setScalar(radius * 8);

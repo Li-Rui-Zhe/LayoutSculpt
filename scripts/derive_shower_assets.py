@@ -32,7 +32,7 @@ def build(kind):
         # These materials have no image texture. Weld exporter UV/normal seams
         # to recover complete authored objects, never slice triangles mid-panel.
         mesh.merge_vertices(merge_tex=True, merge_norm=True)
-        for part in mesh.split(only_watertight=False):
+        for part in mesh.split(only_watertight=False, repair=False):
             low, high = part.bounds
             if "透明玻璃" in label:
                 if kind == "shower_open" or high[0] > -.44:
@@ -68,10 +68,13 @@ def build(kind):
         groups.setdefault(part.visual.material.name, []).append(part)
     for index, meshes in enumerate(groups.values()):
         mesh = trimesh.util.concatenate(meshes)
+        mesh.update_faces(mesh.nondegenerate_faces())
+        mesh.remove_unreferenced_vertices()
+        mesh = trimesh.graph.smooth_shade(mesh, angle=np.radians(48))
         mesh.visual = trimesh.visual.TextureVisuals(material=meshes[0].visual.material)
         scene.add_geometry(mesh, node_name=f"{kind}_{index}")
     path = folder / f"glb/{kind}.glb"
-    path.write_bytes(scene.export(file_type="glb"))
+    path.write_bytes(scene.export(file_type="glb", include_normals=True))
     render(path, folder / f"thumbnails/{kind}.png")
     return {
         "id": f"habitat_{kind}", "kind": kind,
@@ -87,7 +90,9 @@ if __name__ == "__main__":
     catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
     kinds = {"shower_walk_in", "shower_open"}
     additions = [build(kind) for kind in sorted(kinds)]
-    catalog["items"] = [entry for entry in catalog["items"] if entry["kind"] not in kinds] + additions
-    catalog["version"] = "2.2.0"
+    entries = {item["kind"]: item for item in catalog["items"]}
+    for item in additions:
+        entries.setdefault(item["kind"], {}).update(item)
+    catalog["items"] = [entries[key] for key in sorted(entries)]
     catalog_path.write_text(json.dumps(catalog, ensure_ascii=False, indent=2), encoding="utf-8")
     print("SHOWER_ASSETS_COMPLETE", len(additions))

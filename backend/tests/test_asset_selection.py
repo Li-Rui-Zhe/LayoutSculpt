@@ -40,6 +40,15 @@ def test_candidates_rank_style_keep_smallest_and_preserve_explicit_request():
     assert len(items) == 10 and "styles" not in items[0]
 
 
+def test_named_alias_keeps_a_larger_style_outside_the_default_selection():
+    items = [asset(i, 1 + i * 0.1) for i in range(6)]
+    items[-1]["tags"] = ["客厅", "沙发", "沙发床"]
+    layout = Layout.model_validate(layout_data())
+    for notes, expected in [("客厅放沙发", False), ("客厅放沙发床", True)]:
+        chosen = select_candidates(items, layout, notes=notes)
+        assert any(i["name"] == items[-1]["name"] for i in chosen) is expected
+
+
 def test_uses_rooms_without_losing_structural_variants_or_unsupported_room_fallback():
     items = [asset(1)]
     for key in ["bed", "crib", "bed_bunk"]:

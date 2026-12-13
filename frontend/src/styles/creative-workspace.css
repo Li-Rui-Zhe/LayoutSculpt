@@ -410,18 +410,17 @@
 .diy-page .diy-canvas-welcome p {
   font-size: 12px;
   line-height: 2;
-  color: #8a9680;
+  color: var(--studio-muted);
+}
+.diy-start-options {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 .diy-page .diy-canvas-welcome button {
   pointer-events: auto;
   margin-top: 8px;
-  background: #ffffffbd;
-  color: #6b805e;
-}
-.diy-page .diy-workbench .diy-preview-empty .creative-eyebrow {
-  font-size: 9px;
-  letter-spacing: 3px;
-  color: #97a28b;
 }
 .diy-page .diy-view-toolbar {
   gap: 4px;
@@ -969,10 +968,6 @@
 .creation-workspace .surface-studio > header h1 {
   font-size: 24px;
 }
-.creation-workspace .surface-studio .eyebrow {
-  color: #8c9a7f;
-  font-size: 10px;
-}
 .creation-workspace
   .surface-studio
   :is(.surface-base-list, .surface-design-controls, .surface-design-preview) {
@@ -1066,14 +1061,7 @@
   .diy-page .diy-request textarea {
     min-height: 90px;
   }
-  .diy-page .diy-inspector-empty {
-    padding: 15px 0;
-  }
-  .diy-page .diy-inspector-empty ol {
-    grid-template-columns: repeat(3, 1fr);
-    gap: 15px;
-  }
-  .diy-page .diy-inspector-empty > :is(p, h4, .diy-inspector-symbol) {
+  .diy-page .diy-properties:has(.diy-inspector-empty) {
     display: none;
   }
   .diy-page .diy-footer {
@@ -1174,10 +1162,6 @@
   }
   .diy-page .diy-canvas-welcome h2 {
     font-size: 19px;
-  }
-  .diy-page .diy-inspector-empty ol {
-    grid-template-columns: 1fr;
-    padding: 5px;
   }
   .diy-page .diy-status span:last-child {
     display: none;

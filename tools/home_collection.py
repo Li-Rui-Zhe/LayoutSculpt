@@ -9,13 +9,15 @@ import trimesh
 from PIL import Image
 from trimesh.visual.material import PBRMaterial
 
+from tools.everyday_furniture import SPECS as EVERYDAY_SPECS
+from tools.everyday_furniture import everyday
 from tools.furniture_refinement import piping, plate, refined, soft
 from tools.home_office import equipment
 from tools.household_essentials import SPECS as ESSENTIAL_SPECS
 from tools.household_essentials import household
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "3.4.0"
+VERSION = "3.5.0"
 
 # key, 中文名, 放置类型, 空间, 品类, 款式, 宽深高, 造型, 配色
 SPECS = [
@@ -728,18 +730,18 @@ LEGACY = {
 }
 
 COLORS = {
-    "oak": [190, 157, 114],
+    "oak": [187, 139, 89],
     "paint": [237, 233, 222],
-    "walnut": [98, 68, 48],
+    "walnut": [82, 47, 29],
     "linen": [199, 190, 172],
     "cream": [232, 225, 209],
-    "sage": [139, 158, 140],
-    "charcoal": [48, 57, 59],
+    "sage": [98, 130, 102],
+    "charcoal": [20, 24, 25],
     "steel": [163, 174, 177],
     "stone": [222, 216, 202],
     "white": [240, 239, 232],
     "brass": [169, 138, 83],
-    "dark": [38, 44, 45],
+    "dark": [10, 13, 14],
     "mirror": [154, 178, 184],
     "terracotta": [186, 123, 100],
     "aluminum": [195, 201, 207],
@@ -747,6 +749,27 @@ COLORS = {
     "screen_light": [94, 168, 192],
     "keycap": [66, 72, 80],
 }
+
+
+def relief(image, strength, size=512):
+    # 调整微表面强度后恢复单位向量，布面在斜光下不会出现黑斑。
+    normal = np.asarray(image.convert("RGB").resize((size, size)), dtype=float) / 127.5 - 1
+    normal[:, :, :2] *= strength
+    normal /= np.maximum(np.linalg.norm(normal, axis=2, keepdims=True), 1e-6)
+    return Image.fromarray(np.rint((normal + 1) * 127.5).astype(np.uint8))
+
+
+@lru_cache(maxsize=2)
+def surface_maps(family):
+    folder = ROOT / "assets/materials/pbr"
+    with Image.open(folder / f"{family}_color.jpg") as image:
+        color = image.copy()
+        color.format = "JPEG"
+    with Image.open(folder / f"{family}_normal.png") as image:
+        normal = relief(image, 0.58 if family == "fabric" else 0.85)
+    with Image.open(folder / f"{family}_roughness.png") as image:
+        roughness = image.resize((256, 256))
+    return color, normal, roughness
 
 
 @lru_cache(maxsize=24)
@@ -757,52 +780,17 @@ def material(role):
         "roughnessFactor": 0.8 if role in {"linen", "cream", "sage"} else 0.45,
         "metallicFactor": 0.75 if role in {"steel", "brass", "mirror", "aluminum"} else 0,
     }
-    texture = {
-        "oak": "veneer_color.png",
-        "walnut": "veneer_color.png",
-        "linen": "natural_fabric_color.png",
-        "cream": "cream_fabric_color.png",
-        "sage": "natural_fabric_color.png",
-        "stone": "stone_color.png",
-    }.get(role)
-    if texture:
-        with Image.open(ROOT / "public/materials" / texture) as im:
-            kwargs["baseColorTexture"] = im.copy()
-        if role not in {"sage", "oak", "walnut", "stone"}:
-            kwargs["baseColorFactor"] = [255] * 4
-        normal_file = {
-            "oak": "veneer",
-            "walnut": "veneer",
-            "stone": "stone",
-            "linen": "woven",
-            "cream": "woven",
-            "sage": "woven",
-        }[role]
-        with Image.open(ROOT / "public/materials" / f"{normal_file}_normal.png") as im:
-            # 256px 微表面足以表现近景，避免为每个家具嵌入大贴图。
-            normal = np.asarray(
-                im.convert("RGB").resize((256, 256)), dtype=float
-            ).copy()
-        normal[:, :, :2] = 128 + (normal[:, :, :2] - 128) * 0.3
-        kwargs["normalTexture"] = Image.fromarray(normal.clip(0, 255).astype(np.uint8))
-        kwargs["roughnessFactor"] = {
-            "oak": 0.58,
-            "walnut": 0.53,
-            "stone": 0.62,
-            "linen": 0.94,
-            "cream": 0.92,
-            "sage": 0.94,
-        }[role]
-    scanned = "wood" if role in {"oak", "walnut"} else "fabric" if role in {"linen", "cream", "sage"} else None
-    if scanned:
-        folder = ROOT / "assets/materials/pbr"
-        for slot, suffix in [("baseColorTexture", "color.jpg"), ("normalTexture", "normal.png"), ("metallicRoughnessTexture", "roughness.png")]:
-            with Image.open(folder / f"{scanned}_{suffix}") as image:
-                kwargs[slot] = image.copy()
-                if suffix.endswith("jpg"):
-                    kwargs[slot].format = "JPEG"
-        kwargs["baseColorFactor"] = [*COLORS[role], 255]
-        kwargs["roughnessFactor"] = 1.0
+    if role in {"oak", "walnut", "linen", "cream", "sage"}:
+        family = "wood" if role in {"oak", "walnut"} else "fabric"
+        color, normal, roughness = surface_maps(family)
+        kwargs.update(baseColorTexture=color, normalTexture=normal,
+                      metallicRoughnessTexture=roughness, roughnessFactor=1.0)
+    if role == "stone":
+        with Image.open(ROOT / "public/materials/stone_color.png") as image:
+            kwargs["baseColorTexture"] = image.copy()
+        with Image.open(ROOT / "public/materials/stone_normal.png") as image:
+            kwargs["normalTexture"] = relief(image, 0.3, 256)
+        kwargs["roughnessFactor"] = 0.62
     if role == "mirror":
         kwargs["roughnessFactor"] = 0.12
     if role in {"screen", "screen_light"}:
@@ -811,6 +799,7 @@ def material(role):
 
 
 SPECS.extend(ESSENTIAL_SPECS)
+SPECS.extend(EVERYDAY_SPECS)
 
 
 class FurnitureMesh:
@@ -823,17 +812,24 @@ class FurnitureMesh:
             mesh = trimesh.graph.smooth_shade(mesh, angle=math.radians(50))
         normals = mesh.vertex_normals[mesh.faces].reshape(-1, 3).copy()
         mesh.unmerge_vertices()
+        # 合并顶点会重建索引，将光滑法线随 UV 接缝一起传递。
         mesh.vertex_normals = normals
+        mesh.vertex_attributes["shading"] = normals
         uv = np.zeros((len(mesh.vertices), 2))
         for axis in range(3):
             faces = mesh.faces[
                 np.argmax(abs(mesh.face_normals), axis=1) == axis
             ].reshape(-1)
             scale = 4 if role in {"linen", "cream", "sage"} else 1.25
-            uv[faces] = mesh.vertices[faces][:, [(1, 2), (0, 2), (0, 1)][axis]] * scale
+            axes = [(2, 1), (0, 2), (0, 1)][axis]
+            # 长板顺纹，竖向门板、桌腿按高度走纹。
+            if role in {"oak", "walnut"} and mesh.extents[axes[0]] > mesh.extents[axes[1]]:
+                axes = axes[::-1]
+            uv[faces] = mesh.vertices[faces][:, axes] * scale
         mesh.visual = trimesh.visual.TextureVisuals(uv=uv, material=material(role))
         # 只焊接所有属性一致的顶点，保留硬边和 UV 接缝，不做减面。
         mesh.merge_vertices(digits_vertex=8, digits_norm=8, digits_uv=8)
+        mesh.vertex_normals = mesh.vertex_attributes.pop("shading")
         unique = f"{name}_{len(self.scene.geometry)}"
         self.scene.add_geometry(mesh, node_name=unique, geom_name=unique)
 
@@ -982,13 +978,13 @@ class FurnitureMesh:
 def construct(spec):
     *_, (w, d, h), shape, role = spec
     m = FurnitureMesh()
-    if household(m, spec) or equipment(m, spec) or refined(m, spec):
+    if everyday(m, spec) or household(m, spec) or equipment(m, spec) or refined(m, spec):
         pass
     elif shape in {"sofa", "sofa_left", "sofa_right", "lounge"}:
         seats = 1 if shape == "lounge" else 4 if w > 3 else 3 if w > 2.15 else 2
         arm = 0.13 if w < 2 else 0.18
         seat_d = min(d, 0.95)
-        back_z = -d / 2 + 0.10
+        back_z = -d / 2 + 0.165
         m.legs(w, seat_d, 0.14, "dark", center_z=-d / 2 + seat_d / 2)
         m.box(
             "承重底座",
@@ -997,6 +993,9 @@ def construct(spec):
             role,
             0.065,
         )
+        # 连续背架连接坐箱和分体靠包，背面不露出坐垫间的缝隙。
+        m.box("软包背架", [0, (h + 0.13) / 2, -d / 2 + 0.04],
+              [w - 0.08, h - 0.25, 0.08], role, 0.035)
         for i in range(seats):
             sw = (w - 2 * arm) / seats
             x = -w / 2 + arm + (i + 0.5) * sw
@@ -1019,15 +1018,15 @@ def construct(spec):
             m.soft(
                 "独立坐垫",
                 [x, 0.40, -d / 2 + 0.16 + sd / 2],
-                [sw - 0.018, 0.22, sd],
+                [sw - 0.009, 0.235, sd],
                 role,
                 0.07,
             )
-            piping(m, "坐垫缝线", [x, .49, -d / 2 + .16 + sd / 2], sw-.03, sd-.025, role, radius=.06, thickness=.0018)
+            piping(m, "坐垫缝线", [x, .445, -d / 2 + .16 + sd / 2], sw-.017, sd-.008, role, radius=.06, thickness=.0018)
             m.soft(
                 "软包靠垫",
-                [x, (h + 0.48) / 2, back_z],
-                [sw - 0.014, h - 0.48, 0.23],
+                [x, (h + 0.46) / 2, back_z],
+                [sw - 0.01, h - 0.46, 0.225],
                 role,
                 0.09,
             )
@@ -1042,7 +1041,7 @@ def construct(spec):
         if seats > 1:
             m.soft(
                 "抱枕",
-                [-w * 0.26, 0.64, -d / 2 + 0.30],
+                [-w * 0.26, 0.64, -d / 2 + 0.325],
                 [0.31, 0.30, 0.12],
                 "sage" if role != "sage" else "cream",
                 0.055,
@@ -1068,7 +1067,7 @@ def construct(spec):
             for yy in [0.30, 0.64, 0.98]:
                 m.box(
                     "分层门缝",
-                    [0, yy * h / 1.6, d / 2 + 0.018],
+                    [0, yy * h / 1.6, d / 2 + 0.008],
                     [w - 0.035, 0.006, 0.004],
                     "dark",
                     0,
@@ -1312,6 +1311,7 @@ def construct(spec):
             0.004,
         )
     elif shape == "laundry":
+        front = (d - 0.035) / 2
         for level in range(2):
             yy = level * h / 2
             m.box(
@@ -1323,28 +1323,28 @@ def construct(spec):
             )
             m.rod(
                 "门圈",
-                [0, yy + h * 0.23, d / 2 - 0.01],
+                [0, yy + h * 0.23, front - 0.002],
                 [0, yy + h * 0.23, d / 2 + 0.014],
                 w * 0.32,
                 "steel",
             )
             m.rod(
                 "深色观察窗",
-                [0, yy + h * 0.23, d / 2 + 0.014],
+                [0, yy + h * 0.23, d / 2 + 0.012],
                 [0, yy + h * 0.23, d / 2 + 0.026],
                 w * 0.268,
                 "dark",
             )
             m.rod(
                 "旋钮",
-                [-w * 0.26, yy + h * 0.43, d / 2],
+                [-w * 0.26, yy + h * 0.43, front - 0.002],
                 [-w * 0.26, yy + h * 0.43, d / 2 + 0.027],
                 0.024,
                 "steel",
             )
             m.box(
                 "显示屏",
-                [w * 0.18, yy + h * 0.43, d / 2],
+                [w * 0.18, yy + h * 0.43, front + 0.007],
                 [0.18, 0.045, 0.02],
                 "dark",
                 0.005,
@@ -1353,12 +1353,14 @@ def construct(spec):
     elif shape == "utility":
         m.cabinet(w, d, h - 0.16, "cream", "wardrobe")
         for x in [-w / 2 + 0.055, w / 2 - 0.055]:
-            m.box("盆侧沿", [x, h - 0.06, 0], [0.11, 0.12, d], "white", 0.025)
-        for z in [-d / 2 + 0.065, d / 2 - 0.055]:
-            m.box("盆前后沿", [0, h - 0.06, z], [w, 0.12, 0.11], "white", 0.024)
+            m.box("盆侧沿", [x, h - 0.081, 0], [0.11, 0.16, d - 0.16], "white", 0.016)
+        for z in [-d / 2 + 0.055, d / 2 - 0.055]:
+            m.box("盆前后沿", [0, h - 0.08, z], [w, 0.16, 0.11], "white", 0.016)
         m.box("盆内底", [0, h - 0.145, 0], [w - 0.16, 0.035, d - 0.15], "white", 0.013)
+        m.disk("下水器", [0, h - 0.127, 0], 0.041, 0.006, "steel")
+        m.disk("龙头底座", [0, h + 0.006, -d * 0.36], 0.032, 0.015, "steel")
         m.rod(
-            "水龙头", [0, h - 0.12, -d * 0.36], [0, h + 0.10, -d * 0.36], 0.017, "steel"
+            "水龙头", [0, h, -d * 0.36], [0, h + 0.10, -d * 0.36], 0.017, "steel"
         )
         m.rod(
             "出水弯头",

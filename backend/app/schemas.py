@@ -1,6 +1,7 @@
 """Codex → LangChain → GLB 建模的数据契约，所有长度以米计。"""
 
 import math
+from itertools import pairwise
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -13,6 +14,7 @@ from .surface_materials import (
     WALL_MATERIALS,
     TextureReference,
 )
+from .white_furniture import WHITE_FURNITURE
 
 Number = Annotated[float, Field(ge=-60, le=60, allow_inf_nan=False)]
 Positive = Annotated[float, Field(gt=0, le=60, allow_inf_nan=False)]
@@ -310,7 +312,7 @@ class Layout(StrictModel):
                 [o for o in self.openings if o.wall_id == wall_id],
                 key=lambda o: o.offset,
             )
-            for first, second in zip(openings, openings[1:]):
+            for first, second in pairwise(openings):
                 if first.offset + first.width > second.offset + 1e-6:
                     raise ValueError(f"{wall_id} 门窗开口相互重叠")
         outline = Polygon([(p.x, p.y) for p in self.outline]).buffer(1e-6)
@@ -344,6 +346,7 @@ class PanoramaAsset(StrictModel):
 
 
 class Furniture(EditableObject):
+    white_template: str | None = Field(default=None, max_length=60)
     panorama_asset: PanoramaAsset | None = None
     placement_surface: Literal["floor", "wall", "countertop"] | None = None
     size_reference: FurnitureSizeReference | None = None
@@ -415,8 +418,13 @@ class Furniture(EditableObject):
     def custom_design_required(self):
         if self.elevation + self.height > 4.5:
             raise ValueError("家具顶部高度不能超过 4.5 米")
-        if self.kind == "model" and not self.asset_id:
-            raise ValueError("GLB 家具必须选择具体素材")
+        if self.white_template:
+            entry = WHITE_FURNITURE.get(self.white_template)
+            if not entry or entry["kind"] != self.kind or self.asset_id or self.source_asset_id:
+                # 手动换类、指定实物或旧客户端保存时，以实际家具为准。
+                self.white_template = None
+        if self.kind == "model" and not (self.asset_id or self.white_template):
+            raise ValueError("模型家具必须选择具体素材或匹配的白模模板")
         if self.kind == "custom" and self.asset_id:
             raise ValueError("DIY 家具使用独立部件数据，不能同时引用 GLB")
         if (self.kind == "custom") != (self.diy is not None):
@@ -558,6 +566,7 @@ class StructureConfirmation(StrictModel):
 
 def validate_furnishing(plan: Furnishing, layout: Layout) -> Furnishing:
     from shapely.ops import unary_union
+
     from .placement_geometry import walls_at_height
 
     rooms = {room.id: room for room in layout.rooms}

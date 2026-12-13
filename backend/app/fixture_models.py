@@ -27,7 +27,9 @@ def fixture_parts(fixture):
     ceramic = mat("灯具_细砂陶瓷", [204,191,168], .8)
     dark = mat("灯具_防眩深杯", [38,40,39], .6)
     linen = mat("灯具_亚麻织物灯罩", [231,222,201], .98)
-    linen.normalTexture = Image.open(ROOT / "public/materials/linen_normal.png").copy()
+    if kind in {"floor_lamp", "table_lamp"}:
+        with Image.open(ROOT / "public/materials/woven_normal.png") as image:
+            linen.normalTexture = image.copy()
     color = {2700:[255,204,145],3000:[255,222,180],4000:[255,240,216],6500:[226,237,255]}[fixture["temperature"]]
     glow = mat("灯具_磨砂柔光面", color, .8)
     glow.emissiveFactor = [v / 255 for v in color]
@@ -49,7 +51,10 @@ def fixture_parts(fixture):
         mesh.apply_transform(trimesh.transformations.rotation_matrix(-math.pi/2,[1,0,0]))
         add(name, mesh, material, **kw)
     def disc(name, radius, height, cy, material, **kw):
-        lathe(name, [(0,cy-height/2),(radius,cy-height/2),(radius,cy+height/2),(0,cy+height/2)], material, **kw)
+        bevel = min(.0025, radius * .1, height * .2)
+        low, high = cy-height/2, cy+height/2
+        lathe(name, [(0,low),(radius-bevel,low),(radius,low+bevel),
+                     (radius,high-bevel),(radius-bevel,high),(0,high)], material, **kw)
     def orb(name, radii, cy, material, **kw):
         mesh = trimesh.creation.icosphere(subdivisions=3); mesh.apply_scale(radii); mesh.apply_translation([0,cy,0])
         add(name, mesh, material, **kw)
@@ -64,22 +69,29 @@ def fixture_parts(fixture):
         lathe("亚麻开口灯罩", [(rb,low),(rt,high),(rt-.004,high),(rb-.004,low)], linen, shade=True)
         for level, radius in [(low,rb),(high,rt)]:
             lathe("灯罩缝边", [(radius-.005,level),(radius+.001,level),(radius+.001,level+.006),(radius-.005,level+.006)], linen, shade=True)
+        disc("灯头黄铜套环",.022,.042,y-.043,bronze)
+        disc("灯座饰圈",.063 if floor else .045,.008,bottom+.037,bronze)
         orb("内置磨砂光源", [.038,.05,.038], y, glow, emitter=True)
     elif kind == "pendant":
         orb("乳白玻璃灯罩", [.22,.15,.22], y, glow, emitter=True)
         disc("吊灯金属灯颈", .035,.045,y+.16,bronze)
+        disc("吊线接头",.014,.026,y+.19,bronze)
         disc("吊灯细吊线", .0025,.34,y+.35,dark)
         disc("吊灯吸顶盘", .07,.025,y+.53,white)
     elif kind == "ceiling":
         lathe("吸顶灯薄边框", [(.265,y-.026),(.28,y-.02),(.28,y+.048),(.265,y+.055)],white)
+        lathe("吸顶灯压圈",[(.255,y-.025),(.268,y-.025),(.268,y-.012),(.255,y-.012)],bronze)
         disc("吸顶灯柔光面",.263,.038,y,glow,emitter=True)
     elif kind == "downlight":
         lathe("筒灯细边圈",[(.055,y),(.085,y),(.085,y+.015),(.055,y+.015)],white)
         lathe("筒灯内凹防眩杯",[(.055,y),(.032,y+.055),(.036,y+.06),(.06,y+.005)],dark)
+        lathe("光学面压圈",[(.029,y+.044),(.036,y+.044),(.036,y+.052),(.029,y+.052)],bronze)
         disc("筒灯光学面",.031,.008,y+.05,glow,emitter=True)
     elif kind == "bulb":
         orb("磨砂灯泡",[.055,.07,.055],y,glow,emitter=True)
         disc("灯泡螺口灯座",.028,.055,y+.075,bronze)
+        disc("绝缘陶瓷环",.024,.009,y+.106,dark)
+        disc("灯头触点",.012,.006,y+.112,bronze)
         for level in np.linspace(y+.055,y+.095,5): disc("螺口细纹",.03,.003,float(level),bronze)
     else:
         raise ValueError("不支持的灯具类型")

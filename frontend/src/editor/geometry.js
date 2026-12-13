@@ -10,6 +10,7 @@ import polygonClipping from "polygon-clipping";
 import { designIssues } from "../diy/design.js";
 import { boundaryProblems, boundaryNames } from "./balcony.js";
 import { openingParts } from "./openingVisuals.js";
+import whiteTemplates from "../../../assets/white-model/furniture.json" with { type: "json" };
 
 export function segmentInside(a, b, polygon) {
   if (!contains(a, polygon) || !contains(b, polygon)) return false;
@@ -850,6 +851,7 @@ export function restorableDraft(doc) {
         furnitureNames[i.kind] &&
         (i.kind !== "custom" || designIssues(i.diy).length === 0) &&
         (i.kind !== "model" ||
+          (!i.asset_id && whiteTemplates[i.white_template]?.kind === "model") ||
           /^snapshot:[a-f0-9]{64}$/.test(i.asset_id || "")) &&
         [
           i.x,

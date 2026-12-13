@@ -1,6 +1,7 @@
 import WorkspaceSidebar from "../components/WorkspaceSidebar.jsx";
 import ProjectTargetSelect from "./ProjectTargetSelect.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
+import useLibraryPreview from "./useLibraryPreview.jsx";
 import {
   Box,
   Boxes,
@@ -17,6 +18,7 @@ import {
   Upload,
   Check,
   BrickWall,
+  LampDesk,
 } from "lucide-react";
 import { api } from "../api.js";
 import DiyPreview from "../diy/DiyPreview.jsx";
@@ -171,12 +173,10 @@ export default function AssetLibrary({
   const [category, setCategory] = useState(savedContext.category || "all");
   const [family, setFamily] = useState(savedContext.family || "all");
   const [style, setStyle] = useState(savedContext.style || "all");
-  const inspector = useRef(null);
+  const { cards, inspector, showPreview, backButton } = useLibraryPreview();
   const choose = (id) => {
     setSelectedId(id);
-    if (window.matchMedia("(max-width: 1100px)").matches)
-      inspector.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-    else inspector.current?.scrollTo({ top: 0, behavior: "smooth" });
+    showPreview();
   };
   const resetFilters = () => {
     setQuery("");
@@ -512,51 +512,54 @@ export default function AssetLibrary({
         <WorkspaceSidebar
           label="素材库侧栏"
           className="asset-filter-sidebar"
-          compactToggle="素材分类与筛选"
-        >
-          <div className="library-navigation">
-            <div
-              className="library-tabs library-type-tabs"
-              aria-label="素材类型"
-            >
-              <button
-                aria-pressed={assetType === "models"}
-                onClick={() => setAssetType("models")}
+          compactToggle={assetType === "models" ? "筛选三维模型" : null}
+          header={
+            <div className="library-navigation">
+              <div
+                className="library-tabs library-type-tabs"
+                aria-label="素材类型"
               >
-                <Box size={16} />
-                三维模型
-              </button>
-              {!onClose && (
                 <button
-                  aria-pressed={assetType === "white-model"}
-                  onClick={() => setAssetType("white-model")}
+                  aria-pressed={assetType === "models"}
+                  onClick={() => setAssetType("models")}
                 >
-                  <Armchair size={16} />
-                  白模家具
+                  <Box size={16} />
+                  三维模型
                 </button>
-              )}
-              <button
-                aria-pressed={assetType === "materials"}
-                onClick={() => setAssetType("materials")}
-              >
-                <Palette size={16} />
-                装修材质
-              </button>
-              <button
-                aria-pressed={assetType === "architecture"}
-                onClick={() => setAssetType("architecture")}
-              >
-                <BrickWall size={16} />
-                建筑构件
-              </button>
-              <button
-                aria-pressed={assetType === "lighting"}
-                onClick={() => setAssetType("lighting")}
-              >
-                灯具
-              </button>
+                {!onClose && (
+                  <button
+                    aria-pressed={assetType === "white-model"}
+                    onClick={() => setAssetType("white-model")}
+                  >
+                    <Armchair size={16} />
+                    白模家具
+                  </button>
+                )}
+                <button
+                  aria-pressed={assetType === "materials"}
+                  onClick={() => setAssetType("materials")}
+                >
+                  <Palette size={16} />
+                  装修材质
+                </button>
+                <button
+                  aria-pressed={assetType === "architecture"}
+                  onClick={() => setAssetType("architecture")}
+                >
+                  <BrickWall size={16} />
+                  建筑构件
+                </button>
+                <button
+                  aria-pressed={assetType === "lighting"}
+                  onClick={() => setAssetType("lighting")}
+                >
+                  <LampDesk size={16} />
+                  灯具
+                </button>
+              </div>
             </div>
-          </div>
+          }
+        >
           {assetType === "models" && (
             <div className="library-filters library-model-filters">
               <div
@@ -769,7 +772,7 @@ export default function AssetLibrary({
                     </h2>
                     <span>选择素材，查看三维细节</span>
                   </div>
-                  <div className="library-cards" aria-label="GLB 素材列表">
+                  <div ref={cards} className="library-cards" aria-label="GLB 素材列表">
                     {visible.slice(0, cardLimit).map((item) => (
                       <button
                         className="library-card"
@@ -834,6 +837,7 @@ export default function AssetLibrary({
                 >
                   {selected ? (
                     <>
+                      {backButton}
                       <div className="library-selection">
                         <div className="library-selection-actions">
                           <button
@@ -985,17 +989,15 @@ export default function AssetLibrary({
                             {targetName ? (
                               <strong>放入：{targetName}</strong>
                             ) : (
-                              <label>
-                                目标方案
-                                <ProjectTargetSelect
-                                  jobs={jobs}
-                                  value={targetId}
-                                  currentId={currentJobId}
-                                  label="放入目标方案"
-                                  disabled={placing}
-                                  onChange={setTargetId}
-                                />
-                              </label>
+                              <ProjectTargetSelect
+                                jobs={jobs}
+                                value={targetId}
+                                currentId={currentJobId}
+                                caption="目标方案"
+                                label="放入目标方案"
+                                disabled={placing}
+                                onChange={setTargetId}
+                              />
                             )}
                             <label>
                               放置比例（%）

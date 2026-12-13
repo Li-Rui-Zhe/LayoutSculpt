@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { checkConnection } from "../connectionGuard.js";
 import "./connectionNotice.css";
@@ -94,7 +95,7 @@ export default function ConnectionNotice({ serviceError = "", onRetry }) {
         </a>
       )}
       <button aria-label="关闭连接提示" onClick={() => setDismissed(issueKey)}>
-        ×
+        <X size={16} aria-hidden="true" />
       </button>
     </aside>
   );

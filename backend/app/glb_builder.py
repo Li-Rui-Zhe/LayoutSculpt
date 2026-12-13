@@ -1,9 +1,11 @@
 """Build validated apartment layouts directly as GLB, without a Blender runtime."""
 
 import argparse
+import base64
 import hashlib
 import json
 import math
+import subprocess
 from functools import lru_cache
 from pathlib import Path
 
@@ -32,6 +34,7 @@ from .furniture_details import construct, construct_basic, kitchen_details
 from .library_models import snapshot_file
 from .opening_visuals import add_opening_variant
 from .wall_surfaces import add_wall_surfaces
+from .white_furniture import WHITE_FURNITURE
 
 CUT_HEIGHT = 1.2
 WALL_GRID_METERS = 1e-6
@@ -192,6 +195,49 @@ def _union_wall_mesh(parts):
     return mesh
 
 
+def white_meshes(items):
+    """同款同尺寸只建一次，与俯视图、全景和家具区域图使用同一份几何。"""
+    requests = {}
+    for index, item in enumerate(items):
+        key = item.get("white_template")
+        if (
+            not key
+            or item.get("asset_id")
+            or item.get("diy")
+            or WHITE_FURNITURE.get(key, {}).get("kind") != item["kind"]
+        ):
+            continue
+        spec = (key, item["width"], item["depth"], item["height"])
+        requests.setdefault(spec, []).append(index)
+    if not requests:
+        return {}
+    try:
+        output = subprocess.run(
+            ["node", str(ROOT / "scripts/white_furniture_meshes.mjs")],
+            input=json.dumps(list(requests)).encode(),
+            stdout=subprocess.PIPE,
+            check=True,
+            timeout=15,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        # 独立 Python 环境仍可交付基础模型，网页按布局中的模板重新取景。
+        print(f"白模网格导出不可用，使用基础几何：{exc}")
+        return {}
+    result = {}
+    for indices, data in zip(requests.values(), json.loads(output.stdout), strict=True):
+        vertices = np.frombuffer(base64.b64decode(data["positions"]), dtype=np.float32)
+        normals = np.frombuffer(base64.b64decode(data["normals"]), dtype=np.float32)
+        mesh = trimesh.Trimesh(
+            vertices=vertices.reshape(-1, 3),
+            faces=np.arange(vertices.size // 3).reshape(-1, 3),
+            vertex_normals=normals.reshape(-1, 3),
+            process=False,
+        )
+        for index in indices:
+            result[index] = (f"white_{indices[0]}", mesh)
+    return result
+
+
 class Builder:
     def __init__(self, document, catalog_path, library_dir=None):
         self.library_dir = library_dir
@@ -208,6 +254,7 @@ class Builder:
         self.catalog = json.loads(self.catalog_path.read_text(encoding="utf-8"))
         self.entries = {entry["kind"]: entry for entry in self.catalog["items"]}
         self.asset_cache = {}
+        self.white_meshes = white_meshes(document.get("furniture", []))
         self.asset_hashes = {}
         self.instances = []
         self.fallback = []
@@ -339,7 +386,7 @@ class Builder:
             for index, node in enumerate(scene.graph.nodes_geometry):
                 transform, geometry = scene.graph[node]
                 name = f"library_{identifier.split(':')[1]}_{index}"
-                self.scene.geometry[name] = scene.geometry[geometry].copy()
+                self.scene.geometry[name] = scene.geometry[geometry].copy(include_cache=True)
                 parts.append((name, transform))
             self.asset_cache[identifier] = (scene.extents, parts)
         extents, parts = self.asset_cache[identifier]
@@ -392,6 +439,34 @@ class Builder:
         if item.get("asset_id"):
             self.library_furniture(item, number, placement)
             return
+        if number - 1 in self.white_meshes:
+            name, mesh = self.white_meshes[number - 1]
+            template = WHITE_FURNITURE[item["white_template"]]
+            if name not in self.scene.geometry:
+                mesh.visual = trimesh.visual.TextureVisuals(material=self.materials["white"])
+                self.scene.geometry[name] = mesh
+            self.scene.graph.update(
+                frame_to=f"白模家具_{number}",
+                matrix=placement,
+                geometry=name,
+                metadata={
+                    "room_id": item["room_id"],
+                    "furniture_index": number - 1,
+                    "white_template": item["white_template"],
+                    "guide_kind": template.get("guide", item["kind"]),
+                },
+            )
+            self.instances.append(
+                {
+                    "asset_id": f"white_{item['white_template']}",
+                    "kind": item["kind"],
+                    "room_id": item["room_id"],
+                    "dimensions": [item["width"], item["depth"], item["height"]],
+                }
+            )
+            return
+        if item.get("white_template"):
+            self.fallback.append(item["white_template"])
         self.part_transform = placement
         self.part_metadata = {
             "room_id": item["room_id"],
@@ -447,7 +522,7 @@ class Builder:
                 parts = []
                 for index, node in enumerate(asset.graph.nodes_geometry):
                     transform, geometry = asset.graph[node]
-                    mesh = asset.geometry[geometry].copy()
+                    mesh = asset.geometry[geometry].copy(include_cache=True)
                     role = ROLE_BY_NAME.get(mesh.visual.material.name)
                     if role:
                         mesh.visual.material = self.materials[role]
@@ -848,6 +923,8 @@ class Builder:
                     (key for key, value in NAMES.items() if name.startswith(value)),
                     None,
                 )
+                if name in {"家居系列_linen", "家居系列_cream", "家居系列_sage"}:
+                    role = "fabric"
                 if name.startswith(("墙面_微调_", "墙面_素材_")):
                     role = "wall"
                 elif name.startswith(("地板_微调_", "地板_素材_")):

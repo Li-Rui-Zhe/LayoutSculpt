@@ -1,9 +1,17 @@
 import ProjectTargetSelect from "./ProjectTargetSelect.jsx";
 import { useState } from "react";
+import useLibraryPreview from "./useLibraryPreview.jsx";
 import DiyPreview from "../diy/DiyPreview.jsx";
 import catalog from "./lightingCatalog.json";
 import "./architecture.css";
 import "./lighting.css";
+
+function filterLights(query) {
+  const term = query.trim();
+  return catalog.filter((item) =>
+    `${item.name} ${item.description}`.includes(term),
+  );
+}
 
 export default function LightingLibrary({
   job,
@@ -12,10 +20,12 @@ export default function LightingLibrary({
   onApply,
 }) {
   const [kind, setKind] = useState(catalog[0].kind);
+  const { cards, inspector, showPreview, backButton } = useLibraryPreview();
   const [query, setQuery] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [readyUrl, setReadyUrl] = useState(null);
+  const visible = filterLights(query);
   const selected = catalog.find((item) => item.kind === kind);
   const eligible = job && ["succeeded", "awaiting_review"].includes(job.status);
   const apply = async (view) => {
@@ -39,41 +49,46 @@ export default function LightingLibrary({
           aria-label="搜索灯具"
           placeholder="搜索落地灯、台灯、吊灯…"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(event) => {
+            const next = event.target.value;
+            setQuery(next);
+            const matches = filterLights(next);
+            if (matches.length && !matches.includes(selected)) {
+              setKind(matches[0].kind);
+              setError("");
+              inspector.current?.scrollTo({ top: 0 });
+            }
+          }}
         />
-        <div className="architecture-cards" aria-label="灯具素材列表">
-          {catalog
-            .filter((item) =>
-              `${item.name} ${item.description}`.includes(query.trim()),
-            )
-            .map((item) => (
-              <button
-                key={item.kind}
-                className="architecture-card"
-                aria-pressed={kind === item.kind}
-                onClick={() => {
-                  setKind(item.kind);
-                  setError("");
-                }}
-              >
-                <img
-                  className="architecture-thumbnail"
-                  src={item.thumbnail_url}
-                  alt={`${item.name}模型`}
-                />
-                <strong>{item.name}</strong>
-                <small>{item.lumens} lm · 3000 K</small>
-              </button>
-            ))}
+        <div ref={cards} className="architecture-cards" aria-label="灯具素材列表">
+          {visible.map((item) => (
+            <button
+              key={item.kind}
+              className="architecture-card"
+              aria-pressed={kind === item.kind}
+              onClick={() => {
+                setKind(item.kind);
+                setError("");
+                showPreview();
+              }}
+            >
+              <img
+                className="architecture-thumbnail"
+                src={item.thumbnail_url}
+                alt={`${item.name}模型`}
+              />
+              <strong>{item.name}</strong>
+              <small>{item.lumens} lm · 3000 K</small>
+            </button>
+          ))}
         </div>
-        {!catalog.some((item) =>
-          `${item.name} ${item.description}`.includes(query.trim()),
-        ) && <p>没有匹配的灯具，请换个关键词。</p>}
+        {!visible.length && <p className="library-empty">没有匹配的灯具，请换个关键词。</p>}
         <p className="library-note">
           这六款灯具与人工设计、保存生成共用模型，可调整位置、高度、亮度、色温和开关。
         </p>
       </div>
-      <aside className="lighting-inspector">
+      <aside ref={inspector} className="lighting-inspector" hidden={!visible.length}>
+        {backButton}
         <h2>{selected.name}</h2>
         <div
           className="lighting-model"
@@ -92,12 +107,15 @@ export default function LightingLibrary({
             : "设计时显示真实灯具。生成后切换夜晚，可查看照明效果。"}
         </p>
         {!!onSelectProject && (
-          <label>
-            放入方案
-            <ProjectTargetSelect jobs={jobs} value={job?.id || ""}
-                  currentId={job?.id} label="灯具目标方案" allowReview
-                  onChange={onSelectProject} />
-          </label>
+          <ProjectTargetSelect
+            jobs={jobs}
+            value={job?.id || ""}
+            currentId={job?.id}
+            caption="放入方案"
+            label="灯具目标方案"
+            allowReview
+            onChange={onSelectProject}
+          />
         )}
         <div className="architecture-entry-actions">
           {[

@@ -37,10 +37,15 @@ try {
     .getByRole("button", { name: "导出当前效果图", exact: true })
     .click();
   await expect(page.getByAltText("当前任务的三维效果图")).toBeVisible();
-  const imageWidth = await page
+  const [imageWidth, imageHeight] = await page
     .getByAltText("当前任务的三维效果图")
-    .evaluate((image) => image.naturalWidth);
-  expect(imageWidth).toBe(width * 2);
+    .evaluate(async (image) => {
+      await image.decode();
+      return [image.naturalWidth, image.naturalHeight];
+    });
+  // 导出使用独立的长边设置，结束后画布应恢复到屏幕分辨率。
+  expect(Math.max(imageWidth, imageHeight)).toBe(2048);
+  expect(await canvas.evaluate((element) => element.width)).toBe(width * 2);
   expect(errors).toEqual([]);
   const output = "data/visual-review/interaction-quality";
   await mkdir(output, { recursive: true });
@@ -51,6 +56,7 @@ try {
     draggingWidth,
     restoredWidth: width * 2,
     exportWidth: imageWidth,
+    exportHeight: imageHeight,
     errors,
   };
   await writeFile(`${output}/report.json`, JSON.stringify(report, null, 2));

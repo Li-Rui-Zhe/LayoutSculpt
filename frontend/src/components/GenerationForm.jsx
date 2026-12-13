@@ -55,13 +55,16 @@ export default function GenerationForm({
     initialEffort: replacementJob?.options?.reasoning_effort,
   });
   const picker = useRef(null);
+  const preview = useRef(null);
+  const sampleRequest = useRef(null);
+  const [loadingSample, setLoadingSample] = useState(false);
   const backupPicker = useRef(null);
   const submitLock = useRef(false);
   const submitted = useRef(false);
   const draftTimer = useRef(null);
   const [preparing, setPreparing] = useState(false);
   const [file, setFile] = useState(null);
-  const [image, setImage] = useState("");
+  const [image, setImage] = useState(null);
   const [imageInfo, setImageInfo] = useState(null);
   const [name, setName] = useState("");
   const [selectedStyle, setStyle] = useState("natural");
@@ -110,8 +113,14 @@ export default function GenerationForm({
     furnitureMode: selectedFurnitureMode,
   };
   const hasDraft = hasGenerationDraft(currentDraft);
+  const cancelSample = () => {
+    sampleRequest.current?.abort();
+    sampleRequest.current = null;
+    setLoadingSample(false);
+  };
   const clearDraft = async () => {
     if (busy || !draftLoaded || clearingRef.current) return;
+    cancelSample();
     clearingRef.current = true;
     setClearing(true);
     flushDraft.current = null;
@@ -220,6 +229,7 @@ export default function GenerationForm({
   ]);
   useEffect(
     () => () => {
+      sampleRequest.current?.abort();
       flushDraft.current?.();
     },
     [],
@@ -234,15 +244,16 @@ export default function GenerationForm({
   useEffect(() => {
     setImageInfo(null);
     if (!file) {
-      setImage("");
+      setImage(null);
       return;
     }
     const url = URL.createObjectURL(file);
-    setImage(url);
+    setImage({ file, url });
     return () => URL.revokeObjectURL(url);
   }, [file]);
   const choose = (value) => {
     if (!value) return;
+    cancelSample();
     if (!["image/png", "image/jpeg", "image/webp"].includes(value.type)) {
       setError("请选择 PNG、JPG 或 WebP 户型图。");
       return;
@@ -255,17 +266,38 @@ export default function GenerationForm({
     setName((current) => current || value.name.replace(/\.[^.]+$/, ""));
     setError("");
   };
-  const blockedReason = !file
-    ? "请选择户型图"
-    : models.loading
-      ? "正在读取识图模型"
-      : !models.ready
-        ? `请在${whiteModel ? "识别设置" : "高级设置"}中选择可用的识图模型`
-        : styleUnsupported
-          ? "当前服务暂不支持自定义风格，请更新服务"
-          : style === "custom" && !styleDescription.trim()
-            ? "描述一下你想要的空间风格"
-            : "";
+  const chooseSample = async () => {
+    const request = new AbortController();
+    sampleRequest.current = request;
+    setLoadingSample(true);
+    try {
+      const response = await fetch("/sample-floorplan.png", { signal: request.signal });
+      if (!response.ok) throw new Error();
+      const blob = await response.blob();
+      if (!request.signal.aborted)
+        choose(new File([blob], "示例户型.png", { type: "image/png" }));
+    } catch {
+      if (!request.signal.aborted) {
+        cancelSample();
+        setError("示例户型加载失败，请重试或上传自己的户型图。");
+      }
+    }
+  };
+  const imageReady = imageInfo?.file === file && !!imageInfo.width;
+  function submissionIssue() {
+    if (loadingSample) return "正在读取示例户型";
+    if (!file) return "请选择户型图";
+    if (imageInfo?.file !== file) return "正在读取户型图";
+    if (!imageReady) return "无法读取图片，请更换户型图";
+    if (models.loading) return "正在读取识图模型";
+    if (!models.ready)
+      return `请在${whiteModel ? "识别设置" : "高级设置"}中选择可用的识图模型`;
+    if (styleUnsupported) return "当前服务暂不支持自定义风格，请更新服务";
+    if (style === "custom" && !styleDescription.trim())
+      return "描述一下你想要的空间风格";
+    return "";
+  }
+  const blockedReason = submissionIssue();
   const cannotSubmit = busy || clearing || !draftLoaded || Boolean(blockedReason);
   const submit = async (event) => {
     event.preventDefault();
@@ -293,11 +325,13 @@ export default function GenerationForm({
         floor_material: whiteModel ? "" : finishes.floor,
       }))
         form.append(key, value);
-      await projects.create(form);
+      const job = await projects.create(form);
+      // 离开表单后，新的页面可能已经保存了另一份同模式草稿。
+      if (!(await completion.finish())) return;
       submitted.current = true;
       clearTimeout(draftTimer.current);
-      await clearGenerationDraft(mode, replacementId).catch(() => {});
-      if (await completion.finish()) onCreated();
+      void clearGenerationDraft(mode, replacementId).catch(() => {});
+      onCreated(job);
     } catch (e) {
       setError(e.message);
     } finally {
@@ -348,7 +382,7 @@ export default function GenerationForm({
         ? "AI 已就绪 · 自动识别户型"
         : "已选用配置的模型";
   return (
-    <div className="new-task-page" data-mode={mode}>
+    <div className="new-task-page" data-mode={mode} data-has-file={!!file}>
       {draftError && <p role="alert">{draftError}</p>}
       <header className="page-heading">
         <div>
@@ -420,8 +454,8 @@ export default function GenerationForm({
                     try {
                       const form = new FormData();
                       form.append("file", f);
-                      await projects.importProject(form);
-                      if (await completion.finish()) onCreated();
+                      const job = await projects.importProject(form);
+                      if (await completion.finish()) onCreated(job);
                     } catch (e) {
                       setError(e.message);
                     } finally {
@@ -446,8 +480,8 @@ export default function GenerationForm({
       </header>
       <div className="creation-modes" role="group" aria-label="创建模式">
         {[
-          ["model", Box, "自主 3D 模型", "编辑户型、家具和材质"],
-          ["roam", Compass, "真实漫游", "先看漫游白模，可按需生成写实全景"],
+          ["model", Box, "自主 3D 模型", "自由调整墙体、家具和材质"],
+          ["roam", Compass, "真实漫游", "先看室内白模，再按需生成写实全景"],
         ].map(([id, Icon, title, description]) => (
           <button
             key={id}
@@ -456,7 +490,7 @@ export default function GenerationForm({
             disabled={busy || clearing || !draftLoaded}
             onClick={() => onModeChange(id, file)}
           >
-            <Icon size={19} aria-hidden="true" />
+            <Icon size={22} aria-hidden="true" />
             <span>
               <strong>{title}</strong>
               <small>{description}</small>
@@ -465,9 +499,10 @@ export default function GenerationForm({
           </button>
         ))}
       </div>
-      {preparing && file && (
+      {preparing && imageReady && (
         <ImagePreparation
           file={file}
+          preview={preview}
           onClose={() => setPreparing(false)}
           onApply={(value) => {
             choose(value);
@@ -483,7 +518,7 @@ export default function GenerationForm({
           <section className="upload-card">
             <div className="section-heading">
               <h2>上传户型图</h2>
-              {file && (
+              {imageReady && (
                 <span className="creation-tag">
                   <Check size={14} /> 已选择
                 </span>
@@ -501,105 +536,42 @@ export default function GenerationForm({
               onDrop={(e) => {
                 e.preventDefault();
                 setDragging(false);
-                if (!busy) choose(e.dataTransfer.files[0]);
+                if (!busy && !clearing && draftLoaded) choose(e.dataTransfer.files[0]);
               }}
             >
-              {image ? (
+              {image?.file === file ? (
                 <>
                   <img
-                    key={image}
-                    src={image}
+                    ref={preview}
+                    key={image.url}
+                    src={image.url}
                     alt="待上传的户型图"
                     onLoad={({ currentTarget }) => setImageInfo({
+                      file,
                       width: currentTarget.naturalWidth,
                       height: currentTarget.naturalHeight,
                     })}
-                    onError={() => setError("图片无法预览，请检查原文件。")}
+                    onError={() => setImageInfo({ file, width: 0 })}
                   />
                   <span className="replace-image">点击更换户型图</span>
                 </>
               ) : (
                 <>
-                  <svg
-                    className="upload-plan-art"
-                    viewBox="0 0 240 140"
-                    fill="none"
-                    aria-hidden="true"
-                  >
-                    <rect
-                      x="37"
-                      y="9"
-                      width="166"
-                      height="122"
-                      rx="5"
-                      fill="white"
-                      stroke="#d9e2db"
-                    />
-                    <path
-                      d="M57 28H183V112H57V28Z"
-                      fill="#f2f5ef"
-                      stroke="#5e786a"
-                      strokeWidth="3"
-                    />
-                    <path
-                      d="M132 28V66M132 86V112M132 72H183M57 79H84M106 79H132"
-                      stroke="#5e786a"
-                      strokeWidth="3"
-                    />
-                    <path
-                      d="M132 86Q112 86 112 66H132M84 79V101Q106 101 106 79"
-                      stroke="#97ad9c"
-                    />
-                    <rect
-                      x="143"
-                      y="38"
-                      width="29"
-                      height="24"
-                      rx="2"
-                      fill="#e2d8c3"
-                      stroke="#c5b998"
-                    />
-                    <rect
-                      x="146"
-                      y="41"
-                      width="10"
-                      height="6"
-                      rx="1"
-                      fill="white"
-                    />
-                    <rect
-                      x="159"
-                      y="41"
-                      width="10"
-                      height="6"
-                      rx="1"
-                      fill="white"
-                    />
-                    <rect
-                      x="68"
-                      y="39"
-                      width="37"
-                      height="13"
-                      rx="3"
-                      fill="#c9d6c5"
-                    />
-                    <rect
-                      x="78"
-                      y="59"
-                      width="20"
-                      height="9"
-                      rx="4"
-                      fill="#dfd2b9"
-                    />
-                    <path
-                      d="M67 28H100M148 112H172"
-                      stroke="#a9c9d0"
-                      strokeWidth="3"
-                    />
-                    <path
-                      d="M57 17H183M57 14V20M183 14V20M215 28V112M212 28H218M212 112H218"
-                      stroke="#b6c7b9"
-                    />
+                  <svg className="upload-plan-art" viewBox="0 0 220 130" fill="none" aria-hidden="true">
+                    <rect x="35" y="8" width="158" height="112" rx="7" fill="#cfdfd4" transform="rotate(6 114 64)" />
+                    <rect x="27" y="8" width="158" height="112" rx="7" fill="white" stroke="#bed2c5" />
+                    <path d="M46 23h89m18 0h14v81H46V23" fill="#f0f6f2" />
+                    <g stroke="#315b4b" strokeWidth="3.5" strokeLinejoin="round">
+                      <path d="M78 104H46V23H167V104H99M118 23V57M118 75V104M118 75H167M46 78H66M84 78H118" />
+                      <path d="M59 23H91M131 23H153M167 37V60" stroke="#92c5c0" />
+                    </g>
+                    <path d="M99 104V84A20 20 0 0 0 79 104M118 57H101A17 17 0 0 0 118 74M66 78V95A17 17 0 0 0 83 78" stroke="#7d9b8e" />
+                    <rect x="58" y="34" width="40" height="15" rx="4" fill="#75a38c" />
+                    <path d="M63 38v10M78 38v10M93 38v10" stroke="white" />
+                    <rect x="68" y="55" width="21" height="11" rx="5.5" fill="#e8c58b" />
+                    <rect x="128" y="34" width="29" height="32" rx="2" fill="#ebce9f" />
+                    <path d="M129 45h27M132 40h8M145 40h8" stroke="white" strokeWidth="3" />
+                    <path d="M46 14h121M46 12v5M167 12v5M36 23v81M33 23h6M33 104h6" stroke="#a2b8ab" />
                   </svg>
                   <span className="upload-select">
                     <UploadCloud size={17} /> 选择或拖入户型图
@@ -608,7 +580,7 @@ export default function GenerationForm({
                 </>
               )}
             </button>
-            {imageInfo && (
+            {imageReady && (
               <p className="field-note" role="status">
                 原图 {imageInfo.width} × {imageInfo.height} 像素
               </p>
@@ -632,21 +604,10 @@ export default function GenerationForm({
               </span>
               <button
                 type="button"
-                onClick={async () => {
-                  try {
-                    const response = await fetch("/sample-floorplan.png");
-                    if (!response.ok) throw new Error("示例图片不可用");
-                    choose(
-                      new File([await response.blob()], "示例户型.png", {
-                        type: "image/png",
-                      }),
-                    );
-                  } catch (e) {
-                    setError(e.message);
-                  }
-                }}
+                disabled={loadingSample}
+                onClick={chooseSample}
               >
-                使用示例户型
+                {loadingSample ? "正在读取示例…" : "使用示例户型"}
               </button>
             </div>
             {replacementJob && !file && (
@@ -659,6 +620,7 @@ export default function GenerationForm({
                 <button
                   type="button"
                   className="secondary-button"
+                  disabled={!imageReady || loadingSample}
                   onClick={() => setPreparing(true)}
                 >
                   裁剪、旋转与纠偏
@@ -667,6 +629,7 @@ export default function GenerationForm({
                   type="button"
                   className="text-button"
                   onClick={() => {
+                    cancelSample();
                     setFile(null);
                     setError("");
                   }}
@@ -966,7 +929,7 @@ export default function GenerationForm({
               "精细家具库暂不可用，本次将使用基础几何家具。"}
           </p>
         )}
-        <div className="generation-footer">
+        <div className="generation-footer" data-ready={!cannotSubmit}>
           <div className="creation-readiness" role="status">
             <span className="readiness-dot" />
             <span>

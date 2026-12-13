@@ -73,16 +73,14 @@ export default function ApplySurfaceDialog({
       className="surface-apply-dialog"
     >
       <p>材质已保存。选择位置后进入人工设计，可撤销；生成新版本后更新导出。</p>
-      <label>
-        目标户型
-        <ProjectTargetSelect
-          jobs={jobs}
-          value={jobId}
-          currentId={currentId}
-          label="材质目标户型"
-          onChange={setJobId}
-        />
-      </label>
+      <ProjectTargetSelect
+        jobs={jobs}
+        value={jobId}
+        currentId={currentId}
+        caption="目标户型"
+        label="材质目标户型"
+        onChange={setJobId}
+      />
       {jobId && !doc && !error && <p role="status">正在读取可应用的位置…</p>}
       {error && (
         <p role="alert">

@@ -77,14 +77,14 @@ def preserve_sample(document, source, library):
             index = meta["furniture_index"]
             item = document["furniture"][index]
             pose = trimesh.transformations.translation_matrix([item["x"]-cx, .035+item.get("elevation",0), item["y"]-cy]) @ trimesh.transformations.rotation_matrix(-np.radians(item["rotation"]), [0,1,0])
-            furniture[index].add_geometry(mesh.copy(), node_name=node, transform=np.linalg.inv(pose) @ transform)
+            furniture[index].add_geometry(mesh.copy(include_cache=True), node_name=node, transform=np.linalg.inv(pose) @ transform)
             continue
         if (any(key in meta for key in ("structure_kind", "architecture_network", "opening_index"))
                 or node.startswith(("未铺设地板的基层", "连续踢脚线"))):
             continue
         owner = sample_object(node)
         if owner:
-            independent[owner].add_geometry(mesh.copy(), node_name=node, transform=transform)
+            independent[owner].add_geometry(mesh.copy(include_cache=True), node_name=node, transform=transform)
             continue
         world_center = trimesh.transform_points([mesh.bounds.mean(axis=0)], transform)[0]
         point = Point(world_center[0]+cx, world_center[2]+cy)
@@ -92,7 +92,7 @@ def preserve_sample(document, source, library):
         key = (room["id"], room["name"], bool(meta.get("cutaway_upper")), bool(meta.get("cutaway_only")), meta.get("wall_id"))
         # Authored lamps belong to the sample's presentation layers. Keep their
         # emitter metadata so saving/rebuilding a copy retains its night lighting.
-        groups[key].add_geometry(mesh.copy(), node_name=node, transform=transform,
+        groups[key].add_geometry(mesh.copy(include_cache=True), node_name=node, transform=transform,
                                  metadata={k: v for k, v in meta.items() if k.startswith("fixture_")})
     references = []
     for i in range(len(document["furniture"])):
@@ -155,7 +155,7 @@ def add_presentation_layers(builder):
         pose = trimesh.transformations.translation_matrix([layer["x"]-builder.cx, layer["elevation"], layer["y"]-builder.cz]) @ trimesh.transformations.rotation_matrix(-np.radians(layer.get("rotation",0)), [0,1,0])
         for i, node in enumerate(source.graph.nodes_geometry):
             transform, geometry = source.graph[node]
-            builder.scene.add_geometry(source.geometry[geometry].copy(), node_name=f"陈设层_{layer['id']}_{i}", transform=pose @ transform,
+            builder.scene.add_geometry(source.geometry[geometry].copy(include_cache=True), node_name=f"陈设层_{layer['id']}_{i}", transform=pose @ transform,
                 metadata={**{k: v for k, v in metadata.get(node, {}).items() if k.startswith("fixture_")},
                           "presentation_layer_id": layer["id"], "cutaway_upper": layer.get("cutaway_upper", False), "cutaway_only": layer.get("cutaway_only", False)})
         builder.asset_hashes[layer["asset_id"]] = layer["asset_id"].split(":")[1]

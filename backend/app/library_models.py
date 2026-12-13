@@ -52,7 +52,7 @@ def normalize_glb(data, *, preserve_fixtures=False):
     metadata = {child: edge.get("metadata", {}) for (_, child), edge in source.graph.transforms.edge_data.items()}
     for index, node in enumerate(source.graph.nodes_geometry):
         transform, geometry = source.graph[node]
-        mesh = source.geometry[geometry].copy()
+        mesh = source.geometry[geometry].copy(include_cache=True)
         mesh.apply_transform(transform)
         mesh.apply_translation(-np.array(offset))
         # Only internal authored sample layers may retain emitter attributes.

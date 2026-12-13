@@ -59,6 +59,14 @@ try {
   await page.goto(base + "/?project=sample#roam");
   const style = page.getByLabel("全屋风格");
   await expect(style).toHaveValue("原木奶油");
+  await style.selectOption("custom");
+  const brief = page.getByLabel("装修想法");
+  await brief.fill("浅橡木配亚麻");
+  await style.selectOption("现代胡桃木");
+  await style.selectOption("custom");
+  await expect(brief).toHaveValue("浅橡木配亚麻");
+  await style.selectOption("原木奶油");
+  await page.getByRole("button", { name: "收起设置", exact: true }).click();
   await page.getByRole("button", { name: "整屋俯视", exact: true }).click();
   await expect(page.getByLabel("整屋白模，可拖动旋转和缩放")).toBeVisible();
   await page.getByRole("button", { name: "室内白模", exact: true }).click();
@@ -107,6 +115,30 @@ try {
       expect(request.views[i].type).toBe("image/jpeg");
     }
   }
+  await page.getByRole("button", { name: "整屋俯视", exact: true }).click();
+  const overview = page.getByLabel("整屋白模，可拖动旋转和缩放");
+  await expect(overview).toBeVisible();
+  const box = await overview.boundingBox();
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 32, y, { steps: 4 });
+  await page.mouse.up();
+  await expect(overview).toBeVisible();
+  await page.getByRole("button", { name: "立体鸟瞰" }).click();
+  await page.mouse.move(x, y);
+  const hint = page.locator(".roam-room-hint");
+  await expect(hint).toBeVisible();
+  const roomName = (await hint.innerText()).split(" · ").at(-1);
+  await page.mouse.click(x, y);
+  await expect(overview).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const switcher = page.getByLabel("切换当前房间");
+  await expect(switcher).toBeVisible();
+  await expect(switcher.locator("option:checked")).toHaveText(roomName);
+  await switcher.selectOption({ label: "主卧" });
+  await expect(page.locator(".roam-viewbar strong")).toHaveText("主卧");
   expect(errors).toEqual([]);
   console.log("白模单房间、整屋双图、全屋换风格与去重已通过。");
 } finally {

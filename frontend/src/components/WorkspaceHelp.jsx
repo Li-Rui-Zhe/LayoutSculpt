@@ -18,18 +18,16 @@ export default function WorkspaceHelp({ onClose }) {
         aria-label="操作指南内容"
       >
         <h3>从户型图到设计成果</h3>
+        <ol>
+          <li>点「新建方案」，选「自主 3D 模型」或「真实漫游」，上传户型图。</li>
+          <li>需要核对墙体、房间和门窗时，先勾选「先看平面图，确认后再生成 3D」，再点击生成。</li>
+          <li>在「3D 设计」里调整布局、家具和材质，或在「真实漫游」里切换房间、查看白模和生成全景。</li>
+          <li>从「我的方案」继续之前的任务。</li>
+        </ol>
         <details onToggle={(e) => setDataOpen(e.currentTarget.open)}>
           <summary>本机数据与备份</summary>
           {dataOpen && <DataManagement />}
         </details>
-        <ol>
-          <li>点“新建方案”，选自主 3D 模型或真实漫游，再上传户型图。</li>
-          <li>对照原图核对墙体、房间与门窗。</li>
-          <li>在“3D 设计”里调整布局、家具和材质。在“真实漫游”里切换房间、查看白模或生成全景。</li>
-          <li>
-            从“我的方案”继续以前的任务。切换功能后，侧栏显示当前页面的操作。
-          </li>
-        </ol>
         <h3>画布快捷操作</h3>
         <table>
           <tbody>
@@ -43,7 +41,7 @@ export default function WorkspaceHelp({ onClose }) {
               ["0", "适配平面图"],
             ].map(([key, value]) => (
               <tr key={key}>
-                <th>{key}</th>
+                <th scope="row"><kbd>{key}</kbd></th>
                 <td>{value}</td>
               </tr>
             ))}

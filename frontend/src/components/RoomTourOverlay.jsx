@@ -88,7 +88,7 @@ export default function RoomTourOverlay({
   }, [mapOpen, tour.moving, viewer]);
   useEffect(() => {
     const key = (e) => {
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector("dialog[open]")) {
         e.preventDefault();
         onExit();
       }

@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import useLibraryPreview from "./useLibraryPreview.jsx";
 import { Search, Upload, Star, Check } from "lucide-react";
 import { materials, materialCategories } from "../catalog.js";
 import {
@@ -23,6 +24,7 @@ export default function MaterialLibrary({
 }) {
   const textureStatus = useCustomTextures();
   const texturePicker = useRef(null);
+  const { cards, inspector, showPreview, backButton } = useLibraryPreview();
   const [uploading, setUploading] = useState(false),
     [uploadError, setUploadError] = useState("");
   const prefs = useLibraryPreferences();
@@ -142,13 +144,16 @@ export default function MaterialLibrary({
             </h2>
             <span>为房间选一种喜欢的质感</span>
           </div>
-          <div className="library-cards" aria-label="材质样板列表">
+          <div ref={cards} className="library-cards" aria-label="材质样板列表">
             {options.map((m) => (
               <button
                 key={m.id}
                 className="library-card material-card"
                 aria-pressed={selected?.id === m.id}
-                onClick={() => setSelectedId(m.id)}
+                onClick={() => {
+                  setSelectedId(m.id);
+                  showPreview();
+                }}
               >
                 <div className="library-material-swatch">
                   <MaterialSample material={m} className="material-sample" />
@@ -167,9 +172,10 @@ export default function MaterialLibrary({
             <p className="library-empty">没有匹配的材质，请尝试其他关键词。</p>
           )}
         </div>
-        <aside className="library-inspector material-inspector">
+        <aside ref={inspector} className="library-inspector material-inspector">
           {selected && (
             <>
+              {backButton}
               <div className="library-selection">
                 <span>
                   {selected.recipe

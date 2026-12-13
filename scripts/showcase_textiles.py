@@ -101,8 +101,8 @@ def draped_throw(triangles, cx, cz):
             # 保留跨缝支撑，同时让座面逐列贴合真实网格；转折处平滑接回垂落轮廓。
             local_y = y
             if row < len(xs):
-                blend = min(1, (len(xs) - 1 - row) / 5)
-                fitted = max(samples[row, col] + .009, y - .007)
+                blend = min(1, (len(xs) - 1 - row) / 4)
+                fitted = max(samples[row, col] + .009, y - .014)
                 local_y = y + (fitted - y) * blend
             vertices.append((x + .007 * hanging * fold, local_y + .002 * (1 - hanging) * fold, z))
             uv.append((u * width / .25, arc[row] / .25))

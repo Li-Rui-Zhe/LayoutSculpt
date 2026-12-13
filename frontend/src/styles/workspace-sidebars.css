@@ -32,8 +32,9 @@
 .diy-mode-sidebar nav button {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 39px;
+  gap: 9px;
+  min-height: 42px;
+  font-size: 13px;
   padding: 8px 10px;
   text-align: left;
   border-radius: 7px;
@@ -65,16 +66,19 @@
 }
 .room-views {
   display: grid;
-  gap: 2px;
+  gap: 4px;
 }
 .room-view-option {
-  min-height: 38px;
+  min-height: 42px;
   padding: 7px 10px;
   border-radius: 7px;
   font-size: 13px;
   cursor: pointer;
 }
-.room-view-option span {
+.room-view-option span,
+.roam-rooms button > span {
+  flex: 1;
+  text-align: left;
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -88,7 +92,7 @@
   color: var(--hover-on-light);
 }
 .room-view-option:has(input:checked) {
-  background: #e9f1e9;
+  background: var(--studio-soft);
   color: var(--studio-green);
   font-weight: 600;
 }
@@ -109,18 +113,6 @@
 }
 .model-room-panel button[aria-pressed="true"] {
   background: #e0eee4;
-}
-.effects-sidebar {
-  display: grid;
-  gap: 10px;
-}
-.effects-sidebar .interior-image-nav button {
-  flex: 1;
-  padding-inline: 7px;
-}
-.interior-image-content > .interior-gallery {
-  padding: 0;
-  min-width: 0;
 }
 .asset-sidebar-layout {
   display: grid;
@@ -148,6 +140,9 @@
   button {
   justify-content: flex-start;
   width: 100%;
+  min-height: 40px;
+  font-size: 13px;
+  gap: 9px;
 }
 .library-workspace.asset-library-page
   .asset-filter-sidebar
@@ -210,11 +205,6 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
-@media (max-width: 1000px) {
-  .interior-image-content:has(.interior-gallery) .effects-sidebar {
-    order: -1;
-  }
-}
 @media (max-width: 900px) {
   .diy-workspace-layout:not([hidden]),
   .asset-sidebar-layout {
@@ -245,10 +235,42 @@
   .sidebar-compact-body[data-expanded="true"] {
     margin-top: 8px;
   }
-  .library-workspace.asset-library-page
-    .asset-filter-sidebar
-    .library-type-tabs {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .diy-mode-sidebar,
+  .asset-filter-sidebar {
+    padding: 6px;
+  }
+  .library-workspace.asset-library-page .asset-sidebar-layout {
+    padding: 8px;
+    gap: 8px;
+  }
+  .library-workspace.asset-library-page .asset-filter-sidebar .library-type-tabs,
+  .diy-mode-sidebar nav {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 3px;
+    padding: 0;
+    background: white;
+  }
+  .library-workspace.asset-library-page .asset-filter-sidebar .library-type-tabs button,
+  .diy-mode-sidebar nav button {
+    flex-direction: column;
+    justify-content: center;
+    min-height: 50px;
+    gap: 5px;
+    padding: 5px 0;
+    text-align: center;
+    font-size: 11px;
+    line-height: 1.3;
+    white-space: normal;
+  }
+  .library-workspace.asset-library-page .asset-filter-sidebar .library-type-tabs button[aria-pressed="true"] {
+    background: var(--studio-soft);
+    color: var(--studio-green);
+    box-shadow: none;
+  }
+  .asset-filter-sidebar .sidebar-compact-toggle {
+    margin-top: 6px;
   }
 }
 

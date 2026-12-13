@@ -27,6 +27,7 @@ from backend.app.source_evidence import (
     image_wall_findings,
     opening_findings,
     pixel_wire,
+    refine_estimated_scale,
     validate_evidence,
 )
 from backend.tests.test_progressive_generation import upload, wait_for
@@ -781,3 +782,29 @@ def test_estimated_scale_uses_consistent_distinct_doors_only_without_dimensions(
     for insufficient in ([doors[0]] * 3, [o.model_copy(update={"certainty": "uncertain"}) for o in doors]):
         source.openings_px = insufficient
         assert alignment_from_evidence(source, (200, 150))["scale_basis"]["method"] == "estimated_long_edge_10m"
+
+
+def test_detail_doors_only_correct_an_undersized_unlabelled_plan():
+    source = evidence()
+    measured = alignment_from_evidence(source, (200, 150))
+    source.dimensions = []
+    estimated = alignment_from_evidence(source, (200, 150))
+    pixels = PixelLayoutExtraction.model_validate({
+        "input_check": source.input_check, "title": "多卧室", "confidence": 1, "scale_note": "",
+        "warnings": [], "outline": source.outline_px,
+        "rooms": [{"id": str(x), "name": "卧室", "kind": "bedroom",
+                   "polygon": [[x, 10], [x+26, 10], [x+26, 40], [x, 40]]} for x in (20, 50)],
+        "walls": [{"id": "w", "a": [20, 40], "b": [180, 40], "t": 3, "h": 2.7, "ext": False}],
+        "openings": [{"wall_id": "w", "kind": "door", "offset": x-20, "width": 9,
+                      "height": 2.1, "bottom": 0, "leaf_px": {"hinge": [x, 40], "tip": [x, 31]}}
+                     for x in (25, 55, 85, 115)],
+    })
+    assert refine_estimated_scale(pixels, measured) is measured
+    updated = refine_estimated_scale(pixels, estimated)
+    assert updated["meters_per_pixel"] * 9 == pytest.approx(.85)
+    assert updated["scale_uncertain"] and updated["scale_basis"]["door_count"] == 4
+    assert all("10 米估算" not in warning for warning in updated["warnings"])
+    pixels.openings[-1].door_style = "double"
+    assert refine_estimated_scale(pixels, estimated) is estimated
+    pixels.openings[-1] = pixels.openings[0]
+    assert refine_estimated_scale(pixels, estimated) is estimated

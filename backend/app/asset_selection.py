@@ -27,6 +27,8 @@ STRUCTURAL_VARIANTS = {
     "sofa_chaise_left",
     "sofa_chaise_right",
     "laundry_tower",
+    "counter_hob",
+    "counter_sink",
 }
 
 
@@ -98,6 +100,8 @@ def select_candidates(items, layout, style="natural", notes="", *, per_family=3)
                 item.get("name"),
                 item.get("variant"),
                 item.get("catalog_kind"),
+                *(tag for tag in item.get("tags") or []
+                  if tag not in (item.get("family"), item.get("category"))),
             ]
         )
         # 点名和主动启用的个人素材不能因风格或空间标签被丢掉。

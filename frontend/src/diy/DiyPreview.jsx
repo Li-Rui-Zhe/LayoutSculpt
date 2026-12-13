@@ -1140,7 +1140,7 @@ export default function DiyPreview({
               : "DIY 素材三维预览"
         }
       />
-      <div className="diy-view-toolbar" aria-label="模型查看工具">
+      <div className="diy-view-toolbar" aria-label="模型查看工具" hidden={!modelDocument && !design && !modelUrl}>
         {modelDocument ? (
           <>
             {!placement && (
@@ -1297,7 +1297,7 @@ export default function DiyPreview({
           </>
         )}
       </div>
-      <span className="diy-preview-hint">
+      <span className="diy-preview-hint" hidden={!modelDocument && !design && !modelUrl}>
         {placement
           ? placement.kind === "light"
             ? "点击放置灯具 · 绿色可放置 · Esc 取消"

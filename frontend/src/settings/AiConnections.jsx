@@ -14,6 +14,7 @@ import {
   KeyRound,
   ExternalLink,
   ArrowRight,
+  X,
 } from "lucide-react";
 import { api } from "../api.js";
 import CodexRuntime from "./CodexRuntime.jsx";
@@ -311,7 +312,7 @@ export default function AiConnections() {
               </button>
             )}
             <button aria-label="关闭接入提示" onClick={() => setError("")}>
-              ×
+              <X size={16} aria-hidden="true" />
             </button>
           </div>
         )}
@@ -602,7 +603,7 @@ export default function AiConnections() {
                         aria-label="关闭成功提示"
                         onClick={() => setNotice("")}
                       >
-                        ×
+                        <X size={16} aria-hidden="true" />
                       </button>
                     </div>
                   )}

@@ -1,3 +1,4 @@
+import RoomIcon from "./RoomIcon.jsx";
 import { ComparisonButton, ReferencePlan } from "./InlineComparison.jsx";
 import ImageCompare from "./ImageCompare.jsx";
 import OperationStatus from "./OperationStatus.jsx";
@@ -14,10 +15,12 @@ import {
   ListChecks,
   FolderDown,
   Download,
-  Camera,
   Sparkles,
   Focus,
-  Scan,
+  PanelsTopLeft,
+  Footprints,
+  Bookmark,
+  History,
   Undo2,
   Redo2,
   Plus,
@@ -70,7 +73,7 @@ export function IconButton({ label, icon: Icon, onClick, disabled, active }) {
       onClick={onClick}
       disabled={disabled}
     >
-      <Icon size={16} />
+      <Icon size={17} aria-hidden="true" />
     </button>
   );
 }
@@ -248,7 +251,7 @@ export default function TaskWorkspace({
   const lastMaterialRequest = useRef(null);
   const hasModel = !job || job.status === "succeeded";
   const reviewing = job?.status === "awaiting_review";
-  const [tab, setTab] = useUrlContext(
+  const [requestedTab, setTab] = useUrlContext(
     "tab",
     () => {
       try {
@@ -266,6 +269,12 @@ export default function TaskWorkspace({
     },
     active,
   );
+  // 旧链接可能指向已结束的审核页，示例和本地模型也没有任务页签。
+  const staleTab = !job || (requestedTab === "review" && !reviewing);
+  const tab = staleTab ? (hasModel ? "design" : "activity") : requestedTab;
+  useEffect(() => {
+    if (active && tab !== requestedTab) setTab(tab);
+  }, [active, tab, requestedTab, setTab]);
   useEffect(() => {
     try {
       sessionStorage.setItem(`workspace-tab:${id}`, tab);
@@ -291,7 +300,11 @@ export default function TaskWorkspace({
   useEffect(() => {
     if (editingRoamLayout) setTab("edit");
   }, [editingRoamLayout, setTab]);
-  const [panel, setPanel] = useState(hasModel ? "rooms" : "task");
+  const [selectedPanel, setPanel] = useState(hasModel ? "rooms" : "task");
+  // 房间和外观依赖三维视口，查看图纸、记录和成果时保留预览页的选择。
+  const panel = tab !== "design" && ["rooms", "design"].includes(selectedPanel)
+    ? "task"
+    : selectedPanel;
   useEffect(() => {
     if (!materialRequest || lastMaterialRequest.current === materialRequest.id)
       return;
@@ -333,7 +346,7 @@ export default function TaskWorkspace({
   useEffect(() => {
     if (!inspectorOpen || !active || tour) return;
     const close = (event) => {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && !event.defaultPrevented && !document.querySelector("dialog[open]")) {
         setInspectorOpen(false);
         host.current?.querySelector(".workspace-tools button")?.focus();
       }
@@ -412,7 +425,7 @@ export default function TaskWorkspace({
       setRoomView(room);
       setRoomIsolated(false);
     } else if (!room) {
-      setNotice("调整好镜头后，点三维预览右上角的「用此视角出图」。");
+      setNotice("调整好角度后，点击「取景」进入效果图工作室。");
     }
   }, [
     active,
@@ -534,6 +547,8 @@ export default function TaskWorkspace({
       if (
         (e.ctrlKey || e.metaKey) &&
         e.key.toLowerCase() === "z" &&
+        !e.defaultPrevented &&
+        !document.querySelector("dialog[open], .factory-workspace[inert]") &&
         !["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName) &&
         !e.target.isContentEditable
       ) {
@@ -684,7 +699,7 @@ export default function TaskWorkspace({
                   aria-label={label}
                   onClick={() => setTab(key)}
                 >
-                  <Icon size={15} />
+                  <Icon size={17} aria-hidden="true" />
                   {label}
                   {key === "assets" &&
                     job?.status === "succeeded" &&
@@ -701,14 +716,14 @@ export default function TaskWorkspace({
             <div className="workspace-tools" hidden={!!tour}>
               <button
                 aria-label="方案面板"
-                title="房间、概览、外观与任务"
+                title={tab === "design" ? "房间、概览、外观与任务" : "概览与任务"}
                 aria-expanded={inspectorVisible}
                 aria-controls={`inspector-${id}`}
                 className={inspectorVisible ? "active" : ""}
                 onClick={() => setInspectorOpen(!inspectorOpen)}
               >
                 <SlidersHorizontal size={15} />
-                <span className="tool-label">方案面板</span>
+                <span className="tool-label"><span>方案</span>面板</span>
               </button>
             </div>
           </nav>
@@ -819,7 +834,7 @@ export default function TaskWorkspace({
                           className={view === "top" ? "active" : ""}
                           onClick={() => reset(true)}
                         >
-                          <Scan size={14} />
+                          <PanelsTopLeft size={15} aria-hidden="true" />
                           俯视
                         </button>
                       </div>
@@ -897,20 +912,20 @@ export default function TaskWorkspace({
                       <span />
                       <IconButton
                         label="导出当前效果图"
-                        icon={Camera}
+                        icon={Download}
                         onClick={() => exportImage()}
                         disabled={loading || !!modelError}
                       />
                       <button
                         type="button"
                         className="icon-button interior-capture-entry"
-                        title="用此视角出图"
+                        title="用当前视角作为效果图底图"
                         aria-label="用当前视角生成效果图"
                         onClick={selectInteriorView}
                         disabled={loading || !!modelError}
                       >
-                        <Sparkles size={15} aria-hidden="true" />
-                        <span>用此视角出图</span>
+                        <Sparkles size={16} aria-hidden="true" />
+                        <span>取景<span className="capture-detail">出图</span></span>
                       </button>
                       <IconButton
                         label="全屏工作区"
@@ -928,6 +943,7 @@ export default function TaskWorkspace({
                   <div className="room-view-tools">
                     <button
                       className="tour-entry"
+                      title="进入房间，从室内视角自由走动"
                       disabled={loading || !!modelError || !rooms.length}
                       onClick={() => {
                         if (viewer.current?.startTour(roomView)) {
@@ -938,12 +954,13 @@ export default function TaskWorkspace({
                           );
                       }}
                     >
-                      <Focus size={14} />
+                      <Footprints size={16} aria-hidden="true" />
                       室内行走
                     </button>
 
                     <button
-                      disabled={loading}
+                      disabled={loading || !!modelError}
+                      title="记住当前视角，稍后可一键恢复"
                       onClick={() => {
                         const value = viewer.current?.cameraState();
                         if (!value) {
@@ -968,6 +985,7 @@ export default function TaskWorkspace({
                         }
                       }}
                     >
+                      <Bookmark size={15} aria-hidden="true" />
                       保存镜头
                     </button>
                     <button
@@ -975,6 +993,7 @@ export default function TaskWorkspace({
                       disabled={loading}
                       onClick={() => viewer.current?.restoreCamera(savedCamera)}
                     >
+                      <History size={15} aria-hidden="true" />
                       恢复镜头
                     </button>
                   </div>
@@ -1063,29 +1082,29 @@ export default function TaskWorkspace({
                     保存原图
                   </a>
                 </div>
-                {canViewOverlay && (
-                  <div
-                    className="review-view-tabs"
-                    role="group"
-                    aria-label="原始户型显示方式"
-                  >
-                    <button
-                      type="button"
-                      aria-pressed={!showOverlay}
-                      onClick={() => setShowOverlay(false)}
-                    >
-                      只看原图
-                    </button>
-                    <button
-                      type="button"
-                      aria-pressed={showOverlay}
-                      onClick={() => setShowOverlay(true)}
-                    >
-                      原图叠加
-                    </button>
+                {(canViewOverlay || job.status === "succeeded") && (
+                  <div className="source-toolbar">
+                    {canViewOverlay && (
+                      <div className="review-view-tabs" role="group" aria-label="原始户型显示方式">
+                        <button type="button" aria-pressed={!showOverlay} onClick={() => setShowOverlay(false)}>
+                          只看原图
+                        </button>
+                        <button type="button" aria-pressed={showOverlay} onClick={() => setShowOverlay(true)}>
+                          原图叠加
+                        </button>
+                      </div>
+                    )}
+                    {job.status === "succeeded" && (
+                      <ImageCompare
+                        title="原图与平面成果对照"
+                        sources={[job.source_url]}
+                        sourceLabel="上传的户型图"
+                        result={`/api/jobs/${job.id}/drawing/svg`}
+                        resultLabel="生成的平面图"
+                      />
+                    )}
                   </div>
                 )}
-                {job.status === "succeeded" && <ImageCompare title="原图与平面成果对照" sources={[job.source_url]} sourceLabel="上传的户型图" result={`/api/jobs/${job.id}/drawing/svg`} resultLabel="生成的平面图" />}
                 {canViewOverlay && showOverlay ? (
                   <SourceOverlay key={job.id} job={job} />
                 ) : (
@@ -1154,7 +1173,7 @@ export default function TaskWorkspace({
           hidden={!inspectorVisible}
         >
           <div className="inspector-tabs">
-            {hasModel && (
+            {hasModel && tab === "design" && (
               <button
                 type="button"
                 className={panel === "rooms" ? "active" : ""}
@@ -1172,13 +1191,15 @@ export default function TaskWorkspace({
             >
               概览
             </button>
-            <button
-              className={panel === "design" ? "active" : ""}
-              aria-pressed={panel === "design"}
-              onClick={() => setPanel("design")}
-            >
-              外观
-            </button>
+            {tab === "design" && (
+              <button
+                className={panel === "design" ? "active" : ""}
+                aria-pressed={panel === "design"}
+                onClick={() => setPanel("design")}
+              >
+                外观
+              </button>
+            )}
             <button
               className={panel === "task" ? "active" : ""}
               aria-pressed={panel === "task"}
@@ -1212,6 +1233,7 @@ export default function TaskWorkspace({
                     <div className="room-views" role="radiogroup" aria-label="定位房间">
                       {[{ id: "", name: "全屋视角" }, ...rooms].map((room) => (
                         <label key={room.id} className="room-view-option">
+                          <RoomIcon name={room.name} />
                           <span>{room.name}</span>
                           <input
                             type="radio"
@@ -1333,7 +1355,10 @@ export default function TaskWorkspace({
                   )}
                   <button
                     className="secondary-button full-width"
-                    onClick={() => setPanel("design")}
+                    onClick={() => {
+                      setTab("design");
+                      setPanel("design");
+                    }}
                     disabled={!hasModel}
                   >
                     <SlidersHorizontal size={16} />
