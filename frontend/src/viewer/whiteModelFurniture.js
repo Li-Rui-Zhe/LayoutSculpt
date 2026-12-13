@@ -36,7 +36,61 @@ const firstTemplates = new Set([
 
 const classicShapes = new Set([...firstTemplates].map((id) => byAsset.get(id)));
 
-export function whiteFurnitureKey(item, legacy = false) {
+// 兼容早期只记录大类和名称的方案。含糊的方位（如“客厅左侧沙发”）不推断贵妃位。
+function inferVariant(item) {
+  const name = item.name || "";
+  switch (item.kind) {
+    case "table":
+      if (/椭圆.*桌/.test(name)) return "ovalTable";
+      if (/圆餐桌/.test(name)) return "roundTable";
+      break;
+    case "bookshelf":
+      if (/置物架/.test(name)) return "openRack";
+      break;
+    case "sofa":
+      if (/左(?:侧|置)?贵妃|贵妃位?在左/.test(name)) return "chaiseLeft";
+      if (/右(?:侧|置)?贵妃|贵妃位?在右/.test(name)) return "chaiseRight";
+      if (/日床/.test(name)) return "daybed";
+      break;
+    case "counter":
+      if (/岛台|中岛|半岛/.test(name)) return "island";
+      break;
+    case "sink":
+      if (/厨房.*(?:水槽|洗菜)|水槽地柜|洗菜池/.test(name))
+        return "sinkCounter";
+      if (item.elevation >= 0.4 && item.height < 0.4 && !/柜/.test(name))
+        return "wallBasin";
+      break;
+    case "desk":
+      if (/转角|[Ll]形|[Ll]型/.test(name)) return "cornerDesk";
+      if (/梳妆/.test(name)) return "vanity";
+      if (/升降/.test(name)) return "standingDesk";
+      break;
+    case "chair":
+      if (/转椅|办公椅/.test(name)) return "officeChair";
+      if (/吧椅|高脚椅/.test(name)) return "stool";
+      break;
+    case "cabinet":
+      if (/镜柜/.test(name)) return "mirrorCabinet";
+      if (/吊柜/.test(name)) return "wallCabinet";
+      if (/抽屉柜|斗柜/.test(name)) return "drawers";
+      if (/玩具收纳/.test(name)) return "toyStorage";
+      if (/玄关桌/.test(name)) return "entryConsole";
+      break;
+    case "coffee_table":
+      if (/组合圆|大小圆|套几/.test(name)) return "nestedCoffee";
+      break;
+    case "washing_machine":
+      if (/叠放|叠装|洗烘塔/.test(name)) return "laundryTower";
+      break;
+    case "refrigerator":
+      if (/四门|十字对开/.test(name)) return "fourDoorFridge";
+      break;
+  }
+  return null;
+}
+
+export function whiteFurnitureKey(item, legacy = false, previous = false) {
   if (!item || item.edit_hidden || item.diy || item.size_reference) return null;
   const pinned = item.asset_id || item.source_asset_id;
   const id = pinned ? item.panorama_asset?.catalog_kind : item.kind;
@@ -45,6 +99,12 @@ export function whiteFurnitureKey(item, legacy = false) {
     (!item.asset_id || item.panorama_asset?.snapshot !== item.asset_id)
   )
     return null;
+  if (
+    !pinned &&
+    Object.hasOwn(catalog, item.white_template) &&
+    catalog[item.white_template].kind === item.kind
+  )
+    return item.white_template;
   const key = byAsset.get(id);
   if (
     !key ||
@@ -63,6 +123,10 @@ export function whiteFurnitureKey(item, legacy = false) {
     if (/灶|烹饪/.test(use)) return "hobCounter";
   }
   if (!legacy && !pinned) {
+    if (!previous) {
+      const variant = inferVariant(item);
+      if (variant) return variant;
+    }
     if (
       id === "sink" &&
       (/挂盆|壁挂.*盆/.test(name) || item.placement_surface === "wall") &&

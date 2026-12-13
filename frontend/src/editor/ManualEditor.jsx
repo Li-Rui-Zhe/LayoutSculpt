@@ -31,6 +31,7 @@ import {
   Undo2,
   Redo2,
   RotateCcw,
+  RotateCw,
   Trash2,
   Plus,
   Minus,
@@ -931,6 +932,9 @@ function ManualEditorContent({
         !!diyOpen ||
         busy ||
         !draft.document ||
+        event.defaultPrevented ||
+        event.target.isContentEditable ||
+        globalThis.document.querySelector("dialog[open], .factory-workspace[inert]") ||
         ["INPUT", "TEXTAREA", "SELECT"].includes(event.target.tagName)
       )
         return;
@@ -1916,6 +1920,7 @@ function ManualEditorContent({
                   key={id}
                   className={tool === id ? "active" : ""}
                   aria-pressed={tool === id}
+                  aria-label={label}
                   disabled={busy}
                   onClick={() => {
                     setArchitecturePlacement(null);
@@ -1943,8 +1948,10 @@ function ManualEditorContent({
                     }
                   }}
                 >
-                  <Icon size={15} />
-                  {label}
+                  <Icon size={16} aria-hidden="true" />
+                  {id === "rooms" ? (
+                    <span>地板<span className="space-detail"> / 空间</span></span>
+                  ) : label}
                 </button>
               ))}
           </div>
@@ -1953,6 +1960,7 @@ function ManualEditorContent({
               <button
                 type="button"
                 className="secondary-button plan-compare-toggle"
+                aria-label="原图左右对照"
                 aria-pressed={compareSource}
                 onClick={() => {
                   setSourceLoadFailed(false);
@@ -1960,7 +1968,7 @@ function ManualEditorContent({
                 }}
               >
                 <Columns2 size={15} aria-hidden="true" />
-                原图左右对照
+                原图<span>左右</span>对照
               </button>
             )}
             <button
@@ -1971,8 +1979,8 @@ function ManualEditorContent({
               title={focusCanvas ? "打开工具与属性" : "专注画布"}
               onClick={() => setFocusCanvas(!focusCanvas)}
             >
-              <Focus size={14} />
-              {focusCanvas && <span>工具与属性</span>}
+              <Focus size={15} />
+              {focusCanvas && <span>工具<span className="focus-detail">与属性</span></span>}
             </button>
             <button
               title="撤销设计"
@@ -3123,16 +3131,15 @@ function ManualEditorContent({
                         }
                       }}
                     />
-                    <text
-                      y={-item.depth / 2 - 0.38}
-                      textAnchor="middle"
-                      dominantBaseline="central"
-                      fill="#fff"
-                      fontSize=".19"
+                    <RotateCw
+                      x={-0.11}
+                      y={-item.depth / 2 - 0.49}
+                      size={0.22}
+                      strokeWidth={2.6}
+                      color="#fff"
                       pointerEvents="none"
-                    >
-                      ↻
-                    </text>
+                      aria-hidden="true"
+                    />
                     <text
                       y={-item.depth / 2 - 0.64}
                       textAnchor="middle"
@@ -3489,7 +3496,6 @@ function ManualEditorContent({
                     {selected.type === "furniture" && (
                       <>
                         <FurnitureReplacement
-                          key={item.edit_id || selected.index}
                           document={draft.document}
                           index={selected.index}
                           onCommit={(next) => {
@@ -3585,7 +3591,6 @@ function ManualEditorContent({
                           </p>
                         </details>
                         <FurnitureExtras
-                          key={item.edit_id || selected.index}
                           document={document}
                           item={item}
                           onApply={(value) =>
@@ -3624,6 +3629,10 @@ function ManualEditorContent({
                               onChange={(e) =>
                                 patch((_, target) => {
                                   target.kind = e.target.value;
+                                  if (target.white_template) {
+                                    target.white_template = null;
+                                    target.placement_surface = null;
+                                  }
                                 })
                               }
                             >
@@ -3631,7 +3640,9 @@ function ManualEditorContent({
                                 <option value="custom">DIY 自定义素材</option>
                               )}
                               {item.kind === "model" && (
-                                <option value="model">GLB 素材</option>
+                                <option value="model">
+                                  {item.white_template ? "白模设备" : "GLB 素材"}
+                                </option>
                               )}
                               {Object.entries(furnitureNames)
                                 .filter(

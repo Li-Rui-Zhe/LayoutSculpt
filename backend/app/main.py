@@ -734,10 +734,9 @@ def create_app(settings=None, *, client=None, model_builder=None):
                 raise ValueError("原图缺失")
         except (OSError, ValueError, KeyError) as exc:
             raise HTTPException(409, "原始结构数据不完整，请重新上传户型图") from exc
-        await furniture_catalog()
-        options = JobOptions.model_validate(
-            {**previous["options"], "furniture_mode": "library"}
-        )
+        options = JobOptions.model_validate(previous["options"])
+        if options.furniture_mode == "library":
+            await furniture_catalog()
         if replan or restructure:
             options = await resolve_model(options)
         new_id = uuid4().hex

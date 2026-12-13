@@ -15,14 +15,17 @@
 .roam-rooms {
   display: grid;
   gap: 5px;
-  margin-bottom: 12px;
+  max-height: clamp(175px, 39vh, 355px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding: 3px;
+  margin: -3px;
 }
 .roam-rooms button {
   display: inline-flex;
-  justify-content: space-between;
   align-items: center;
-  gap: 7px;
-  min-height: 38px;
+  gap: 9px;
+  min-height: 40px;
   padding: 6px 10px;
   border: 1px solid #d8e2d9;
   border-radius: 8px;
@@ -30,9 +33,15 @@
   color: var(--studio-ink);
   font-size: 13px;
 }
-.roam-rooms button[aria-pressed="true"] {
-  background: #233c32;
-  border-color: #233c32;
+.roam-rooms button:hover:not(:disabled) {
+  background: var(--studio-soft);
+  color: var(--studio-green);
+  border-color: #a6bfac;
+}
+.roam-rooms button[aria-pressed="true"],
+.roam-rooms button[aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--studio-green);
+  border-color: var(--studio-green);
   color: #fff;
 }
 .roam-rooms small {
@@ -43,7 +52,8 @@
   font-size: 11px;
   white-space: nowrap;
 }
-.roam-rooms small[data-status="生成中"] {
+.roam-rooms small[data-status="生成中"],
+.roam-rooms small[data-status="待布置"] {
   background: #fff0d8;
   color: #7a4b18;
 }
@@ -192,6 +202,21 @@
 .roam-canvas canvas {
   cursor: grab;
   touch-action: none;
+}
+.roam-canvas[data-room-hover="true"] canvas {
+  cursor: pointer;
+}
+.roam-room-hint {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 8px;
+  padding: 7px 12px;
+  font-size: 13px;
+  background: #203a30eb;
+  color: white;
+  pointer-events: none;
 }
 .roam-canvas canvas:active {
   cursor: grabbing;
@@ -358,6 +383,18 @@
   font-weight: 650;
   font-size: 14px;
 }
+.roam-style-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.roam-style-heading button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  font-size: 13px;
+}
 .roam-form textarea,
 .roam-form select,
 .roam-form input {
@@ -513,11 +550,12 @@
 @media (max-width: 900px) {
   .roam-layout {
     grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
   }
   .roam-panorama,
   .roam-placeholder {
-    min-height: 290px;
-    height: 50vh;
+    height: clamp(260px, 100dvh - 308px - env(safe-area-inset-bottom, 0px), 790px);
+    min-height: 260px;
   }
 }
 @media (max-width: 640px) {
@@ -526,10 +564,35 @@
   }
 }
 
+.roam-quick-room {
+  display: none;
+}
+.roam-pick-tip,
 .roam-gesture {
   margin-left: 12px;
   color: var(--studio-muted);
   font-size: 12px;
+}
+@media (max-width: 900px) {
+  .roam-viewbar span:has(.roam-quick-room) > :is(strong, small) {
+    display: none;
+  }
+  .roam-viewbar > span {
+    min-width: 0;
+    flex: 1;
+    overflow-wrap: anywhere;
+  }
+  .roam-quick-room {
+    display: block;
+    max-width: 100%;
+    padding: 7px 10px;
+    min-height: 38px;
+    border: 1px solid var(--studio-line);
+    border-radius: 8px;
+    background: white;
+    color: var(--studio-green);
+    font-size: 14px;
+  }
 }
 .roam-stage-status {
   margin: 0;
@@ -571,6 +634,9 @@
 @media (max-width: 640px) {
   .roam-rooms {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .roam-rooms button:has(small) {
+    grid-column: 1 / -1;
   }
   .roam-gesture {
     display: none;

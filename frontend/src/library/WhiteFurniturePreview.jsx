@@ -19,6 +19,7 @@ export default function WhiteFurniturePreview({ item }) {
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     const canvas = renderer.domElement;
     container.append(canvas);
     const showThumbnail = () => setFallback(true);
@@ -44,9 +45,18 @@ export default function WhiteFurniturePreview({ item }) {
     plane.rotation.x = -Math.PI / 2;
     plane.receiveShadow = true;
     const sun = new THREE.DirectionalLight(0xfffaf0, 2);
-    sun.position.set(-3, 6, 5);
+    sun.position.set(-0.85, 1.6, 1.2).multiplyScalar(extent);
+    sun.target.position.copy(center);
+    scene.add(sun.target);
+    const shadow = sun.shadow;
+    shadow.mapSize.set(1024, 1024);
+    Object.assign(shadow.camera, {
+      left: -extent, right: extent, bottom: -extent, top: extent,
+      near: extent * 0.1, far: extent * 4,
+    });
+    shadow.camera.updateProjectionMatrix();
     sun.castShadow = true;
-    sun.shadow.normalBias = 0.004;
+    sun.shadow.normalBias = extent * 0.0018;
     scene.add(
       mesh,
       plane,
@@ -61,7 +71,11 @@ export default function WhiteFurniturePreview({ item }) {
       0.01,
       extent * 12,
     );
-    const direction = new THREE.Vector3(0.75, 0.56, 1).normalize();
+    const direction = new THREE.Vector3(
+      size.y > size.x ? 0.48 : 0.65,
+      size.y > size.x ? 0.38 : 0.63,
+      1,
+    ).normalize();
     camera.position.copy(center).addScaledVector(direction, extent * 3);
     const controls = new OrbitControls(camera, canvas);
     controls.target.copy(center);
@@ -75,7 +89,7 @@ export default function WhiteFurniturePreview({ item }) {
       const { clientWidth: w, clientHeight: h } = container;
       if (!w || !h) return;
       const aspect = w / h;
-      const { halfHeight } = frameBounds(size, direction, aspect, 35, 1.22);
+      const { halfHeight } = frameBounds(size, direction, aspect, 35, 1.1);
       camera.top = halfHeight;
       camera.bottom = -halfHeight;
       camera.left = -halfHeight * aspect;

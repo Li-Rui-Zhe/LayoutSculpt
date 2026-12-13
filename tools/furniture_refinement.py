@@ -77,15 +77,26 @@ def soft(m, name, p, size, role="linen", exponent=0.42, tilt=0):
 
 
 def piping(m, name, p, w, d, role="cream", radius=0.06, thickness=0.0025):
-    points = outline(w, d, radius, 8)
-    for a, b in zip(points, np.roll(points, -1, axis=0)):
-        m.rod(
-            name,
-            [a[0] + p[0], p[1], a[1] + p[2]],
-            [b[0] + p[0], p[1], b[1] + p[2]],
-            thickness,
-            role,
-        )
+    # 一条连续的封闭滚边，避免每一段圆杆两端的接缝、端盖和绘制调用。
+    points = outline(w, d, radius, 12)
+    edge = np.roll(points, -1, axis=0) - points
+    edge /= np.linalg.norm(edge, axis=1, keepdims=True)
+    tangent = edge + np.roll(edge, 1, axis=0)
+    tangent /= np.linalg.norm(tangent, axis=1, keepdims=True)
+    sides = 8
+    angles = np.arange(sides) * 2 * math.pi / sides
+    outward = thickness * np.cos(angles)
+    vertices = np.empty((len(points), sides, 3))
+    vertices[:, :, 0] = points[:, :1] + tangent[:, 1:] * outward
+    vertices[:, :, 1] = thickness * np.sin(angles)
+    vertices[:, :, 2] = points[:, 1:] - tangent[:, :1] * outward
+    ring = np.arange(len(points) * sides).reshape(-1, sides)
+    across = np.roll(ring, -1, axis=1)
+    along = np.roll(ring, -1, axis=0)
+    diagonal = np.roll(across, -1, axis=0)
+    faces = np.stack([ring, across, along, along, across, diagonal], axis=-1)
+    mesh = trimesh.Trimesh(vertices.reshape(-1, 3) + p, faces.reshape(-1, 3), process=False)
+    m.add(name, mesh, role, smooth=True)
 
 
 def cloth(m, name, width, depth, y, z, role, drop=0.09, *, x=0):
@@ -126,9 +137,17 @@ def cloth(m, name, width, depth, y, z, role, drop=0.09, *, x=0):
 
 
 def bed(m, w, d, h, shape, role):
-    top = 0.49 if shape == "bed" else 0.36
+    top = 0.36 if shape == "platform" else 0.49
     frame = top - 0.19
-    m.legs(w - 0.20, d - 0.22, frame - 0.045, "walnut", inset=0.08, center_z=0.03)
+    if shape == "storage":
+        m.box("内缩床箱", [0, .127, .03], [w-.052,.254,d-.12], "oak", .01)
+        for side in (-1, 1):
+            for z in (.035-d*.22, .035+d*.22):
+                x = side*(w/2-.016)
+                m.box("侧向储物抽屉", [x,.132,z], [.026,.206,d*.44-.009], "paint", .005)
+                m.box("内凹拉槽", [x+side*.013,.212,z], [.005,.02,.28], "walnut", .002)
+    else:
+        m.legs(w - 0.20, d - 0.22, frame - 0.045, "walnut", inset=0.08, center_z=0.03)
     plate(m, "实木圆角床框", [0, frame, 0.035], [w, 0.12, d - 0.07], "oak", 0.09)
     plate(
         m,
@@ -138,23 +157,33 @@ def bed(m, w, d, h, shape, role):
         "walnut",
         0.075,
     )
-    soft(
-        m,
-        "一体软包床头",
-        [0, h * 0.54, -d / 2 + 0.065],
-        [w, h * 0.92, 0.13],
-        role,
-        0.25,
-    )
-    for x in [0] if w < 1.3 else [-w * 0.235, w * 0.235]:
+    if shape == "spindle":
+        for x in [-w/2+.04, w/2-.04]:
+            m.box("床头立柱",[x,h/2,-d/2+.057],[.065,h,.065],role,.014)
+        for x in np.linspace(-w/2+.135,w/2-.135,19):
+            m.rod("床头圆杆",[x,frame,-d/2+.057],[x,h-.04,-d/2+.057],.016,role)
+        m.box("床头横梁",[0,h-.034,-d/2+.057],[w,.068,.082],role,.024)
+    elif shape == "storage":
+        m.box("收纳床头板",[0,h/2,-d/2+.053],[w,h,.106],"paint",.019)
+        m.box("床头木饰压条",[0,h-.021,-d/2+.053],[w,.042,.11],"oak",.009)
+    else:
         soft(
             m,
-            "弧面靠背",
-            [x, h * 0.67, -d / 2 + 0.14],
-            [w * 0.88 if w < 1.3 else w * 0.455, h * 0.51, 0.10],
+            "一体软包床头",
+            [0, h * 0.54, -d / 2 + 0.065],
+            [w, h * 0.92, 0.13],
             role,
-            0.42,
+            0.25,
         )
+        for x in [0] if w < 1.3 else [-w * 0.235, w * 0.235]:
+            soft(
+                m,
+                "弧面靠背",
+                [x, h * 0.67, -d / 2 + 0.14],
+                [w * 0.88 if w < 1.3 else w * 0.455, h * 0.51, 0.10],
+                role,
+                0.42,
+            )
     md = d - 0.29
     mz = 0.075
     plate(m, "独立弹簧床垫", [0, top - 0.085, mz], [w - 0.10, 0.21, md], "white", 0.09)

@@ -173,10 +173,66 @@ try {
   await page.getByRole("button", { name: "新建方案", exact: true }).click();
   await expect(name).toHaveValue("独立的漫游草稿");
   await expect(caption).toContainText("sample-floorplan.png");
+  const missingId = "0".repeat(32);
+  const detailPath = `**/api/jobs/${missingId}`;
+  let status = 404;
+  await page.route(detailPath, (route) => route.fulfill({
+    status,
+    json: status === 200 ? { ...job, id: missingId } : { detail: "读取失败" },
+  }));
+  await page.route(detailPath + "/timeline*", (route) => route.fulfill({ json: { items: [] } }));
+  await page.goto(`${base}/?project=${missingId}#roam`);
+  await expect(page.getByText("当前工作台找不到这个方案")).toBeVisible();
+  status = 503;
+  await page.getByRole("button", { name: "重新读取方案" }).click();
+  await expect(page.getByText("暂时无法读取方案")).toBeVisible();
+  status = 200;
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect(page.getByText("白模未完成")).toBeVisible();
+
+  await page.goto(base + "/?project=sample#new-model");
+  const picker = page.getByLabel("选择户型图", { exact: true });
+  const submit = page.locator(".generation-footer [type=submit]");
+  const example = page.getByRole("button", { name: "使用示例户型" });
+  await expect(example).toBeEnabled();
+  await picker.setInputFiles({
+    name: "损坏.png", mimeType: "image/png", buffer: Buffer.from("invalid"),
+  });
+  await expect(page.getByText("无法读取图片，请更换户型图")).toBeVisible();
+  await expect(submit).toBeDisabled();
+  const sample = Promise.withResolvers();
+  await page.route("**/sample-floorplan.png", (route) => sample.resolve(route), { times: 1 });
+  await example.click();
+  const pendingSample = await sample.promise;
+  await picker.setInputFiles("public/sample-floorplan.png");
+  await pendingSample.fulfill({ path: "public/sample-floorplan.png" });
+  await expect(submit).toBeEnabled();
+  await page.getByRole("button", { name: "裁剪、旋转与纠偏" }).click();
+  await page.getByLabel("图片旋转角度").fill("90");
+  await page.getByRole("button", { name: "使用处理后的图片" }).click();
+  await expect(caption).toContainText("sample-floorplan-已整理.png");
+
+  const delayed = Promise.withResolvers();
+  await page.route("**/api/jobs", (route) => delayed.resolve(route), { times: 1 });
+  await submit.click();
+  const previous = await delayed.promise;
+  await page.getByRole("button", { name: "打开效果图" }).click();
+  await page.getByRole("button", { name: "新建方案", exact: true }).click();
+  await name.fill("第二份方案");
+  await page.getByRole("button", { name: "打开效果图" }).click();
+  await previous.fulfill({ json: { ...job, name: "后台完成的方案" } });
+  await page.getByRole("button", { name: "我的方案", exact: true }).click();
+  await expect(page.locator(".task-card").filter({ hasText: "后台完成的方案" })).toBeVisible();
+  expect(new URL(page.url()).searchParams.get("project")).toBe("sample");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "新建方案", exact: true }).click();
+  await expect(name).toHaveValue("第二份方案");
+  await page.reload();
+  await expect(name).toHaveValue("第二份方案");
   expect(errors).toEqual([]);
   expect(writes).toEqual([]);
   console.log(
-    "通过：旧任务换图、漫游换图刷新恢复、清空并提交后原草稿完整、移动端布局。提交已隔离。",
+    "通过：换图恢复、慢请求和草稿隔离、断网重试、损坏图片、旋转、移动端布局。提交已隔离。",
   );
 } catch (e) {
   await page.screenshot({ path: `${output}/failure.png`, fullPage: true });

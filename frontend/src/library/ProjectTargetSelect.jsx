@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import {
   targetGroups,
   visibleTargets,
@@ -10,10 +10,12 @@ export default function ProjectTargetSelect({
   value,
   onChange,
   label,
+  caption,
   currentId = "",
   disabled = false,
   allowReview = false,
 }) {
+  const selectId = useId();
   const [query, setQuery] = useState("");
   const [history, setHistory] = useState(false);
   const groups = useMemo(
@@ -26,6 +28,7 @@ export default function ProjectTargetSelect({
   );
   return (
     <div className="project-target-picker">
+      {caption && <label htmlFor={selectId}>{caption}</label>}
       {groups.length > 5 && (
         <input
           type="search"
@@ -37,6 +40,7 @@ export default function ProjectTargetSelect({
         />
       )}
       <select
+        id={selectId}
         aria-label={label}
         value={value}
         disabled={disabled}
@@ -74,7 +78,7 @@ export default function ProjectTargetSelect({
             onChange={(event) => setHistory(event.target.checked)}
             disabled={disabled}
           />
-          显示历史版本（默认只列最新可用版）
+          显示历史版本
         </label>
       )}
     </div>

@@ -48,7 +48,13 @@ export function whiteFurnitureInstances(
     });
     for (const [index, meshes] of objects) {
       const item = layout.furniture[index];
-      const key = whiteFurnitureKey(item, version === "v2");
+      // 新导出的白模已包含同一套几何和区域图标记，直接复用，避免重复建模。
+      if (
+        item?.white_template &&
+        meshes.every(({ data }) => data.white_template === item.white_template)
+      )
+        continue;
+      const key = whiteFurnitureKey(item, version === "v2", version !== true);
       if (
         !key ||
         meshes.some(
@@ -69,14 +75,18 @@ export function whiteFurnitureInstances(
         ![x, y, rotation, elevation, origin.x, origin.y].every(Number.isFinite)
       )
         continue;
-      const cacheKey = [key, width, depth, height].join(",");
+      // 单槽柜外廓包含龙头，白模按台面高度另建龙头。
+      const top = key === "sinkCounter" && item.panorama_asset?.catalog_kind === "counter_sink"
+        ? height * 0.75
+        : height;
+      const cacheKey = [key, width, depth, top].join(",");
       let geo = geometries.get(cacheKey);
       if (!geo) {
         geo = whiteFurnitureGeometry(
           key,
           width,
           depth,
-          height,
+          top,
           version === "v3",
         );
         if (!geo) continue;

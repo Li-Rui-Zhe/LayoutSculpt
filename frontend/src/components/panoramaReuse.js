@@ -52,7 +52,7 @@ export async function matchesSavedView(project, roomId, record, signal) {
   if (!old) return false;
   // 历史文件没有模板版本。白模和区域图必须在同一种表示下同时匹配。
   let guidePixels;
-  for (const templates of [true, "v3", "v2", false, "v1"]) {
+  for (const templates of [true, "v4", "v3", "v2", false, "v1"]) {
     if (!samePanoramaPixels(old, pixels(project.referenceForComparison(roomId, rotation, templates)))) continue;
     if (!guidePixels) {
       const guide = await fetch(`/api/interior-images/${record.id}/guide.png`, { signal });

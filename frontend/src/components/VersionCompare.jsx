@@ -160,7 +160,6 @@ export default function VersionCompare({ job, versions, onClose, onRestore }) {
       className="workspace-help version-compare"
       onClose={onClose}
     >
-      <h2>版本比较</h2>
       <p>
         当前：{job.name} · V{job.version}
       </p>

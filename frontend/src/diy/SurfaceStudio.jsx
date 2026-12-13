@@ -1,3 +1,4 @@
+import { Paintbrush, Sparkles } from "lucide-react";
 import ImageCompare from "../components/ImageCompare.jsx";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { surfaceHistory, surfacePixelKey } from "./surfaceHistory.js";
@@ -404,11 +405,7 @@ export default function SurfaceStudio({ category, onLibrary, onApply }) {
   return (
     <section className="surface-studio">
       <header>
-        <div>
-          <span className="eyebrow">材质创作工作台</span>
-          <h1>{label} DIY</h1>
-          <p>生成或绘制纹理，实时查看铺贴效果，满意后直接保存。</p>
-        </div>
+        <h1>{label} DIY</h1>
         <div className="surface-save-actions">
           <button onClick={onLibrary}>查看素材库</button>
           {onApply && (
@@ -417,7 +414,7 @@ export default function SurfaceStudio({ category, onLibrary, onApply }) {
               disabled={!!saveReason}
               onClick={() => (currentSaved ? onApply(saved) : save(null, true))}
             >
-              {currentSaved ? "选择墙面 / 地板应用" : "保存并选择应用位置"}
+              {currentSaved ? "选择应用位置" : "保存并选位置"}
             </button>
           )}
           <button
@@ -459,7 +456,6 @@ export default function SurfaceStudio({ category, onLibrary, onApply }) {
             </button>
           ))}
         </div>
-        <span>选择创作方式 → 预览与调整 → 保存素材</span>
       </div>
       <input
         hidden
@@ -686,7 +682,9 @@ export default function SurfaceStudio({ category, onLibrary, onApply }) {
             </>
           ) : (
             <div className="surface-preview-empty">
-              <span>{mode === "ai" ? "✦" : "▧"}</span>
+              <span aria-hidden="true">
+                {mode === "ai" ? <Sparkles size={30} /> : <Paintbrush size={30} />}
+              </span>
               <h2>
                 {mode === "ai"
                   ? aiSelection?.status === "running" ||

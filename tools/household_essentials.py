@@ -443,7 +443,8 @@ def household(m, spec):
         for x in [-w / 2 + 0.025, w / 2 - 0.025]:
             m.box("墙面固定座", [x, h / 2, -d / 2], [0.05, h, 0.015], "steel", 0.015)
             m.rod("支臂", [x, h / 2, -d / 2], [x, h / 2, d / 2], 0.012, "steel")
-        for z, y in [(0, h * 0.8), (d / 2, h * 0.35)]:
+            m.rod("内杆支撑", [x, h / 2, 0], [x, h * 0.8, 0], 0.012, "steel")
+        for z, y in [(0, h * 0.8), (d / 2, h / 2)]:
             m.rod("挂杆", [-w / 2 + 0.015, y, z], [w / 2 - 0.015, y, z], 0.012, "steel")
     elif shape == "basket":
         laundry_basket(m, w, d, h)

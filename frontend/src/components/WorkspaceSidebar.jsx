@@ -4,12 +4,17 @@ import { ChevronDown } from "lucide-react";
 export default function WorkspaceSidebar({
   label,
   compactToggle,
+  compactExpanded,
+  onCompactChange,
+  toggleRef,
+  header,
   className = "",
   children,
   ...props
 }) {
   const panelId = useId();
-  const [expanded, setExpanded] = useState(false);
+  const [localExpanded, setLocalExpanded] = useState(false);
+  const expanded = compactExpanded ?? localExpanded;
 
   return (
     <aside
@@ -17,14 +22,16 @@ export default function WorkspaceSidebar({
       aria-label={label}
       {...props}
     >
+      {header}
       {compactToggle ? (
         <>
           <button
+            ref={toggleRef}
             type="button"
             className="sidebar-compact-toggle"
             aria-expanded={expanded}
             aria-controls={panelId}
-            onClick={() => setExpanded(!expanded)}
+            onClick={() => (onCompactChange ?? setLocalExpanded)(!expanded)}
           >
             {compactToggle}
             <ChevronDown size={16} aria-hidden="true" />

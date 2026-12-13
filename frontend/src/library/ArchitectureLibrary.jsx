@@ -1,5 +1,6 @@
 import ProjectTargetSelect from "./ProjectTargetSelect.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
+import useLibraryPreview from "./useLibraryPreview.jsx";
 import { Search, Check, ArrowRight } from "lucide-react";
 import { api } from "../api.js";
 import { toDraft, openingNames } from "../editor/geometry.js";
@@ -13,6 +14,15 @@ import {
 } from "./architectureCatalog.js";
 import ArchitecturePreview from "./ArchitecturePreview.jsx";
 import "./architecture.css";
+
+function filterItems(query, category) {
+  const term = query.trim();
+  return architectureItems.filter(
+    (item) =>
+      (category === "all" || item.category === category) &&
+      `${item.name} ${item.sub} ${item.description}`.includes(term),
+  );
+}
 
 export default function ArchitectureLibrary({
   job,
@@ -66,7 +76,7 @@ export default function ArchitectureLibrary({
     };
   }, [refreshKey, retry]);
   const lock = useRef(false);
-  const inspector = useRef(null);
+  const { cards, inspector, showPreview, backButton } = useLibraryPreview();
   const eligible = job && ["succeeded", "awaiting_review"].includes(job.status);
   useEffect(() => {
     let alive = true;
@@ -145,11 +155,7 @@ export default function ArchitectureLibrary({
       return e.message;
     }
   }, [document, target, signature]);
-  const visible = architectureItems.filter(
-    (i) =>
-      (category === "all" || i.category === category) &&
-      `${i.name} ${i.sub} ${i.description}`.includes(query.trim()),
-  );
+  const visible = filterItems(query, category);
   const choose = (item) => {
     setSelected(item);
     setHeight(item.height);
@@ -165,8 +171,13 @@ export default function ArchitectureLibrary({
     setOffset("auto");
     setReplaceKey("");
     setApplyError("");
-    if (matchMedia("(max-width: 1100px)").matches)
-      inspector.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+  };
+  const filter = (nextQuery, nextCategory) => {
+    setQuery(nextQuery);
+    setCategory(nextCategory);
+    const matches = filterItems(nextQuery, nextCategory);
+    if (matches.length && !matches.includes(selected)) choose(matches[0]);
+    inspector.current?.scrollTo({ top: 0 });
   };
   const apply = async () => {
     if (
@@ -200,7 +211,7 @@ export default function ArchitectureLibrary({
             aria-label="搜索建筑构件"
             placeholder="搜索门、窗、墙体、通道、阳台围护"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => filter(e.target.value, category)}
           />
         </label>
         <div className="library-tabs" aria-label="建筑构件分类">
@@ -208,7 +219,7 @@ export default function ArchitectureLibrary({
             <button
               key={id}
               aria-pressed={category === id}
-              onClick={() => setCategory(id)}
+              onClick={() => filter(query, id)}
             >
               {name}
               <small>
@@ -230,6 +241,7 @@ export default function ArchitectureLibrary({
             <span>墙体、门窗、通道与阳台围护</span>
           </div>
           <div
+            ref={cards}
             className="library-cards architecture-cards"
             aria-label="建筑构件列表"
           >
@@ -238,7 +250,10 @@ export default function ArchitectureLibrary({
                 key={item.id}
                 className="library-card architecture-card"
                 aria-pressed={selected.id === item.id}
-                onClick={() => choose(item)}
+                onClick={() => {
+                  choose(item);
+                  showPreview();
+                }}
               >
                 <div className="architecture-card-model">
                   <ArchitecturePreview
@@ -276,8 +291,10 @@ export default function ArchitectureLibrary({
         </div>
         <aside
           ref={inspector}
+          hidden={!visible.length}
           className="library-inspector architecture-inspector"
         >
+          {backButton}
           <div className="library-selection">
             <span>建筑构件 · {selected.category}</span>
             <h2>{selected.name}</h2>
@@ -468,12 +485,16 @@ export default function ArchitectureLibrary({
           <div className="library-placement architecture-placement">
             <strong>{job?.name || "选择目标方案"}</strong>
             {!!onSelectProject && (
-              <label>
-                放入方案
-                <ProjectTargetSelect jobs={jobs} value={job?.id || ""}
-                  currentId={job?.id} label="建筑构件目标方案" allowReview disabled={applying}
-                  onChange={onSelectProject} />
-              </label>
+              <ProjectTargetSelect
+                jobs={jobs}
+                value={job?.id || ""}
+                currentId={job?.id}
+                caption="放入方案"
+                label="建筑构件目标方案"
+                allowReview
+                disabled={applying}
+                onChange={onSelectProject}
+              />
             )}
             {eligible ? (
               <>

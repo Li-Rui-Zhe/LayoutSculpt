@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from tools.home_collection import SPECS, LEGACY, VERSION, construct
 from tools.household_essentials import PLACEMENT
+from tools.everyday_furniture import ALIASES
 from backend.app.library_models import load_glb
 from scripts.render_asset_thumbnails import render
 
@@ -111,6 +112,16 @@ def enrich(entry, room, family, variant, role="oak"):
             "低矮实木框承托整张织物软垫，搭配后倾木靠背、两只靠垫和鼠尾草绿腰枕。"
             "整体尺寸 210 × 95 × 78 cm，可在人工设计中调整。"
         )
+    if entry["kind"] in ALIASES:
+        entry["tags"].extend(ALIASES[entry["kind"]])
+        if entry["kind"] in {"sofa_sleeper", "armchair_recliner", "bookshelf_cube"}:
+            entry["rooms"] = list(dict.fromkeys([room, "卧室", "客厅", "书房"]))
+        if entry["kind"] == "counter_sink":
+            entry["description"] += "台面高 90 cm，含龙头总高 120 cm。"
+        if entry["kind"] == "shelf_kitchen":
+            entry["rooms"].append("阳台")
+        if entry["kind"] in {"sofa_sleeper", "sofa_recliner", "armchair_recliner", "table_gateleg"}:
+            entry["description"] += "模型为固定姿态，展开使用时需另留空间。"
     return entry
 
 
@@ -128,7 +139,7 @@ def build(only=None, metadata_only=False):
         for spec in selected:
             key, name, base, room, family, variant, dimensions, shape, role = spec
             scene = construct(spec)
-            payload = scene.export(file_type="glb")
+            payload = scene.export(file_type="glb", include_normals=True)
             check = load_glb(payload)
             if not np.allclose(
                 check.extents, np.array(dimensions)[[0, 2, 1]], atol=1e-5

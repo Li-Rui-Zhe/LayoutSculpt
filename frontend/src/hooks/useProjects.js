@@ -27,9 +27,17 @@ export function useProjects() {
   const [health, setHealth] = useState(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
-  const selectedActive = jobs.some(
-    (item) => item.id === selectedId && !terminal(item.status),
-  );
+  const [detailFailure, setDetailFailure] = useState(null);
+  const [detailAttempt, setDetailAttempt] = useState(0);
+  const retryDetail = useCallback(() => {
+    setDetailFailure(null);
+    setDetailAttempt((attempt) => attempt + 1);
+  }, []);
+  const selectedJob = jobs.find((job) => job.id === selectedId);
+  const detailError = !selectedJob && detailFailure?.id === selectedId
+    ? detailFailure.message
+    : "";
+  const selectedActive = !!selectedJob && !terminal(selectedJob.status);
   const selection = useRef(selectedId);
   useEffect(() => writeContext({ project: selectedId }), [selectedId]);
   const listRequest = useRef(0);
@@ -57,7 +65,8 @@ export function useProjects() {
       if (!items.length) return previous;
       const map = new Map(previous.map((item) => [item.id, item]));
       let changed = false;
-      for (const item of items) {
+      for (const record of items) {
+        const item = record.options ? record : { ...record, options: {} };
         const old = map.get(item.id);
         if (
           !old ||
@@ -145,8 +154,9 @@ export function useProjects() {
   }, [merge]);
   const recheck = useCallback(() => {
     healthTime.current = 0;
+    if (detailError && !detailFailure.missing) retryDetail();
     return refresh();
-  }, [refresh]);
+  }, [refresh, detailError, detailFailure, retryDetail]);
   useEffect(() => {
     refresh();
     const timer = setInterval(() => {
@@ -204,11 +214,20 @@ export function useProjects() {
   useEffect(() => {
     if (selectedId === "sample") return;
     let alive = true;
+    setDetailFailure(null);
     api(`/jobs/${selectedId}`)
       .then((item) => {
         if (alive) merge([item]);
       })
-      .catch(() => {});
+      .catch((error) => {
+        if (!alive) return;
+        const missing = error.status === 404;
+        setDetailFailure({
+          id: selectedId,
+          missing,
+          message: missing ? "当前工作台找不到这个方案" : "暂时无法读取方案",
+        });
+      });
     setTimeline({ id: selectedId, items: [] });
     let stream;
     let snapshotTimer;
@@ -265,7 +284,7 @@ export function useProjects() {
       clearTimeout(snapshotTimer);
       stream?.close();
     };
-  }, [selectedId, selectedActive, merge, refresh]);
+  }, [selectedId, selectedActive, merge, refresh, detailAttempt]);
   const create = async (form, importing = false) => {
     const signature = await formSignature(form);
     const type = importing ? "import" : "create";
@@ -276,7 +295,6 @@ export function useProjects() {
     });
     finishOperation(type);
     merge([item]);
-    select(item);
     return item;
   };
   const action = async (id, verb, changes) => {
@@ -350,6 +368,8 @@ export function useProjects() {
       return result;
     },
     selectedId,
+    detailError,
+    retryDetail,
     job: enriched.find((item) => item.id === selectedId) || null,
     events: timeline.id === selectedId ? timeline.items : [],
     health,

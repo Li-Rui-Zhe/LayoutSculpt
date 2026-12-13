@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
   buildRefreshUrl,
@@ -68,7 +69,7 @@ export default function BuildNotice() {
         我已保存，刷新
       </button>
       <button aria-label="稍后更新" onClick={() => setDismissed(version)}>
-        ×
+        <X size={16} aria-hidden="true" />
       </button>
     </aside>
   );

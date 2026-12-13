@@ -81,11 +81,14 @@ from .source_evidence import (
     image_wall_findings,
     opening_findings,
     pixel_wire,
+    refine_estimated_scale,
     update_comparison,
     validate_evidence,
 )
 from .timeouts import timeout_scope
+from .usability import complete_missing_furniture
 from .wall_evidence import apply_wall_detail, combine_wall_observations
+from .white_furniture import white_template_input
 
 
 class State(TypedDict, total=False):
@@ -167,11 +170,15 @@ def create_graph(
 
             response_schema = RecognitionContract.model_json_schema()
         elif role in {"furnishing", "furnishing_completion"}:
+            use_library = state["options"].get("furniture_mode", "library") == "library"
             response_schema = furnishing_schema(
                 output_type,
-                library=state["options"].get("furniture_mode", "library") == "library",
+                library=use_library,
+                creation_mode=state["options"].get("creation_mode"),
                 surface_catalog=payload.get("surface_catalog"),
             )
+            if "white_template" in response_schema["$defs"]["Furniture"]["properties"]:
+                payload = {**payload, "white_templates": white_template_input()}
         elif role == "review" or local_review:
             response_schema = review_schema()
         else:
@@ -646,6 +653,18 @@ def create_graph(
                 )
                 layout = meters(PixelLayoutExtraction.model_validate(pixels)).model_dump()
                 checkpoint = None
+        if not checkpoint and not evidence.dimensions and not (prepared_audit or {}).get("data", {}).get("dimensions"):
+            detailed = PixelLayoutExtraction.model_validate(pixels)
+            refined = refine_estimated_scale(detailed, alignment)
+            if refined is not alignment:
+                # 比例只更新一次，整套坐标与原图映射一起切换。超限时保留已验证的估值。
+                try:
+                    wire = RecognitionExtraction.model_validate(pixel_wire(detailed, refined))
+                    candidate = validate_recognition(wire)
+                except ValueError:
+                    pass
+                else:
+                    layout, alignment = candidate.model_dump(), refined
         layout["dimension_basis"] = {
             "source": "image_dimensions" if alignment["scale_basis"]["anchor_count"] else "estimated",
             "anchors": [], "inconsistent": alignment["scale_uncertain"],
@@ -1046,6 +1065,11 @@ def create_graph(
 
         def validate_asset_references(plan):
             for item in plan.items:
+                if item.white_template and (
+                    state["options"].get("furniture_mode") != "basic"
+                    or state["options"].get("creation_mode") == "model"
+                ):
+                    raise ValueError("自主设计请使用本次提供的家具类型或素材")
                 if item.asset_id and (
                     item.asset_id not in allowed_assets
                     or item.kind != allowed_assets[item.asset_id]["kind"]
@@ -1131,7 +1155,8 @@ def create_graph(
             )
             traces = [trace]
         retained = Furnishing.model_validate(furniture)
-        gaps = functional_gaps(layout, retained, state["options"].get("notes", ""))
+        requirements = state["options"].get("notes", "")
+        gaps = functional_gaps(layout, retained, requirements)
         # 仅补明确用途的必需项；用户明确不要的项目已由检查器排除。
         recover = [gap for gap in gaps if (
             gap["room_id"] in state.get("furnishing_targets", []) if continuing else (
@@ -1140,14 +1165,22 @@ def create_graph(
                 or any(asset.get("kind") in gap["kinds"] for asset in allowed_assets.values())
             )
         )]
+        # 用户指定用途或规格时，由规划模型处理；默认规划先在本地尝试补放。
+        if recover and not requirements.strip():
+            white = (state["options"].get("furniture_mode") == "basic"
+                     and state["options"].get("creation_mode") != "model")
+            await asyncio.to_thread(
+                complete_missing_furniture, retained, layout, recover, allowed_assets, white=white
+            )
+            remaining = functional_gaps(layout, retained, requirements)
+            recover = [gap for gap in recover if gap in remaining]
         if recover:
             await store.update(state["job_id"], stage="完善家具方案", progress=72,
                                message="正在为放不下的主要家具寻找合适尺寸，已完成布置保持不动")
             def prepare_additions(plan):
                 # 补充请求不能改变饰面、结构或已完成的家具。
+                validate_asset_references(plan)
                 for item in plan.items:
-                    if item.asset_id and (item.asset_id not in allowed_assets or item.kind != allowed_assets[item.asset_id]["kind"]):
-                        raise ValueError("补充家具必须来自本次目录")
                     if not any(item.room_id == gap["room_id"] and item.kind in gap["kinds"] for gap in recover):
                         raise ValueError("只补充指定房间缺少的核心家具，不重复添加其他物件")
                 if len(plan.items) > 10:
@@ -1168,32 +1201,31 @@ def create_graph(
                 if len(retained.items) + len(extra.items) <= 90:
                     retained.items.extend(extra.items)
                     retained.notes = list(dict.fromkeys([*extra.notes, *retained.notes]))[:20]
-                    remaining = {(gap["room_id"], gap["need"]) for gap in functional_gaps(layout, retained, state["options"].get("notes", ""))}
-                    resolved = [gap for gap in recover if (gap["room_id"], gap["need"]) not in remaining]
-                    labels = {name for gap in resolved for room, kind, name in planned_names
-                              if room == gap["room_id"] and kind in gap["kinds"]}
-                    retained.notes = [note for note in retained.notes if not any(
-                        note.startswith(f"暂未放置{label}：") for label in labels)]
-                    if resolved:
-                        if not remaining:
-                            retained.notes = [note for note in retained.notes if not (
-                                note.endswith("尚未完成，已保留现有布置；可继续补齐，无需重新生成整屋。")
-                                or note.startswith("局部补充未完成，")
-                            )]
-                        retained.notes = ["已完成主要家具的局部补充，其他有效布置保持不动。", *retained.notes][:20]
                 traces.append(completion_trace)
             except (TimeoutError, ValueError, CodexError, ConnectionError):
                 retained.notes = ["局部补充未完成，已保留可用家具布置，可继续人工设计。", *retained.notes][:20]
+        unresolved = functional_gaps(layout, retained, requirements)
+        resolved = [gap for gap in gaps if gap not in unresolved]
+        if resolved:
+            labels = {name for gap in resolved for room, kind, name in planned_names
+                      if room == gap["room_id"] and kind in gap["kinds"]}
+            retained.notes = [note for note in retained.notes if not any(
+                note.startswith(f"暂未放置{label}：") for label in labels)]
+            if not unresolved:
+                retained.notes = [note for note in retained.notes if not (
+                    note.endswith("尚未完成，已保留现有布置；可继续补齐，无需重新生成整屋。")
+                    or note.startswith("局部补充未完成，")
+                )]
+            retained.notes = ["已完成主要家具的局部补充，其他有效布置保持不动。", *retained.notes][:20]
         furniture = retained.model_dump()
         (settings.workspace(state["job_id"]) / "furnishing-quality.json").write_text(
-            json.dumps({"completion_requested": recover, "remaining": functional_gaps(layout, retained, state["options"].get("notes", "")),
+            json.dumps({"completion_requested": recover, "remaining": unresolved,
                         "notes": retained.notes, "furniture_count": len(retained.items)}, ensure_ascii=False, indent=2),
             encoding="utf-8",
         )
         if library:
             furniture = (await library.resolve_furnishing(furniture)).model_dump()
             validate_furnishing(Furnishing.model_validate(furniture), layout)
-        unresolved = functional_gaps(layout, retained, state["options"].get("notes", ""))
         if unresolved and furniture["items"]:
             room_names = {room.id: room.name for room in layout.rooms}
             missing = "、".join(f"{room_names[gap['room_id']]}的{gap['need']}" for gap in unresolved)

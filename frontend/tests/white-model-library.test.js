@@ -15,11 +15,80 @@ import {
   whiteFurnitureKey,
 } from "../src/viewer/whiteModelFurniture.js";
 import { whiteFurnitureInstances } from "../src/viewer/whiteFurnitureInstances.js";
+import { restorableDraft } from "../src/editor/geometry.js";
 
 import designCatalog from "../../assets/furniture/catalog.json" with { type: "json" };
 import categories from "../../assets/panorama-categories.json" with { type: "json" };
 
 const snap = "snapshot:" + "a".repeat(64);
+test("白模规划可直接使用完整目录，改名保留造型，换类和手选素材优先", () => {
+  for (const [white_template, { kind }] of Object.entries(
+    whiteFurnitureCatalog,
+  )) {
+    const item = { white_template, kind, name: "我的家具" };
+    assert.equal(whiteFurnitureKey(item), white_template);
+    assert.equal(whiteFurnitureKey({ ...item, asset_id: snap }), null);
+    assert.equal(whiteFurnitureKey({ ...item, size_reference: {} }), null);
+  }
+  assert.equal(
+    whiteFurnitureKey({ kind: "bed", white_template: "sofa" }),
+    "bedDouble",
+  );
+  assert.equal(
+    whiteFurnitureKey({ kind: "model", white_template: "__proto__" }),
+    null,
+  );
+  const device = {
+    kind: "model",
+    white_template: "wallAC",
+    width: 0.86,
+    depth: 0.22,
+    height: 0.3,
+    x: 1,
+    y: 1,
+    rotation: 0,
+  };
+  const doc = {
+    layout: {
+      rooms: [],
+      walls: [],
+      openings: [],
+      outline: [
+        { x: 0, y: 0 },
+        { x: 2, y: 0 },
+        { x: 0, y: 2 },
+      ],
+    },
+    furniture: { items: [device] },
+  };
+  assert.equal(restorableDraft(doc), true);
+  device.white_template = "sofa";
+  assert.equal(restorableDraft(doc), false);
+});
+
+test("兼容旧户型的名称和安装高度，并能回放原始白模", () => {
+  for (const [kind, name, expected] of [
+    ["sofa", "左贵妃沙发", "chaiseLeft"],
+    ["sofa", "客厅右侧沙发", "sofa"],
+    ["counter", "面向餐区的备餐半岛", "island"],
+    ["sink", "厨房东窗下水槽地柜", "sinkCounter"],
+    ["desk", "书房转角书桌", "cornerDesk"],
+    ["table", "圆餐桌", "roundTable"],
+    ["table", "双柱椭圆餐桌", "ovalTable"],
+    ["bookshelf", "五层厨房置物架", "openRack"],
+    ["washing_machine", "洗烘一体机", "washer"],
+  ])
+    assert.equal(whiteFurnitureKey({ kind, name }), expected);
+  const basin = {
+    kind: "sink",
+    name: "小洗手盆",
+    elevation: 0.69,
+    height: 0.16,
+  };
+  assert.equal(whiteFurnitureKey(basin), "wallBasin");
+  assert.equal(whiteFurnitureKey(basin, false, true), "basin");
+});
+
 test("素材库逐款提供白模预览图，包括没有对应零售款的模板", () => {
   const dir = new URL("../../assets/white-model/thumbnails/", import.meta.url);
   const names = Object.keys(whiteFurnitureCatalog)

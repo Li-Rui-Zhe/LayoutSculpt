@@ -1,6 +1,6 @@
 .floorplan-examples {
-  margin: 18px 0 22px;
-  padding: 16px;
+  margin: 12px 0 16px;
+  padding: 12px;
   border: 1px solid #dce5df;
   border-radius: 14px;
   background: #f8faf8;
@@ -15,8 +15,8 @@
   font-size: 12px;
 }
 .floorplan-examples header span {
-  color: #7c8982;
-  font-size: 10px;
+  color: var(--studio-muted);
+  font-size: 11px;
 }
 .floorplan-example-grid {
   display: grid;
@@ -30,7 +30,9 @@
 .floorplan-example-image {
   position: relative;
   overflow: hidden;
+  width: 100%;
   aspect-ratio: 1.4;
+  max-height: 140px;
   border: 1px solid #e0e6e1;
   border-radius: 8px;
   background: #fff;
@@ -75,8 +77,8 @@
 .floorplan-example figcaption small {
   display: block;
   margin-top: 4px;
-  color: #7b817c;
-  font-size: 10px;
+  color: var(--studio-muted);
+  font-size: 11px;
   line-height: 1.5;
 }
 .floorplan-examples > p {
@@ -113,7 +115,7 @@
   color: #68766e;
 }
 .input-rejected small {
-  color: #7b817c;
+  color: var(--studio-muted);
 }
 @media (max-width: 600px) {
   .floorplan-example-grid {

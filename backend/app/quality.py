@@ -6,7 +6,7 @@ from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import unary_union
 
 from .architecture import structure_issues
-from .furnishing_quality import functional_gaps
+from .furnishing_quality import functional_gaps, supports_device
 from .placement_geometry import walls_at_height
 from .schemas import LightFixture, validate_furnishing
 from .shower_layout import SHOWER_KINDS, entrance
@@ -97,8 +97,16 @@ def furnishing_issues(plan, layout):
     issues = []
     solids, doors = solid_walls(layout), door_clearances(layout, with_height=True)
     footprints = [footprint(item) for item in plan.items]
+    wall_spans = {}
     for i, (item, shape) in enumerate(zip(plan.items, footprints)):
         label = item.name or f"{item.room_id}/{item.kind}"
+        if item.placement_surface == "countertop" and not any(
+            abs(other.elevation + other.height - item.elevation) < 0.02
+            and supports_device(other, item, footprints[j], shape)
+            for j, other in enumerate(plan.items)
+            if j != i
+        ):
+            issues.append(f"{label} 缺少可用台面支撑，请检查位置和离地高度")
         issues.extend(shower_issues(item, layout))
         if item.kind in SHOWER_KINDS:
             access = entrance(item)
@@ -110,15 +118,12 @@ def furnishing_issues(plan, layout):
                 for j, (other, other_shape) in enumerate(zip(plan.items, footprints))
             ):
                 issues.append(f"{label} 入口受阻，请在正面留出至少 0.55 米通行空间")
-        if (
-            item.kind != "rug"
-            and shape.intersection(
-                walls_at_height(layout, item.elevation, item.elevation + item.height)
-            ).area
-            > 1e-6
-        ):
-            issues.append(f"{label} 与实体墙体相交，请移动到室内净空区域")
         if item.kind != "rug":
+            span = (item.elevation, item.elevation + item.height)
+            if span not in wall_spans:
+                wall_spans[span] = walls_at_height(layout, *span)
+            if shape.intersection(wall_spans[span]).area > 1e-6:
+                issues.append(f"{label} 与实体墙体相交，请移动到室内净空区域")
             for wall_id, door, bottom, top in doors:
                 if (
                     min(item.elevation + item.height, top)
@@ -146,12 +151,16 @@ def furnishing_issues(plan, layout):
             )
             if overlap > max(0.012, min(shape.area, other_shape.area) * allowed):
                 issues.append(f"{label} 与 {other.name or other.kind} 重叠，请调整位置")
-        if item.kind == "bed" and (
-            item.width < 0.85 or item.depth < 1.8
-        ):
-            issues.append(
-                f"{label} 尺寸不符合床的基本使用要求（宽 ≥ 0.85、长 ≥ 1.8 米）"
-            )
+        if item.kind == "bed":
+            # 明确标注的儿童短床和带护栏的婴儿床按各自尺度检查。
+            if item.white_template == "crib" or "婴儿床" in item.name:
+                if item.width < 0.55 or item.depth < 0.9:
+                    issues.append(f"{label} 婴儿床尺寸偏小，请核对原图比例")
+            elif "儿童短床" in item.name or "儿童床" in item.name:
+                if item.width < 0.7 or item.depth < 1.4:
+                    issues.append(f"{label} 儿童床尺寸偏小，请核对原图比例")
+            elif item.width < 0.85 or item.depth < 1.8:
+                issues.append(f"{label} 尺寸不符合床的基本使用要求（宽 ≥ 0.85、长 ≥ 1.8 米）")
         if item.kind == "chair" and not 0.65 <= item.height <= 1.2:
             issues.append(f"{label} 高度不合理，请使用正常座椅尺寸")
     return list(dict.fromkeys(issues))
@@ -174,15 +183,12 @@ def prepare_generated_furnishing(plan, layout, *, assets=None, fixed_items=(), p
     affected item with a visible note, rather than failing the entire house.
     """
     from .furnishing_quality import (
-        attach_countertop_items,
         mounted_on_wall,
         normalize_catalog_sizes,
     )
 
     assets = assets or {}
     result = normalize_catalog_sizes(plan, assets)
-    # 补充阶段以已通过检查的家具作为不可移动障碍物。
-    attach_countertop_items(result, assets, fixed_items)
     for item in result.items:
         item.panorama_asset = None
         item.size_reference = None  # AI 生成不等于用户核实过商品尺寸。
@@ -192,6 +198,7 @@ def prepare_generated_furnishing(plan, layout, *, assets=None, fixed_items=(), p
         for key, room in rooms.items()
     }
     solids, doors = solid_walls(layout), door_clearances(layout, with_height=True)
+    # 补充阶段以已通过检查的家具作为不可移动障碍物。
     accepted = [(item, footprint(item)) for item in fixed_items]
     fitted = {}
     notes = []
@@ -199,15 +206,19 @@ def prepare_generated_furnishing(plan, layout, *, assets=None, fixed_items=(), p
 
     def usable(item):
         shape = footprint(item)
-        surface = assets.get(item.asset_id, {}).get("placement_surface")
+        surface = item.placement_surface
         if surface == "wall" and not mounted_on_wall(item, layout):
             return False
-        if surface == "countertop" and not any(
-            abs(other.elevation + other.height - item.elevation) < .02
-            and other.kind in {"desk", "table", "counter", "tv_console", "cabinet"}
-            and other_shape.buffer(.015).covers(shape) for other, other_shape in accepted
-        ):
-            return False
+        if surface == "countertop":
+            # 桌柜避让门窗后，以实际落位的台面校准本次候选设备。
+            heights = [
+                other.elevation + other.height
+                for other, other_shape in accepted
+                if supports_device(other, item, other_shape, shape)
+            ]
+            if not heights:
+                return False
+            item.elevation = round(min(heights, key=lambda h: abs(h - item.elevation)), 6)
         if shower_issues(item, layout):
             return False
         if (
@@ -255,15 +266,23 @@ def prepare_generated_furnishing(plan, layout, *, assets=None, fixed_items=(), p
     # Preserve major furniture before trying to place chairs and decorations.
     priority = {kind: index for index, kind in enumerate([
         "counter", "bed", "sofa", "cabinet", "shower", "shower_walk_in", "shower_open", "bathtub", "toilet",
-        "sink", "refrigerator", "table", "desk", "chair", "plant", "rug",
+        "sink", "refrigerator", "table", "desk", "armchair", "chair",
     ])}
+    def placement_priority(pair):
+        item = pair[1]
+        if item.kind in {"plant", "rug"}:
+            return len(priority) + 2
+        if item.placement_surface == "countertop" or item.kind == "model":
+            return len(priority) + 1
+        return priority.get(item.kind, len(priority))
+
     offsets = [(0, 0)]
     for distance in (0.025, 0.05, 0.1, 0.15, 0.2, 0.25):
         offsets.extend((dx * distance, dy * distance)
                        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
         offsets.extend((dx * distance / math.sqrt(2), dy * distance / math.sqrt(2))
                        for dx, dy in ((1, 1), (1, -1), (-1, 1), (-1, -1)))
-    for index, original in sorted(enumerate(result.items), key=lambda pair: priority.get(pair[1].kind, 14)):
+    for index, original in sorted(enumerate(result.items), key=placement_priority):
         item = original.model_copy(deep=True)
         label = item.name or item.kind
         if not preserve_rooms and (item.room_id not in rooms or not shapes[item.room_id].covers(Point(item.x, item.y))):
@@ -272,10 +291,15 @@ def prepare_generated_furnishing(plan, layout, *, assets=None, fixed_items=(), p
                 item.room_id = room_id
                 notes.append(f"已将{label}归属到{rooms[room_id].name}，保留原位置")
         placed = None
-        for scale in ((1,) if item.asset_id else (1, 0.95, 0.9)):
+        scales = (1,) if item.asset_id or item.kind == "model" else (1, 0.95, 0.9)
+        for scale in scales:
             if min(item.width * scale, item.depth * scale) < 0.1:
                 continue
-            if item.kind in SHOWER_KINDS or assets.get(item.asset_id, {}).get("placement_surface") == "wall":
+            if item.kind == "bed" and scale < 1 and (
+                item.width * scale < .85 or item.depth * scale < 1.8
+            ):
+                continue
+            if item.kind in SHOWER_KINDS or item.placement_surface == "wall":
                 angles = (0, 90, -90, 180)
             elif item.kind == "bed":
                 angles = (0, 90, -90)
@@ -300,7 +324,7 @@ def prepare_generated_furnishing(plan, layout, *, assets=None, fixed_items=(), p
             if placed.model_dump() != item.model_dump():
                 notes.append(f"已微调{label}的位置、尺寸或朝向，避让墙体、门窗及相邻家具（平移不超过 0.25 米，缩小不超过 10%）")
         else:
-            reason = "局部空间不足或缺少合适的安装支撑 / 入口" if item.kind in SHOWER_KINDS or assets.get(item.asset_id, {}).get("placement_surface") in {"wall", "countertop"} else "局部空间不足"
+            reason = "局部空间不足或缺少合适的安装支撑 / 入口" if item.kind in SHOWER_KINDS or item.placement_surface in {"wall", "countertop"} else "局部空间不足"
             notes.append(f"暂未放置{label}：{reason}，已保留完整户型，可在人工设计中补充")
     result.items = [fitted[index] for index in sorted(fitted)]
     validate_furnishing(result, layout)
@@ -365,6 +389,8 @@ def finish_design(layout, plan, *, automatic=True, requirements=""):
                 else (0, -math.copysign(1, ly))
             )
             angle = math.degrees(math.atan2(-(fx * c - fy * s), fx * s + fy * c))
+            if table.white_template == "roundTable":
+                angle = math.degrees(math.atan2(dx, -dy))
             candidate = chair.model_copy(update={"rotation": round(angle, 2)})
             room = next(r for r in layout.rooms if r.id == chair.room_id)
             if (

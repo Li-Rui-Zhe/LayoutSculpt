@@ -137,8 +137,8 @@
   color: var(--hover-on-light);
 }
 .result-first .new-task-page .upload-plan-art {
-  width: 210px;
-  height: 122px;
+  height: clamp(88px, 13vh, 122px);
+  width: auto;
   flex-shrink: 0;
   filter: drop-shadow(0 5px 8px #314d3b0c);
 }
@@ -166,7 +166,7 @@
 .result-first .new-task-page .upload-drop small {
   font-size: 11px;
   margin: 3px 0 0;
-  color: #7c8c7f;
+  color: var(--studio-muted);
 }
 .result-first .new-task-page .upload-drop.has-image {
   background: #f2f4ee;
@@ -184,7 +184,7 @@
   line-height: 1.6;
   margin: 10px 0 18px;
   gap: 8px;
-  color: #77857a;
+  color: var(--studio-muted);
 }
 .result-first .new-task-page .file-caption button {
   font-size: 13px;
@@ -599,9 +599,10 @@
 }
 .result-first .new-task-page .generation-footer .primary-button:disabled {
   opacity: 1;
-  color: #f9fbf8;
-  background: #94a999;
-  border-color: #94a999;
+  color: #51665b;
+  background: #e5ede8;
+  border-color: #e5ede8;
+  box-shadow: none;
   cursor: not-allowed;
 }
 .result-first .new-task-page .form-error {

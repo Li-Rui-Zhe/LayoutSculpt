@@ -90,6 +90,7 @@ try {
         buffer: image,
       },
       collaboration: "false",
+      review_mode: "manual",
       name: "换款隔离验收",
     },
   });
@@ -109,7 +110,7 @@ try {
     (id) => localStorage.setItem("habitat-job", id),
     job.id,
   );
-  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await page.goto(`/?project=${job.id}&tab=design`, { waitUntil: "domcontentloaded" });
   await page
     .getByRole("button", { name: "已核对，继续生成", exact: true })
     .click();
@@ -214,7 +215,7 @@ try {
       r.request().method() === "POST",
   );
   await page
-    .getByRole("button", { name: "保存并生成三维", exact: true })
+    .getByRole("button", { name: "更新并预览", exact: true })
     .click();
   const saved = await saveResponse;
   expect(saved.status()).toBe(201);

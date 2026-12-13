@@ -81,6 +81,8 @@ export default function DiyStudio({
   useLabel = "放入当前户型",
 }) {
   const formId = useId();
+  const promptInput = useRef(null);
+  const workbench = useRef(null);
   const linkedPart = useRef(readContext("part"));
   const [referenceId, setReferenceId] = useState(null);
   const [referenceVersion, setReferenceVersion] = useState(0);
@@ -683,6 +685,7 @@ export default function DiyStudio({
       commit(next);
       setPartId(next.parts[0].id);
       setRequestExpanded(false);
+      requestAnimationFrame(() => workbench.current?.scrollIntoView({ block: "nearest" }));
     });
   return (
     <section
@@ -692,9 +695,7 @@ export default function DiyStudio({
     >
       <header className="diy-page-heading">
         <div>
-          <span className="creative-eyebrow">FURNITURE STUDIO</span>
           <h1>家具 DIY</h1>
-          <p>让生活里的灵感，成为家中的一件家具。</p>
         </div>
         <button
           className="secondary-button"
@@ -702,7 +703,7 @@ export default function DiyStudio({
           onClick={() => (onUse ? guard(onClose, "舍弃修改并返回") : onClose())}
         >
           <ArrowLeft size={15} />
-          {onUse ? "返回人工设计" : "返回工作台"}
+          {onUse && closeAfterUse ? "返回人工设计" : "返回工作台"}
         </button>
       </header>
       <div
@@ -771,6 +772,7 @@ export default function DiyStudio({
                   {design ? "告诉 AI 还想怎么改" : "想做什么家具或构件？"}
                 </label>
                 <textarea
+                  ref={promptInput}
                   id={`${formId}-prompt`}
                   aria-label={
                     design ? "告诉 AI 还想怎么改" : "描述想设计的家具"
@@ -993,7 +995,7 @@ export default function DiyStudio({
               ))}
             </details>{" "}
           </aside>
-          <section className="diy-workbench">
+          <section ref={workbench} className="diy-workbench">
             <div className="diy-canvas-heading">
               <span>
                 <Box size={16} />
@@ -1078,20 +1080,27 @@ export default function DiyStudio({
                     <Armchair size={42} strokeWidth={1.3} />
                     <Sparkles size={16} />
                   </div>
-                  <span className="creative-eyebrow">MADE BY YOU</span>
-                  <h2>好家具，从一个想法开始</h2>
-                  <p>
-                    在左侧描述理想中的家具，
-                    <br />
-                    或选一个模板，让灵感先有个样子。
-                  </p>
-                  <button
-                    className="secondary-button"
-                    disabled={busy || generating}
-                    onClick={() => startTemplate("cabinet")}
-                  >
-                    试试玄关柜模板 <Plus size={14} />
-                  </button>
+                  <h2>想做一件什么家具？</h2>
+                  <p>描述外形、尺寸和材质，或从模板开始调整。</p>
+                  <div className="diy-start-options">
+                    <button
+                      className="primary-button"
+                      disabled={busy || generating}
+                      onClick={() => {
+                        setRequestExpanded(true);
+                        requestAnimationFrame(() => promptInput.current?.focus());
+                      }}
+                    >
+                      <Sparkles size={15} /> 描述家具
+                    </button>
+                    <button
+                      className="secondary-button"
+                      disabled={busy || generating}
+                      onClick={() => startTemplate("cabinet")}
+                    >
+                      试试玄关柜模板 <Plus size={14} />
+                    </button>
+                  </div>
                 </div>
               }
               assetKey={asset?.id || "draft"}

@@ -42,7 +42,7 @@ export default function ArchitecturePreview({
       );
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.25;
+      renderer.toneMappingExposure = 1.04;
       renderer.domElement.setAttribute("aria-hidden", "true");
       container.append(renderer.domElement);
       const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 60);
@@ -189,8 +189,8 @@ export default function ArchitecturePreview({
         0,
         new THREE.MeshStandardMaterial({ color: "#c4c7bb", roughness: 0.9 }),
       );
-      scene.add(new THREE.HemisphereLight(0xffffff, 0xb2b7a4, 2.6));
-      const light = new THREE.DirectionalLight(0xfff6e8, 3);
+      scene.add(new THREE.HemisphereLight(0xffffff, 0xc5bdae, 1.9));
+      const light = new THREE.DirectionalLight(0xfff6e8, 2.6);
       light.position.set(3, 6, 5);
       scene.add(light);
       const fill = new THREE.DirectionalLight(0xe8f3ff, 1);
@@ -203,12 +203,12 @@ export default function ArchitecturePreview({
         renderer.setSize(w, h);
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
-        const vertical = displayHeight + 0.5,
-          horizontal = width + 0.65;
+        const vertical = displayHeight + 0.32,
+          horizontal = width + 0.46;
         const distance =
           (Math.max(vertical, horizontal / camera.aspect) /
             (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)))) *
-          1.35;
+          1.24;
         camera.position
           .copy(target)
           .add(
@@ -262,7 +262,7 @@ export default function ArchitecturePreview({
                 solid.map = loaded;
               } else {
                 solid.normalMap = loaded;
-                solid.normalScale.setScalar(profile.normalStrength || 0.2);
+                solid.normalScale.setScalar(profile.normalStrength ?? 0.2);
               }
               solid.needsUpdate = true;
               draw();

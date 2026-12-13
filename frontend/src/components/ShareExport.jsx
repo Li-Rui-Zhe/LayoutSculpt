@@ -100,7 +100,6 @@ export default function ShareExport({ job, viewer, rooms, roomId, onClose }) {
   };
   return (
     <Modal title="导出家庭方案册" className="workspace-help" onClose={onClose}>
-      <h2>把设计带给家人看</h2>
       <p>
         包含全屋效果、各空间视图、平面尺寸和家具清单。保存为一个 HTML
         文件，无需安装工作台，双击即可打开，也可打印为 PDF。

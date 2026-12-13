@@ -41,6 +41,19 @@ function screen({ block }, x, base, z, width, height, depth) {
 export function roomFurniture(key, s, w, d, h) {
   const { block, oval, cushion, legs, bar } = s;
   switch (key) {
+    case "ovalTable":
+      oval(0, 0.94, 0, 1, 0.06, 1);
+      for (const x of [-0.24, 0.24]) {
+        oval(x, 0, 0, 0.26, 0.04, 0.52);
+        oval(x, 0.04, 0, 0.19, 0.9, 0.38);
+      }
+      break;
+    case "openRack":
+      for (const x of [-0.475, 0.475])
+        for (const z of [-0.46, 0.46]) block(x, 0, z, 0.05, 1, 0.08);
+      for (let row = 0; row < 5; row++)
+        block(0, 0.045 + row * 0.23, 0, 0.94, 0.025, 0.98);
+      break;
     case "daybed":
       legs(0.26);
       block(0, 0.23, 0, 1, 0.19, 1, 0.035);
@@ -180,7 +193,8 @@ export function roomFurniture(key, s, w, d, h) {
       break;
     case "nightstand":
     case "drawers":
-      cupboard(s, 1, key === "nightstand" ? 2 : 5);
+      if (key === "drawers" && w > h * 1.4) cupboard(s, 2, 3);
+      else cupboard(s, 1, key === "nightstand" ? 2 : 5);
       break;
     case "bookshelf":
     case "toyStorage":

@@ -1,10 +1,10 @@
 import TaskProgress from "./TaskProgress.jsx";
 import VersionCompare from "./VersionCompare.jsx";
 import Modal from "./Modal.jsx";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Search,
-  LayoutGrid,
+  X,
   Box,
   Check,
   ChevronRight,
@@ -48,6 +48,7 @@ export default function TaskRail({
   projects,
   creating,
   open,
+  onClose,
   onSelect,
   sampleActive,
   onOpenSample,
@@ -61,6 +62,10 @@ export default function TaskRail({
   const [query, setQuery] = useState("");
   const [mode, setMode] = useState("all");
   const [filter, setFilter] = useState("all");
+  const closeButton = useRef(null);
+  useEffect(() => {
+    if (open) closeButton.current?.focus({ preventScroll: true });
+  }, [open]);
   const matchingType = projects.jobs.filter(
     (job) =>
       (groupId === "all" || job.projectId === groupId) &&
@@ -85,7 +90,7 @@ export default function TaskRail({
           : filter === "done" && j.status === "succeeded")) &&
       `${j.name} ${j.result?.title || ""} ${j.id} ${modeLabels[taskMode(j)]}`
         .toLowerCase()
-        .includes(query.toLowerCase()),
+        .includes(query.trim().toLowerCase()),
   );
   return (
     <aside
@@ -112,7 +117,7 @@ export default function TaskRail({
       )}
       <div className="rail-top">
         <div className="rail-title">
-          <LayoutGrid size={17} />
+          <FolderOpen size={18} aria-hidden="true" />
           <h2>我的方案</h2>
           <span>
             {projects.jobs
@@ -120,6 +125,9 @@ export default function TaskRail({
               .length.toString()
               .padStart(2, "0")}
           </span>
+          <button ref={closeButton} type="button" onClick={onClose} aria-label="关闭我的方案">
+            <X size={18} aria-hidden="true" />
+          </button>
         </div>
         <div className="task-mode-tabs" role="group" aria-label="生成类型">
           {Object.entries({ all: "全部", ...modeLabels }).map(([id, label]) => (

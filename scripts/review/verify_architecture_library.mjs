@@ -521,10 +521,11 @@ assert verify_export(doc,folder/'model.glb')['geometry_verified']
   await page
     .getByRole("button", { name: "浏览灯具素材库", exact: true })
     .click();
-  await page
-    .getByLabel("灯具素材列表")
-    .getByRole("button", { name: /陶瓷床头台灯/ })
-    .click();
+  const lightSearch = page.getByLabel("搜索灯具");
+  await lightSearch.fill("无此灯具");
+  await expect(page.locator(".lighting-inspector")).toBeHidden();
+  await lightSearch.fill("台灯");
+  await expect(page.locator(".lighting-inspector h2")).toHaveText("陶瓷床头台灯");
   await page.getByRole("button", { name: "在三维中放置", exact: true }).click();
   await expect(scene).toBeVisible();
   await placeScene(lightBar);
@@ -537,7 +538,7 @@ assert verify_export(doc,folder/'model.glb')['geometry_verified']
     "灯具素材库六款模型可浏览，平面放置落地灯并调整亮度、三维放置台灯、真实模型同步通过",
   );
   await page
-    .getByRole("button", { name: "保存并生成三维", exact: true })
+    .getByRole("button", { name: "生成最新三维效果", exact: true })
     .click();
   await expect.poll(() => saves.length).toBe(1);
   expect(saves[0].layout.lights).toHaveLength(2);
@@ -573,7 +574,10 @@ assert verify_export(doc,folder/'model.glb')['geometry_verified']
   await page.goto(`${base}/?project=sample&assetType=architecture#library`);
   await expect(page.getByText(/现在可以先浏览、旋转和调整样板/)).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByLabel("搜索建筑构件").fill("无此构件");
+  await expect(page.locator(".architecture-inspector")).toBeHidden();
   await page.getByLabel("搜索建筑构件").fill("封窗");
+  await expect(page.locator(".architecture-inspector h2")).toHaveText("阳台封窗玻璃");
   await expect(page.getByLabel("建筑构件列表").getByRole("button")).toHaveCount(
     1,
   );

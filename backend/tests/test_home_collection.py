@@ -1,17 +1,17 @@
 """验证官方家庭系列的索引、真实模型和放置后具体变体保留。"""
 
+import asyncio
 import hashlib
 import json
-import asyncio
 
-import pytest
 import numpy as np
+import pytest
 from fastapi.testclient import TestClient
 
 from backend.app.config import Settings
 from backend.app.glb_builder import Builder
-from backend.app.library_models import load_glb
 from backend.app.library import LibraryService
+from backend.app.library_models import load_glb
 from backend.app.schemas import Furniture, Layout
 from backend.tests.test_workflow import FakeCodex, app_for, layout_data
 
@@ -51,6 +51,30 @@ def test_sofa_feet_touch_their_actual_bases(key):
         ), (key, top)
 
 
+@pytest.mark.parametrize(
+    "key",
+    ["table_gateleg", "laundry_tower", "utility_sink", "pantry", "bath_tall", "towel_rail"],
+)
+def test_attached_parts_have_no_visible_air_gap(key):
+    scene = load_glb((CATALOG.parent / "glb" / f"{key}.glb").read_bytes())
+    bounds = {}
+    for node in scene.graph.nodes_geometry:
+        transform, name = scene.graph[node]
+        mesh = scene.geometry[name].copy()
+        mesh.apply_transform(transform)
+        bounds[node] = mesh.bounds
+
+    # 只检查单体家具，允许 2 毫米的装配公差。成套桌几、电脑配件可独立放置。
+    connected = [bounds.pop(next(iter(bounds)))]
+    while connected:
+        lower, upper = connected.pop()
+        for node, (start, end) in list(bounds.items()):
+            gap = np.maximum(start - upper, lower - end)
+            if gap.max() <= 0.002:
+                connected.append(bounds.pop(node))
+    assert not bounds, f"{key} 存在脱离主体的部件组 {list(bounds)}"
+
+
 def test_daybed_has_a_continuous_unobstructed_lounging_surface():
     scene = load_glb((CATALOG.parent / "glb" / "sofa_daybed.glb").read_bytes())
     mattress, frame = [], []
@@ -76,7 +100,7 @@ def test_daybed_has_a_continuous_unobstructed_lounging_surface():
 
 def test_catalog_categories_variants_and_files_are_consistent():
     entries = json.loads(CATALOG.read_text(encoding="utf-8"))["items"]
-    from tools.home_collection import SPECS, LEGACY
+    from tools.home_collection import LEGACY, SPECS
     from tools.household_essentials import SPECS as ESSENTIALS
     external = json.loads((CATALOG.parent / "external-sources.json").read_text("utf-8"))["items"]
     required = {spec[0] for spec in SPECS} | set(LEGACY) | {item["key"] for item in external}
@@ -84,9 +108,9 @@ def test_catalog_categories_variants_and_files_are_consistent():
     assert {spec[0] for spec in ESSENTIALS} <= required
     assert len({e["id"] for e in entries}) == len(entries)
     assert len({e["kind"] for e in entries}) == len(entries)
-    assert {e["category"] for e in entries} == set(
-        "客厅 卧室 餐厅 书房 儿童房 玄关 厨房 卫浴 阳台 装饰".split()
-    )
+    assert {e["category"] for e in entries} == {
+        "客厅", "卧室", "餐厅", "书房", "儿童房", "玄关", "厨房", "卫浴", "阳台", "装饰"
+    }
     assert {
         "sofa_chaise_left",
         "sofa_chaise_right",
@@ -183,6 +207,10 @@ def test_hanging_racks_have_high_full_width_rails(key, rail_count):
         ("desktop_computer", 0.75),
         ("laptop", 0.75),
         ("sofa_daybed", 0),
+        ("bed_storage", 0),
+        ("sofa_recliner", 0),
+        ("counter_sink", 0),
+        ("chair_windsor", 0),
     ],
 )
 def test_asset_download_placement_and_real_rebuild(tmp_path, key, elevation):

@@ -90,18 +90,7 @@ export default function InteriorImageGallery({
   }
   return (
     <div className="interior-gallery">
-      <header className="interior-gallery-heading">
-        <div>
-          <span className="interior-image-eyebrow">留住每一种可能</span>
-          <h2>我的效果图</h2>
-          <p>按项目找到图片，也可以沿用一个镜头，试试新的氛围。</p>
-        </div>
-        <button className="secondary-button" onClick={onCompose}>
-          <ImagePlus size={15} />
-          继续创作
-        </button>
-      </header>
-      <div className="interior-gallery-filters">
+      <div className="interior-gallery-filters" hidden={!items.length}>
         <label className="interior-search">
           <Search size={16} />
           <input

@@ -4,8 +4,11 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { frameBounds } from "./viewFraming.js";
 import ContextRecovery from "./ContextRecovery.jsx";
 
-export default function WhiteModelOverview({ project }) {
+export default function WhiteModelOverview({ project, onRoomChange }) {
   const host = useRef(null);
+  const pickRoom = useRef(null);
+  const press = useRef(null);
+  const [hovered, setHovered] = useState("");
   const resetView = useRef(null);
   const redraw = useRef(null);
   const [error, setError] = useState("");
@@ -21,8 +24,11 @@ export default function WhiteModelOverview({ project }) {
     }
     const { scene, model, bounds, dispose } = project.createOverviewScene();
     scene.background = new THREE.Color("#dae0dc");
+    const floors = [];
     model.traverse((mesh) => {
       if (mesh.userData.structure_kind === "ceiling") mesh.visible = false;
+      if (mesh.isMesh && mesh.visible && mesh.userData.structure_kind === "room")
+        floors.push(mesh);
     });
     const center = bounds.getCenter(new THREE.Vector3());
     const size = bounds.getSize(new THREE.Vector3());
@@ -44,6 +50,16 @@ export default function WhiteModelOverview({ project }) {
     renderer.shadowMap.needsUpdate = true;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     const canvas = renderer.domElement;
+    const ray = new THREE.Raycaster();
+    pickRoom.current = (event) => {
+      const rect = canvas.getBoundingClientRect();
+      ray.setFromCamera({
+        x: ((event.clientX - rect.left) / rect.width) * 2 - 1,
+        y: 1 - ((event.clientY - rect.top) / rect.height) * 2,
+      }, camera);
+      const hit = ray.intersectObjects(floors, false)[0];
+      return hit && project.rooms.find((room) => room.id === hit.object.userData.room_id);
+    };
     canvas.setAttribute("aria-label", "整屋白模，可拖动旋转和缩放");
     container.appendChild(canvas);
     const controls = new OrbitControls(camera, canvas);
@@ -91,6 +107,7 @@ export default function WhiteModelOverview({ project }) {
       observer.disconnect();
       controls.dispose();
       resetView.current = null;
+      pickRoom.current = null;
       redraw.current = null;
       ground.geometry.dispose();
       ground.material.dispose();
@@ -101,9 +118,37 @@ export default function WhiteModelOverview({ project }) {
     };
   }, [project]);
 
+  function pointerMove(event) {
+    if (!onRoomChange) return;
+    if (press.current && Math.hypot(event.clientX - press.current.x, event.clientY - press.current.y) > 5)
+      press.current = null;
+    if (event.buttons || event.pointerType === "touch") return;
+    setHovered(pickRoom.current?.(event)?.name || "");
+  }
+
+  function pointerUp(event) {
+    const start = press.current;
+    press.current = null;
+    if (start?.id !== event.pointerId || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 5) return;
+    const room = pickRoom.current?.(event);
+    if (room) onRoomChange?.(room.id);
+  }
+
   return (
     <div className="roam-panorama" role="region" aria-label="整屋白模俯视">
-      <div className="roam-canvas" ref={host} />
+      <div className="roam-canvas" ref={host} data-room-hover={!!hovered}
+        onPointerDown={(event) => {
+          setHovered("");
+          press.current = onRoomChange && event.isPrimary && event.button === 0
+            ? { id: event.pointerId, x: event.clientX, y: event.clientY }
+            : null;
+        }}
+        onPointerMove={pointerMove}
+        onPointerUp={pointerUp}
+        onPointerCancel={() => { press.current = null; }}
+        onPointerLeave={() => setHovered("")}
+      />
+      {hovered && <span className="roam-room-hint">点击进入 · {hovered}</span>}
       {error ? (
         <p role="alert" className="roam-view-message">
           {error}

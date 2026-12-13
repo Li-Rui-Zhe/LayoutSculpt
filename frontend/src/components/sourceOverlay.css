@@ -27,6 +27,43 @@
   border-color: #63865e;
   color: #315b37;
 }
+.source-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.source-toolbar .review-view-tabs {
+  margin: 0;
+  padding: 3px;
+  gap: 2px;
+  border-radius: 9px;
+  background: var(--studio-paper);
+}
+.source-toolbar .review-view-tabs button {
+  border: 0;
+  padding: 8px 12px;
+  color: var(--studio-muted);
+  background: transparent;
+}
+.source-toolbar .review-view-tabs button[aria-pressed="true"] {
+  color: var(--studio-green);
+  background: #fff;
+  box-shadow: var(--studio-shadow);
+}
+.source-toolbar + .source-overlay {
+  margin: 0;
+}
+@media (max-width: 520px) {
+  .source-toolbar > * {
+    flex: 1 0 100%;
+  }
+  .source-toolbar .review-view-tabs button {
+    flex: 1;
+  }
+}
 .source-overlay > header {
   display: flex;
   justify-content: space-between;

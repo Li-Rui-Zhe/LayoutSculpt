@@ -383,10 +383,6 @@
 .surface-workflow-bar .surface-creation-modes {
   margin: 0;
 }
-.surface-workflow-bar > span {
-  font-size: 12px;
-  color: #7a877d;
-}
 .surface-generate-button {
   width: 100%;
   margin-bottom: 10px;
@@ -430,8 +426,13 @@
   background: #f7f8f2;
 }
 .surface-preview-empty > span {
-  font-size: 36px;
-  color: #9cab89;
+  display: grid;
+  place-items: center;
+  width: 62px;
+  height: 62px;
+  border-radius: 18px;
+  background: var(--studio-soft);
+  color: var(--studio-green);
   margin-bottom: 20px;
 }
 .surface-preview-empty h2 {
@@ -529,6 +530,32 @@
 @media (max-width: 680px) {
   .surface-studio header {
     flex-direction: column;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .surface-save-actions {
+    width: 100%;
+    justify-content: space-between;
+    gap: 4px;
+    font-size: 12px;
+  }
+  .studio-shell .surface-save-actions .primary-button {
+    padding-inline: 8px;
+    font-size: 12px;
+  }
+  .surface-workflow-bar .surface-creation-modes {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .surface-creation-modes button {
+    padding-inline: 2px;
+    font-size: 12px;
+    min-height: 38px;
+  }
+  .surface-studio-layout {
+    align-items: stretch;
   }
 }
 .surface-parametric-note {
@@ -547,7 +574,8 @@
   color: #52645b;
   line-height: 1.65;
 }
-.surface-apply-dialog > label {
+.surface-apply-dialog > label,
+.surface-apply-dialog > .project-target-picker {
   display: grid;
   gap: 8px;
   margin: 18px 0;

@@ -6,6 +6,7 @@ import {
   ExternalLink,
   RefreshCw,
   AlertCircle,
+  X,
 } from "lucide-react";
 import { api } from "../api.js";
 import CodexInstall from "./CodexInstall.jsx";
@@ -262,7 +263,7 @@ export default function CodexRuntime({
           <AlertCircle size={15} />
           {error}
           <button aria-label="关闭 Codex 提示" onClick={() => setError("")}>
-            ×
+            <X size={16} aria-hidden="true" />
           </button>
         </p>
       )}

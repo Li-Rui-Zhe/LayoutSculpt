@@ -5,16 +5,16 @@ import { lazy, useEffect, useRef, useState } from "react";
 import {
   Boxes,
   Plus,
-  PanelLeftClose,
-  PanelLeftOpen,
+  FolderOpen,
+  Ellipsis,
   Box,
-  Sparkles,
-  ImagePlus,
+  PencilRuler,
+  Images,
   Armchair,
   Layers,
   Grid2X2,
   Scan,
-  PlugZap,
+  Cable,
   Compass,
   CircleHelp,
 } from "lucide-react";
@@ -45,9 +45,9 @@ import {
 } from "./hooks/urlContext.js";
 
 const surfaceTitles = {
-  diy: "DIY 设计 · 家具与墙地面",
+  diy: "DIY 创作",
   effects: "效果图 · 三维取景",
-  library: "素材库 · 模型与材质",
+  library: "素材库",
   ai: "AI 接入 · 模型与连接",
   roam: "真实漫游 · 实验",
 };
@@ -109,30 +109,36 @@ export default function App() {
   });
   useEffect(() => {
     try {
-      if (roamBrief && surface === "workspace")
+      if (roamBrief)
         sessionStorage.setItem("roam-layout-brief", JSON.stringify(roamBrief));
       else sessionStorage.removeItem("roam-layout-brief");
     } catch {
       // 同一页面往返仍可使用内存中的风格与窗景。
     }
-  }, [roamBrief, surface]);
+  }, [roamBrief]);
   const navigate = (next, { reviewId = null, layoutId = null } = {}) => {
+    // 先创建目标页的历史记录，避免改写上一页的漫游编辑入口。
+    location.hash = next;
     writeContext({ roamReview: reviewId, roamEdit: layoutId });
-    setRoamBrief(null);
+    if (surface === "roam") setRoamBrief(null);
     setSurface(next);
     setRailOpen(false);
     if (next === "diy") setDiyVisited(true);
-    location.hash = next;
   };
   useEffect(() => {
     const change = () => {
       const next = surfaceFromHash();
+      setMoreOpen(false);
       setSurface(next);
       setRailOpen(false);
       if (next === "diy") setDiyVisited(true);
     };
     window.addEventListener("hashchange", change);
-    return () => window.removeEventListener("hashchange", change);
+    window.addEventListener("popstate", change);
+    return () => {
+      window.removeEventListener("hashchange", change);
+      window.removeEventListener("popstate", change);
+    };
   }, []);
   const creation = creationRoute.exec(surface);
   const creating = !!creation;
@@ -155,6 +161,31 @@ export default function App() {
   // The newly mounted form reads this file once during draft restoration.
   useEffect(() => setModeSwitchFile(null), [surface]);
   const [railOpen, setRailOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreToggle = useRef(null);
+  const extraLinks = useRef(null);
+  useEffect(() => {
+    if (!moreOpen) return;
+    function dismiss(event) {
+      if (extraLinks.current?.contains(event.target) || moreToggle.current?.contains(event.target)) return;
+      setMoreOpen(false);
+    }
+    function escape(event) {
+      if (event.key === "Escape" && !document.querySelector("dialog[open]")) {
+        event.preventDefault();
+        setMoreOpen(false);
+        moreToggle.current?.focus();
+      }
+    }
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("focusin", dismiss);
+    document.addEventListener("keydown", escape, true);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("focusin", dismiss);
+      document.removeEventListener("keydown", escape, true);
+    };
+  }, [moreOpen]);
   const [headingHost, setHeadingHost] = useState(null);
   const creationHost = useRef(null);
   const taskMenu = useRef(null);
@@ -163,13 +194,14 @@ export default function App() {
   useEffect(() => {
     if (!railOpen) return;
     const close = (event) => {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && !document.querySelector("dialog[open]")) {
+        event.preventDefault();
         setRailOpen(false);
         taskMenu.current?.focus();
       }
     };
-    document.addEventListener("keydown", close);
-    return () => document.removeEventListener("keydown", close);
+    document.addEventListener("keydown", close, true);
+    return () => document.removeEventListener("keydown", close, true);
   }, [railOpen]);
   useEffect(() => {
     if (creating) creationHost.current?.scrollTo({ top: 0 });
@@ -183,9 +215,9 @@ export default function App() {
     readContext("roamEdit") === projects.job.id && projects.job.status === "succeeded";
 
   function openRoamLayout(target, roomId, brief) {
+    navigate("workspace", { layoutId: target.id });
     if (target.id !== projects.selectedId) projects.select(target);
     writeContext({ tab: "edit", editorView: "scene", roamRoom: roomId, roamVersion: null });
-    navigate("workspace", { layoutId: target.id });
     setRoamBrief({ projectId: target.id, ...brief });
   }
 
@@ -200,14 +232,15 @@ export default function App() {
   function returnFromRoamLayout(result, edit) {
     setRoamLayoutPreview(result && edit ? { projectId: result.id, ...edit } : null);
     const room = readContext("roamRoom");
+    navigate("roam");
     if (result) projects.select(result);
     writeContext({ roamRoom: room, roamView: readContext("roamView") === "overview" ? "overview" : "white", roamVersion: null, tab: "design" });
-    navigate("roam");
     if (roamBrief?.projectId === projects.selectedId)
       setRoamBrief({ ...roamBrief, projectId: result?.id || projects.selectedId });
   }
 
   const sampleSelected = projects.selectedId === "sample";
+  const projectAvailable = sampleSelected || !!projects.job;
   const overviewJob = projects.job?.result?.model_url
     ? projects.job
     : projects.jobs.find((job) => job.result?.model_url);
@@ -216,14 +249,38 @@ export default function App() {
     : importedModel
       ? "模型预览"
       : "示例空间";
-  const workspaceLinks = [
+  const mainLinks = [
     ["workspace", Box, workspaceLabel],
     ["roam", Compass, "真实漫游"],
-    ["diy", Sparkles, "DIY 创作"],
-    ["effects", ImagePlus, "效果图"],
-    ["library", Boxes, "素材库"],
-    ["ai", PlugZap, "AI 接入"],
+    ["effects", Images, "效果图"],
   ];
+  const moreLinks = [
+    ["diy", PencilRuler, "DIY 创作"],
+    ["library", Boxes, "素材库"],
+    ["ai", Cable, "AI 接入"],
+  ];
+  const selectedNav = railOpen || (moreOpen && !moreLinks.some(([id]) => id === surface))
+    ? null
+    : surface;
+  const renderLink = ([id, Icon, label]) => (
+    <button
+      key={id}
+      data-surface={id}
+      aria-label={`打开${label}`}
+      className={selectedNav === id ? "active" : ""}
+      aria-current={surface === id ? "page" : undefined}
+      onClick={() => {
+        setMoreOpen(false);
+        navigate(id);
+      }}
+    >
+      <Icon size={21} aria-hidden="true" />
+      <span>{label}</span>
+    </button>
+  );
+  const aiReady = projects.health?.ai?.provider === "deepseek"
+    ? projects.health.ai.deepseek_configured
+    : projects.health?.codex?.connected;
   const sampleActive =
     surface === "workspace" && sampleSelected && !importedModel;
   useEffect(() => {
@@ -297,9 +354,7 @@ export default function App() {
             openSample();
           }}
         >
-          <span className="brand-symbol">
-            <Boxes size={24} />
-          </span>
+          <img className="brand-symbol" src="/favicon.svg" alt="" />
           <strong>
             造个家<span>LayoutSculpt</span>
           </strong>
@@ -310,23 +365,25 @@ export default function App() {
           )}
         </div>
         <div className="header-meta">
-          <span
+          <button
             className={`connection ${projects.health ? "online" : ""}`}
-            title="工作台负责保存任务和生成三维，使用 DeepSeek API 也需要工作台运行。"
+            data-ready={!!aiReady}
+            title="查看 AI 连接与配置"
+            onClick={() => navigate("ai")}
           >
             <i />
             {projects.health
               ? projects.health.ai?.provider === "deepseek"
-                ? projects.health.ai.deepseek_configured
+                ? aiReady
                   ? "工作台在线 · DeepSeek 已配置"
                   : "工作台在线 · DeepSeek 待配置"
-                : projects.health.codex?.connected
+                : aiReady
                   ? "工作台在线 · Codex 已连接"
                   : "工作台在线 · Codex 待连接"
               : projects.error
                 ? "工作台未连接"
                 : "正在连接工作台"}
-          </span>
+          </button>
         </div>
       </header>
       {helpOpen && <WorkspaceHelp onClose={() => setHelpOpen(false)} />}
@@ -412,22 +469,16 @@ export default function App() {
             className={railOpen ? "active" : ""}
             ref={taskMenu}
             aria-label="我的方案"
-            title="我的方案"
             aria-expanded={railOpen}
             aria-controls="task-drawer"
             onClick={() => setRailOpen(!railOpen)}
           >
-            {railOpen ? (
-              <PanelLeftClose size={20} />
-            ) : (
-              <PanelLeftOpen size={20} />
-            )}
+            <FolderOpen size={21} aria-hidden="true" />
             <span>我的方案</span>
           </button>
           <button
             aria-label="新建方案"
-            title="新建方案"
-            className={creating ? "active" : ""}
+            className={creating && selectedNav ? "new-project active" : "new-project"}
             aria-current={creating ? "page" : undefined}
             onClick={() =>
               newFloorPlan(
@@ -437,39 +488,63 @@ export default function App() {
               )
             }
           >
-            <Plus size={20} />
+            <Plus size={22} aria-hidden="true" />
             <span>新建方案</span>
           </button>
           <span className="nav-divider" aria-hidden="true" />
-          {workspaceLinks.map(([id, Icon, label]) => (
-            <button
-              key={id}
-              aria-label={`打开${label}`}
-              title={label}
-              className={surface === id ? "active" : ""}
-              aria-current={surface === id ? "page" : undefined}
-              onClick={() => navigate(id)}
-            >
-              <Icon size={20} aria-hidden="true" />
-              <span>{label}</span>
-            </button>
-          ))}
-          <button aria-label="使用帮助" onClick={() => setHelpOpen(true)}>
-            <CircleHelp size={20} aria-hidden="true" />
-            <span>帮助</span>
+          {mainLinks.map(renderLink)}
+          <button
+            ref={moreToggle}
+            className="nav-more"
+            aria-label="更多导航"
+            aria-expanded={moreOpen}
+            aria-controls="extra-navigation"
+            onClick={() => {
+              setRailOpen(false);
+              setMoreOpen(!moreOpen);
+            }}
+          >
+            <Ellipsis size={21} aria-hidden="true" />
+            <span>更多</span>
           </button>
+          <div
+            id="extra-navigation"
+            className="nav-extra"
+            ref={extraLinks}
+            data-open={moreOpen}
+          >
+            {moreLinks.map(renderLink)}
+            <button
+              aria-label="使用帮助"
+              onClick={() => {
+                setMoreOpen(false);
+                setHelpOpen(true);
+              }}
+            >
+              <CircleHelp size={21} aria-hidden="true" />
+              <span>帮助</span>
+            </button>
+          </div>
         </nav>
         {railOpen && (
           <button
             className="rail-backdrop"
             aria-label="收起任务栏"
-            onClick={() => setRailOpen(false)}
+            tabIndex={-1}
+            onClick={() => {
+              setRailOpen(false);
+              taskMenu.current?.focus();
+            }}
           />
         )}
         <TaskRail
           projects={projects}
           creating={creating}
           open={railOpen}
+          onClose={() => {
+            setRailOpen(false);
+            taskMenu.current?.focus();
+          }}
           onSelect={(job) => {
             const mode = job.options?.creation_mode;
             const openRoam = mode
@@ -481,6 +556,7 @@ export default function App() {
           onOpenSample={openSample}
         />
         <section
+          inert={railOpen}
           className={`factory-workspace ${surface !== "workspace" ? "creation-workspace" : ""}`}
         >
           <InteriorImageWorkspace
@@ -496,7 +572,7 @@ export default function App() {
               <AiConnections />
             </ProgressBoundary>
           )}
-          {surface === "roam" && (
+          {surface === "roam" && projectAvailable && (
             <ProgressBoundary label="正在打开真实漫游…">
               <RealRoam
                 key={projects.selectedId}
@@ -520,7 +596,6 @@ export default function App() {
               <WorkspaceSidebar
                 label="DIY 创作侧栏"
                 className="diy-mode-sidebar"
-                compactToggle="DIY 类型"
               >
                 <nav aria-label="DIY 设计类型">
                   {[
@@ -536,7 +611,7 @@ export default function App() {
                       onClick={() => setDiyMode(id)}
                     >
                       <Icon size={16} aria-hidden="true" />
-                      {title}
+                      <span>{title}</span>
                     </button>
                   ))}
                 </nav>
@@ -754,15 +829,15 @@ export default function App() {
                       ? navigate("roam")
                       : navigate("workspace")
                   }
-                  onCreated={() => {
-                    navigate(creationMode === "roam" ? "roam" : "workspace");
+                  onCreated={(job) => {
+                    select(job, creationMode === "roam" ? "roam" : "workspace");
                     setDraft((value) => value + 1);
                   }}
                 />
               )}
             </div>
           )}
-          {projects.selectedId === "sample" || projects.job ? (
+          {projectAvailable ? (
             <TaskWorkspace
               key={projects.job?.id || "sample"}
               active={!creating && surface === "workspace"}
@@ -830,17 +905,20 @@ export default function App() {
                 );
               }}
             />
-          ) : (
-            <div
-              className="empty-state"
-              hidden={creating || surface !== "workspace"}
-            >
+          ) : (surface === "workspace" || surface === "roam") && (
+            <div className="empty-state" role="status">
               <Boxes size={38} />
-              <h2>{projects.loading ? "正在恢复任务" : "任务暂不可用"}</h2>
-              <p>可以从左侧选择任务，或新建一个设计。</p>
-              <button className="primary-button" onClick={() => newFloorPlan()}>
-                新建任务
-              </button>
+              <h2>{projects.detailError || "正在读取方案…"}</h2>
+              {projects.detailError && (
+                <>
+                  <button className="primary-button" onClick={projects.retryDetail}>
+                    重新读取方案
+                  </button>
+                  <button className="secondary-button" onClick={() => setRailOpen(true)}>
+                    从我的方案中选择
+                  </button>
+                </>
+              )}
             </div>
           )}
         </section>

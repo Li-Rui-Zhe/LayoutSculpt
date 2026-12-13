@@ -25,7 +25,7 @@
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: #708278;
+  color: #50685b;
   font-size: 12px;
   box-shadow: none;
   white-space: nowrap;
@@ -43,7 +43,7 @@
 .manual-editor .edit-tool-tabs button {
   padding: 8px 10px;
   gap: 6px;
-  color: #7b8c83;
+  color: #50685b;
   border-radius: 7px;
   font-size: 12px;
 }
@@ -65,7 +65,7 @@
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: #70867a;
+  color: #466654;
 }
 .manual-editor .edit-history > button:hover:not(:disabled) {
   background: #f0f4ef;
@@ -85,7 +85,7 @@
   padding: 7px 8px;
   border: 0;
   font-size: 11px;
-  color: #75887a;
+  color: #4d6859;
 }
 .manual-editor .edit-inspector {
   background: #fff;
@@ -415,19 +415,75 @@
     border-top: 1px solid #edf0e9;
   }
 }
-@media (max-width: 600px) {
-  .manual-editor .edit-tool-tabs {
-    flex-wrap: nowrap;
-    overflow: auto;
+@media (max-width: 700px) {
+  .manual-editor .edit-toolbar {
+    display: grid;
+    grid-template-columns: repeat(3, auto) minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 5px;
+    padding: 7px;
   }
-  .manual-editor .edit-tool-tabs button {
-    flex: none;
-    padding: 8px;
-    font-size: 11px;
+  .manual-editor .editor-page-nav {
+    grid-area: 1 / 1 / 2 / 4;
+    justify-self: start;
+  }
+  .manual-editor .edit-history {
+    display: contents;
   }
   .manual-editor .edit-history .editor-return {
-    margin-left: 0;
+    grid-area: 1 / 4 / 2 / -1;
+    justify-self: end;
+    margin: 0;
     padding: 7px;
+  }
+  .manual-editor .edit-history > button:not(.editor-return),
+  .manual-editor .editor-more {
+    grid-row: 2;
+    margin: 0;
+    min-height: 36px;
+  }
+  .manual-editor .editor-more {
+    grid-column: -2;
+    justify-self: end;
+  }
+  .manual-editor .editor-more summary {
+    padding: 10px;
+  }
+  .manual-editor .plan-compare-toggle {
+    gap: 0;
+    font-size: 12px;
+  }
+  .manual-editor .plan-compare-toggle svg {
+    margin-right: 4px;
+  }
+  .manual-editor .plan-compare-toggle span,
+  .manual-editor .focus-detail {
+    display: none;
+  }
+  .manual-editor .edit-tool-tabs:not([hidden]) {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+  .manual-editor .edit-tool-tabs button {
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    min-height: 46px;
+    padding: 4px 0;
+    font-size: 11px;
+  }
+  .manual-editor .edit-tool-tabs button svg {
+    width: 17px;
+    height: 17px;
+  }
+}
+@media (max-width: 410px) {
+  .manual-editor .edit-tool-tabs .space-detail {
+    display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -31,7 +31,7 @@ def build():
         mesh.visual = trimesh.visual.TextureVisuals(uv=uv, material=materials[part["role"]])
         scene.add_geometry(mesh, node_name=part["name"], geom_name=part["name"])
     path = folder / "glb/chair.glb"
-    path.write_bytes(scene.export(file_type="glb"))
+    path.write_bytes(scene.export(file_type="glb", include_normals=True))
     render(path, folder / "thumbnails/chair.png")
     catalog_path = folder / "catalog.json"
     catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
