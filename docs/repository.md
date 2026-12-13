@@ -30,7 +30,7 @@
 ## 保留
 
 - React / Three.js 前端、FastAPI 后端和项目 AI 契约。
-- 97 款运行时家具 GLB（54 个品类，目录 3.4.0）、当前首页设计示例、材质与上传演示户型。
+- 115 款运行时家具 GLB（55 个品类，目录 3.5.0）、76 种通用白模及预览图、当前首页设计示例、材质与上传演示户型。
 - pnpm 锁文件、Python 依赖及已验证环境的依赖快照。
 - 单元测试、真实 GLB 校验、浏览器检查及基准测试脚本。
 - 可选离线家具制作代码，用于重建本地源工程。
@@ -46,23 +46,22 @@
 - npm / Yarn 锁文件；本项目统一使用 pnpm。
 - 环境文件、账号登录信息和密钥。
 
-`.gitignore` 负责阻止这些本地文件被重新加入。根目录的 `.ignore` 给 ripgrep 等搜索工具使用，略过二进制模型和文档动图。已发布的 GIF 和 WebP 仍由 Git 跟踪，录制原始帧和浏览器测试报告在忽略范围内。新增对外截图时使用 `docs/images/`，仅放当前产品、有明确说明的图片，不堆积开发截图。
+`.gitignore` 负责阻止这些本地文件被重新加入。根目录的 `.ignore` 给 ripgrep 等搜索工具使用，略过二进制模型、家具缩略图、材质贴图和文档配图，保留目录索引与 SVG 源文件。已发布的 GIF 和 WebP 仍由 Git 跟踪，录制原始帧和浏览器测试报告在忽略范围内。新增对外截图时使用 `docs/images/`，仅放当前产品、有明确说明的图片，不堆积开发截图。
 
 ### README 展示素材
 
-README 使用轻量 SVG 横幅、七段实机 GIF 与对应 WebP 静态封面。顺序为「空间预览 → 材质搭配 → 家具素材 → 家具创作 → 模型接入 → 户型图转 3D → 白模与原图对照」，统一宽度、章节编号和字幕。接入页保留更高画幅以展示模型和保存按钮。浏览器偏好减少动态效果时展示静态封面。
+README 使用轻量 SVG 横幅、七段实机 GIF 与对应 WebP 静态封面。顺序为「空间预览 → 户型图转 3D → 白模与原图对照 → 家具素材 → 材质搭配 → 家具创作 → 模型接入」，统一宽度、章节编号和字幕。接入页采用紧凑画幅展示模型选择与保存状态。浏览器偏好减少动态效果时展示静态封面。
 
-空间采用当前「林间光庭」，家具素材组从仓库读取日床、转角桌和烟机的 GLB，家具创作组采用内置玄关柜模板。AI 接入页使用示例模型、`DEMO` 密钥标识和浏览器内存中的演示设置，展示保存与未保存状态。录制使用隔离的任务列表、素材列表与草稿。原始帧、中间文件和检查报告默认保存在 `data/readme-recording/`。
+空间采用当前「林间光庭」，家具素材组从仓库读取高靠背三人功能沙发、四抽储物双人床和单槽沥水厨房地柜的 GLB，家具创作组采用内置玄关柜模板。AI 接入页使用示例模型、`DEMO` 密钥标识和浏览器内存中的演示设置，展示保存与未保存状态。录制使用隔离的任务列表、素材列表与草稿。原始帧、中间文件和检查报告默认保存在 `data/readme-recording/`。
 
-更新演示时，先构建并启动当前项目，再从根目录执行：
+在项目根目录运行 `pnpm build` 和 `pnpm start`，再开一个终端录制样板间、材质、家具、DIY 和 AI 接入演示。另两段户型演示需要已完成的示例任务，录制方法见下文。
 
 ```sh
-pnpm build
 node scripts/review/record_readme.mjs
 python scripts/build_readme_gifs.py
 ```
 
-Python 使用项目 `.venv`，Windows 可执行 `.venv\Scripts\python.exe scripts/build_readme_gifs.py`。录制默认连接 `http://127.0.0.1:8000`，可用 `STUDIO_BASE_URL` 指定已有项目服务。单独重录可在命令末尾加 `showcase`、`materials`、`furniture`、`diy` 或 `ai-connections`。录制和编码可通过同一个 `README_RECORDING_DIR` 指定目录。整组通过后，清单标记为 `complete`，编码器据此生成 GIF、静态封面和检查报告。字体优先使用 Windows 微软雅黑或 macOS 苹方。
+Python 使用项目 `.venv`，Windows 可执行 `.venv\Scripts\python.exe scripts/build_readme_gifs.py`。录制默认连接 `http://127.0.0.1:8000`，可用 `STUDIO_BASE_URL` 指定已有项目服务。单独重录可在命令末尾加 `showcase`、`materials`、`furniture`、`diy` 或 `ai-connections`。录制和编码可通过同一个 `README_RECORDING_DIR` 指定目录。整组通过后，清单标记为 `complete`，编码器据此生成 GIF、静态封面和检查报告。字体优先使用 Windows 微软雅黑或 macOS 苹方。若本机已安装 Chrome，可以设置 `REVIEW_BROWSER_CHANNEL=chrome` 使用该浏览器录制。
 
 「户型图转 3D」回放同一张合成测试图的原图、本地分割、最终平面和实际导出的 GLB。重录这一段时，将 `STUDIO_DATA_DIR` 指向已完成的合成质量基准工作区副本，启动该副本的工作台，并将 `STUDIO_BASE_URL` 指向其地址。选择有本地分割和成品 GLB 的案例，运行以下命令。第一条命令的两个参数分别是该轮报告路径和报告中的案例名。
 

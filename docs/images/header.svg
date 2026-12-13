@@ -1,57 +1,75 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="360" viewBox="0 0 1200 360" role="img" aria-labelledby="title desc">
-  <title id="title">LayoutSculpt · 从平面，到空间</title>
-  <desc id="desc">开源 AI 空间设计工作台。识别户型，设计空间，创作家具。右侧为原创样板间七个功能分区的示意。</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 340" width="1200" height="340" role="img" aria-labelledby="title desc">
+  <title id="title">造个家 · LayoutSculpt</title>
+  <desc id="desc">从户型图到可编辑的三维空间。右侧是一间带沙发、地毯与绿植的客厅轴测图。</desc>
   <defs>
-    <linearGradient id="panel" x1="0" y1="0" x2="1" y2="1">
-      <stop stop-color="#315b46"/><stop offset="1" stop-color="#1e3c2f"/>
-    </linearGradient>
-    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
-      <path d="M24 0H0V24" fill="none" stroke="#d8e5c5" stroke-opacity=".06"/>
+    <pattern id="grid" width="64" height="32" patternUnits="userSpaceOnUse">
+      <path d="M0 0 64 32M64 0 0 32" fill="none" stroke="#a3d0b9" stroke-opacity=".11"/>
     </pattern>
-    <clipPath id="clip"><rect x="708" y="12" width="480" height="336" rx="18"/></clipPath>
+    <clipPath id="panel"><rect width="1200" height="340" rx="24"/></clipPath>
+    <g id="cushion">
+      <path fill="#bc9265" d="m-52 26 52 26v18l-52-26z"/>
+      <path fill="#e6bd84" d="m0 52 52-26v18L0 70z"/>
+      <path fill="#ffe6bc" d="M0 0 52 26 0 52-52 26Z"/>
+      <path fill="#ffe1a5" d="m0-32 52 26-14 7-52-26z"/>
+      <path fill="#eab36e" d="m-14-25 52 26v32L-14 7z"/>
+      <path fill="#c88c4c" d="m38 1 14-7v32l-14 7z"/>
+    </g>
+    <g id="window">
+      <path fill="#fcf7df" d="M0 0 76-38V38L0 76Z"/>
+      <path d="M38-19v76M0 40 76 2" stroke="#83ac9c" stroke-width="4"/>
+      <path d="m3 74 73-36V-37" fill="none" stroke="#678e82" stroke-width="5"/>
+    </g>
   </defs>
-  <rect x=".5" y=".5" width="1199" height="359" rx="24" fill="#f5f3ec" stroke="#d9dfd2"/>
-  <g font-family="Segoe UI, Microsoft YaHei, PingFang SC, sans-serif">
-    <rect x="40" y="35" width="39" height="39" rx="12" fill="#dce6d3"/>
-    <path d="m59.5 42 12 7v14l-12 7-12-7V49Zm-12 7 12 7 12-7m-12 7v14m-6-24 12 7v7l-6 3" fill="none" stroke="#294d3c" stroke-width="1.9" stroke-linejoin="round"/>
-    <text x="94" y="60" font-size="12" letter-spacing="2.5" fill="#65735f">OPEN SOURCE / AI SPATIAL STUDIO</text>
-    <text x="39" y="156" font-size="67" font-weight="650" letter-spacing="-2.5" fill="#203f31">LayoutSculpt</text>
-    <text x="44" y="206" font-size="27" font-weight="500" letter-spacing="2" fill="#315b46">从平面，到空间。</text>
-    <text x="44" y="244" font-size="16" fill="#697562">识别户型 · 设计空间 · 创作家具</text>
-    <path d="M44 278H658" stroke="#d3dbcd"/>
-    <circle cx="49" cy="311" r="4" fill="#6d8c66"/>
-    <text x="65" y="316" font-size="12" letter-spacing=".8" fill="#65735f">LOCAL WORKSPACE</text>
-    <text x="275" y="316" font-size="12" letter-spacing=".8" fill="#65735f">EDITABLE 3D</text>
-    <text x="457" y="316" font-size="12" letter-spacing=".8" fill="#65735f">GLB EXPORT</text>
-    <g clip-path="url(#clip)">
-      <rect x="708" y="12" width="480" height="336" fill="url(#panel)"/>
-      <rect x="708" y="12" width="480" height="336" fill="url(#grid)"/>
-      <ellipse cx="936" cy="255" rx="169" ry="30" fill="#142f26" opacity=".32"/>
-      <polygon points="934.0,99.1 1101.3,185.7 951.0,263.5 889.8,231.8 872.8,240.6 766.7,185.7" fill="#142f26"/>
-      <polygon points="934.0,91.9 1101.3,178.5 951.0,256.3 889.8,224.6 872.8,233.4 766.7,178.5" fill="#d9ddc6" stroke="#e2e8d4" stroke-width="1.5"/>
-      <polygon points="934.0,96.1 983.0,121.5 944.2,141.5 895.2,116.2" fill="#dcd8bd" stroke="#294d3c" stroke-width=".8"/>
-      <polygon points="983.0,121.5 1031.9,146.8 993.2,166.9 944.2,141.5" fill="#cab88e" stroke="#294d3c" stroke-width=".8"/>
-      <polygon points="895.2,116.2 993.2,166.9 913.6,208.0 815.7,157.4" fill="#c1cdb3" stroke="#294d3c" stroke-width=".8"/>
-      <polygon points="812.3,159.1 910.2,209.8 872.8,229.2 774.9,178.5" fill="#8ba88a" stroke="#294d3c" stroke-width=".8"/>
-      <polygon points="1036.0,148.9 1093.1,178.5 1025.8,213.3 968.7,183.8" fill="#dec9a5" stroke="#294d3c" stroke-width=".8"/>
-      <polygon points="965.3,185.5 1022.4,215.1 985.0,234.4 927.9,204.9" fill="#a6b8a0" stroke="#294d3c" stroke-width=".8"/>
-      <polygon points="924.5,206.6 981.6,236.2 951.0,252.0 893.9,222.5" fill="#c3d1c9" stroke="#294d3c" stroke-width=".8"/>
-      <polygon points="934.0,94.0 1097.2,178.5 1097.2,155.1 934.0,70.6" fill="#e6e5d4" stroke="#9bb09a" stroke-width="1"/>
-      <polygon points="934.0,94.0 811.9,157.2 811.9,133.8 934.0,70.6" fill="#e6e5d4" stroke="#9bb09a" stroke-width="1"/>
-      <polygon points="811.9,157.2 770.8,178.5 770.8,169.5 811.9,148.2" fill="#e6e5d4" stroke="#9bb09a" stroke-width="1"/>
-      <polygon points="889.8,222.5 872.8,231.3 872.8,222.3 889.8,213.5" fill="#e6e5d4" stroke="#9bb09a" stroke-width="1"/>
-      <polygon points="1097.2,178.5 951.0,254.2 951.0,230.8 1097.2,155.1" fill="#e6e5d4" stroke="#9bb09a" stroke-width="1"/>
-      <polygon points="889.8,222.5 951.0,254.2 951.0,245.2 889.8,213.5" fill="#e6e5d4" stroke="#9bb09a" stroke-width="1"/>
-      <polygon points="770.8,178.5 872.8,231.3 872.8,222.3 770.8,169.5" fill="#e6e5d4" stroke="#9bb09a" stroke-width="1"/>
-      <polygon points="1036.0,146.8 889.8,222.5 889.8,213.5 1036.0,137.8" fill="#e6e5d4" stroke="#9bb09a" stroke-width="1"/>
-      <polygon points="964.9,183.6 1026.1,215.3 1026.1,206.3 964.9,174.6" fill="#e6e5d4" stroke="#9bb09a" stroke-width="1"/>
-      <polygon points="924.1,204.7 985.3,236.4 985.3,227.4 924.1,195.7" fill="#e6e5d4" stroke="#9bb09a" stroke-width="1"/>
-      <polygon points="811.9,157.2 913.9,210.0 913.9,201.0 811.9,148.2" fill="#e6e5d4" stroke="#9bb09a" stroke-width="1"/>
-      <circle cx="738" cy="42" r="3" fill="#d3c28d"/>
-      <text x="750" y="46" font-size="10" letter-spacing="2" fill="#d2ddc7">PLAN / SPACE / OBJECT</text>
-      <path d="M738 297H1158" stroke="#9db699" stroke-opacity=".24"/>
-      <text x="738" y="325" font-size="11" letter-spacing="1.5" fill="#c0d0b6">AUTHORED SHOWCASE / 07 ZONES</text>
-      <text x="1127" y="325" font-size="11" fill="#c0d0b6">01</text>
+  <g clip-path="url(#panel)">
+    <rect width="1200" height="340" fill="#16493c"/>
+    <path fill="url(#grid)" d="M540 0h660v340H540z"/>
+    <path fill="#f7f5ee" d="M0 0h633q29 0 29 30v280q0 30-29 30H0Z"/>
+    <g transform="translate(46 39) scale(1.22)">
+      <rect width="40" height="40" rx="11" fill="#16493c"/>
+      <path fill="#fffaf0" d="M8 28.5V18a2 2 0 0 1 .72-1.54l10-8.33a2 2 0 0 1 2.56 0l10 8.33A2 2 0 0 1 32 18v10.5a1.5 1.5 0 0 1-1.5 1.5h-6V22a4.5 4.5 0 0 0-9 0v8h-6A1.5 1.5 0 0 1 8 28.5Z"/>
+      <path fill="#f1c47c" d="M17.5 32.5V22a2.5 2.5 0 0 1 5 0v8Z"/>
+    </g>
+    <g font-family="Arial, PingFang SC, Microsoft YaHei, sans-serif">
+      <text x="110" y="74" fill="#16493c" font-size="27" font-weight="600" letter-spacing="3">造个家</text>
+      <text x="43" y="174" fill="#123c32" font-size="81" font-weight="700" letter-spacing="-3">LayoutSculpt</text>
+      <text x="48" y="224" fill="#315f50" font-size="25" letter-spacing="1">从户型图到可编辑的三维空间</text>
+      <path stroke="#c7d4ca" d="M48 258h552"/>
+      <text x="48" y="297" fill="#48685c" font-size="17" letter-spacing="1">AI 户型识别　 ·　 白模漫游　 ·　 家具设计　 ·　 GLB 导出</text>
+    </g>
+    <g transform="translate(930 8)">
+      <path fill="#092d26" opacity=".6" d="M-227 207 0 93l227 114L0 321Z"/>
+      <path fill="#84ae9c" d="m-196 194 196 98v13l-196-98z"/>
+      <path fill="#548374" d="m196 194-196 98v13l196-98z"/>
+      <path fill="#e6d6b6" d="M-196 194 0 96l196 98L0 292Z"/>
+      <path fill="#aed1bc" d="M-196 194V106L0 8v88Z"/>
+      <path fill="#7cab98" d="M0 96V8l196 98v88Z"/>
+      <path d="M-196 106 0 8l196 98" fill="none" stroke="#f6f2df" stroke-width="5" stroke-linejoin="round"/>
+      <use href="#window" x="-174" y="111"/>
+      <use href="#window" x="-89" y="68"/>
+      <path fill="#f9f2dc" d="m62 61 65 32v44l-65-32z"/>
+      <path fill="#dc9666" d="M70 99V86q15-17 29 14v14z"/>
+      <path fill="#366654" d="m94 111 25-15v27z"/>
+      <path fill="#faf3e1" d="m-103 202 112-56 127 63-112 56z"/>
+      <path fill="none" stroke="#cfbf9c" stroke-width="2" d="m-87 202 96-48 111 55-96 48z"/>
+      <use href="#cushion" x="12" y="110"/>
+      <use href="#cushion" x="65" y="136.5"/>
+      <use href="#cushion" x="118" y="163"/>
+      <g id="arm">
+        <path fill="#ffe1a5" d="m108 195 38-19 10 5-38 19z"/>
+        <path fill="#c88c4c" d="m118 200 38-19v33l-38 19z"/>
+        <path fill="#eab36e" d="m108 195 10 5v33l-10-5z"/>
+      </g>
+      <use href="#arm" x="-148" y="-74"/>
+      <path stroke="#624933" stroke-width="5" d="M-76 192v21m58-21v21m-29-8v21"/>
+      <ellipse cx="-47" cy="193" rx="43" ry="21" fill="#765339"/>
+      <ellipse cx="-47" cy="188" rx="43" ry="21" fill="#a77950"/>
+      <ellipse cx="-47" cy="188" rx="15" ry="7" fill="#624933"/>
+      <path fill="#fff5dc" d="M-55 171h16v15q-8 6-16 0z"/>
+      <ellipse cx="-47" cy="171" rx="8" ry="4" fill="#744b34" stroke="#fff5dc" stroke-width="2"/>
+      <path fill="#c47751" d="M-142 168h40l-5 30q-15 9-30 0z"/>
+      <ellipse cx="-122" cy="168" rx="20" ry="9" fill="#674735"/>
+      <path fill="#245d4c" d="M-122 171q-49-9-38-47 31 6 38 47M-122 171q-14-54 18-64 10 40-18 64"/>
+      <path fill="#559272" d="M-122 171q7-43 41-37-8 32-41 37M-122 172q-30-33-14-67 27 18 14 67"/>
     </g>
   </g>
 </svg>
