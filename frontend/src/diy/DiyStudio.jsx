@@ -641,17 +641,17 @@ export default function DiyStudio({
     setPartId(next.id);
     setPartSearch("");
   };
-  const numbers = [
-    ["部件宽度", "width", 0.01, 6],
-    ["部件进深", "depth", 0.01, 6],
-    ["部件高度", "height", 0.01, 3],
-    ["左右位置 X", "x", -6, 6],
-    ["前后位置 Y", "y", -6, 6],
-    ["底部离地 Z", "z", 0, 3],
-    ["部件朝向", "rotation", -360, 360, "°"],
-    ["粗糙度", "roughness", 0, 1, ""],
-    ["金属感", "metallic", 0, 1, ""],
-  ];
+  const partNumber = (label, key, min, max, unit = "m") => (
+    <NumberField
+      key={key}
+      label={label}
+      value={part[key]}
+      min={min}
+      max={max}
+      unit={unit}
+      onCommit={(value) => patchPart(key, value)}
+    />
+  );
   const dimensions =
     design && !issues.length ? designBounds(design).dimensions : null;
   const requestOpen = useRef(null);
@@ -675,7 +675,8 @@ export default function DiyStudio({
     if (key === "z" || key === "y") {
       e.preventDefault();
       e.stopPropagation();
-      key === "y" || e.shiftKey ? redo() : undo();
+      if (key === "y" || e.shiftKey) redo();
+      else undo();
     }
   };
   const startTemplate = (id) =>
@@ -1364,36 +1365,19 @@ export default function DiyStudio({
                       </select>
                     </label>
                     <div className="edit-number-grid">
-                      {numbers
-                        .slice(0, 3)
-                        .map(([label, key, min, max, unit = "m"]) => (
-                          <NumberField
-                            key={key}
-                            label={label}
-                            value={part[key]}
-                            min={min}
-                            max={max}
-                            unit={unit}
-                            onCommit={(n) => patchPart(key, n)}
-                          />
-                        ))}
+                      {partNumber("部件宽度", "width", 0.01, 6)}
+                      {partNumber("部件进深", "depth", 0.01, 6)}
+                      {partNumber("部件高度", "height", 0.01, 3)}
                     </div>
                     <details>
                       <summary>精调：位置、朝向与质感</summary>
                       <div className="edit-number-grid">
-                        {numbers
-                          .slice(3)
-                          .map(([label, key, min, max, unit = "m"]) => (
-                            <NumberField
-                              key={key}
-                              label={label}
-                              value={part[key]}
-                              min={min}
-                              max={max}
-                              unit={unit}
-                              onCommit={(n) => patchPart(key, n)}
-                            />
-                          ))}
+                        {partNumber("左右位置 X", "x", -6, 6)}
+                        {partNumber("前后位置 Y", "y", -6, 6)}
+                        {partNumber("底部离地 Z", "z", 0, 3)}
+                        {partNumber("部件朝向", "rotation", -360, 360, "°")}
+                        {partNumber("粗糙度", "roughness", 0, 1, "")}
+                        {partNumber("金属感", "metallic", 0, 1, "")}
                       </div>
                     </details>
                     <div className="diy-materials">

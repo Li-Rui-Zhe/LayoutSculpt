@@ -269,6 +269,7 @@ export async function loadPanoramaProject(
         (a, b) =>
           Number(b.id === preferred?.id) - Number(a.id === preferred?.id),
       );
+    /** @param {boolean | "v1" | "v2" | "v3" | "v4"} [templates] */
     function getSession(templates = true) {
       if (disposed) throw new Error("当前户型已切换。");
       // 旧版无顶点法线的构件依赖当时的 WebGL 绘制状态。单独按需取景，

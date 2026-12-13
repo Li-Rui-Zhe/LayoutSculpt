@@ -18,7 +18,9 @@ try {
     page.getByRole("button", { name: /使用示例户型/ }),
   ).toBeVisible();
   expect(
-    loaded.some((url) => /gaussian-renderer|pine-chest\.splat/.test(url)),
+    loaded.some((url) =>
+      /gaussian-renderer|pine-chest\.splat|three\.(core|module)|MountedViewport|DiyPreview/.test(url),
+    ),
   ).toBe(false);
   await page.goto(base + "/?diyMode=furniture#diy");
   const menu = page.getByRole("navigation", { name: "DIY 设计类型" });

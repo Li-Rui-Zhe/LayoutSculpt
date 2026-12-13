@@ -6,19 +6,19 @@ import "./operationStatus.css";
 export default function OperationStatus({
   active,
   label,
-  detail,
-  progress,
+  detail = null,
+  progress = null,
   delay = 700,
   background = false,
   failed = false,
   cancelled = false,
-  operationKey,
+  operationKey = null,
   successLabel = "已完成",
   className = "",
   estimated = false,
   estimateFrom = 4,
   estimateTo = 94,
-  onIdle,
+  onIdle = null,
 }) {
   const lifecycle = useProgressLifecycle({
     active,

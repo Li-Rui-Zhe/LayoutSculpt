@@ -1,6 +1,8 @@
 import { expect } from "@playwright/test";
 import { mkdir, writeFile } from "node:fs/promises";
 import { launchReviewBrowser } from "./browser.mjs";
+import { toDraft } from "../../frontend/src/editor/geometry.js";
+import { identifyObjects } from "../../frontend/src/editor/objectIdentity.js";
 
 const base = process.env.REVIEW_URL;
 if (!base) throw new Error("请通过 test:prelaunch 使用独立验收服务");
@@ -43,6 +45,35 @@ try {
     page.getByRole("button", { name: /下载最新成果包|更新并导出成果包/ }),
   ).toBeEnabled({ timeout: 15000 });
   checks.push("交付页等待生成完成后自动核对并允许导出");
+  await page.unrouteAll({ behavior: "wait" });
+
+  const key = `habitat-edit:${completed.id}`;
+  const layout = await (await page.request.get(base + completed.result.layout_url)).json();
+  const draft = identifyObjects(toDraft(layout), true);
+  const named = (title) => ({ ...draft, layout: { ...draft.layout, title } });
+  await page.evaluate(({ key, local }) => localStorage.setItem(key, JSON.stringify(local)), {
+    key,
+    local: { version: 1, document: named("浏览器修改"), baseDocument: named("同步前") },
+  });
+  const writes = [];
+  await page.route(`**/api/drafts/edit:${completed.id}`, (route) => {
+    if (route.request().method() === "POST") writes.push(route.request().postDataJSON());
+    return route.fulfill({ json: { revision: 2, document: named("服务端修改") } });
+  });
+  await page.goto(`${base}/?project=${completed.id}&tab=edit&editorView=plan#workspace`);
+  const conflict = page.getByText(/本地修改与服务端草稿存在冲突/);
+  await expect(conflict).toBeVisible();
+  await page.reload();
+  await expect(conflict).toBeVisible();
+  await page.getByRole("button", { name: "查看布局问题" }).click();
+  await page.getByRole("button", { name: "使用服务端草稿" }).click();
+  await expect(conflict).toHaveCount(0);
+  const backup = await page.evaluate((key) =>
+    JSON.parse(localStorage.getItem(key + ":recovery-backup")), key);
+  expect(backup.local.layout.title).toBe("浏览器修改");
+  expect(backup.remote.layout.title).toBe("服务端修改");
+  expect(writes).toEqual([]);
+  checks.push("刷新保留草稿冲突，选择服务端后备份两份内容，没有自动覆盖");
   await page.unrouteAll({ behavior: "wait" });
 
   let offline = true;

@@ -145,12 +145,6 @@ class Downloads:
             partial.unlink(missing_ok=True)
 
 
-def sha256_integrity(hex_digest):
-    if len(hex_digest) != 64:
-        raise InstallError("软件包 SHA-256 信息无效。")
-    return "sha256-" + base64.b64encode(bytes.fromhex(hex_digest)).decode()
-
-
 def extract_archive(archive, target, *, archive_type="tar", limit=1024 * 1024 * 1024):
     """Only regular files/dirs; never follow archive links or extract special files."""
     target = Path(target).resolve()

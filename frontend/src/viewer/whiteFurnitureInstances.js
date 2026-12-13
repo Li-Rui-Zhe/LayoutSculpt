@@ -6,7 +6,10 @@ import {
   whiteFurnitureKey,
 } from "./whiteModelFurniture.js";
 
-// 家具编号对应同次导出的布局。只替换已找齐且身份吻合的实例。
+/**
+ * 家具编号对应同次导出的布局。只替换已找齐且身份吻合的实例。
+ * @param {true | "v2" | "v3" | "v4"} [version] true 使用当前模板。
+ */
 export function whiteFurnitureInstances(
   model,
   layout,

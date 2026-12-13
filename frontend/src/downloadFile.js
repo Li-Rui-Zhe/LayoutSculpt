@@ -2,7 +2,7 @@ import { guardedFetch } from "./connectionGuard.js";
 import { apiErrorMessage } from "./apiErrors.js";
 
 // 先确认服务端完成打包和传输，才把文件交给浏览器；不宣称已写入磁盘。
-export async function downloadFile(path, filename, { signal } = {}) {
+export async function downloadFile(path, filename, { signal = null } = {}) {
   const controller = new AbortController();
   const cancel = () => controller.abort();
   signal?.addEventListener("abort", cancel, { once: true });

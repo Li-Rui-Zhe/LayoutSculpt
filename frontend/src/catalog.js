@@ -78,3 +78,8 @@ export const presets = [
     ao: 0.42,
   },
 ];
+
+export function normalizeEnvironment(id) {
+  if (id === "evening") return "sunset";
+  return presets.some((p) => p.id === id) ? id : "midday";
+}

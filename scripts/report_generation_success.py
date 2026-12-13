@@ -105,7 +105,7 @@ def main():
                 automatic = job["result"].get("design_mode") != "manual"
                 if automatic:
                     plan = prepare_generated_furnishing(plan, layout)
-                layout, plan, quality = finish_design(layout, plan, automatic=automatic)
+                layout, plan, _ = finish_design(layout, plan, automatic=automatic)
                 assert structure_hash(layout) == expected, "回放改变了保存的建筑结构"
                 document = {**layout.model_dump(), "furniture": plan.model_dump()["items"],
                             "furniture_notes": plan.notes, "style": data.get("style", "natural"),

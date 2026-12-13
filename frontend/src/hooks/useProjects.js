@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { projectGroups } from "../projects.js";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { mergeJobs, projectGroups } from "../projects.js";
 import { api, terminal } from "../api.js";
 import { readContext, writeContext } from "./urlContext.js";
 import {
@@ -61,27 +61,7 @@ export function useProjects() {
     return { items, cursor };
   };
   const merge = useCallback((items) => {
-    setJobs((previous) => {
-      if (!items.length) return previous;
-      const map = new Map(previous.map((item) => [item.id, item]));
-      let changed = false;
-      for (const record of items) {
-        const item = record.options ? record : { ...record, options: {} };
-        const old = map.get(item.id);
-        if (
-          !old ||
-          (Date.parse(item.updated_at) >= Date.parse(old.updated_at) &&
-            JSON.stringify(old) !== JSON.stringify(item))
-        ) {
-          map.set(item.id, item);
-          changed = true;
-        }
-      }
-      if (!changed) return previous;
-      return [...map.values()].sort(
-        (a, b) => Date.parse(b.created_at) - Date.parse(a.created_at),
-      );
-    });
+    setJobs((previous) => mergeJobs(previous, items));
   }, []);
   const refresh = useCallback(async () => {
     const token = ++listRequest.current;
@@ -316,15 +296,16 @@ export function useProjects() {
     if (verb !== "cancel" && selection.current === id) select(item);
     return item;
   };
-  const groups = projectGroups(
-    jobs.map((j) => ({
-      ...j,
-      ...(metadata.find((m) => m.job_id === j.id) || {}),
-    })),
-  );
-  const enriched = groups
-    .flatMap((g) => g.versions)
-    .sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const { groups, enriched } = useMemo(() => {
+    const byJob = new Map(metadata.map((item) => [item.job_id, item]));
+    const groups = projectGroups(
+      jobs.map((job) => ({ ...job, ...byJob.get(job.id) })),
+    );
+    const enriched = groups
+      .flatMap((group) => group.versions)
+      .sort((a, b) => b.created_at.localeCompare(a.created_at));
+    return { groups, enriched };
+  }, [jobs, metadata]);
   const changeMetadata = async (id, value) => {
     await api(`/jobs/${id}/metadata`, {
       method: "POST",

@@ -31,7 +31,6 @@ export default defineConfig({
               priority: 20,
               includeDependenciesRecursively: false,
             },
-            { name: "three", test: /node_modules[\\/]three/ },
             {
               name: "react",
               test: /node_modules[\\/](react|react-dom|scheduler)/,

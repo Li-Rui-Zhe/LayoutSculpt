@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, useId } from "react";
 import { Sun, Sunset, Moon, ChevronDown, Check } from "lucide-react";
-import { presets } from "../catalog.js";
-import { normalizeEnvironment } from "../viewer/environment.js";
+import { normalizeEnvironment, presets } from "../catalog.js";
 import "./environmentPicker.css";
 
 const icons = { midday: Sun, sunset: Sunset, night: Moon };

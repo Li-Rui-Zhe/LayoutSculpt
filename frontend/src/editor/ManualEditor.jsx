@@ -1,11 +1,13 @@
-import DimensionCalibration, {
-  DimensionStatus,
-} from "./DimensionCalibration.jsx";
+import { DimensionStatus } from "./DimensionCalibration.jsx";
+import LightFields from "./LightFields.jsx";
+import FurnitureFields from "./FurnitureFields.jsx";
+import WallFields from "./WallFields.jsx";
+import RoomFields from "./RoomFields.jsx";
+import OpeningFields from "./OpeningFields.jsx";
 import { initialPlacement } from "../library/initialPlacement.js";
 import { applySurface } from "./applySurface.js";
 import { useEditorValidation } from "./useEditorValidation.js";
 import PresentationLayers from "./PresentationLayers.jsx";
-import FurnitureExtras from "./FurnitureExtras.jsx";
 import { followAttachments } from "./attachments.js";
 import { placementInspector } from "./placementFeedback.js";
 import { MyFurniture } from "./FurnitureSizing.jsx";
@@ -70,21 +72,11 @@ import {
   useUrlContext,
 } from "../hooks/urlContext.js";
 import { LiveParameterContext } from "./LiveParameterContext.js";
-import WallElevation from "./WallElevation.jsx";
-import LightGroupControls from "./LightGroupControls.jsx";
-import FloorTiling from "./FloorTiling.jsx";
 import FloorRoomTarget from "./FloorRoomTarget.jsx";
 import NumberField from "./NumberField.jsx";
-import {
-  boundaryNames,
-  balconyNames,
-  changeBoundary,
-  isGlassBoundary,
-} from "./balcony.js";
+import { boundaryNames } from "./balcony.js";
 const DiyStudio = lazy(() => import("../diy/DiyStudio.jsx"));
 const SurfaceStudio = lazy(() => import("../diy/SurfaceStudio.jsx"));
-import SurfaceFinishPicker from "./SurfaceFinishPicker.jsx";
-import SurfaceTransfer from "./SurfaceTransfer.jsx";
 import AssetLibrary from "../library/AssetLibrary.jsx";
 import { isWallMounted } from "../library/wallPlacement.js";
 import {
@@ -93,7 +85,6 @@ import {
   openingReference,
 } from "../library/architectureCatalog.js";
 import ArchitecturePicker from "./ArchitecturePicker.jsx";
-import FurnitureReplacement from "./FurnitureReplacement.jsx";
 import ArchitecturePlacementBar from "./ArchitecturePlacementBar.jsx";
 import {
   architecturePlacementAt,
@@ -109,14 +100,11 @@ import {
 import { updatePlacedDesign, placedDesign } from "../diy/design.js";
 import OpeningComposer from "./OpeningComposer.jsx";
 import { validateOpening } from "./openingPlacement.js";
-import RotationControl from "./RotationControl.jsx";
-import { showerKinds } from "./showerPlacement.js";
-import PolygonFields from "./PolygonFields.jsx";
 import { useEditDraft } from "./useEditDraft.js";
 import { applySurfaceDraft, floorColor } from "../materials/assignments.js";
 import { resolveMaterial } from "../materials/custom.js";
 import { usePlanNavigation } from "./usePlanNavigation.js";
-import { deriveOutline, fitOutline } from "./autoOutline.js";
+import { fitOutline } from "./autoOutline.js";
 import {
   clone,
   normalizeRotation,
@@ -129,22 +117,17 @@ import {
   polygonArea,
   wallLength,
   moveSelection,
-  moveWall,
   openingPoints,
   problems,
   furnitureNames,
   furnitureCorners,
   openingNames,
-  floorFinishes,
-  wallFinishes,
-  roomNames,
   lightNames,
   lightColors,
   toolFor,
   objectEntries,
   searchEntries,
   removeObject,
-  splitRoom,
   simplePolygon,
   overlapArea,
   doorLeafSegments,
@@ -682,11 +665,17 @@ function ManualEditorContent({
     setError("");
     return true;
   };
-  const patch = (change) => {
+  const patchFields = (fields) => {
     if (busy || !item || locked.includes(`${selected.type}:${selected.index}`))
       return false;
     const next = clone(draft.document);
-    change(next, objects(next, selected.type)[selected.index]);
+    const target = objects(next, selected.type)[selected.index];
+    Object.assign(target, fields);
+    if (
+      selected.type === "furniture" &&
+      ["x", "y", "width", "depth"].some((key) => key in fields)
+    )
+      reconcileFurnitureRoom(next, target);
     return commitParameter(next);
   };
   const consumedBoundary = useRef(null);
@@ -753,6 +742,9 @@ function ManualEditorContent({
     setSidebarTab("objects");
     if (request.view) setEditorView(request.view);
   };
+  const activePreset = architecturePlacement
+    ? placementPreset(architecturePlacement.configuration)
+    : null;
   const architectureResult =
     architecturePlacement && draft.document
       ? architecturePlacementAt(
@@ -925,13 +917,26 @@ function ManualEditorContent({
           : moveSelection(draft.document, selected, dx, dy),
       );
   };
+  const applyHistory = (redo) => {
+    if (redo ? !draft.canRedo : !draft.canUndo) return;
+    drag.current = null;
+    sceneDrag.current = null;
+    cancelRotation();
+    setArchitecturePlacement(null);
+    setPlacement(null);
+    setDrawing(null);
+    setPendingDelete(null);
+    setPickingWall(false);
+    cancelOpening();
+    setMulti([]);
+    setSelected(null);
+    if (redo) draft.redo();
+    else draft.undo();
+  };
   useEffect(() => {
+    if (!isActive || libraryOpen || diyOpen || busy || !draft.document) return;
     const keyboard = (event) => {
       if (
-        !isActive ||
-        !!diyOpen ||
-        busy ||
-        !draft.document ||
         event.defaultPrevented ||
         event.target.isContentEditable ||
         globalThis.document.querySelector("dialog[open], .factory-workspace[inert]") ||
@@ -966,8 +971,8 @@ function ManualEditorContent({
           event.key.toLowerCase() === "r" &&
           !event.ctrlKey &&
           !event.metaKey &&
-          !placementPreset(architecturePlacement.configuration)?.light &&
-          !placementPreset(architecturePlacement.configuration)?.opening
+          !activePreset?.light &&
+          !activePreset?.opening
         ) {
           event.preventDefault();
           setArchitecturePlacement((p) => ({
@@ -978,23 +983,13 @@ function ManualEditorContent({
         }
       }
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
-        setArchitecturePlacement(null);
-        setPlacement(null);
         event.preventDefault();
-        drag.current = null;
-        sceneDrag.current = null;
-        setPreview(null);
-        setDrawing(null);
-        setPendingDelete(null);
-        cancelOpening();
-        setMulti([]);
-        setSelected(null);
-        event.shiftKey ? draft.redo() : draft.undo();
+        applyHistory(event.shiftKey);
       }
     };
     window.addEventListener("keydown", keyboard);
     return () => window.removeEventListener("keydown", keyboard);
-  }, [isActive, busy, draft, diyOpen, placement, architecturePlacement]);
+  }, [isActive, busy, draft, libraryOpen, diyOpen, placement, architecturePlacement]);
   const pointAt = (event) => {
     const matrix = svg.current.getScreenCTM();
     if (!matrix) return { x: 0, y: 0 };
@@ -1531,27 +1526,13 @@ function ManualEditorContent({
     w = box.width / zoom,
     h = box.height / zoom;
   const viewBox = `${(focusPoint?.x ?? box.x + box.width / 2) - w / 2} ${(focusPoint?.y ?? box.y + box.height / 2) - h / 2} ${w} ${h}`;
-  const wall =
-    selected?.type === "openings" && item
-      ? document.layout.walls.find((w) => w.id === item.wall_id)
-      : null;
   const active = (type, index) =>
     (selected?.type === type && selected.index === index) ||
     (type === "furniture" && multi.includes(index));
   const selectedName = item
     ? labelFor(item, selected.type, selected.index, document.furniture.items)
     : "选择一个对象";
-  const changeWallPoint = (endpoint, axis, value) =>
-    commitParameter(
-      moveWall(
-        draft.document,
-        selected.index,
-        axis === "x" ? value - item[endpoint].x : 0,
-        axis === "y" ? value - item[endpoint].y : 0,
-        endpoint,
-      ),
-    );
-  const number = (label, key, min, max, unit = "m") => (
+  const renderNumber = (label, key, min, max, unit = "m") => (
     <NumberField
       key={key}
       label={label}
@@ -1559,16 +1540,7 @@ function ManualEditorContent({
       min={min}
       max={max}
       unit={unit}
-      onCommit={(value) =>
-        patch((next, target) => {
-          target[key] = value;
-          if (
-            selected.type === "furniture" &&
-            ["x", "y", "width", "depth"].includes(key)
-          )
-            reconcileFurnitureRoom(next, target);
-        })
-      }
+      onCommit={(value) => patchFields({ [key]: value })}
     />
   );
   if (libraryOpen)
@@ -1714,13 +1686,8 @@ function ManualEditorContent({
         architecturePlacement
           ? {
               active: true,
-              kind: placementPreset(architecturePlacement.configuration)?.light
-                ? "light"
-                : "architecture",
-              walls: placementPreset(architecturePlacement.configuration)
-                ?.opening
-                ? document.layout.walls
-                : null,
+              kind: activePreset?.light ? "light" : "architecture",
+              walls: activePreset?.opening ? document.layout.walls : null,
               ...architectureResult,
             }
           : placement
@@ -1985,16 +1952,7 @@ function ManualEditorContent({
             <button
               title="撤销设计"
               aria-label="撤销设计"
-              onClick={() => {
-                setDrawing(null);
-                setPendingDelete(null);
-                cancelOpening();
-                setMulti([]);
-                setSelected(null);
-                setPlacement(null);
-                setArchitecturePlacement(null);
-                draft.undo();
-              }}
+              onClick={() => applyHistory(false)}
               disabled={busy || !draft.canUndo}
             >
               <Undo2 size={16} />
@@ -2002,16 +1960,7 @@ function ManualEditorContent({
             <button
               title="重做设计"
               aria-label="重做设计"
-              onClick={() => {
-                setDrawing(null);
-                setPendingDelete(null);
-                cancelOpening();
-                setMulti([]);
-                setSelected(null);
-                setPlacement(null);
-                setArchitecturePlacement(null);
-                draft.redo();
-              }}
+              onClick={() => applyHistory(true)}
               disabled={busy || !draft.canRedo}
             >
               <Redo2 size={16} />
@@ -2521,7 +2470,7 @@ function ManualEditorContent({
                   if (drawing) drawPoint(event);
                   else if (event.button === 0) navigation.beginPan(event);
                 }}
-                onDoubleClick={(event) => {
+                onDoubleClick={() => {
                   if (!drawing && lastNavigationClick.current)
                     navigation.reset();
                 }}
@@ -3406,968 +3355,84 @@ function ManualEditorContent({
                     key={`${selected.type}-${selected.index}-${item.id || item.kind || ""}`}
                   >
                     {selected.type === "lights" && (
-                      <>
-                        <button
-                          className="secondary-button"
-                          onClick={() => setLibraryOpen("lighting")}
-                        >
-                          浏览灯具素材库
-                        </button>
-                        <div className="edit-number-grid">
-                          {number("发光点高度", "elevation", 0.3, 4.5)}
-                          {number("灯具亮度", "lumens", 0, 3000, "lm")}
-                        </div>
-                        <label className="edit-label">
-                          灯光色温
-                          <select
-                            aria-label="灯光色温"
-                            value={item.temperature}
-                            onChange={(e) =>
-                              patch((_, target) => {
-                                target.temperature = Number(e.target.value);
-                              })
-                            }
-                          >
-                            <option value={2700}>2700K 暖黄光</option>
-                            <option value={3000}>3000K 暖白光</option>
-                            <option value={4000}>4000K 自然光</option>
-                            <option value={6500}>6500K 冷白光</option>
-                          </select>
-                        </label>
-                        <label className="edit-label">
-                          灯具开关
-                          <select
-                            aria-label="灯具开关"
-                            value={item.enabled ? "on" : "off"}
-                            onChange={(e) =>
-                              patch((_, target) => {
-                                target.enabled = e.target.value === "on";
-                              })
-                            }
-                          >
-                            <option value="on">夜晚开启</option>
-                            <option value="off">关闭</option>
-                          </select>
-                        </label>
-                        <p className="field-note">
-                          白天关闭人工灯光；夜晚按已保存的开关、亮度和色温照明。
-                        </p>
-                        <details className="inspector-group">
-                          <summary>灯具信息</summary>
-                          <label className="edit-label">
-                            灯具名称
-                            <input
-                              aria-label="灯具名称"
-                              maxLength={60}
-                              value={item.name}
-                              onChange={(e) =>
-                                patch((_, target) => {
-                                  target.name = e.target.value;
-                                })
-                              }
-                            />
-                          </label>
-                          <label className="edit-label">
-                            灯具类型
-                            <select
-                              aria-label="灯具类型"
-                              value={item.kind}
-                              onChange={(e) =>
-                                patch((_, target) => {
-                                  target.kind = e.target.value;
-                                })
-                              }
-                            >
-                              {Object.entries(lightNames).map(([id, name]) => (
-                                <option key={id} value={id}>
-                                  {name}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-                        </details>
-                        <LightGroupControls
-                          document={document}
-                          index={selected.index}
-                          onCommit={draft.commit}
-                        />
-                      </>
+                      <LightFields
+                        item={item}
+                        index={selected.index}
+                        document={document}
+                        patch={patchFields}
+                        renderNumber={renderNumber}
+                        setLibraryOpen={setLibraryOpen}
+                        onCommit={draft.commit}
+                      />
                     )}
                     {selected.type === "furniture" && (
-                      <>
-                        <FurnitureReplacement
-                          document={draft.document}
-                          index={selected.index}
-                          onCommit={(next) => {
-                            draft.commit(next, false);
-                            setError("");
-                          }}
-                        />
-                        {showerKinds.includes(item.kind) && (
-                          <label className="edit-label">
-                            淋浴形式
-                            <select
-                              aria-label="淋浴形式"
-                              value={item.kind}
-                              onChange={(e) =>
-                                patch((_, target) => {
-                                  target.kind = e.target.value;
-                                  target.name = furnitureNames[e.target.value];
-                                  target.asset_id = null;
-                                })
-                              }
-                            >
-                              <option value="shower">
-                                独立淋浴房 · 带实体背板
-                              </option>
-                              <option value="shower_walk_in">
-                                步入式 · 单片玻璃隔断
-                              </option>
-                              <option value="shower_open">
-                                开放式 · 花洒与地漏
-                              </option>
-                            </select>
-                            <span className="field-note">
-                              步入式和开放式借用房间原有墙面，不新增房间。0°
-                              时花洒朝上方墙面、入口朝下方；旋转可调整方向。请避开窗户并预留至少
-                              0.55 米入口空间。
-                              开放式需结合实际防水、排水和挡水设计。切换形式保留位置与尺寸，并同步三维预览。
-                            </span>
-                          </label>
-                        )}
-                        {item.kind === "custom" && (
-                          <button
-                            className="diy-library-trigger"
-                            onClick={() =>
-                              setDiyOpen({
-                                mode: "edit",
-                                index: selected.index,
-                              })
-                            }
-                          >
-                            <Sparkles size={14} />
-                            编辑 DIY 部件
-                          </button>
-                        )}
-                        <details
-                          className="inspector-group"
-                          open={isScene ? undefined : true}
-                        >
-                          <summary>旋转与朝向</summary>
-                          <RotationControl
-                            key={item.edit_id || selected.index}
-                            onPreview={previewRotation}
-                            onFinish={finishRotation}
-                            onCancel={cancelRotation}
-                            scene={isScene}
-                            value={item.rotation}
-                            onChange={rotate}
-                          />
-                        </details>
-                        <details className="inspector-group">
-                          <summary>尺寸</summary>
-                          <div className="edit-number-grid">
-                            {number("家具宽度", "width", 0.1, 6)}
-                            {number("家具进深", "depth", 0.1, 6)}
-                            {number("家具高度", "height", 0.02, 3)}
-                          </div>
-                        </details>
-                        <details className="inspector-group">
-                          <summary>位置与离地高度</summary>
-                          <div className="edit-number-grid">
-                            {number("左右位置", "x", -60, 60)}
-                            {number("上下位置", "y", -60, 60)}
-                            {number(
-                              "底部离地高度",
-                              "elevation",
-                              0,
-                              Math.min(3, 4.5 - item.height),
-                            )}
-                          </div>
-                          <p className="field-note">
-                            坐标为家具中心，尺寸为旋转前的本体尺寸。跨空间移动后自动匹配能完整容纳家具的空间。
-                            {item.kind === "wall_television" &&
-                              "壁挂电视建议底部离地 1.05 米，可放在低电视柜上方；安装高度保存后反映在三维模型中。"}
-                          </p>
-                        </details>
-                        <FurnitureExtras
-                          document={document}
-                          item={item}
-                          onApply={(value) =>
-                            patch((_, target) => Object.assign(target, value))
-                          }
-                          onParentChange={(id) =>
-                            patch((_, target) => {
-                              target.parent_furniture_id = id;
-                            })
-                          }
-                        />
-                        <details className="edit-vertices">
-                          <summary>名称、类型与所属空间</summary>
-                          <label className="edit-label">
-                            家具名称
-                            <input
-                              aria-label="家具名称"
-                              value={item.name || ""}
-                              maxLength={60}
-                              placeholder={furnitureNames[item.kind]}
-                              onChange={(e) =>
-                                patch((_, target) => {
-                                  target.name = e.target.value;
-                                })
-                              }
-                            />
-                          </label>
-                          <label className="edit-label">
-                            家具类型
-                            <select
-                              aria-label="家具类型"
-                              disabled={
-                                item.kind === "custom" || !!item.asset_id
-                              }
-                              value={item.kind}
-                              onChange={(e) =>
-                                patch((_, target) => {
-                                  target.kind = e.target.value;
-                                  if (target.white_template) {
-                                    target.white_template = null;
-                                    target.placement_surface = null;
-                                  }
-                                })
-                              }
-                            >
-                              {item.kind === "custom" && (
-                                <option value="custom">DIY 自定义素材</option>
-                              )}
-                              {item.kind === "model" && (
-                                <option value="model">
-                                  {item.white_template ? "白模设备" : "GLB 素材"}
-                                </option>
-                              )}
-                              {Object.entries(furnitureNames)
-                                .filter(
-                                  ([id]) => !["custom", "model"].includes(id),
-                                )
-                                .map(([id, name]) => (
-                                  <option key={id} value={id}>
-                                    {name}
-                                  </option>
-                                ))}
-                            </select>
-                          </label>
-                          <label className="edit-label">
-                            所属空间
-                            <select
-                              value={item.room_id}
-                              onChange={(e) =>
-                                patch((_, target) => {
-                                  target.room_id = e.target.value;
-                                })
-                              }
-                            >
-                              {document.layout.rooms.map((room) => (
-                                <option key={room.id} value={room.id}>
-                                  {room.name}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-                        </details>
-                      </>
+                      <FurnitureFields
+                        item={item}
+                        index={selected.index}
+                        document={document}
+                        patch={patchFields}
+                        renderNumber={renderNumber}
+                        draft={draft}
+                        setError={setError}
+                        setDiyOpen={setDiyOpen}
+                        isScene={isScene}
+                        previewRotation={previewRotation}
+                        finishRotation={finishRotation}
+                        cancelRotation={cancelRotation}
+                        rotate={rotate}
+                      />
                     )}
                     {selected.type === "walls" && (
-                      <>
-                        <ArchitecturePicker
-                          tool="walls"
-                          replace
-                          onChoose={replaceArchitecture}
-                        />
-                        <label className="edit-label">
-                          围护形式
-                          <select
-                            aria-label="围护形式"
-                            value={item.boundary_type || "wall"}
-                            onChange={(e) => {
-                              try {
-                                commitParameter(
-                                  changeBoundary(
-                                    document,
-                                    selected.index,
-                                    e.target.value,
-                                  ),
-                                );
-                              } catch (error) {
-                                setError(error.message);
-                              }
-                            }}
-                          >
-                            {Object.entries(boundaryNames).map(([id, name]) => (
-                              <option key={id} value={id}>
-                                {name}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                        {item.boundary_type !== "wall" &&
-                          item.boundary_type && (
-                            <p className="field-note">
-                              围护总高 {item.height.toFixed(2)} m。
-                              {item.boundary_type === "glazing"
-                                ? "封窗总高与下方实体基座可分别调整。"
-                                : "低栏板初始按 1.10 m 展示，可在尺寸中按实际修改。"}
-                              室内分隔墙与侧面实墙需逐段核对。
-                            </p>
-                          )}
-                        {isGlassBoundary(item) && (
-                          <NumberField
-                            label="玻璃基座高度"
-                            value={item.sill_height || 0}
-                            min={0}
-                            max={Math.max(0, item.height - 0.05)}
-                            unit="m"
-                            onCommit={(value) =>
-                              patch((_, target) => {
-                                target.sill_height = value;
-                              })
-                            }
-                          />
-                        )}
-                        <label className="edit-label">
-                          装修哪一侧
-                          <select
-                            aria-label="墙面装修侧"
-                            value={wallSide}
-                            onChange={(e) => setWallSide(e.target.value)}
-                          >
-                            <option value="both">整段墙体 · 两侧统一</option>
-                            <option value="left">
-                              A 面 ·{" "}
-                              {wallSides(item, document.layout.rooms)[0]?.room}
-                            </option>
-                            <option value="right">
-                              B 面 ·{" "}
-                              {wallSides(item, document.layout.rooms)[1]?.room}
-                            </option>
-                          </select>
-                        </label>
-                        <SurfaceFinishPicker
-                          category="walls"
-                          disabled={
-                            isGlassBoundary(item) && !(item.sill_height > 0)
-                          }
-                          hint={
-                            isGlassBoundary(item)
-                              ? "饰面只用于玻璃下方的实体基座，玻璃保持通透。"
-                              : wallSide === "both"
-                                ? "统一此墙两侧材质，并清除两侧单独设置。"
-                                : `仅修改 ${wallSide === "left" ? "A" : "B"} 面，另一侧保持原样。`
-                          }
-                          value={
-                            wallSide === "both"
-                              ? item.wall_material
-                              : item[`material_${wallSide}`] ||
-                                item.wall_material
-                          }
-                          onChange={(id) =>
-                            patch((_, target) => {
-                              if (wallSide === "both") {
-                                target.wall_material = id;
-                                target.material_left = null;
-                                target.material_right = null;
-                              } else target[`material_${wallSide}`] = id;
-                            })
-                          }
-                        />
-                        <SurfaceTransfer
-                          document={document}
-                          type="walls"
-                          index={selected.index}
-                          side={wallSide}
-                          clipboard={
-                            surfaceClipboard?.type === "walls"
-                              ? surfaceClipboard
-                              : null
-                          }
-                          onCopy={(value) =>
-                            setSurfaceClipboard({ ...value, type: "walls" })
-                          }
-                          onCommit={draft.commit}
-                        />
-                        <details className="inspector-group">
-                          <summary>墙体尺寸与位置</summary>
-                          <label className="edit-label">
-                            墙体类型
-                            <select
-                              aria-label="墙体类型"
-                              value={item.exterior ? "exterior" : "interior"}
-                              onChange={(e) =>
-                                patch((_, target) => {
-                                  target.exterior =
-                                    e.target.value === "exterior";
-                                })
-                              }
-                            >
-                              <option value="interior">隔墙</option>
-                              <option value="exterior">外墙</option>
-                            </select>
-                          </label>
-                          <div className="edit-number-grid">
-                            {number("墙体厚度", "thickness", 0.06, 0.6)}
-                            {number("墙体高度", "height", 0.3, 4.5)}
-                            <small>
-                              可单独调整矮墙、阳台栏板高度；防护高度请按实际建筑核对。
-                            </small>
-                            {["start", "end"].flatMap((key) =>
-                              ["x", "y"].map((axis) => (
-                                <NumberField
-                                  key={key + axis}
-                                  label={`${key === "start" ? "起点" : "终点"} ${axis.toUpperCase()}`}
-                                  value={item[key][axis]}
-                                  onCommit={(value) =>
-                                    changeWallPoint(key, axis, value)
-                                  }
-                                />
-                              )),
-                            )}
-                          </div>
-                          <p className="field-note">
-                            墙长 {wallLength(item).toFixed(2)} m ·
-                            拖动墙线会联动相连边界
-                          </p>
-                        </details>
-                        <details className="inspector-group">
-                          <summary>结构与校准</summary>
-                          <label>
-                            <input
-                              type="checkbox"
-                              checked={!!item.load_bearing}
-                              onChange={(e) =>
-                                patch((_, w) => {
-                                  w.load_bearing = e.target.checked;
-                                })
-                              }
-                            />{" "}
-                            已核实为承重墙
-                          </label>
-                          {item.load_bearing && (
-                            <p className="workspace-note">
-                              已标记承重结构，改动前需专业人员核实。
-                            </p>
-                          )}
-                          <DimensionCalibration
-                            key={item.id}
-                            document={document}
-                            wall={item}
-                            onApply={(next) => {
-                              if (busy || drawing || sceneDrag.current)
-                                return false;
-                              draft.commit(next, false);
-                              return true;
-                            }}
-                          />
-                          <label className="edit-label">
-                            基础墙面饰面
-                            <select
-                              value={item.finish || "default"}
-                              aria-label="基础墙面饰面"
-                              onChange={(e) =>
-                                patch((_, target) => {
-                                  target.finish = e.target.value;
-                                  target.wall_material = null;
-                                })
-                              }
-                            >
-                              {Object.entries(wallFinishes).map(
-                                ([id, name]) => (
-                                  <option key={id} value={id}>
-                                    {name}
-                                  </option>
-                                ),
-                              )}
-                            </select>
-                          </label>
-                        </details>
-                        <WallElevation
-                          wall={item}
-                          openings={document.layout.openings}
-                          onChange={(regions) =>
-                            patch((_, w) => {
-                              w.finish_regions = regions;
-                            })
-                          }
-                        />
-                        <p className="field-note">
-                          附着对象：门窗在「门窗」页管理，开放通道在「通道」页管理。
-                        </p>
-                        <div className="edit-opening-add">
-                          {Object.entries({
-                            door: "添加门",
-                            window: "添加窗户",
-                          }).map(([kind, name]) => (
-                            <button
-                              key={kind}
-                              disabled={!document.layout.walls.length}
-                              onClick={() => addOpening(kind, item.id)}
-                            >
-                              <Plus size={12} />
-                              {name}
-                            </button>
-                          ))}
-                        </div>
-                      </>
+                      <WallFields
+                        item={item}
+                        index={selected.index}
+                        document={document}
+                        patch={patchFields}
+                        renderNumber={renderNumber}
+                        draft={draft}
+                        replaceArchitecture={replaceArchitecture}
+                        commitParameter={commitParameter}
+                        setError={setError}
+                        wallSide={wallSide}
+                        setWallSide={setWallSide}
+                        surfaceClipboard={surfaceClipboard}
+                        setSurfaceClipboard={setSurfaceClipboard}
+                        onCalibrate={(next) => {
+                          if (busy || drawing || sceneDrag.current) return false;
+                          draft.commit(next, false);
+                          return true;
+                        }}
+                        addOpening={addOpening}
+                      />
                     )}
                     {selected.type === "rooms" && (
-                      <>
-                        {item.kind === "balcony" && (
-                          <label className="edit-label">
-                            阳台形式
-                            <select
-                              aria-label="阳台形式"
-                              value={item.balcony_type || "unknown"}
-                              onChange={(e) =>
-                                patch((_, target) => {
-                                  target.balcony_type = e.target.value;
-                                })
-                              }
-                            >
-                              {Object.entries(balconyNames).map(
-                                ([id, name]) => (
-                                  <option key={id} value={id}>
-                                    {name}
-                                  </option>
-                                ),
-                              )}
-                            </select>
-                          </label>
-                        )}
-                        <label className="inspector-switch">
-                          铺设地板
-                          <input
-                            type="checkbox"
-                            role="switch"
-                            aria-label="地板铺设"
-                            checked={item.floor_enabled !== false}
-                            onChange={(e) =>
-                              patch((_, target) => {
-                                target.floor_enabled = e.target.checked;
-                              })
-                            }
-                          />
-                        </label>
-                        <SurfaceFinishPicker
-                          category="floor"
-                          onBrowse={() => setLibraryOpen("materials")}
-                          value={item.floor_material}
-                          disabled={item.floor_enabled === false}
-                          onChange={(id) =>
-                            patch((_, target) => {
-                              target.floor_material = id;
-                            })
-                          }
-                        />
-                        <details className="inspector-group">
-                          <summary>铺贴设置</summary>
-                          <div className="edit-number-grid">
-                            <NumberField
-                              label="铺贴方向"
-                              value={item.floor_rotation || 0}
-                              min={-180}
-                              max={180}
-                              unit="°"
-                              onCommit={(v) =>
-                                patch((_, r) => {
-                                  r.floor_rotation = v;
-                                })
-                              }
-                            />
-                            <NumberField
-                              label="纹理比例"
-                              value={item.floor_scale || 1}
-                              min={0.1}
-                              max={10}
-                              step={0.1}
-                              unit="倍"
-                              onCommit={(v) =>
-                                patch((_, r) => {
-                                  r.floor_scale = v;
-                                })
-                              }
-                            />
-                          </div>
-                          <FloorTiling
-                            room={item}
-                            onChange={(key, value) =>
-                              patch((_, r) => {
-                                r[key] = value;
-                              })
-                            }
-                          />
-                          <label className="edit-label">
-                            基础饰面
-                            <select
-                              aria-label="地板材质"
-                              value={
-                                item.floor_material
-                                  ? "selected"
-                                  : item.floor_finish || "default"
-                              }
-                              disabled={item.floor_enabled === false}
-                              onChange={(e) =>
-                                patch((_, target) => {
-                                  target.floor_finish = e.target.value;
-                                  target.floor_material = null;
-                                })
-                              }
-                            >
-                              {item.floor_material && (
-                                <option value="selected" disabled>
-                                  使用已选材质
-                                </option>
-                              )}
-                              {Object.entries(floorFinishes).map(
-                                ([id, name]) => (
-                                  <option key={id} value={id}>
-                                    {name}
-                                  </option>
-                                ),
-                              )}
-                            </select>
-                          </label>
-                        </details>
-                        <SurfaceTransfer
-                          document={document}
-                          type="rooms"
-                          index={selected.index}
-                          clipboard={
-                            surfaceClipboard?.type === "rooms"
-                              ? surfaceClipboard
-                              : null
-                          }
-                          onCopy={(value) =>
-                            setSurfaceClipboard({ ...value, type: "rooms" })
-                          }
-                          onCommit={draft.commit}
-                        />
-                        <details className="inspector-group">
-                          <summary>空间与边界</summary>
-                          <label className="edit-label">
-                            空间名称
-                            <input
-                              aria-label="空间名称"
-                              value={item.name}
-                              maxLength={60}
-                              onChange={(e) =>
-                                patch((_, target) => {
-                                  target.name = e.target.value;
-                                })
-                              }
-                            />
-                          </label>
-                          <label className="edit-label">
-                            空间用途
-                            <select
-                              value={item.kind}
-                              onChange={(e) =>
-                                patch((_, target) => {
-                                  target.kind = e.target.value;
-                                })
-                              }
-                            >
-                              {Object.entries(roomNames).map(([id, name]) => (
-                                <option key={id} value={id}>
-                                  {name}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-                          <PolygonFields
-                            points={item.polygon}
-                            onChange={(points) =>
-                              patch((_, target) => {
-                                target.polygon = points;
-                              })
-                            }
-                          />
-                          <details className="edit-vertices">
-                            <summary>拆分空间</summary>
-                            <p className="field-note">
-                              按坐标切成两个空间，家具自动归属。拆分不添加墙体。
-                            </p>
-                            <label className="edit-label">
-                              拆分方向
-                              <select
-                                aria-label="拆分方向"
-                                value={splitAxis}
-                                onChange={(e) => setSplitAxis(e.target.value)}
-                              >
-                                <option value="x">左右拆分（X 坐标）</option>
-                                <option value="y">上下拆分（Y 坐标）</option>
-                              </select>
-                            </label>
-                            <NumberField
-                              label="拆分坐标"
-                              value={splitAt}
-                              onCommit={setSplitAt}
-                            />
-                            <button
-                              className="secondary-button full-width"
-                              onClick={() => {
-                                try {
-                                  const next = splitRoom(
-                                    draft.document,
-                                    selected.index,
-                                    splitAxis,
-                                    splitAt,
-                                    `room_${crypto.randomUUID().slice(0, 12)}`,
-                                  );
-                                  draft.commit(next);
-                                  setError("");
-                                } catch (e) {
-                                  setError(e.message);
-                                }
-                              }}
-                            >
-                              拆分为两个空间
-                            </button>
-                          </details>
-                        </details>
-                      </>
+                      <RoomFields
+                        item={item}
+                        index={selected.index}
+                        document={document}
+                        patch={patchFields}
+                        draft={draft}
+                        setLibraryOpen={setLibraryOpen}
+                        surfaceClipboard={surfaceClipboard}
+                        setSurfaceClipboard={setSurfaceClipboard}
+                        splitAxis={splitAxis}
+                        setSplitAxis={setSplitAxis}
+                        splitAt={splitAt}
+                        setSplitAt={setSplitAt}
+                        setError={setError}
+                      />
                     )}
                     {selected.type === "openings" && (
-                      <>
-                        <ArchitecturePicker
-                          tool={
-                            item.kind === "passage" ? "passages" : "openings"
-                          }
-                          kind={item.kind}
-                          replace
-                          onChoose={replaceArchitecture}
-                        />
-                        {item.kind === "door" && (
-                          <>
-                            <label className="edit-label">
-                              门扇样式
-                              <select
-                                aria-label="门扇样式"
-                                value={item.door_style || "hinged"}
-                                onChange={(e) =>
-                                  patch((_, o) => {
-                                    o.door_style = e.target.value;
-                                  })
-                                }
-                              >
-                                <option value="hinged">单开平开门</option>
-                                <option value="double">双开平开门</option>
-                                <option value="sliding">双扇推拉门</option>
-                              </select>
-                            </label>
-                            <label className="edit-label">
-                              门扇材质
-                              <select
-                                aria-label="门扇材质"
-                                value={item.door_material || "wood"}
-                                onChange={(e) =>
-                                  patch((_, o) => {
-                                    o.door_material = e.target.value;
-                                  })
-                                }
-                              >
-                                <option value="wood">木门</option>
-                                <option value="glass">玻璃门</option>
-                              </select>
-                            </label>
-                          </>
-                        )}
-                        {item.kind === "window" && (
-                          <>
-                            <label className="edit-label">
-                              窗户样式
-                              <select
-                                aria-label="窗户样式"
-                                value={item.window_style || "fixed"}
-                                onChange={(e) =>
-                                  patch((_, o) => {
-                                    o.window_style = e.target.value;
-                                  })
-                                }
-                              >
-                                <option value="fixed">固定窗</option>
-                                <option value="casement">双扇平开窗</option>
-                                <option value="sliding">双扇推拉窗</option>
-                              </select>
-                            </label>
-                            <label className="edit-label">
-                              玻璃类型
-                              <select
-                                aria-label="玻璃类型"
-                                value={item.glass_type || "clear"}
-                                onChange={(e) =>
-                                  patch((_, o) => {
-                                    o.glass_type = e.target.value;
-                                  })
-                                }
-                              >
-                                <option value="clear">清透玻璃</option>
-                                <option value="frosted">磨砂玻璃</option>
-                              </select>
-                            </label>
-                          </>
-                        )}
-                        <label className="edit-label">
-                          类型
-                          <select
-                            value={item.kind}
-                            onChange={(e) =>
-                              patch((_, target) => {
-                                target.kind = e.target.value;
-                                if (target.kind !== "window") target.bottom = 0;
-                              })
-                            }
-                          >
-                            {Object.entries(openingChoices).map(
-                              ([id, name]) => (
-                                <option key={id} value={id}>
-                                  {name}
-                                </option>
-                              ),
-                            )}
-                          </select>
-                        </label>
-                        <label className="edit-label">
-                          所在墙体
-                          <select
-                            value={item.wall_id}
-                            onChange={(e) => {
-                              patch((next, target) => {
-                                target.wall_id = e.target.value;
-                                target.offset = 0;
-                              });
-                              setWallId(e.target.value);
-                            }}
-                          >
-                            {document.layout.walls.map((w, index) => (
-                              <option value={w.id} key={w.id}>
-                                {labelFor(w, "walls", index)}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                        <div className="edit-number-grid">
-                          {number(
-                            "距墙起点",
-                            "offset",
-                            0,
-                            wall
-                              ? Math.max(0, wallLength(wall) - item.width)
-                              : 60,
-                          )}
-                          {number(
-                            "开口宽度",
-                            "width",
-                            0.1,
-                            wall
-                              ? Math.max(0.1, wallLength(wall) - item.offset)
-                              : 60,
-                          )}
-                          {number(
-                            "开口高度",
-                            "height",
-                            0.1,
-                            wall
-                              ? Math.max(0.1, wall.height - (item.bottom || 0))
-                              : 4.5,
-                          )}
-                          {item.kind === "window" &&
-                            number(
-                              "窗台离地",
-                              "bottom",
-                              0,
-                              wall ? Math.max(0, wall.height - item.height) : 3,
-                            )}
-                        </div>
-                        {item.kind === "door" && (
-                          <details className="inspector-group">
-                            <summary>门扇与开启方式</summary>
-                            <label className="edit-label">
-                              门扇
-                              <select
-                                aria-label="门扇"
-                                value={item.door_leaf === false ? "off" : "on"}
-                                onChange={(e) =>
-                                  patch((_, target) => {
-                                    target.door_leaf = e.target.value === "on";
-                                  })
-                                }
-                              >
-                                <option value="on">安装门扇</option>
-                                <option value="off">仅保留门洞</option>
-                              </select>
-                            </label>
-                            {item.door_leaf !== false &&
-                              item.door_style === "sliding" && (
-                                <p className="field-note">
-                                  推拉门沿轨道开启，不使用旋转角度。当前展示固定轨道造型，暂不支持拖动门扇开合。
-                                </p>
-                              )}
-                            {item.door_leaf !== false &&
-                              item.door_style !== "sliding" && (
-                                <>
-                                  {item.door_style !== "double" && (
-                                    <label className="edit-label">
-                                      铰链位置
-                                      <select
-                                        aria-label="铰链位置"
-                                        value={item.hinge || "start"}
-                                        onChange={(e) =>
-                                          patch((_, target) => {
-                                            target.hinge = e.target.value;
-                                          })
-                                        }
-                                      >
-                                        <option value="start">
-                                          靠墙起点侧
-                                        </option>
-                                        <option value="end">靠墙终点侧</option>
-                                      </select>
-                                    </label>
-                                  )}
-                                  <label className="edit-label">
-                                    开启方向
-                                    <select
-                                      aria-label="开启方向"
-                                      value={item.swing || "left"}
-                                      onChange={(e) =>
-                                        patch((_, target) => {
-                                          target.swing = e.target.value;
-                                        })
-                                      }
-                                    >
-                                      <option value="left">逆时针</option>
-                                      <option value="right">顺时针</option>
-                                    </select>
-                                  </label>
-                                  <NumberField
-                                    label="开启角度"
-                                    min={0}
-                                    max={110}
-                                    unit="°"
-                                    value={item.angle ?? 90}
-                                    onCommit={(v) =>
-                                      patch((_, target) => {
-                                        target.angle = v;
-                                      })
-                                    }
-                                  />
-                                </>
-                              )}
-                          </details>
-                        )}
-                        <p className="field-note">
-                          {item.kind === "passage"
-                            ? "开放通道只开洞，不安装窗框或门扇。"
-                            : "门窗会跟随所在墙体一起移动。"}
-                        </p>
-                      </>
+                      <OpeningFields
+                        item={item}
+                        document={document}
+                        patch={patchFields}
+                        renderNumber={renderNumber}
+                        replaceArchitecture={replaceArchitecture}
+                        openingChoices={openingChoices}
+                        setWallId={setWallId}
+                        labelFor={labelFor}
+                      />
                     )}
                     {selected.type !== "outline" && (
                       <>
@@ -4691,7 +3756,6 @@ function ManualEditorContent({
           completion={completion}
           draft={draft}
           reviewing={reviewing}
-          isScene={isScene}
           busy={busy}
           name={name}
           onNameChange={(value) => {
@@ -4699,7 +3763,6 @@ function ManualEditorContent({
             setName(value);
           }}
           issues={issues}
-          adviceCount={adviceCount}
           drawing={drawing}
           pendingDelete={pendingDelete}
           openingKind={openingKind}

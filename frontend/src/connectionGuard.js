@@ -70,7 +70,7 @@ function waitForCheck(promise, signal) {
 }
 
 export function checkConnection({
-  signal,
+  signal = null,
   origin = globalThis.location?.origin || "",
   force = false,
 } = {}) {

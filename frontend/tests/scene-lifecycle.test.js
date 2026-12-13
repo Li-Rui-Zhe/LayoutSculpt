@@ -29,7 +29,7 @@ function fixture() {
     },
     ground: new THREE.Object3D(),
     guide: new THREE.Object3D(),
-    renderer: { domElement: { style: {}, dataset: {} } },
+    renderer: { domElement: { style: {}, dataset: {} }, shadowMap: { needsUpdate: false } },
     composer: { render() {} },
     state: structuredClone(initialStudio),
     callbacks: {
@@ -108,6 +108,20 @@ test("已查看的任务复用模型并恢复镜头，材质仍按任务独立�
   assert.equal(scene.topView, true);
   assert.deepEqual(scene.camera.position.toArray(), [12, 18, 24]);
   assert.equal(scene.renderer.domElement.style.visibility, "visible");
+});
+
+test("首次取景等模型和阴影就绪后只绘制一次", () => {
+  const { scene, model } = fixture();
+  scene.host = { clientWidth: 960, clientHeight: 640 };
+  scene.width = 960;
+  scene.height = 640;
+  delete scene.resize;
+  const frames = [];
+  scene.composer.render = () => {
+    frames.push({ fitting: scene.fittingCamera, shadow: scene.renderer.shadowMap.needsUpdate });
+  };
+  scene.installModel("A", { model: model("A") });
+  assert.deepEqual(frames, [{ fitting: false, shadow: true }]);
 });
 
 test("加载示例时灯罩不遮挡自身光源，墙体仍可投射阴影", () => {

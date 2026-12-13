@@ -1,16 +1,41 @@
+export function mergeJobs(previous, items) {
+  if (!items.length) return previous;
+  const map = new Map(previous.map((item) => [item.id, item]));
+  let changed = false;
+  for (const record of items) {
+    const item = record.options ? record : { ...record, options: {} };
+    const old = map.get(item.id);
+    // 用与后端游标一致的 UTC 时间串比较，Date.parse 会截掉微秒。
+    if (
+      !old ||
+      (item.updated_at >= old.updated_at &&
+        JSON.stringify(old) !== JSON.stringify(item))
+    ) {
+      map.set(item.id, item);
+      changed = true;
+    }
+  }
+  return changed ? [...map.values()] : previous;
+}
+
+export function projectParent(job) {
+  return (
+    job.edited_of ||
+    job.refine_of ||
+    job.restructure_of ||
+    job.reidentify_of ||
+    job.recovered_structure_of ||
+    job.rebuild_of
+  );
+}
+
 export function projectGroups(jobs) {
   const byId = new Map(jobs.map((job) => [job.id, job]));
   const rootOf = (job) => {
     const visited = new Set();
     while (job && !visited.has(job.id)) {
       visited.add(job.id);
-      const parent = byId.get(
-        job.edited_of ||
-          job.refine_of ||
-          job.restructure_of ||
-          job.reidentify_of ||
-          job.rebuild_of,
-      );
+      const parent = byId.get(projectParent(job));
       if (!parent) return job;
       job = parent;
     }

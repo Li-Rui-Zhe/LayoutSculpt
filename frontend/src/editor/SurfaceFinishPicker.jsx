@@ -8,8 +8,8 @@ export default function SurfaceFinishPicker({
   value,
   onChange,
   disabled = false,
-  hint,
-  onBrowse,
+  hint = null,
+  onBrowse = null,
 }) {
   const label = category === "walls" ? "墙面" : "地板";
   const [expanded, setExpanded] = useState(false);

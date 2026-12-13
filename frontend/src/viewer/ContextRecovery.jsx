@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import "./contextRecovery.css";
 
 // Three.js 负责重建 GPU 资源，设计数据及选中对象仍保留在原场景中。
-export default function ContextRecovery({ target, onRestored, onLost: notifyLost }) {
+export default function ContextRecovery({ target, onRestored, onLost: notifyLost = null }) {
   const [lost, setLost] = useState(false);
   const [message, setMessage] = useState("");
   const canvas = useRef(null),

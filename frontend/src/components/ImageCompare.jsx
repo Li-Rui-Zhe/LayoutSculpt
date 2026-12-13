@@ -40,7 +40,7 @@ export default function ImageCompare({
   result,
   resultLabel,
   title,
-  disabled,
+  disabled = false,
 }) {
   const [pair, setPair] = useState(null);
   const [index, setIndex] = useState(0);

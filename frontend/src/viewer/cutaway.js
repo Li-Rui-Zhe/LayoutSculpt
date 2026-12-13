@@ -76,8 +76,8 @@ export function installCutaway(model) {
 
 export function updateCutaway(
   model,
-  camera,
-  { enabled = true, top = false, furnitureOnly = false } = {},
+  _camera,
+  { enabled = true, furnitureOnly = false } = {},
 ) {
   if (!model) return;
   const selectedParts = new Set();

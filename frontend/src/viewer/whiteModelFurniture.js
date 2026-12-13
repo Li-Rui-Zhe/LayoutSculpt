@@ -156,7 +156,7 @@ export function whiteFurnitureGeometry(key, w, d, h, previousWorktops = false) {
   if (!classicShapes.has(key)) {
     const shapes = furnitureShapes();
     if (
-      roomFurniture(key, shapes, w, d, h) ||
+      roomFurniture(key, shapes, w, h) ||
       fixtureFurniture(key, shapes, w, d, h, previousWorktops)
     )
       return shapes.finish(w, d, h, key === "sinkCounter");

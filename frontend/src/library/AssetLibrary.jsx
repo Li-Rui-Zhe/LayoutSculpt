@@ -72,8 +72,8 @@ function Thumbnail({ item }) {
 }
 
 export default function AssetLibrary({
-  onEditDiy,
-  onOpenJob,
+  onEditDiy = null,
+  onOpenJob = null,
   onCreate,
   onPlace,
   onClose,
@@ -83,7 +83,7 @@ export default function AssetLibrary({
   active = true,
   materialRooms = [],
   onApplyMaterial,
-  materialTargetName,
+  materialTargetName = "",
   floorOnly = false,
   initialAssetType = "models",
   materialRoomId = "all",
@@ -91,7 +91,7 @@ export default function AssetLibrary({
   architectureDocument,
   selectedWallId = "",
   onApplyBoundary,
-  onSelectArchitectureProject,
+  onSelectArchitectureProject = null,
 }) {
   const contextKey = onClose
     ? `library-context:${currentJobId}`

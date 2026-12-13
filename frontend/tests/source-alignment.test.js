@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { projectGroups } from "../src/projects.js";
+import { mergeJobs, projectGroups } from "../src/projects.js";
 import {
   generationDraftContent,
   hasGenerationDraft,
@@ -48,7 +48,21 @@ test("识别方式可以恢复，重新识别保留在原方案的版本列表",
       created_at: "2026-10-28T00:01:00Z",
       reidentify_of: "a",
     },
+    {
+      id: "c",
+      name: "恢复结构",
+      created_at: "2026-10-28T00:02:00Z",
+      recovered_structure_of: "b",
+    },
   ]);
   assert.equal(groups.length, 1);
-  assert.equal(groups[0].versions[1].projectId, "a");
+  assert.deepEqual(groups[0].versions.map((job) => job.projectId), ["a", "a", "a"]);
+});
+
+test("同一毫秒的旧任务列表晚到时，保留更新的详情", () => {
+  const job = { id: "a", status: "running", updated_at: "2026-12-13T01:00:02.123241+00:00" };
+  const done = { ...job, status: "succeeded", updated_at: "2026-12-13T01:00:02.123899+00:00" };
+  const latest = mergeJobs([job], [done]);
+  assert.equal(latest[0].status, "succeeded");
+  assert.equal(mergeJobs(latest, [job]), latest);
 });
