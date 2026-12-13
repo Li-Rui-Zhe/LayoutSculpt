@@ -13,6 +13,19 @@ export const architectureCategories = [
   ["阳台", "阳台围护"],
 ];
 
+/**
+ * @typedef {{
+ *   kind: "door" | "window" | "passage", width: number, height: number, bottom: number,
+ *   door_style?: string, door_material?: string, angle?: number,
+ *   window_style?: string, glass_type?: string
+ * }} OpeningPreset
+ */
+
+/** @type {Array<{
+ *   id: string, name: string, sub: string, category: string, description: string,
+ *   height: number, thickness: number, sill_height: number,
+ *   boundary_type?: string, opening?: OpeningPreset
+ * }>} */
 export const architectureItems = [
   {
     id: "wall",
@@ -54,9 +67,6 @@ export const architectureItems = [
     category: "阳台",
     description: "完整高度的玻璃围护，可分别调整总高和下方实体窗下墙。",
   },
-];
-
-architectureItems.push(
   {
     id: "low_partition",
     boundary_type: "parapet",
@@ -79,7 +89,7 @@ architectureItems.push(
     sill_height: 0,
     description: "落地透明玻璃配细框，按选中墙段长度适配。",
   },
-  ...[
+  .../** @type {const} */ ([
     [
       "single_door",
       "单开平开门",
@@ -220,7 +230,7 @@ architectureItems.push(
       "通道",
       { kind: "passage", width: 2.4, height: 2.4, bottom: 0 },
     ],
-  ].map(([id, name, sub, category, opening]) => ({
+  ]).map(([id, name, sub, category, opening]) => ({
     id,
     name,
     sub,
@@ -231,7 +241,7 @@ architectureItems.push(
     sill_height: 0,
     description: `${name}安装于选中墙段，宽高、位置及开启参数可在应用前调整。`,
   })),
-);
+];
 
 export const architecturePreset = (configuration) =>
   architectureItems.find(
@@ -285,14 +295,13 @@ export function architectureOpening(document, wallId, configuration) {
     glass_type: "clear",
     ...preset.opening,
     wall_id: wallId,
+    offset: configuration.offset,
   };
   for (const key of ["width", "height", "bottom", "angle", "hinge", "swing"])
     if (configuration[key] !== undefined) opening[key] = configuration[key];
   if (opening.kind !== "window") opening.bottom = 0;
-  opening.offset =
-    configuration.offset === undefined
-      ? openingPosition(layout, wall, opening.width)
-      : configuration.offset;
+  if (opening.offset === undefined)
+    opening.offset = openingPosition(layout, wall, opening.width);
   return { opening, index, layout, wall };
 }
 

@@ -16,8 +16,8 @@ export const effortLabel = (value) =>
   effortLabels[value] || value || "服务默认";
 
 export function useModels({
-  initialModel,
-  initialEffort,
+  initialModel = "",
+  initialEffort = "",
   requiresImage = true,
 } = {}) {
   const initialProvider = initialModel

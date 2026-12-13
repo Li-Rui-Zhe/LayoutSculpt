@@ -1,10 +1,7 @@
 import * as THREE from "three";
-import { presets } from "../catalog.js";
+import { normalizeEnvironment, presets } from "../catalog.js";
 
-export function normalizeEnvironment(id) {
-  if (id === "evening") return "sunset";
-  return presets.some((p) => p.id === id) ? id : "midday";
-}
+export { normalizeEnvironment };
 
 export function environmentTarget(id, daylight = 74, showcase = false) {
   const preset = { ...presets.find((p) => p.id === normalizeEnvironment(id)) };

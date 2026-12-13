@@ -180,19 +180,7 @@ export default function GenerationForm({
     const persist = () => {
       clearTimeout(draftTimer.current);
       if (submitted.current || clearingRef.current) return;
-      const value = generationDraftContent({
-        version: 1,
-        file,
-        name,
-        style: selectedStyle,
-        styleDescription,
-        notes,
-        finishes,
-        collaboration,
-        manualReview,
-        recognitionMode,
-        furnitureMode: selectedFurnitureMode,
-      });
+      const value = generationDraftContent(currentDraft);
       return (
         hasGenerationDraft(value)
           ? saveGenerationDraft(value, mode, replacementId)

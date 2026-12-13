@@ -18,7 +18,7 @@ export default function ArchitecturePicker({
   tool,
   onChoose,
   replace = false,
-  kind,
+  kind = null,
 }) {
   const items = architectureChoices(tool).filter(
     (p) => !kind || p.opening?.kind === kind,

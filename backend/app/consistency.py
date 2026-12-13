@@ -119,7 +119,7 @@ def verify_export(document, model_path):
             if not len(lines):
                 continue
             segments = [LineString(np.round(line[:, [0, 2]] + [cx, cy], 6)) for line in lines]
-            polygons, cuts, dangles, invalid = polygonize_full(unary_union(segments))
+            polygons, _, dangles, invalid = polygonize_full(unary_union(segments))
             # Closed meshes may produce interior cut edges on coplanar faces;
             # these do not change the enclosed cross-sectional area.
             if not dangles.is_empty or not invalid.is_empty:

@@ -11,8 +11,8 @@ export default function ArchitecturePreview({
   height = 2.7,
   thickness = 0.16,
   sillHeight = 0,
-  material,
-  opening,
+  material = null,
+  opening = null,
   interactive = false,
   label = "建筑构件三维预览",
 }) {

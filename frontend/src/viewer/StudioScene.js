@@ -70,6 +70,7 @@ export class StudioScene {
     this.disposed = false;
     this.active = true;
     this.cachedModels = new Map();
+    this.tour = null;
     this.modelUrl = null;
     this.thumbnails = {};
     this.revision = 0;
@@ -244,7 +245,7 @@ export class StudioScene {
         if (fraction === 1) this.environmentTransition = null;
         this.dirty = true;
       }
-      if (this.dirty) {
+      if (this.dirty && this.model) {
         const started = performance.now();
         this.composer.render();
         this.frameMetrics.record(started, performance.now(), this.interacting);
@@ -370,8 +371,8 @@ export class StudioScene {
     this.camera.updateProjectionMatrix();
     this.dirty = true;
     this.thumbnailsDue = performance.now() + 400;
-    // 调整画布尺寸会清空缓冲区，在浏览器绘制前补齐当前帧。
-    if (this.active && this.model) this.composer.render();
+    // 复位取景时模型的材质和阴影可能尚未就绪，交给 presentModel 或下一帧绘制。
+    if (this.active && this.model && !this.fittingCamera) this.composer.render();
   }
 
   cacheCurrentModel() {
@@ -495,6 +496,7 @@ export class StudioScene {
       bottom: -shadowSize,
     });
     this.sun.shadow.camera.updateProjectionMatrix();
+    this.renderer.shadowMap.needsUpdate = true;
     this.ground.position.y = -0.04;
     this.guide.position.y = 0.445;
     this.guide.scale.set(this.modelSize.x / 10.4, 1, this.modelSize.z / 8);
@@ -748,7 +750,6 @@ export class StudioScene {
     this.renderer.domElement.dataset.wallView = cutaway ? "cutaway" : "full";
     updateCutaway(this.model, this.camera, {
       enabled: cutaway,
-      top: this.topView,
     });
     if (this.renderer.shadowMap.enabled !== shadows) {
       this.renderer.shadowMap.enabled = shadows;
@@ -845,7 +846,6 @@ export class StudioScene {
       .multiplyScalar(distance);
     updateCutaway(this.model, this.camera, {
       enabled: this.cutaway !== false,
-      top,
     });
     const points = [];
     this.model?.updateMatrixWorld(true);
@@ -886,7 +886,6 @@ export class StudioScene {
     this.controls.autoRotate = this.autoRotate && !top;
     updateCutaway(this.model, this.camera, {
       enabled: this.cutaway !== false,
-      top,
     });
     this.dirty = true;
   }
@@ -934,7 +933,6 @@ export class StudioScene {
     this.light(this.state?.preset);
     updateCutaway(this.model, this.camera, {
       enabled: this.cutaway !== false,
-      top: this.topView,
     });
     const originalRatio = this.renderer.getPixelRatio();
     const size = this.renderer.getSize(new THREE.Vector2());

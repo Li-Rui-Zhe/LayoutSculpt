@@ -215,6 +215,7 @@ def test_failed_review_can_recover_without_repeating_ai_or_changing_original(tmp
         assert len(codex.calls) == 2
         assert job["result"]["ai_review"]["status"] == "incomplete"
         assert job["result"]["recovered_structure_of"] == failed["id"]
+        assert response.json()["recovered_structure_of"] == job["recovered_structure_of"] == failed["id"]
         assert structure_hash(client.get(job["result"]["layout_url"]).json()) == structure_hash(Layout.model_validate_json(original))
         assert client.get(f"/api/jobs/{failed['id']}").json() == failed
         assert (settings.workspace(failed["id"]) / "recognition.json").read_bytes() == original

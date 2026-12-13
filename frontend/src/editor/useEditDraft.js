@@ -90,7 +90,9 @@ export function useEditDraft(jobId, reviewing = false) {
         const choice = restoreDraft(local, remote, original);
         let restored = choice.document;
         restored.layout.lights ||= [];
-        syncBase.current = remote?.document || local?.baseDocument || original;
+        // 冲突未解决前保留上次共同基线，否则刷新会把服务端修改误判为已同步。
+        const localBase = local ? local.baseDocument ?? null : original;
+        syncBase.current = choice.conflict ? localBase : remote?.document ?? localBase;
         if (choice.conflict) setRestoreConflict(remote);
         setLoadedKey(serverKey);
         restored = identifyObjects(restored, true);
@@ -176,7 +178,7 @@ export function useEditDraft(jobId, reviewing = false) {
         "浏览器存储空间不足，当前草稿暂未自动保存，请保存为三维版本。",
       );
     }
-  }, [history?.present, base, key, loadedKey, serverKey, serverRevision]);
+  }, [history?.present, base, key, loadedKey, serverKey, serverRevision, restoreConflict]);
   const commit = (next, autoFit = true) =>
     setHistory((current) => {
       const changed =
@@ -266,7 +268,7 @@ export function useEditDraft(jobId, reviewing = false) {
     document: loadedKey === serverKey ? history?.present : null,
     error,
     storageError: restoreConflict
-      ? "本地修改与服务端草稿存在冲突，已保留本地内容，请选择恢复版本。"
+      ? storageError || "本地修改与服务端草稿存在冲突，已保留本地内容，请选择恢复版本。"
       : sync.error || storageError,
     syncStatus: sync.message,
     syncPhase: serverRevision === null ? "offline" : sync.phase,

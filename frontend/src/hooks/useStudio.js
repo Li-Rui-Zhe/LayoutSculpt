@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api.js";
 import { useDraftSync } from "./useDraftSync.js";
-import { showcase } from "../catalog.js";
-import { normalizeEnvironment } from "../viewer/environment.js";
+import { normalizeEnvironment, showcase } from "../catalog.js";
 
 export const initialStudio = {
   category: "walls",

@@ -6,6 +6,10 @@ import { problems, round, wallLength, contains } from "./geometry.js";
 import { fitOutline } from "./autoOutline.js";
 import lightingCatalog from "../library/lightingCatalog.json" with { type: "json" };
 
+/**
+ * @returns {(ReturnType<typeof architecturePreset> & { light?: false }) |
+ *   (typeof lightingCatalog[number] & { light: true, opening?: never }) | null}
+ */
 export function placementPreset(configuration) {
   if (!configuration?.light_kind) return architecturePreset(configuration);
   const preset = lightingCatalog.find(
@@ -16,7 +20,7 @@ export function placementPreset(configuration) {
 
 function lightPlacementAt(document, configuration, point) {
   const preset = placementPreset(configuration);
-  if (!preset) return { valid: false, message: "请选择有效灯具。" };
+  if (!preset?.light) return { valid: false, message: "请选择有效灯具。" };
   if (!point)
     return {
       valid: false,

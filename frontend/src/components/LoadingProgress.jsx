@@ -57,7 +57,7 @@ export function InlineProgress({
   active = true,
   failed = false,
   cancelled = false,
-  operationKey,
+  operationKey = null,
   fallback = null,
 }) {
   const lifecycle = useProgressLifecycle({
@@ -96,9 +96,9 @@ export function InlineProgress({
 
 export default function LoadingProgress({
   label = "正在准备",
-  detail,
-  progress,
-  steps,
+  detail = null,
+  progress = null,
+  steps = null,
   step = 0,
   complete = false,
   className = "",
@@ -107,7 +107,7 @@ export default function LoadingProgress({
   estimateTo = 94,
   estimateKey = label,
   operationKey = estimateKey,
-  onComplete,
+  onComplete = null,
   estimated = false,
   showSlow = true,
   indeterminate = false,

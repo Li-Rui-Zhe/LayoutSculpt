@@ -1,18 +1,3 @@
-export const colorSwatches = [
-  ["奶油白", "#eee5d4"],
-  ["暖灰", "#a6a39b"],
-  ["哑光黑", "#303432"],
-  ["原木", "#b88755"],
-  ["胡桃木", "#654638"],
-  ["陶土红", "#b76b52"],
-  ["森林绿", "#315e49"],
-  ["鼠尾草绿", "#99aa8c"],
-  ["雾蓝", "#7294a7"],
-  ["深海蓝", "#304b66"],
-  ["柔粉", "#d8aaa3"],
-  ["姜黄", "#c5a05a"],
-];
-
 export function normalizeColor(value) {
   const hex = String(value ?? "")
     .trim()

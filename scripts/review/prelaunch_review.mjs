@@ -182,6 +182,15 @@ try {
     .getByRole("textbox", { name: "家具名称", exact: true })
     .fill("验收家具 · 新名称");
   await page.getByRole("textbox", { name: "家具名称", exact: true }).blur();
+  await page.getByLabel("对象面板").getByRole("button", { name: "添加" }).click();
+  await page.getByRole("button", { name: "从 GLB 素材库添加" }).click();
+  const backToEditor = page.getByRole("button", { name: "返回人工设计" });
+  await expect(backToEditor).toBeVisible();
+  await page.keyboard.press("Control+z");
+  await backToEditor.click();
+  await expect(page.getByRole("button", { name: "撤销设计" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "重做设计" })).toBeDisabled();
+  checks.push("在素材库按撤销键不会改动后台设计草稿");
   await page.locator(".editor-more summary").click();
   await page.getByRole("button", { name: "查看上一版（保留草稿）" }).click();
   await page.getByRole("button", { name: "交付成果", exact: true }).click();

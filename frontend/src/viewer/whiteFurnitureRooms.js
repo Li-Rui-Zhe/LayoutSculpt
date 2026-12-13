@@ -38,7 +38,7 @@ function screen({ block }, x, base, z, width, height, depth) {
     depth * 0.13,
   );
 }
-export function roomFurniture(key, s, w, d, h) {
+export function roomFurniture(key, s, w, h) {
   const { block, oval, cushion, legs, bar } = s;
   switch (key) {
     case "ovalTable":

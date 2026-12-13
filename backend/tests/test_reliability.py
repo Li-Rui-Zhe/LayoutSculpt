@@ -1,4 +1,5 @@
 import json
+from functools import partial
 from io import BytesIO
 
 import pytest
@@ -133,7 +134,8 @@ def test_error_boundary_hides_paths_credentials_and_raw_validation(tmp_path):
         assert response.status_code == 422 and "私密输入" not in response.text
 
 
-def test_history_pages_include_ancestors_and_do_not_skip_changes(tmp_path):
+@pytest.mark.parametrize("relation", ["edited_of", "reidentify_of", "recovered_structure_of"])
+def test_history_pages_include_ancestors_and_do_not_skip_changes(tmp_path, relation):
     from backend.app.schemas import JobOptions
 
     app = app_for(tmp_path, FakeCodex())
@@ -149,7 +151,7 @@ def test_history_pages_include_ancestors_and_do_not_skip_changes(tmp_path):
             folder = tmp_path / "jobs" / f"{44:032x}"
             folder.mkdir(parents=True)
             (folder / "rebuild-seed.json").write_text(
-                json.dumps({"edited_of": f"{0:032x}"}), encoding="utf-8"
+                json.dumps({relation: f"{0:032x}"}), encoding="utf-8"
             )
 
         client.portal.call(seed)
@@ -167,6 +169,35 @@ def test_history_pages_include_ancestors_and_do_not_skip_changes(tmp_path):
             "/api/jobs/changes", params={"cursor": first["cursor"]}
         ).json()
         assert [i["id"] for i in changed["items"]] == [f"{45:032x}"]
+
+
+def test_archive_follows_reidentification_and_isolates_unrelated_corruption(tmp_path):
+    app = app_for(tmp_path, FakeCodex())
+    root, retry, edited, unrelated = [letter * 32 for letter in "abcd"]
+    with TestClient(app) as client:
+        async def seed():
+            for identifier in (root, retry, edited, unrelated):
+                await app.state.store.create(identifier, "版本", {})
+                if identifier != retry:
+                    await app.state.store.update(identifier, status="succeeded")
+                app.state.settings.workspace(identifier).mkdir(parents=True, exist_ok=True)
+
+        client.portal.call(seed)
+        for identifier, origin in [(retry, {"reidentify_of": root}), (edited, {"edited_of": retry})]:
+            path = app.state.settings.workspace(identifier) / "rebuild-seed.json"
+            path.write_text(json.dumps(origin), encoding="utf-8")
+        url = f"/api/projects/{root}/archive"
+        assert client.post(url, json={"archived": True}).status_code == 409
+        assert client.get("/api/project-metadata").json()["items"] == []
+        client.portal.call(partial(app.state.store.update, retry, status="succeeded"))
+        broken = app.state.settings.workspace(unrelated) / "rebuild-seed.json"
+        broken.write_text("{broken", encoding="utf-8")
+        assert client.post(url, json={"archived": True}).json()["count"] == 3
+        metadata = client.get("/api/project-metadata").json()["items"]
+        assert {item["job_id"] for item in metadata if item["archived"]} == {root, retry, edited}
+        restore = f"/api/projects/{edited}/archive"
+        assert client.post(restore, json={"archived": False}).json()["count"] == 3
+        assert not any(item["archived"] for item in client.get("/api/project-metadata").json()["items"])
 
 
 def test_material_management_archive_preserves_image_and_cleanup_scope(tmp_path):

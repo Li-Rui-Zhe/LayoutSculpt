@@ -160,7 +160,6 @@ export default function CodexRuntime({
     <CodexInstall
       disabled={busy}
       update={report?.update}
-      environment={connection.environment}
       onBusy={(active) =>
         onPhase(
           active

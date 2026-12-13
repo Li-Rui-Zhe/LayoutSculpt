@@ -12,6 +12,10 @@ try {
   const page = await browser.newPage({ viewport: { width: 1600, height: 1100 } });
   page.setDefaultTimeout(60000);
   page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => {
+    if (/\bGL_INVALID_/.test(message.text()) && !errors.includes(message.text()))
+      errors.push(message.text());
+  });
   page.on("request", (request) => {
     if (request.url().includes(showcase.model_url)) modelRequests++;
   });
@@ -20,8 +24,8 @@ try {
     const request = route.request(), path = new URL(request.url()).pathname;
     if (path.includes("/drafts/"))
       return route.fulfill({ json: { document: null, revision: 0, updated_at: null } });
-    if (path === "/api/jobs" && request.method() === "GET")
-      return route.fulfill({ json: { items: [] } });
+    if (["/api/jobs", "/api/jobs/page", "/api/jobs/changes", "/api/project-metadata"].includes(path) && request.method() === "GET")
+      return route.fulfill({ json: { items: [], cursor: "", before: null, more: false } });
     if (["GET", "HEAD"].includes(request.method())) return route.continue();
     writes.push(path);
     return route.fulfill({ status: 409, json: { detail: "验收隔离，不修改实际任务" } });

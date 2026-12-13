@@ -33,6 +33,7 @@ from .gaussian_refinement import install_gaussian_refinement
 from .generation_errors import generation_validation_message
 from .idempotency import install_idempotency
 from .instance_lock import instance_lock
+from .job_pages import PARENT_FIELDS, install_job_pages, read_origin
 from .data_maintenance import prepare_data
 from .ai_cache import StageCache
 from .maintenance_routes import install_maintenance_routes
@@ -245,13 +246,9 @@ def create_app(settings=None, *, client=None, model_builder=None):
             kind = source_kind(settings, job)
             if kind == "authored_sample":
                 job = {**job, "result": {**job["result"], "consistency": {**job["result"].get("consistency", {}), "source_kind": kind}}}
-        seed = settings.workspace(job["id"]) / "rebuild-seed.json"
+        origin = read_origin(settings.workspace(job["id"]))
         warning = None
-        try:
-            origin = json.loads(seed.read_text(encoding="utf-8")) if seed.exists() else {}
-            if not isinstance(origin, dict):
-                raise ValueError("invalid seed")
-        except (OSError, ValueError):
+        if origin is None:
             origin = {}
             warning = "此任务的版本关联记录损坏，原图和成果仍保留，请从成果包恢复为独立项目。"
         return {
@@ -259,11 +256,7 @@ def create_app(settings=None, *, client=None, model_builder=None):
             "error": public_message(job["error"]) if job.get("error") else None,
             "record_warning": warning,
             "source_url": f"/api/jobs/{job['id']}/artifacts/source.png",
-            "rebuild_of": origin.get("rebuild_of"),
-            "edited_of": origin.get("edited_of"),
-            "refine_of": origin.get("refine_of"),
-            "restructure_of": origin.get("restructure_of"),
-            "reidentify_of": origin.get("reidentify_of"),
+            **{key: origin.get(key) for key in PARENT_FIELDS},
             "can_recover_structure": recoverable_recognition(settings, job) is not None,
             "can_review_recognition": job["status"] == "failed" and has_saved_candidate(settings.workspace(job["id"])),
         }
@@ -395,7 +388,6 @@ def create_app(settings=None, *, client=None, model_builder=None):
     install_library_routes(app, library)
     from .asset_management import install_asset_management_routes
     install_asset_management_routes(app, library)
-    from .job_pages import install_job_pages
     install_job_pages(app, store, public)
 
     @app.get("/api/jobs/changes")

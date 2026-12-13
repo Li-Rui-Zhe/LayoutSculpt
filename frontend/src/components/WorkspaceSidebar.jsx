@@ -3,11 +3,11 @@ import { ChevronDown } from "lucide-react";
 
 export default function WorkspaceSidebar({
   label,
-  compactToggle,
-  compactExpanded,
-  onCompactChange,
-  toggleRef,
-  header,
+  compactToggle = null,
+  compactExpanded = null,
+  onCompactChange = null,
+  toggleRef = null,
+  header = null,
   className = "",
   children,
   ...props

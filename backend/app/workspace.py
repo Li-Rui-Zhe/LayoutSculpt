@@ -8,6 +8,7 @@ from fastapi import HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from .architecture import structure_issues
+from .job_pages import parent_id, read_origin
 from .quality import furnishing_issues
 from .usability import access_issues
 from .schemas import ManualEditRequest
@@ -279,27 +280,10 @@ def install_workspace_routes(app, store, settings=None, library=None):
                 jobs = {row["id"]: dict(row) for row in await cursor.fetchall()}
             if project_id.hex not in jobs:
                 raise HTTPException(404, "项目不存在")
-            parents = {}
-            for identifier in jobs:
-                path = settings.workspace(identifier) / "rebuild-seed.json"
-                seed = (
-                    json.loads(path.read_text(encoding="utf-8"))
-                    if path.is_file()
-                    else {}
-                )
-                parents[identifier] = next(
-                    (
-                        seed.get(k)
-                        for k in (
-                            "edited_of",
-                            "refine_of",
-                            "restructure_of",
-                            "rebuild_of",
-                        )
-                        if seed.get(k)
-                    ),
-                    None,
-                )
+            parents = {
+                identifier: parent_id(read_origin(settings.workspace(identifier)) or {})
+                for identifier in jobs
+            }
 
             def root(identifier):
                 seen = set()

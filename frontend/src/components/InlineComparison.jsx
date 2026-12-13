@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Columns2 } from "lucide-react";
 import "./inlineComparison.css";
 
-export function ComparisonButton({ label, active, onClick, disabled, children = "原图对照" }) {
+export function ComparisonButton({ label, active, onClick, disabled = false, children = "原图对照" }) {
   return (
     <button type="button" className="comparison-toggle" aria-label={label} title={label}
       aria-pressed={active} disabled={disabled} onClick={onClick}>

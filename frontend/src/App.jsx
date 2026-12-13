@@ -26,6 +26,7 @@ import InteriorImageWorkspace from "./components/InteriorImageWorkspace.jsx";
 import Modal from "./components/Modal.jsx";
 import useInteriorDraft from "./hooks/useInteriorDraft.js";
 import GenerationForm from "./components/GenerationForm.jsx";
+const AssetLibrary = lazy(() => import("./library/AssetLibrary.jsx"));
 const AiConnections = lazy(() => import("./settings/AiConnections.jsx"));
 const RealRoam = lazy(() => import("./components/RealRoam.jsx"));
 const SurfaceStudio = lazy(() => import("./diy/SurfaceStudio.jsx"));
@@ -36,7 +37,6 @@ import ConnectionNotice from "./components/ConnectionNotice.jsx";
 import BuildNotice from "./components/BuildNotice.jsx";
 import { useCustomTextures } from "./materials/customTextures.js";
 import { placedDesign } from "./diy/design.js";
-import AssetLibrary from "./library/AssetLibrary.jsx";
 import { api } from "./api.js";
 import {
   readContext,
@@ -70,7 +70,6 @@ export default function App() {
   const interiorDraft = useInteriorDraft();
   const interiorView = interiorDraft.reference;
   const [interiorViewRequest, setInteriorViewRequest] = useState(null);
-  const [diyVisited, setDiyVisited] = useState(() => location.hash === "#diy");
   const [diyAssetId, setDiyAssetId] = useState(() =>
     readContext("diyAsset") ? { id: readContext("diyAsset") } : null,
   );
@@ -92,6 +91,11 @@ export default function App() {
   }, [diyMode]);
   const surfaceDiy = surface === "diy" && ["walls", "floor"].includes(diyMode);
   const furnitureDiy = surface === "diy" && diyMode === "furniture";
+  // 首次进入家具设计后保留编辑器和撤销记录。
+  const [furnitureVisited, setFurnitureVisited] = useState(false);
+  useEffect(() => {
+    if (furnitureDiy) setFurnitureVisited(true);
+  }, [furnitureDiy]);
   const [placementRequest, setPlacementRequest] = useState(null);
   const [furnitureDestination, setFurnitureDestination] = useState(null);
   const [boundaryRequest, setBoundaryRequest] = useState(null);
@@ -123,7 +127,6 @@ export default function App() {
     if (surface === "roam") setRoamBrief(null);
     setSurface(next);
     setRailOpen(false);
-    if (next === "diy") setDiyVisited(true);
   };
   useEffect(() => {
     const change = () => {
@@ -131,7 +134,6 @@ export default function App() {
       setMoreOpen(false);
       setSurface(next);
       setRailOpen(false);
-      if (next === "diy") setDiyVisited(true);
     };
     window.addEventListener("hashchange", change);
     window.addEventListener("popstate", change);
@@ -591,7 +593,7 @@ export default function App() {
               />
             </ProgressBoundary>
           )}
-          {diyVisited && (
+          {(surface === "diy" || furnitureVisited) && (
             <div className="diy-workspace-layout" hidden={surface !== "diy"}>
               <WorkspaceSidebar
                 label="DIY 创作侧栏"
@@ -653,142 +655,146 @@ export default function App() {
                     />
                   </ProgressBoundary>
                 )}
-                <div className="studio-page-host" hidden={!furnitureDiy}>
-                  <ProgressBoundary label="正在打开家具设计…">
-                    <DiyStudio
-                      active={furnitureDiy}
-                      openAssetRequest={diyAssetId}
-                      saveBeforeUse
-                      closeAfterUse={false}
-                      useLabel="保存并选择放置位置"
-                      onLibrary={(assetId) => {
-                        try {
-                          sessionStorage.setItem(
-                            "library-context:page",
-                            JSON.stringify({
-                              assetType: "models",
-                              source: "diy",
-                              query: "",
-                              selectedId: `diy:${assetId}`,
-                              category: "all",
-                              family: "all",
-                              style: "all",
-                            }),
-                          );
-                        } catch {
-                          /* URL 仍指向 DIY 素材。 */
+                {(furnitureDiy || furnitureVisited) && (
+                  <div className="studio-page-host" hidden={!furnitureDiy}>
+                    <ProgressBoundary label="正在打开家具设计…">
+                      <DiyStudio
+                        active={furnitureDiy}
+                        openAssetRequest={diyAssetId}
+                        saveBeforeUse
+                        closeAfterUse={false}
+                        useLabel="保存并选择放置位置"
+                        onLibrary={(assetId) => {
+                          try {
+                            sessionStorage.setItem(
+                              "library-context:page",
+                              JSON.stringify({
+                                assetType: "models",
+                                source: "diy",
+                                query: "",
+                                selectedId: `diy:${assetId}`,
+                                category: "all",
+                                family: "all",
+                                style: "all",
+                              }),
+                            );
+                          } catch {
+                            /* URL 仍指向 DIY 素材。 */
+                          }
+                          writeContext({
+                            assetType: "models",
+                            librarySource: "diy",
+                            category: "all",
+                            family: "all",
+                            furnitureStyle: "all",
+                            libraryAsset: `diy:${assetId}`,
+                            q: null,
+                          });
+                          navigate("library");
+                        }}
+                        onUse={async (design) =>
+                          setFurnitureDestination({
+                            design,
+                            targetId:
+                              projects.job?.status === "succeeded"
+                                ? projects.job.id
+                                : "",
+                          })
                         }
-                        writeContext({
-                          assetType: "models",
-                          librarySource: "diy",
-                          category: "all",
-                          family: "all",
-                          furnitureStyle: "all",
-                          libraryAsset: `diy:${assetId}`,
-                          q: null,
-                        });
-                        navigate("library");
-                      }}
-                      onUse={async (design) =>
-                        setFurnitureDestination({
-                          design,
-                          targetId:
-                            projects.job?.status === "succeeded"
-                              ? projects.job.id
-                              : "",
-                        })
-                      }
-                      onClose={() => navigate("workspace")}
-                    />
-                  </ProgressBoundary>
-                </div>
+                        onClose={() => navigate("workspace")}
+                      />
+                    </ProgressBoundary>
+                  </div>
+                )}
               </div>
             </div>
           )}
           {surface === "library" && (
-            <AssetLibrary
-              architectureJob={projects.job}
-              onSelectArchitectureProject={(id) => {
-                const job = projects.jobs.find((j) => j.id === id);
-                if (job) projects.select(job);
-              }}
-              architectureDocument={
-                architectureContext &&
-                architectureContext.jobId === projects.job?.id
-                  ? architectureContext.document
-                  : null
-              }
-              selectedWallId={
-                architectureContext &&
-                architectureContext.jobId === projects.job?.id
-                  ? architectureContext.wallId
-                  : ""
-              }
-              onApplyBoundary={
-                projects.job &&
-                ["succeeded", "awaiting_review"].includes(projects.job.status)
-                  ? (request) => {
-                      setBoundaryRequest({
-                        ...request,
-                        id: crypto.randomUUID(),
-                        jobId: projects.job.id,
-                      });
-                      navigate("workspace");
-                    }
-                  : null
-              }
-              materialRooms={
-                materialContext.id === (projects.job?.id || "sample")
-                  ? materialContext.rooms
-                  : []
-              }
-              materialTargetName={projects.job?.name || "林间光庭 · 示例空间"}
-              onApplyMaterial={
-                !projects.job || projects.job.status === "succeeded"
-                  ? (request) => {
-                      setMaterialRequest({
-                        ...request,
-                        id: crypto.randomUUID(),
-                        jobId: projects.job?.id || "sample",
-                      });
-                      navigate("workspace");
-                    }
-                  : null
-              }
-              jobs={projects.jobs}
-              currentJobId={
-                projects.job?.status === "succeeded" ? projects.job.id : ""
-              }
-              onPlace={(template, jobId) => {
-                const job = projects.jobs.find(
-                  (j) => j.id === jobId && j.status === "succeeded",
-                );
-                if (!job) throw Error("请先选择已完成的目标方案。");
-                setPlacementRequest({
-                  id: crypto.randomUUID(),
-                  jobId,
-                  template,
-                });
-                select(job);
-              }}
-              onEditDiy={(id) => {
-                setDiyAssetId({ id });
-                setDiyMode("furniture");
-                navigate("diy");
-              }}
-              onOpenJob={async (id) => {
-                const job =
-                  projects.jobs.find((j) => j.id === id) ||
-                  (await api(`/jobs/${id}`));
-                select(job);
-              }}
-              onCreate={(mode) => {
-                setDiyMode(
-                  ["walls", "floor"].includes(mode) ? mode : "furniture",
-                );
-                navigate("diy");
-              }}
-            />
+            <ProgressBoundary label="正在打开素材库…">
+              <AssetLibrary
+                architectureJob={projects.job}
+                onSelectArchitectureProject={(id) => {
+                  const job = projects.jobs.find((j) => j.id === id);
+                  if (job) projects.select(job);
+                }}
+                architectureDocument={
+                  architectureContext &&
+                  architectureContext.jobId === projects.job?.id
+                    ? architectureContext.document
+                    : null
+                }
+                selectedWallId={
+                  architectureContext &&
+                  architectureContext.jobId === projects.job?.id
+                    ? architectureContext.wallId
+                    : ""
+                }
+                onApplyBoundary={
+                  projects.job &&
+                  ["succeeded", "awaiting_review"].includes(projects.job.status)
+                    ? (request) => {
+                        setBoundaryRequest({
+                          ...request,
+                          id: crypto.randomUUID(),
+                          jobId: projects.job.id,
+                        });
+                        navigate("workspace");
+                      }
+                    : null
+                }
+                materialRooms={
+                  materialContext.id === (projects.job?.id || "sample")
+                    ? materialContext.rooms
+                    : []
+                }
+                materialTargetName={projects.job?.name || "林间光庭 · 示例空间"}
+                onApplyMaterial={
+                  !projects.job || projects.job.status === "succeeded"
+                    ? (request) => {
+                        setMaterialRequest({
+                          ...request,
+                          id: crypto.randomUUID(),
+                          jobId: projects.job?.id || "sample",
+                        });
+                        navigate("workspace");
+                      }
+                    : null
+                }
+                jobs={projects.jobs}
+                currentJobId={
+                  projects.job?.status === "succeeded" ? projects.job.id : ""
+                }
+                onPlace={(template, jobId) => {
+                  const job = projects.jobs.find(
+                    (j) => j.id === jobId && j.status === "succeeded",
+                  );
+                  if (!job) throw Error("请先选择已完成的目标方案。");
+                  setPlacementRequest({
+                    id: crypto.randomUUID(),
+                    jobId,
+                    template,
+                  });
+                  select(job);
+                }}
+                onEditDiy={(id) => {
+                  setDiyAssetId({ id });
+                  setDiyMode("furniture");
+                  navigate("diy");
+                }}
+                onOpenJob={async (id) => {
+                  const job =
+                    projects.jobs.find((j) => j.id === id) ||
+                    (await api(`/jobs/${id}`));
+                  select(job);
+                }}
+                onCreate={(mode) => {
+                  setDiyMode(
+                    ["walls", "floor"].includes(mode) ? mode : "furniture",
+                  );
+                  navigate("diy");
+                }}
+              />
+            </ProgressBoundary>
           )}
           {creating && (
             <div ref={creationHost} className="creation-shell">

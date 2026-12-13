@@ -46,7 +46,8 @@ import { MaterialDock } from "./Materials.jsx";
 import { useStudio, initialStudio } from "../hooks/useStudio.js";
 import { effortLabel } from "../hooks/useModels.js";
 import { showcase } from "../catalog.js";
-import { api, terminal } from "../api.js";
+import { terminal } from "../api.js";
+import { projectParent } from "../projects.js";
 import { StatusBadge } from "./TaskRail.jsx";
 import WorkspaceSidebar from "./WorkspaceSidebar.jsx";
 const ManualEditor = lazy(() => import("../editor/ManualEditor.jsx"));
@@ -63,7 +64,13 @@ const defaultSettings = {
   grid: false,
   cutaway: true,
 };
-export function IconButton({ label, icon: Icon, onClick, disabled, active }) {
+export function IconButton({
+  label,
+  icon: Icon,
+  onClick,
+  disabled = false,
+  active = false,
+}) {
   return (
     <button
       type="button"
@@ -229,6 +236,7 @@ export default function TaskWorkspace({
   onDiyModeChange,
 }) {
   const id = job?.id || "sample";
+  const parentId = job && projectParent(job);
   const { state, update, undo, redo, canUndo, canRedo, storageError } =
     useStudio(id);
   const [rooms, setRooms] = useState([]);
@@ -553,7 +561,8 @@ export default function TaskWorkspace({
         !e.target.isContentEditable
       ) {
         e.preventDefault();
-        e.shiftKey ? redo() : undo();
+        if (e.shiftKey) redo();
+        else undo();
       }
     };
     document.addEventListener("keydown", handler);
@@ -1681,12 +1690,12 @@ export default function TaskWorkspace({
                           <p>{job.options.notes}</p>
                         </div>
                       )}
-                      {job.rebuild_of && (
+                      {parentId && (
                         <button
                           className="text-button"
                           onClick={async () => {
                             const parent = projects.jobs.find(
-                              (j) => j.id === job.rebuild_of,
+                              (j) => j.id === parentId,
                             );
                             if (parent) projects.select(parent);
                             else
@@ -1695,7 +1704,7 @@ export default function TaskWorkspace({
                               );
                           }}
                         >
-                          来源任务 #{job.rebuild_of.slice(0, 6)}{" "}
+                          来源任务 #{parentId.slice(0, 6)}{" "}
                           <ArrowUpRight size={12} />
                         </button>
                       )}

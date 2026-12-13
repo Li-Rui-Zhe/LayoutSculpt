@@ -18,7 +18,6 @@ const cancellable = (job) =>
 export default function CodexInstall({
   disabled,
   update,
-  environment,
   onBusy,
   onComplete,
 }) {
