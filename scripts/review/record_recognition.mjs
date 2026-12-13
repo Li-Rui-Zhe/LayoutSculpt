@@ -77,7 +77,8 @@ try {
   await shot(stage, "CPU 小模型标出墙、门和窗", 2000);
   await local.uncheck();
   await opacity.press("End");
-  await overlay.getByRole("checkbox", { name: "显示房间名称" }).check();
+  // 合成图自带房间名，叠加文字会盖住原图标注。
+  await overlay.getByRole("checkbox", { name: "显示房间名称" }).uncheck();
   const passage = stage.locator("g > title").filter({ hasText: /^开放通道$/ });
   const label = (await passage.count())
     ? "最终平面 · 玫红色短虚线表示无门通道"
@@ -86,7 +87,7 @@ try {
   await page.getByRole("button", { name: "设计预览", exact: true }).click();
   const canvas = page.locator("#viewport canvas");
   await expect(canvas).toHaveAttribute("data-model-url", job.result.model_url, {
-    timeout: 60000,
+    timeout: 150000,
   });
   await expect(
     page.locator(".design-panel .canvas-loading:visible"),

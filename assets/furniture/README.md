@@ -20,9 +20,15 @@
 
 ## 当前目录
 
-当前 `catalog.json` 为 **3.4.0**，共 **97 款、54 个品类、10 个主空间分类**。包括家庭系列、精修床具、台式电脑与笔记本、两款落地晾衣架。当前数量以索引为准；下方 2.2 系列说明为基础资产历史。
+当前 `catalog.json` 为 **3.5.0**，共 **115 款、55 个品类、10 个主空间分类**。新增 18 款常用家具，涵盖功能沙发、抽拉沙发床、储物床、温莎椅、折叠餐桌、翻斗鞋柜、水槽柜和双灶柜等。折叠桌按单侧展开建模，躺椅脚托、功能沙发和沙发床按收起姿态建模。当前数量以索引为准；下方 2.2 系列说明为基础资产历史。
 
-普通安装直接使用已提交的 GLB，不需要重新建库。更新家庭系列时使用 `python scripts/build_home_collection.py`（可加 `--only` 选择素材）；电脑与晾衣架的精确命令见 [3.2 说明](../../docs/home-office-assets-v3.2.md)。`scripts/build_assets.py` 是基础 Blender 作者工具，不能把仅重建基础资产的结果当作完整目录交付。变更后应同时校验索引、GLB 和缩略图。
+![新增家具，包括三人功能沙发、储物床、温莎椅、厨房地柜和玄关收纳](../../docs/images/furniture-collection.webp)
+
+**试摆与换款**　打开「素材库 → 三维模型」，搜索「薄鞋柜」「沙发床」或「水槽柜」，转动模型查看侧面和背面。选中方案里已有的家具后，可直接[更换款式](../../docs/furniture-selection-and-replacement.md#用户操作)。
+
+**白模与款式**　115 个内置款按用途匹配到 [76 种白模](../../docs/room-tour.md#从户型图进入真实漫游)。例如，厨房地柜会根据用途呈现备餐台、水槽或双灶。水槽柜的总高包含龙头，台面高度为 90 cm。
+
+普通安装直接使用已提交的 GLB，不需要重新建库。更新家庭系列时使用 `python scripts/build_home_collection.py`（可加 `--only` 选择素材）；电脑与晾衣架的精确命令见 [3.2 说明](../../docs/home-office-assets-v3.2.md)。`scripts/build_assets.py` 是基础 Blender 作者工具，不能把仅重建基础资产的结果当作完整目录交付。新款造型与搜索别名维护在 `tools/everyday_furniture.py`，白模对应关系见 `assets/white-model/furniture.json`。Blender 基础款可运行 `python tools/blender_finishes.py` 更新材质，执行 `python scripts/render_asset_thumbnails.py` 刷新全库预览。修改样板间使用的家具后，运行 `python scripts/build_showcase.py` 并重新构建前端。
 
 ## 工作方式
 

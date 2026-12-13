@@ -19,25 +19,26 @@ const showcase = JSON.parse(
 const furnitureCatalog = JSON.parse(
   await readFile("assets/furniture/catalog.json", "utf8"),
 );
-const featuredKinds = ["sofa_daybed", "desk_corner", "range_hood"];
-const publicFurniture = furnitureCatalog.items
-  .filter((entry) => featuredKinds.includes(entry.kind))
-  .map((entry) => ({
-    ...entry,
-    filename: `${entry.kind}.glb`,
-    source: "builtin",
-    model_url: `/readme-furniture/${entry.kind}.glb`,
-    thumbnail_url: `/readme-furniture/${entry.kind}.png`,
-  }));
+const publicFurniture = furnitureCatalog.items.map((entry) => ({
+  ...entry,
+  catalog_kind: entry.kind,
+  filename: `${entry.kind}.glb`,
+  source: "builtin",
+  model_url: `/readme-furniture/${entry.kind}.glb`,
+  thumbnail_url: `/readme-furniture/${entry.kind}.png`,
+}));
 const browser = await launchReviewBrowser();
 const results = [];
 
 async function record(name) {
   const context = await browser.newContext({
-    viewport: { width: 1440, height: name === "ai-connections" ? 1240 : 900 },
+    viewport: name === "ai-connections"
+      ? { width: 1220, height: 740 }
+      : { width: 1440, height: 900 },
     deviceScaleFactor: 1,
   });
   const page = await context.newPage();
+  page.setDefaultTimeout(60000);
   const errors = [],
     blockedWrites = [],
     drafts = new Map(),
@@ -222,7 +223,7 @@ async function record(name) {
   async function sample() {
     await page.goto(`${base}/?project=sample&tab=design`);
     const canvas = page.locator("#viewport canvas");
-    await expect(canvas).toBeVisible();
+    await expect(canvas).toBeVisible({ timeout: 150000 });
     await expect(canvas).toHaveAttribute(
       "data-model-url",
       new RegExp(showcase.model_url.replaceAll(".", "\\.")),
@@ -245,7 +246,7 @@ async function record(name) {
     await expect(swatch).toHaveAttribute("aria-pressed", "true");
     await page.waitForTimeout(400);
   }
-  async function orbit(label, steps = 24, distance = 60, vertical = 0) {
+  async function orbit(label, steps = 16, distance = 60, vertical = 0) {
     const selector =
       {
         diy: ".diy-preview-wrap canvas",
@@ -304,7 +305,7 @@ async function record(name) {
       await applyMaterial("浅橡木饰面");
       await shot("浅橡木饰面 · 空间更温润", 1400);
       await applyMaterial("米灰艺术漆");
-      await shot("米灰艺术漆 · 换一种墙面表情", 1400);
+      await shot("米灰艺术漆 · 对比墙面明度", 1400);
       await page.getByRole("tab", { name: "地板", exact: true }).click();
       await page.getByLabel("地板应用区域").selectOption("living");
       await applyMaterial("胡桃直铺");
@@ -313,17 +314,21 @@ async function record(name) {
       await shot("仍是同一间客厅 · 比较洞石效果", 1600);
       await page.getByRole("button", { name: "还原材质", exact: true }).click();
       await page.waitForTimeout(350);
-      await shot("随时还原 · 其他房间保持各自搭配", 1000);
+      await shot("还原材质 · 回到原始搭配", 1000);
     }
     if (name === "furniture") {
       await page.goto(`${base}/?project=sample&assetType=models#library`);
       const inspector = page.locator(".library-inspector");
+      await expect(page.locator(".library-card").first()).toBeVisible();
+      const more = page.getByRole("button", { name: /^加载更多素材/ });
+      while (await more.isVisible()) await more.click();
       async function selectFurniture(kind) {
         const entry = publicFurniture.find((item) => item.kind === kind);
         await page
           .locator(".library-card")
           .filter({ hasText: entry.name })
           .click();
+        await page.locator(".library-card[aria-pressed=true] img").evaluate((img) => img.decode());
         await expect(inspector.locator("canvas")).toBeVisible();
         await expect(inspector.locator(".library-metadata")).toContainText(
           entry.triangles.toLocaleString("en-US"),
@@ -334,15 +339,15 @@ async function record(name) {
           },
         );
       }
-      await selectFurniture("sofa_daybed");
-      await shot("木架日床 · 厚布垫与后倾靠背", 1400);
-      await orbit("转动查看日床 · 检查木框、布垫和靠背", 11, 64);
-      await selectFurniture("desk_corner");
-      await shot("L 形转角桌 · 一体木桌板与门形脚架", 1500);
-      await orbit("转动查看转角桌 · 观察浅抽与承托", 11, 58);
-      await selectFurniture("range_hood");
-      await shot("顶吸烟机 · 查看窄面触控区和罩体", 1700);
-      await orbit("转到罩体下方 · 查看进风格栅", 8, 22, -43);
+      await selectFurniture("sofa_recliner");
+      await shot("三人功能沙发 · 查看靠背和扶手", 1400);
+      await orbit("旋转沙发 · 查看侧面轮廓", 11, 64);
+      await selectFurniture("bed_storage");
+      await shot("储物双人床 · 床头软包与床架", 1500);
+      await orbit("转到床侧 · 检查抽屉位置", 11, 58);
+      await selectFurniture("counter_sink");
+      await shot("厨房地柜 · 查看水槽和沥水区", 1700);
+      await orbit("从上方查看台面布局", 8, 22, 43);
     }
     if (name === "diy") {
       await page.goto(`${base}/#diy`);

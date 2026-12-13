@@ -11,6 +11,7 @@
 # Local floor plan inference runtimes and model weights
 /floorplan-model/
 /floorplan-runtime/
+/furniture-model/
 *.onnx
 *.onnx.data
 *.pt
@@ -96,6 +97,8 @@ id_rsa*
 *.blend
 *.blend1
 *.blend2
+*.blend[3-9]
+*.blend@
 
 # Historical UI captures and retired showcase assets
 /assets/*.png
@@ -122,8 +125,13 @@ Desktop.ini
 
 # Local recordings and intermediate frames; published GIF/WebP remain tracked
 /recordings/
+/readme-recording/
+/visual-review/
+/docs/images/*-failure.png
+/docs/images/*-qa-*.png
 /docs/images/.frames/
 /docs/images/*.webm
 /docs/images/*.mp4
+/docs/images/*.mov
 
 # Keep runtime furniture GLB, showcase models, materials and lockfiles tracked.

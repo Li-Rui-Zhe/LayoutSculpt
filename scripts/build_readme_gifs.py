@@ -12,12 +12,12 @@ SOURCE = Path(os.getenv("README_RECORDING_DIR", ROOT / "data/readme-recording"))
 TARGET = ROOT / "docs/images"
 GROUPS = {
     "showcase": ("01", "空间预览", "SPACE", "workbench.webp"),
-    "materials": ("02", "材质搭配", "MATERIALS", "materials-poster.webp"),
-    "furniture": ("03", "家具素材", "CATALOG", "furniture-poster.webp"),
-    "diy": ("04", "家具创作", "FURNITURE", "diy-poster.webp"),
-    "ai-connections": ("05", "模型接入", "CONNECTIONS", "ai-connections-poster.webp"),
-    "white-model": ("07", "白模与原图对照", "WHITE MODEL", "white-model-poster.webp"),
-    "recognition": ("06", "户型图转 3D", "FLOOR PLAN", "recognition-poster.webp"),
+    "recognition": ("02", "户型图转 3D", "FLOOR PLAN", "recognition-poster.webp"),
+    "white-model": ("03", "白模与原图对照", "WHITE MODEL", "white-model-poster.webp"),
+    "furniture": ("04", "家具素材", "CATALOG", "furniture-poster.webp"),
+    "materials": ("05", "材质搭配", "MATERIALS", "materials-poster.webp"),
+    "diy": ("06", "家具创作", "FURNITURE DIY", "diy-poster.webp"),
+    "ai-connections": ("07", "模型接入", "CONNECTIONS", "ai-connections-poster.webp"),
 }
 
 
@@ -76,26 +76,27 @@ def main():
         elapsed = 0
         frames = []
         for image, item in zip(scenes, m["frames"]):
-            frame = Image.new("RGB", (1024, height + 74), "#f5f3ec")
+            frame = Image.new("RGB", (1024, height + 66), "#16493c")
             frame.paste(image, (0, 0))
             d = ImageDraw.Draw(frame)
-            d.line((0, height, 1024, height), fill="#d9dfd2")
-            d.text(
-                (22, height + 12), f"{number} / {title}", font=font(16), fill="#294e3d"
-            )
-            d.text((22, height + 38), item["label"], font=font(13), fill="#657261")
+            d.rounded_rectangle((20, height + 15, 54, height + 49), 9, fill="#f1c47c")
+            d.text((37, height + 32), number, anchor="mm", font=font(16), fill="#163e34")
+            d.text((68, height + 12), title, font=font(16), fill="#fffaf0")
+            d.text((68, height + 36), english, font=font(10), fill="#b4d2c6")
+            d.line((234, height + 15, 234, height + 49), fill="#447266")
+            d.text((256, height + 32), item["label"], anchor="lm", font=font(19), fill="#fffaf0")
             step = labels.index(item["label"]) + 1
-            d.text((826, height + 15), english, font=font(12), fill="#71816c")
             d.text(
-                (941, height + 38),
+                (1000, height + 32),
                 f"{step:02d} / {len(labels):02d}",
-                font=font(12),
-                fill="#8b947f",
+                anchor="rm",
+                font=font(14),
+                fill="#d5e9df",
             )
             elapsed += item["duration"]
             d.rectangle(
-                (0, height + 71, round(1024 * elapsed / duration), height + 73),
-                fill="#a5b99b",
+                (0, height + 63, round(1024 * elapsed / duration), height + 65),
+                fill="#f1c47c",
             )
             frames.append(frame)
         if name == "recognition":

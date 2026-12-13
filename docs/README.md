@@ -6,14 +6,14 @@
 
 从上手到深入，按你想完成的事情开始阅读。
 
-最近更新涵盖自动生成后的原图回看、无门通道标记和 8 张合成户型的 CPU 模型对照结果。[户型图转 3D 演示](../README.md#workflow) · [识别验证记录](source-evidence-recognition.md#验证) · [11 月 6 日全站优化记录](site-improvements-20261106.md)
+先用样板间熟悉三维操作，再上传自己的户型。当前素材库提供 115 款家具和 76 种通用白模。[样板间演示](../README.md#preview) · [白模对照](../README.md#white-model) · [新增家具图集](../assets/furniture/README.md#当前目录)
 
 ## 先选一条路线
 
 | 我想…… | 阅读路线 |
 | :--- | :--- |
 | 先把工作台运行起来 | [开始使用](getting-started.md) → [连接 AI](ai-connections.md) |
-| 看白模、核对原图或生成写实全景 | [真实漫游](room-tour.md) → [白模动图](../README.md#workflow) |
+| 看白模、核对原图或生成写实全景 | [真实漫游](room-tour.md) → [白模动图](../README.md#white-model) |
 | 把户型变成可以调整的空间 | [设计工作流](design-workflows.md) → [原图核对](source-evidence-recognition.md) → [三维编辑](live-3d-editing.md) |
 | 创作家具、材质和建筑构件 | [素材与家具](design-workflows.md#家具-diy) → [墙地面创作](surface-creation.md) → [建筑构件](balcony-boundaries.md) |
 | 理解实现或参与开发 | [生成链路](ai-pipeline-design.md) → [测试方法](testing.md) → [贡献说明](../CONTRIBUTING.md) |
@@ -36,7 +36,7 @@
 | [墙面与地板创作](surface-creation.md) | 配方、手绘、参考图与材质保存 |
 | [建筑构件与阳台围护](balcony-boundaries.md) | 门窗、通道、栏板、玻璃与尺寸适配 |
 | [阳台高度](balcony-wall-height.md) | 普通墙与栏板高度的区别 |
-| [家具资产库](../assets/furniture/README.md) | 97 款家具、目录结构与资产构建 |
+| [家具资产库](../assets/furniture/README.md) | 115 款家具、目录结构与资产构建 |
 | [家具库实物核对](furniture-market-audit-20261107.md) | 国内商品原型、造型缺陷与模型修订 |
 | [97 款家具逐项复核](furniture-full-review-20261107.md) | 逐款商品参考、三面检查和结构修订 |
 

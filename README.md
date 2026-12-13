@@ -1,29 +1,18 @@
 <p align="center">
-  <img src="docs/images/header.svg" alt="LayoutSculpt — 识别户型、设计空间、创作家具" width="100%" />
+  <img src="docs/images/header.svg" alt="造个家 LayoutSculpt · 从户型图到可编辑的三维空间" width="100%" />
 </p>
 
 <p align="center">
-  <strong>从一张户型图开始，也从一个家具灵感开始。</strong><br />
-  一个可识别、可编辑、可创作的开源 AI 空间设计工作台。
+  <a href="#quickstart"><strong>开始使用</strong></a>　·　<a href="#workflow">户型识别</a>　·　<a href="#white-model">白模漫游</a>　·　<a href="#furniture">家具素材</a>　·　<a href="#connections">AI 接入</a>　·　<a href="docs/README.md">文档中心</a>
 </p>
 
-<p align="center">
-  <a href="https://hub.xerj.org/contributors/Li-Rui-Zhe"><img src="https://hub.xerj.org/contributors/Li-Rui-Zhe/badge.svg" alt="XERJ Corpus Hub contributor" /></a>
-</p>
+**造个家 LayoutSculpt** 是一款在本机运行的开源 AI 空间设计工作台。上传户型图，先看房间和门洞，再到室内环顾，或直接移动家具、调整墙面和地板，最后导出三维模型。
 
-<p align="center">
-  <a href="#workflow">户型图转 3D</a> · <a href="#preview">样板间演示</a> · <a href="#interior-images">室内效果图</a> · <a href="#furniture">家具素材</a> · <a href="#quickstart">开始使用</a> · <a href="docs/README.md">文档中心</a> · <a href="CONTRIBUTING.md">参与改进</a> · <a href="SECURITY.md">反馈问题</a>
-</p>
-
----
-
-**LayoutSculpt** 把户型识别、三维编辑、材质搭配和家具创作放进同一个工作台。你可以上传户型，也可以复制示例开始设计；调整好的空间与素材，可保存为独立版本并导出 GLB。
-
-**本机工作台** · **Codex / DeepSeek API 接入** · **普通建模无需 Blender**
+第一次使用，可以先打开 **示例空间**，试着转动样板间、切换光照和查看俯视图。这些操作无需配置 AI。
 
 <a id="preview"></a><a id="workspace"></a>
 
-## 01 / 先看见，一个完整的家
+## 01 / 逛一逛林间光庭
 
 <p align="center">
   <a href="docs/images/showcase.gif">
@@ -34,114 +23,13 @@
   </a>
 </p>
 
-<p align="center"><sub>林间光庭 · 93.2㎡ · 七个功能分区<br />旋转、切换光照、走近花园露台，再回到俯视布局。</sub></p>
-
-这是一套随项目分发的**原创样板间**。演示录自实际页面。上传户型后，可以将识别结果与原图并排核对。
-
-| 理解空间 | 亲手设计 | 留下成果 |
-| :--- | :--- | :--- |
-| 户型识别、原图叠加、结构核对 | 平面 / 三维编辑、墙体、门窗与灯具 | GLB、效果图与成果包 |
-| 三维 / 俯视、剖切、室内漫游 | 墙地面搭配、家具 DIY、素材复用 | 高清效果图、草稿与阶段恢复 |
-
-<a id="interior-images"></a>
-
-### 从三维取景，生成室内效果图
-
-在三维预览或「看看我家」里选好角度，点击「用此视角出图」，描述想看的光线、材质和生活细节。工作台调用本机 Codex 的 ImageGen，结果保存到「我的效果图」，可以下载或与三维底图并排查看。
-
-[效果图工作室使用指南](docs/interior-image-workspace.md)
-
-<a id="materials"></a>
-
-## 02 / 同一个空间，不同的搭配
-
-<p align="center">
-  <a href="docs/images/materials.gif">
-    <picture>
-      <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/materials-poster.webp" />
-      <img src="docs/images/materials.gif" alt="真实材质操作：更换墙面饰面，单独更换客厅地板并还原" width="100%" />
-    </picture>
-  </a>
-</p>
-
-<p align="center"><sub>从墙面到地板 · 从全屋到单独房间<br />点击样板查看效果，比较材质，也可以随时还原。</sub></p>
-
-墙面支持独立饰面，地板可以按房间铺设。人工设计中保存为新版本后，导出的 GLB 会保留对应墙地面材质。素材库还提供 **17 种建筑构件与 6 款灯具**。
-
-[墙地面创作 →](docs/surface-creation.md)　[建筑构件与阳台围护 →](docs/balcony-boundaries.md)
-
-<a id="furniture"></a>
-
-## 03 / 选一件家具，转过来细看
-
-<p align="center">
-  <a href="docs/images/furniture.gif">
-    <picture>
-      <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/furniture-poster.webp" />
-      <img src="docs/images/furniture.gif" alt="素材库三维演示，转动查看木架软包日床、L 形转角工作桌和薄型顶吸烟机" width="100%" />
-    </picture>
-  </a>
-</p>
-
-<p align="center"><sub>日床的木架与厚布垫 · 转角桌的内弧、浅抽与钢架 · 顶吸烟机的罩体</sub></p>
-
-素材库提供 **97 款内置家具、54 个品类、10 个空间分类**。按用途、风格或外廓尺寸筛选，旋转检查结构，再放进方案试摆。日床、转角桌和烟机等模型参考了实物商品图，造型和比例按项目的布局尺寸建模。
-
-[97 款逐项复核 →](docs/furniture-full-review-20261107.md)　[家具选型与单件换款 →](docs/furniture-selection-and-replacement.md)
-
-<a id="diy"></a>
-
-## 04 / 家具，也可以自己造
-
-<p align="center">
-  <a href="docs/images/diy.gif">
-    <picture>
-      <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/diy-poster.webp" />
-      <img src="docs/images/diy.gif" alt="真实模板编辑：选择玄关柜、应用浅橡木饰面、旋转查看并撤销" width="100%" />
-    </picture>
-  </a>
-</p>
-
-<p align="center"><sub>模板起步 · 调整饰面 · 旋转检查 · 撤销修改<br />以上为真实的手动模板编辑过程，不调用 AI。</sub></p>
-
-从模板或空白设计开始，也可以描述想法，让 AI 返回可编辑的家具部件。尺寸、位置、形状与材质都能继续调整；保存的素材可以放进不同户型复用。
-
-在 **DIY 设计 → 高斯溅射 DIY**，可导入 SPLAT 或 3DGS PLY，也可上传一圈 8–48 张顺序照片或一段完整环拍视频。拍摄时尽量用纯色背景，保持高度和距离，让家具四周留白。
-
-在项目 Python 环境运行 `python -m pip install -r backend/requirements-gaussian.txt` 可启用 CPU 相机求解。纯色背景优先按颜色提取轮廓。若使用可选的 BiRefNet-general-lite 分割模型，把对应的 ONNX 权重放在数据目录的 `furniture-model/birefnet-lite.onnx`。当颜色轮廓缺失或贴边时，程序才调用模型。照片对齐后，程序结合轮廓与稀疏深度重建形状。缺少重建依赖或照片无法可靠对齐时，浏览器会回退到轮廓重建；未拍到的凹陷、透明件和反光面可能失真。
-
-内置的松木斗柜由 24 张环拍照片重建，原始影像来自 Amazon.com 的 [Amazon Berkeley Objects 数据集](https://amazon-berkeley-objects.s3.amazonaws.com/index.html)（商品 B01MG6BPC6），按 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 授权。
-
-环拍作品可以直接保存。若要调整，可填写希望改善的部位，再点「AI 再优化」。工作台把重建指标和反馈交给「AI 接入」里配置的 DeepSeek 或 Codex，由模型选择策略，本机用同一圈素材重新重建。可以在原版和优化版间切换，保存当前预览。保存的环拍作品会在当前浏览器同时保留用于重建的帧。
-
-可以旋转预览、按实物校准高度、保存到当前浏览器，或导出调整后的 SPLAT。PLY 导入保留基础色。选择「保存并加入家具素材库」会另外生成可放入户型的彩色网格。
-
-[家具与素材使用 →](docs/design-workflows.md)　[家具选型与单件换款 →](docs/furniture-selection-and-replacement.md)
-
-<a id="connections"></a>
-
-## 05 / 选好模型，再开始创作
-
-<p align="center">
-  <a href="docs/images/ai-connections.gif">
-    <picture>
-      <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/ai-connections-poster.webp" />
-      <img src="docs/images/ai-connections.gif" alt="示例配置演示：查看已保存模型、修改选择、保存并查看 Codex 入口" width="100%" />
-    </picture>
-  </a>
-</p>
-
-<p align="center"><sub>查看已保存来源、模型与密钥状态，明确区分未保存的选择。<br />接入页使用标注为「示例模型」的演示配置，不使用真实凭据、不发起 AI 生成。</sub></p>
-
-选择 **DeepSeek 官方 API**，或复用本机 Codex、准备项目独立环境。户型与参考图识别需要所选模型实际支持图片理解；文字模型可用于无参考图的家具、墙面和地板创作。
-
-[AI 接入与模型选择 →](docs/ai-connections.md)
+<p align="center"><sub>原创样板间 · 93.2 ㎡ · 7 个功能分区<br />晴天、日落和夜晚共用同一套模型。点「房间」可直接定位花园露台、客厅或主卧。</sub></p>
 
 <a id="workflow"></a>
 
-## 把你的户型带进来
+## 02 / 从户型图生成三维空间
 
-在新建页选用途，上传 PNG、JPEG 或 WebP 户型图（最大 20 MB）。默认自动完成识别、复核和建模。勾选「先看平面图，确认后再生成 3D」时，只在平面转三维前停一次。
+在「新建方案」里选用途，上传 PNG、JPEG 或 WebP 户型图（最大 20 MB）。选择支持图片的模型后，AI 会自动识别、复核和建模。想亲自检查墙线和门窗，可勾选「先看平面图，确认后再生成 3D」，流程只在建模前暂停一次。
 
 | 新建时选择 | 生成后可以做什么 |
 | --- | --- |
@@ -161,9 +49,11 @@
 
 [精细识别与原图对照 →](docs/source-evidence-recognition.md)　[完整生成流程 →](docs/ai-pipeline-design.md)
 
-### 真实漫游里怎样核对原图？
+<a id="white-model"></a>
 
-打开「整屋俯视」里的「原图对照」，点「垂直俯视」看墙线和开口，或拖动白模观察空间。下面用仓库自带户型图生成的白模实录，整个操作都在同一块画布里完成。
+## 03 / 用白模核对户型，按房间生成全景
+
+打开「整屋俯视」里的「原图对照」，点「垂直俯视」看墙线和开口，或拖动白模观察空间。下面的白模由仓库自带的示例户型生成。
 
 <p align="center">
   <a href="docs/images/white-model.gif">
@@ -174,7 +64,121 @@
   </a>
 </p>
 
+切到「室内白模」就能进入房间。需要写实效果时，选择全屋风格，再生成本房间或整屋全景。工作台为同一视角准备白模和家具区域图，让生图模型知道沙发、床、门窗各在哪里。
+
+想换布局，点击「调整布局」，移动家具后选择「保存并返回漫游」。工作台逐间核对白模和已有全景。点击「更新受影响的全景」只重做需要更新的房间。
+
 [漫游操作与写实全景 →](docs/room-tour.md)
+
+<a id="furniture"></a>
+
+## 04 / 选家具，原位试换款式
+
+<p align="center">
+  <a href="docs/images/furniture.gif">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/furniture-poster.webp" />
+      <img src="docs/images/furniture.gif" alt="在完整素材库中旋转查看功能沙发、储物双人床和水槽地柜" width="100%" />
+    </picture>
+  </a>
+</p>
+
+<p align="center"><sub>看沙发的侧面轮廓、床架的抽屉位置和厨房水槽的台面布局。</sub></p>
+
+素材库提供 **115 款内置家具、55 个品类、10 个空间分类**。按用途、风格或外廓尺寸筛选，旋转检查结构，再放进方案试摆。可直接搜索「沙发床」「储物床」「薄鞋柜」「温莎椅」等常用名称。在「3D 设计」中选中一件家具，点「更换款式」先看新款能否放下，确认后可撤销或重做。
+
+「白模家具」默认展示 30 款常用品，搜索覆盖全部 **76 种通用白模**。例如，两张不同饰面的双人床可以共用床的轮廓，椭圆餐桌和方桌则保留各自的桌面形状。
+
+<details>
+<summary><strong>展开查看新增的 18 款家具</strong></summary>
+
+![家具库 3.5 新增的沙发、床、餐桌椅、收纳柜及厨房家具](docs/images/furniture-collection.webp)
+
+折叠餐桌展示单侧展开的状态，沙发床和躺椅展示收起的状态。试摆时请为展开动作留出空间。
+
+</details>
+
+[家具库与建模说明 →](assets/furniture/README.md#当前目录)　[家具选型与单件换款 →](docs/furniture-selection-and-replacement.md)
+
+<a id="materials"></a>
+
+## 05 / 对比墙面、地板和室内效果
+
+<p align="center">
+  <a href="docs/images/materials.gif">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/materials-poster.webp" />
+      <img src="docs/images/materials.gif" alt="真实材质操作：更换墙面饰面，单独更换客厅地板并还原" width="100%" />
+    </picture>
+  </a>
+</p>
+
+<p align="center"><sub>从墙面到地板 · 从全屋到单独房间<br />点击样板查看效果，比较材质，也可以随时还原。</sub></p>
+
+墙面支持独立饰面，地板可以按房间铺设。人工设计中保存为新版本后，导出的 GLB 会保留对应墙地面材质。素材库还提供 **17 种建筑构件与 6 款灯具**。
+
+[墙地面创作 →](docs/surface-creation.md)　[建筑构件与阳台围护 →](docs/balcony-boundaries.md)
+
+<a id="interior-images"></a>
+
+### 从三维取景，生成室内效果图
+
+在设计预览中点「取景出图」，也可以进入「室内行走」，选好角度后点「用此视角出图」。描述想看的光线、材质和生活细节。工作台调用本机 Codex 的 ImageGen，结果保存到「我的效果图」，可以下载或与三维底图并排查看。
+
+[效果图工作室使用指南](docs/interior-image-workspace.md)
+
+<a id="diy"></a>
+
+## 06 / 从模板开始做一件家具
+
+<p align="center">
+  <a href="docs/images/diy.gif">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/diy-poster.webp" />
+      <img src="docs/images/diy.gif" alt="真实模板编辑：选择玄关柜、应用浅橡木饰面、旋转查看并撤销" width="100%" />
+    </picture>
+  </a>
+</p>
+
+<p align="center"><sub>模板起步 · 调整饰面 · 旋转检查 · 撤销修改<br />以上为真实的手动模板编辑过程，不调用 AI。</sub></p>
+
+从模板或空白设计开始，也可以描述想法，让 AI 返回可编辑的家具部件。尺寸、位置、形状与材质都能继续调整；保存的素材可以放进不同户型复用。
+
+<details>
+<summary><strong>高斯溅射 DIY · 用环拍照片、视频或现有模型制作素材</strong></summary>
+
+在 **DIY 创作 → 高斯溅射 DIY**，可导入 SPLAT 或 3DGS PLY，也可上传一圈 8–48 张顺序照片或一段完整环拍视频。拍摄时尽量用纯色背景，保持高度和距离，让家具四周留白。
+
+在项目 Python 环境运行 `python -m pip install -r backend/requirements-gaussian.txt` 可启用 CPU 相机求解。纯色背景优先按颜色提取轮廓。若使用可选的 BiRefNet-general-lite 分割模型，把对应的 ONNX 权重放在数据目录的 `furniture-model/birefnet-lite.onnx`。当颜色轮廓缺失或贴边时，程序才调用模型。照片对齐后，程序结合轮廓与稀疏深度重建形状。缺少重建依赖或照片无法可靠对齐时，浏览器会回退到轮廓重建；未拍到的凹陷、透明件和反光面可能失真。
+
+内置的松木斗柜由 24 张环拍照片重建，原始影像来自 Amazon.com 的 [Amazon Berkeley Objects 数据集](https://amazon-berkeley-objects.s3.amazonaws.com/index.html)（商品 B01MG6BPC6），按 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 授权。
+
+环拍作品可以直接保存。若要调整，可填写希望改善的部位，再点「AI 再优化」。工作台把重建指标和反馈交给「AI 接入」里配置的 DeepSeek 或 Codex，由模型选择策略，本机用同一圈素材重新重建。可以在原版和优化版间切换，保存当前预览。保存的环拍作品会在当前浏览器同时保留用于重建的帧。
+
+可以旋转预览、按实物校准高度、保存到当前浏览器，或导出调整后的 SPLAT。PLY 导入保留基础色。选择「保存并加入家具素材库」会另外生成可放入户型的彩色网格。
+
+</details>
+
+[家具与素材使用 →](docs/design-workflows.md)　[家具选型与单件换款 →](docs/furniture-selection-and-replacement.md)
+
+<a id="connections"></a>
+
+## 07 / 连接 AI 并选择默认模型
+
+<p align="center">
+  <a href="docs/images/ai-connections.gif">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/ai-connections-poster.webp" />
+      <img src="docs/images/ai-connections.gif" alt="示例配置演示：查看已保存模型、修改选择、保存并查看 Codex 入口" width="100%" />
+    </picture>
+  </a>
+</p>
+
+<p align="center"><sub>查看已保存来源、模型与密钥状态，明确区分未保存的选择。<br />接入页使用标注为「示例模型」的演示配置，不使用真实凭据、不发起 AI 生成。</sub></p>
+
+可选择 **DeepSeek 官方 API**、复用本机 Codex，或为项目准备独立的 Codex 环境。户型识别和参考图创作需要支持图片的模型。纯文字模型可用于描述式家具、墙面和地板创作。写实全景与室内效果图还需要本机 Codex 的 ImageGen 能力。
+
+[AI 接入与模型选择 →](docs/ai-connections.md)
 
 ---
 
@@ -212,7 +216,7 @@ pnpm build
 pnpm start
 ```
 
-macOS 需要重新创建 `.venv`；桌面使用体验仍待实机验收。
+请在当前 Mac 上创建 `.venv`，并在项目根目录运行启动命令。
 
 </details>
 
@@ -241,4 +245,8 @@ macOS 需要重新创建 `.venv`；桌面使用体验仍待实机验收。
 
 项目使用 [Apache License 2.0](LICENSE)。
 
-<p align="center"><sub>LayoutSculpt · 从户型识别，到空间设计与素材创作。</sub></p>
+<p align="center">
+  <a href="https://hub.xerj.org/contributors/Li-Rui-Zhe"><img src="https://hub.xerj.org/contributors/Li-Rui-Zhe/badge.svg" alt="XERJ Corpus Hub contributor" /></a>
+</p>
+
+<p align="center"><a href="#preview">返回样板间 ↑</a>　·　<a href="docs/README.md">文档中心</a>　·　<a href="CONTRIBUTING.md">参与改进</a></p>

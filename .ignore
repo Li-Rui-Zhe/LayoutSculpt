@@ -1,6 +1,12 @@
-# Keep text searches focused on source and documentation.
-# Git uses .gitignore separately. These published assets are still tracked.
+# Search source, SVG artwork and asset catalogs. Git uses .gitignore.
 *.glb
 *.splat
+*.ply
+/assets/furniture/thumbnails/
+/assets/white-model/thumbnails/
+/public/materials/**/*.webp
+/public/materials/**/*.png
 /docs/images/*.gif
 /docs/images/*.webp
+/docs/images/*.png
+/docs/images/*.jpg
