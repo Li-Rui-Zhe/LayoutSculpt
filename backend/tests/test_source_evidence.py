@@ -266,7 +266,13 @@ def test_precise_workflow_independent_read_and_user_confirmation(tmp_path):
         job_id = upload(client, recognition_mode="precise", review_mode="manual", notes="请凭空增加一个房间")
         job = wait_for(client, job_id, lambda j: j["status"] in {"awaiting_review", "failed"})
         assert job["status"] == "awaiting_review", job
-        assert [call["schema"]["title"] for call in ai.calls] == ["SourceEvidence", "PixelLayoutExtraction", "SourceEvidence"]
+        # 首读完成后，像素定位和独立审图并行，二者的启动顺序由调度器决定。
+        first, *parallel = ai.calls
+        assert first["schema"]["title"] == "SourceEvidence"
+        assert "不参考之前的识别结果" not in first["prompt"]
+        assert sorted(call["schema"]["title"] for call in parallel) == ["PixelLayoutExtraction", "SourceEvidence"]
+        audit = next(call for call in parallel if call["schema"]["title"] == "SourceEvidence")
+        assert "不参考之前的识别结果" in audit["prompt"]
         alignment = client.get(job["result"]["source_alignment_url"]).json()
         assert alignment["independent_review"]
         assert not alignment["findings"]

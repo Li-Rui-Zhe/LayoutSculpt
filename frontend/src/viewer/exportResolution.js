@@ -11,5 +11,7 @@ export function exportPixelRatio(
     4096,
     maxTextureSize,
   );
-  return target / edge;
+  // WebGLRenderer 向下取整，浮点除法的舍入误差可能让长边少一个像素。
+  const ratio = target / edge;
+  return ratio * edge < target ? ratio * (1 + Number.EPSILON) : ratio;
 }

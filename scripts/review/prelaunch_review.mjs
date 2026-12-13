@@ -224,8 +224,15 @@ try {
   checks.push("人工修改家具后更新并导出，新模型包含最新草稿且自动下载成功");
   await page.getByRole("button", { name: /前往设计预览/ }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
-  await expect(page.getByAltText("当前任务的三维效果图")).toBeVisible();
+  const image = page.getByAltText("当前任务的三维效果图");
+  await expect(image).toBeVisible({ timeout: 60000 });
+  const edge = await image.evaluate(async (element) => {
+    await element.decode();
+    return Math.max(element.naturalWidth, element.naturalHeight);
+  });
+  expect(edge).toBe(2048);
   await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   checks.push(
     "统一改进入口和键盘关闭弹窗，成果页下载一致性证明并正确导出效果图",
   );

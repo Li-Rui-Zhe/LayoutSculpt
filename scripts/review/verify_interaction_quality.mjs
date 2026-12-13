@@ -36,7 +36,7 @@ try {
   await page
     .getByRole("button", { name: "导出当前效果图", exact: true })
     .click();
-  await expect(page.getByAltText("当前任务的三维效果图")).toBeVisible();
+  await expect(page.getByAltText("当前任务的三维效果图")).toBeVisible({ timeout: 60000 });
   const [imageWidth, imageHeight] = await page
     .getByAltText("当前任务的三维效果图")
     .evaluate(async (image) => {

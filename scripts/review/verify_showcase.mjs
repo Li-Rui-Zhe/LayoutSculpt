@@ -56,6 +56,16 @@ try {
   await page.getByRole("button", { name: "切换到晴天", exact: true }).click();
   await page.waitForTimeout(900);
   await page.screenshot({ path: `${output}/desktop.png` });
+  const width = await canvas.evaluate((element) => element.width);
+  await openInspector(page, "外观");
+  const thumbnails = page.locator(".inspector .environment-art img");
+  await expect(thumbnails).toHaveCount(3, { timeout: 60000 });
+  for (const image of await thumbnails.all()) {
+    await image.evaluate((element) => element.decode());
+  }
+  expect(await canvas.evaluate((element) => element.width)).toBe(width);
+  await expect(canvas).toHaveAttribute("data-lighting-preset", "midday");
+  checks.push("外观面板显示三张光照预览，主画布恢复原有分辨率和光照");
   await openInspector(page, "房间");
   const views = page.getByRole("radiogroup", { name: "定位房间" });
   await expect(views.getByRole("radio")).toHaveCount(showcase.room_count + 1);

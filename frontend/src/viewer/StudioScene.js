@@ -63,6 +63,13 @@ function disposeModel(root) {
 
 const isShowcase = (url) => url?.split(/[?#]/)[0] === showcase.model_url;
 
+function usesSoftwareRenderer(renderer) {
+  const gl = renderer.getContext();
+  const info = gl.getExtension("WEBGL_debug_renderer_info");
+  const name = gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+  return /SwiftShader|llvmpipe|softpipe|Microsoft Basic Render Driver|Software Rasterizer/i.test(name);
+}
+
 export class StudioScene {
   constructor(host, callbacks) {
     this.host = host;
@@ -85,6 +92,7 @@ export class StudioScene {
       antialias: true,
       preserveDrawingBuffer: true,
     });
+    this.softwareRendering = usesSoftwareRenderer(this.renderer);
     this.frameMetrics = frameMetrics(
       this.renderer.domElement,
       new URLSearchParams(location.search).get("diagnostics") === "1",
@@ -223,7 +231,13 @@ export class StudioScene {
       }),
     );
     this.scene.add(this.guide);
-    this.observer = new ResizeObserver(() => this.resize());
+    this.observer = new ResizeObserver(() => {
+      if (
+        this.host.clientWidth !== this.width ||
+        this.host.clientHeight !== this.height
+      )
+        this.resize();
+    });
     this.observer.observe(host);
     this.resize();
     const frame = () => {
@@ -247,12 +261,13 @@ export class StudioScene {
       }
       if (this.dirty && this.model) {
         const started = performance.now();
-        this.composer.render();
+        this.renderPreview();
         this.frameMetrics.record(started, performance.now(), this.interacting);
         this.dirty = false;
       }
       if (
         this.model &&
+        this.showThumbnails &&
         this.thumbnailsDue &&
         now >= this.thumbnailsDue &&
         !this.interacting &&
@@ -326,7 +341,6 @@ export class StudioScene {
       this.camera.updateProjectionMatrix();
       this.tour.needsProjection = true;
       this.dirty = true;
-      if (this.active && this.model) this.composer.render();
       return;
     }
     const direction = this.camera.position
@@ -371,8 +385,6 @@ export class StudioScene {
     this.camera.updateProjectionMatrix();
     this.dirty = true;
     this.thumbnailsDue = performance.now() + 400;
-    // 复位取景时模型的材质和阴影可能尚未就绪，交给 presentModel 或下一帧绘制。
-    if (this.active && this.model && !this.fittingCamera) this.composer.render();
   }
 
   cacheCurrentModel() {
@@ -518,9 +530,20 @@ export class StudioScene {
     this.presentModel();
   }
 
+  renderPreview() {
+    // 软件光栅化时省去逐像素环境遮蔽，导出仍使用完整合成器和当前房间设置。
+    if (!this.softwareRendering || !this.ao.enabled) return this.composer.render();
+    this.ao.enabled = false;
+    try {
+      this.composer.render();
+    } finally {
+      this.ao.enabled = true;
+    }
+  }
+
   presentModel() {
     // 首帧准备好再揭示画布，不能先显示上一任务或空白缓冲区。
-    this.composer.render();
+    this.renderPreview();
     this.renderer.domElement.dataset.modelUrl = this.modelUrl;
     this.renderer.domElement.style.visibility = "visible";
     this.callbacks.onError?.("");
@@ -598,6 +621,7 @@ export class StudioScene {
     );
     if (
       animate &&
+      !this.softwareRendering &&
       this.active &&
       this.currentEnvironment &&
       !window.matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -922,11 +946,26 @@ export class StudioScene {
         : this.camera.zoom * 100,
     );
   }
+  // 截图与缩略图临时借用主画布，编码开始后即恢复视口尺寸。
+  withPixelRatio(ratio, render) {
+    const original = this.renderer.getPixelRatio();
+    if (ratio === original) return render();
+    try {
+      this.renderer.setPixelRatio(ratio);
+      this.composer.setPixelRatio(ratio);
+      return render();
+    } finally {
+      this.renderer.setPixelRatio(original);
+      this.composer.setPixelRatio(original);
+      this.dirty = true;
+    }
+  }
   snapshot({
     maxDimension = 2048,
     type = "image/png",
     quality = 0.94,
     interiorReference = false,
+    asBlob = false,
   } = {}) {
     this.interactionQuality?.restore();
     // 导出所选环境的完整效果，而不是切换途中的混合帧。
@@ -934,7 +973,6 @@ export class StudioScene {
     updateCutaway(this.model, this.camera, {
       enabled: this.cutaway !== false,
     });
-    const originalRatio = this.renderer.getPixelRatio();
     const size = this.renderer.getSize(new THREE.Vector2());
     const ratio = exportPixelRatio(
       size.x,
@@ -942,14 +980,12 @@ export class StudioScene {
       maxDimension,
       this.renderer.capabilities.maxTextureSize,
     );
-    try {
-      if (ratio !== originalRatio) {
-        this.renderer.setPixelRatio(ratio);
-        this.composer.setPixelRatio(ratio);
-      }
+    return this.withPixelRatio(ratio, () => {
       const render = () => {
         this.composer.render();
-        return this.renderer.domElement.toDataURL(type, quality);
+        const canvas = this.renderer.domElement;
+        if (!asBlob) return canvas.toDataURL(type, quality);
+        return new Promise((resolve) => canvas.toBlob(resolve, type, quality));
       };
       const furniture = interiorReference && this.tour?.furnitureView;
       const capture = () =>
@@ -969,13 +1005,7 @@ export class StudioScene {
         );
       }
       return capture();
-    } finally {
-      if (ratio !== originalRatio) {
-        this.renderer.setPixelRatio(originalRatio);
-        this.composer.setPixelRatio(originalRatio);
-        this.dirty = true;
-      }
-    }
+    });
   }
   thumbnail() {
     const canvas = document.createElement("canvas");
@@ -995,15 +1025,23 @@ export class StudioScene {
     this.interactionQuality?.restore();
     const thumbs = {};
     try {
-      for (const preset of presets) {
-        this.light(preset.id);
-        this.composer.render();
-        thumbs[preset.id] = this.thumbnail();
-      }
+      // 仅为 230 × 150 的卡片绘制双倍采样，主画面保留原始精度。
+      const ratio = Math.min(
+        this.renderer.getPixelRatio(),
+        460 / this.width,
+        300 / this.height,
+      );
+      this.withPixelRatio(ratio, () => {
+        for (const preset of presets) {
+          this.light(preset.id);
+          this.renderPreview();
+          thumbs[preset.id] = this.thumbnail();
+        }
+      });
     } finally {
       // 缩略图借用画布渲染，必须同一帧恢复真实光照，不能留到下一帧。
       this.light(this.state?.preset || "midday");
-      this.composer.render();
+      this.renderPreview();
     }
     this.thumbnails = thumbs;
     this.callbacks.onThumbnails?.(thumbs);

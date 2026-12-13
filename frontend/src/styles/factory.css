@@ -1876,6 +1876,8 @@ dialog::backdrop {
 .capture-image {
   display: block;
   width: 100%;
+  max-height: 58dvh;
+  object-fit: contain;
   border-radius: 6px;
   margin-bottom: 18px;
 }
