@@ -18,6 +18,7 @@ export default forwardRef(function MountedViewport(
     onLoading,
     onError,
     onZoom,
+    showThumbnails,
     onThumbnails,
     onView,
     onRooms,
@@ -72,6 +73,9 @@ export default forwardRef(function MountedViewport(
   useLayoutEffect(() => {
     engine.current?.setActive(active);
   }, [active]);
+  useLayoutEffect(() => {
+    if (engine.current) engine.current.showThumbnails = showThumbnails;
+  }, [showThumbnails]);
   useImperativeHandle(
     ref,
     () => ({

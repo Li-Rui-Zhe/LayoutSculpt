@@ -13,9 +13,12 @@ test("小窗口导出长边仍为 2K，4K 请求遵守显卡限制", () => {
     [858, 510],
     [320, 600],
     [2400, 900],
+    [1382, 810],
   ]) {
-    assert.equal(Math.max(w, h) * exportPixelRatio(w, h), 2048);
-    assert.equal(Math.max(w, h) * exportPixelRatio(w, h, 4096, 2048), 2048);
+    const edge = Math.max(w, h);
+    assert.equal(Math.floor(edge * exportPixelRatio(w, h)), 2048);
+    assert.equal(Math.floor(edge * exportPixelRatio(w, h, 4096)), 4096);
+    assert.equal(Math.floor(edge * exportPixelRatio(w, h, 4096, 2048)), 2048);
   }
 });
 test("材质滑块连续调整合并撤销，撤销后新改动清除重做", () => {

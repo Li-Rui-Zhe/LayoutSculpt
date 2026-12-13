@@ -129,8 +129,9 @@ try {
       ? ".diy-preview canvas"
       : "#viewport canvas";
     await expect(page.locator(selector)).toBeVisible({ timeout: 30000 });
-    await page.waitForTimeout(1000);
-    await page.locator(selector).evaluate((canvas) => {
+    await page.locator(selector).evaluate(async (canvas) => {
+      // 等首帧完成，确保素材预览和主视口都已绑定上下文恢复监听器。
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       const extension = canvas
         .getContext("webgl2")
         .getExtension("WEBGL_lose_context");
@@ -145,12 +146,15 @@ try {
       .click();
     await expect(
       page.getByRole("button", { name: "恢复三维预览", exact: true }),
-    ).toHaveCount(0, { timeout: 10000 });
+    ).toHaveCount(0, { timeout: 30000 });
     expect(
       await page
         .locator(selector)
-        .evaluate((canvas) => canvas.getContext("webgl2").isContextLost()),
-    ).toBe(false);
+        .evaluate((canvas) => {
+          const gl = canvas.getContext("webgl2");
+          return !gl.isContextLost() && gl.drawingBufferWidth > 0 && gl.drawingBufferHeight > 0;
+        }),
+    ).toBe(true);
   }
   checks.push("主场景与素材预览均可恢复 WebGL 上下文，无需整页刷新");
 

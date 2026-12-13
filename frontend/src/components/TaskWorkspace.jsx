@@ -7,7 +7,7 @@ import InitialPreviewStatus from "./InitialPreviewStatus.jsx";
 import EnvironmentPicker from "./EnvironmentPicker.jsx";
 import CutawayHint from "./CutawayHint.jsx";
 import ProgressBoundary from "./ProgressBoundary.jsx";
-import { lazy, useEffect, useRef, useState } from "react";
+import { lazy, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   Box,
@@ -38,6 +38,7 @@ import {
   X,
 } from "lucide-react";
 import Deliverables from "./Deliverables.jsx";
+import CaptureDialog from "./CaptureDialog.jsx";
 import ShareExport from "./ShareExport.jsx";
 import Viewport from "./Viewport.jsx";
 import RoomTourOverlay from "./RoomTourOverlay.jsx";
@@ -372,8 +373,6 @@ export default function TaskWorkspace({
   const [zoom, setZoom] = useState(100);
   const [thumbs, setThumbs] = useState({});
   const [view, setView] = useState("perspective");
-  const [capture, setCapture] = useState("");
-  const [captureError, setCaptureError] = useState("");
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState("");
   useEffect(() => {
@@ -413,11 +412,8 @@ export default function TaskWorkspace({
     }
   }, [job?.status]);
   useEffect(() => {
-    if (captureRequested && tab === "design" && !loading && !modelError) {
-      exportImage();
-      setCaptureRequested(false);
-    }
-  }, [captureRequested, tab, loading, modelError]);
+    if (!active || tab !== "design" || modelError) setCaptureRequested(false);
+  }, [active, tab, modelError]);
   const viewer = useRef(null),
     host = useRef(null);
   useEffect(() => {
@@ -446,7 +442,10 @@ export default function TaskWorkspace({
     setRoomView,
     setTab,
   ]);
-  const settings = { ...defaultSettings, ...state.settings };
+  const settings = useMemo(
+    () => ({ ...defaultSettings, ...state.settings }),
+    [state.settings],
+  );
   const title =
     job?.name
       .replace(/(?: · (?:优化方案|效果更新|结构复核))+$/, "")
@@ -506,19 +505,6 @@ export default function TaskWorkspace({
     } finally {
       setBusy(false);
       actionLock.current = false;
-    }
-  };
-  const exportImage = (maxDimension = 2048) => {
-    try {
-      const image = viewer.current?.snapshot({ maxDimension });
-      if (!image) throw Error("模型尚未准备好，请稍后再导出。");
-      setCapture(image);
-      setCaptureError("");
-    } catch (error) {
-      const message =
-        "图片导出未完成，当前设计已保留。请稍后重试或使用较低清晰度。";
-      if (capture) setCaptureError(message);
-      else setActionError(message);
     }
   };
   const selectInteriorView = () => {
@@ -797,6 +783,9 @@ export default function TaskWorkspace({
                       if (message) setSpaceVisible(false);
                     }}
                     onZoom={setZoom}
+                    showThumbnails={
+                      inspectorVisible && panel === "design" && !captureRequested
+                    }
                     onThumbnails={setThumbs}
                     onRooms={setRooms}
                     onTour={setTour}
@@ -922,7 +911,7 @@ export default function TaskWorkspace({
                       <IconButton
                         label="导出当前效果图"
                         icon={Download}
-                        onClick={() => exportImage()}
+                        onClick={() => setCaptureRequested(true)}
                         disabled={loading || !!modelError}
                       />
                       <button
@@ -1906,42 +1895,15 @@ export default function TaskWorkspace({
           onClose={() => setRetrying(false)}
         />
       )}
-      {capture && (
-        <Modal
-          title={`${title} · 效果图`}
-          className="capture-dialog"
-          onClose={() => setCapture("")}
-        >
-          <img
-            className="capture-image"
-            src={capture}
-            alt="当前任务的三维效果图"
-          />
-          <p className="field-note">
-            默认导出长边 2048 像素，可切换至
-            4K；保持当前构图，清晰度受设备纹理上限约束。
-          </p>
-          {captureError && (
-            <p role="alert" className="field-note">
-              {captureError}
-            </p>
-          )}
-          <button
-            type="button"
-            className="secondary-button"
-            onClick={() => exportImage(4096)}
-          >
-            生成 4K 图片
-          </button>
-          <a
-            className="primary-button"
-            href={capture}
-            download={`${title}-${id.slice(0, 8)}-效果图.png`}
-          >
-            <Download size={15} />
-            保存效果图
-          </a>
-        </Modal>
+      {captureRequested && active && tab === "design" && !modelError && (
+        <CaptureDialog
+          key={url}
+          title={title}
+          id={id}
+          viewer={viewer}
+          loading={loading}
+          onClose={() => setCaptureRequested(false)}
+        />
       )}
       {sharing && job && (
         <ShareExport

@@ -55,17 +55,32 @@ function fixture() {
 
 test("缩略图结束前恢复选中光照，错误路径也不能残留其他光照", () => {
   let displayed, light;
+  let ratio = 2;
   const engine = {
+    width: 920,
+    height: 600,
+    renderPreview: StudioScene.prototype.renderPreview,
+    withPixelRatio: StudioScene.prototype.withPixelRatio,
+    renderer: {
+      getPixelRatio: () => ratio,
+      setPixelRatio: (value) => { ratio = value; },
+    },
     state: { preset: "morning" },
     light(value) {
       light = value;
     },
     composer: {
+      setPixelRatio(value) {
+        assert.equal(value, ratio);
+      },
       render() {
         displayed = light;
       },
     },
-    thumbnail: () => displayed,
+    thumbnail() {
+      assert.equal(ratio, 0.5);
+      return displayed;
+    },
     callbacks: {
       onThumbnails(thumbs) {
         assert.equal(displayed, "morning");
@@ -75,6 +90,7 @@ test("缩略图结束前恢复选中光照，错误路径也不能残留其他�
   };
   StudioScene.prototype.refreshThumbnails.call(engine);
   assert.equal(displayed, "morning");
+  assert.equal(ratio, 2);
   engine.thumbnail = () => {
     throw new Error("capture failed");
   };
@@ -83,6 +99,41 @@ test("缩略图结束前恢复选中光照，错误路径也不能残留其他�
     /capture failed/,
   );
   assert.equal(displayed, "morning");
+  assert.equal(ratio, 2);
+});
+
+test("异步导出在编码完成前恢复画布，同步取景仍返回数据地址", async () => {
+  const { scene } = fixture();
+  scene.softwareRendering = true;
+  scene.ao = { enabled: true };
+  const passes = [];
+  scene.composer.render = () => passes.push(scene.ao.enabled);
+  scene.renderPreview();
+  let finish, ratio = 1;
+  Object.assign(scene.renderer, {
+    capabilities: { maxTextureSize: 4096 },
+    getSize: (size) => size.set(1024, 768),
+    getPixelRatio: () => ratio,
+    setPixelRatio: (value) => { ratio = value; },
+  });
+  scene.composer.setPixelRatio = (value) => assert.equal(value, ratio);
+  scene.renderer.domElement.toBlob = (callback, type) => {
+    assert.equal(type, "image/png");
+    assert.equal(ratio, 4);
+    finish = callback;
+  };
+  scene.renderer.domElement.toDataURL = (type) => `data:${type}`;
+  const pending = scene.snapshot({ maxDimension: 4096, asBlob: true });
+  assert.equal(ratio, 1);
+  assert.equal(scene.dirty, true);
+  finish(new Blob(["test"]));
+  assert.equal((await pending).size, 4);
+  assert.equal(scene.snapshot({ type: "image/jpeg" }), "data:image/jpeg");
+  assert.equal(ratio, 1);
+  scene.ao.enabled = false;
+  scene.renderPreview();
+  assert.equal(scene.ao.enabled, false);
+  assert.deepEqual(passes, [false, true, true, false]);
 });
 
 test("已查看的任务复用模型并恢复镜头，材质仍按任务独立应用", async () => {
