@@ -64,6 +64,7 @@ class ImageContext(BaseModel):
     anchors: list[FurnitureAnchor] | None = Field(default=None, max_length=12)
     landmarks: list[PanoramaLandmark] | None = Field(default=None, max_length=32)
     heading: float | None = Field(default=None, ge=-180, le=180)
+    pitch: float | None = Field(default=None, ge=-42, le=42)
     rotation: float | None = Field(default=None, ge=-180, le=180)
     lighting: Literal["midday", "sunset", "night"] | None = None
     exterior: (
@@ -78,6 +79,7 @@ class ImageContext(BaseModel):
             self.anchors = None
             self.landmarks = None
             self.heading = None
+            self.pitch = None
             self.rotation = None
         if self.exterior == "custom":
             self.exteriorDescription = (self.exteriorDescription or "").strip()

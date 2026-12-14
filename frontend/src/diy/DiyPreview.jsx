@@ -3,6 +3,7 @@ import ContextRecovery from "../viewer/ContextRecovery.jsx";
 import { useEffect, useImperativeHandle, useRef, useState } from "react";
 import * as THREE from "three";
 import { interactionQuality } from "../viewer/interactionQuality.js";
+import { usesSoftwareRenderer } from "../viewer/interiorRendering.js";
 import {
   createPreviewLighting,
   preparePreviewMesh,
@@ -13,10 +14,12 @@ import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.j
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import {
   installFixtureLights,
+  setOverheadLightsVisible,
   updateFixtureLights,
 } from "../viewer/fixtureLights.js";
 import { installCutaway, updateCutaway, setCutawaySelection } from "../viewer/cutaway.js";
 import { repairLegacyWallMaterials } from "../viewer/materialCompatibility.js";
+import { applyDesignFurniture } from "../viewer/designFurniture.js";
 import { materials } from "../catalog.js";
 import furnitureMaterials from "../../../assets/materials/furniture.json" with { type: "json" };
 import { designBounds, designIssues } from "./design.js";
@@ -92,7 +95,9 @@ function fit(rt, view) {
   const center = bounds.getCenter(new THREE.Vector3()),
     size = bounds.getSize(new THREE.Vector3());
   const directions = {
-    perspective: [1.3, 0.9, 1.6 * (rt.frontDirection ?? -1)],
+    perspective: rt.modelDocument
+      ? [0.68, 2.6, 1.6 * rt.frontDirection]
+      : [1.3, 0.9, 1.6 * (rt.frontDirection ?? -1)],
     front: [0, 0, rt.frontDirection ?? -1],
     side: [1, 0, 0],
     top: [0, 1, 0.0001],
@@ -146,6 +151,7 @@ export default function DiyPreview({
   selectionType = null,
   cutaway = false,
   night = false,
+  showOverheadLights = false,
   frontDirection = -1,
   modelDocument,
   liveDocument,
@@ -239,7 +245,8 @@ export default function DiyPreview({
     const group = new THREE.Group();
     scene.add(group);
     const lighting = createPreviewLighting(renderer, scene, {
-      shadows: !modelDocument && !cutaway,
+      shadows: modelDocument ? !usesSoftwareRenderer(renderer) : !cutaway,
+      interior: !!modelDocument,
     });
     const { ambient, light } = lighting;
     lighting.apply();
@@ -427,6 +434,13 @@ export default function DiyPreview({
             o = o.parent;
           }
           const data = pickData(h.object);
+          // 隐形灯具热区只供灯具工具拖动，避免误选沙发上方的灯。
+          if (
+            data.editor_proxy &&
+            data.fixture_id &&
+            callbacks.current.selectionType !== "lights"
+          )
+            return false;
           if (
             callbacks.current.selectionType === "rooms" &&
             !isRoomFloorHit(data)
@@ -687,6 +701,12 @@ export default function DiyPreview({
       const buffer = await response.arrayBuffer();
       if (!alive) return;
       const gltf = await new GLTFLoader(manager).parseAsync(buffer, "");
+      if (alive && modelDocument) {
+        await applyDesignFurniture(gltf.scene, {
+          rooms: modelDocument.layout.rooms,
+          furniture: modelDocument.furniture.items,
+        }, abort.signal);
+      }
       repairLegacyWallMaterials(gltf.scene);
       if (!alive) {
         dispose(gltf.scene);
@@ -887,6 +907,10 @@ export default function DiyPreview({
       if (rt.liveDoors && rt.modelDocument)
         syncLiveDoors(rt.liveDoors, rt.modelDocument, liveDocument);
       updateLiveArchitecture(rt, liveDocument, cutaway, night);
+      setOverheadLightsVisible(
+        rt.architectureOverlay || rt.group.children[0],
+        showOverheadLights,
+      );
       if (rt.modelDocument && !rt.architectureOverlay) {
         const visual = liveSceneSnapshot(
           rt.modelDocument,
@@ -906,6 +930,8 @@ export default function DiyPreview({
       setCutawaySelection(model, selectedItem && !selectedItem.edit_hidden
         ? rt.liveGroups?.get(liveKey(selectedItem, liveSelection.index)) : null);
       updateCutaway(model, rt.camera, { enabled: cutaway, furnitureOnly: true });
+      // 家具、灯具和剖切按草稿实时变化。纯镜头旋转继续复用已有阴影。
+      rt.renderer.shadowMap.needsUpdate = rt.renderer.shadowMap.enabled;
       updateRoomHighlight(rt, liveDocument, liveSelection);
     }
     else clearRoomHighlight(rt);
@@ -1019,6 +1045,7 @@ export default function DiyPreview({
     loading,
     cutaway,
     night,
+    showOverheadLights,
   ]);
   useEffect(() => {
     const rt = runtime.current;
@@ -1077,11 +1104,21 @@ export default function DiyPreview({
       liveDocument && liveSelection && rt.group.children.length
         ? objectFocusBounds(liveDocument, liveSelection, rt.liveOrigin)
         : null;
+    if (box && liveSelection.type === "lights" && !rt.architectureOverlay) {
+      const light = liveDocument.layout.lights[liveSelection.index];
+      const pivot = rt.liveLights?.get(light?.id);
+      const bounds = new THREE.Box3();
+      pivot?.traverseVisible((node) => {
+        if (node.isMesh && !node.userData.editor_proxy)
+          bounds.expandByObject(node);
+      });
+      if (!bounds.isEmpty()) box.copy(bounds).expandByScalar(0.025);
+    }
     helper.visible = !!box;
     // 拖动只更新包围盒，避免每帧销毁并创建选框几何与材质。
     if (box) helper.box.copy(box);
     rt.render();
-  }, [liveDocument, liveSelection, modelDocument, version]);
+  }, [liveDocument, liveSelection, modelDocument, version, showOverheadLights]);
   const lastFocus = useRef(null);
   useEffect(() => {
     const rt = runtime.current;
@@ -1202,17 +1239,6 @@ export default function DiyPreview({
               </select>
             </label>
             <button onClick={() => setFrame((n) => n + 1)}>居中</button>
-            <details className="scene-view-more">
-              <summary>辅助</summary>
-              <div>
-                <button
-                  aria-pressed={gridVisible}
-                  onClick={() => setGridVisible(!gridVisible)}
-                >
-                  {gridVisible ? "隐藏网格" : "显示网格"}
-                </button>
-              </div>
-            </details>
           </>
         ) : (
           <>
@@ -1279,22 +1305,24 @@ export default function DiyPreview({
               </button>
             ))}
             <button onClick={() => setFrame((n) => n + 1)}>适配模型</button>
-            <button
-              aria-pressed={gridVisible}
-              onClick={() => setGridVisible(!gridVisible)}
-            >
-              网格
-            </button>
-            {!modelUrl && !modelDocument && (
-              <button
-                disabled={!selected}
-                aria-pressed={solo}
-                onClick={() => setSolo(!solo)}
-              >
-                只看选中
-              </button>
-            )}
           </>
+        )}
+        <button
+          type="button"
+          aria-pressed={gridVisible}
+          title={gridVisible ? "隐藏网格" : "显示网格"}
+          onClick={() => setGridVisible(!gridVisible)}
+        >
+          网格
+        </button>
+        {!modelUrl && !modelDocument && (
+          <button
+            disabled={!selected}
+            aria-pressed={solo}
+            onClick={() => setSolo(!solo)}
+          >
+            只看选中
+          </button>
         )}
       </div>
       <span className="diy-preview-hint" hidden={!modelDocument && !design && !modelUrl}>

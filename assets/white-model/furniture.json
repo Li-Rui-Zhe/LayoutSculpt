@@ -29,7 +29,7 @@
   "crib": {"label": "婴儿床", "kind": "bed", "catalog": ["crib"], "size": [0.78, 1.4, 1.03]},
   "platformBed": {"label": "低台床", "kind": "bed", "catalog": ["bed_platform"], "size": [1.8, 2.12, 0.65]},
   "nightstand": {"label": "床头柜", "common": true, "kind": "nightstand", "catalog": ["nightstand", "nightstand_slim", "nightstand_open"], "size": [0.48, 0.4, 0.52]},
-  "wardrobe": {"label": "衣物收纳柜", "common": true, "kind": "cabinet", "catalog": ["cabinet", "wardrobe_three", "cleaning_cabinet", "bath_tall", "pantry"], "size": [1.6, 0.6, 2.15]},
+  "wardrobe": {"label": "通用收纳高柜", "common": true, "kind": "cabinet", "catalog": ["cabinet", "wardrobe_three", "cleaning_cabinet", "bath_tall", "pantry"], "size": [1.6, 0.6, 2.15]},
   "slidingCabinet": {"label": "移门衣柜", "kind": "cabinet", "catalog": ["wardrobe_sliding"], "size": [1.8, 0.63, 2.2]},
   "drawers": {"label": "抽屉柜", "kind": "cabinet", "catalog": ["chest_drawers", "dresser_wide"], "size": [0.8, 0.45, 1.1]},
   "lowCabinet": {"label": "餐边矮柜", "common": true, "kind": "cabinet", "catalog": ["sideboard"], "size": [1.4, 0.42, 0.85]},

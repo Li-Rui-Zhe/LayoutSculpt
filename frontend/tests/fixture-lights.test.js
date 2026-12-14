@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import * as THREE from "three";
 import {
   installFixtureLights,
+  setOverheadLightsVisible,
   updateFixtureLights,
 } from "../src/viewer/fixtureLights.js";
 import { presets } from "../src/catalog.js";
@@ -270,6 +271,19 @@ test("隐藏新旧裸灯泡及吊线，保留实际灯具与独立光源", () =>
     model.userData.designLights[1].light.position.toArray(),
     [1, 2.4, 0],
   );
+  const intensities = model.userData.designLights.map(({ light }) => light.intensity);
+  for (const visible of [true, false]) {
+    setOverheadLightsVisible(model, visible);
+    for (const item of [legacy, wire, holder, bulb, base])
+      assert.equal(item.visible, visible);
+    assert.equal(model.userData.hiddenFixtureVisualCount, visible ? 0 : 5);
+    assert.equal(floorLamp.visible, true);
+    assert.equal(realPendant.visible, true);
+    assert.deepEqual(
+      model.userData.designLights.map(({ light }) => light.intensity),
+      intensities,
+    );
+  }
   updateFixtureLights(model, false);
   assert.ok(
     model.userData.designLights.every(

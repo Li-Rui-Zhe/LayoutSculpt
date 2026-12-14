@@ -13,6 +13,7 @@ import { isWallAirConditioner } from "../viewer/cutaway.js";
 import CutawayHint from "../components/CutawayHint.jsx";
 
 export default function LivePreview({
+  showOverheadLights,
   movementFeedback,
   document,
   committedDocument,
@@ -352,6 +353,7 @@ export default function LivePreview({
           movementFeedback={movementFeedback}
           managedLoading
           night={false}
+          showOverheadLights={showOverheadLights}
           cutaway={cutaway}
           modelUrl={model.url}
           modelDocument={model.document}

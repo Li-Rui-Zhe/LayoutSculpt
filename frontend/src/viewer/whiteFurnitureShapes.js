@@ -155,9 +155,13 @@ export function furnitureShapes() {
     for (const dx of [-x, x])
       for (const dz of [-z, z]) block(dx, 0, dz, size, top, size);
   }
-  function finish(w, d, h, heightToWorktop) {
+  function merge() {
     const geo = mergeGeometries(parts);
     for (const part of parts) part.dispose();
+    return geo;
+  }
+  function finish(w, d, h, heightToWorktop) {
+    const geo = merge();
     geo.computeBoundingBox();
     const box = geo.boundingBox;
     const center = box.getCenter(new Vector3()),
@@ -176,6 +180,7 @@ export function furnitureShapes() {
     hoop,
     bar,
     legs,
+    merge,
     finish,
   };
 }

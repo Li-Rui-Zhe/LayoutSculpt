@@ -14,8 +14,7 @@ const checks = [],
   errors = [];
 async function start(page, manual) {
   await page.goto(base + "/#new-model");
-  await page.locator("summary").filter({ hasText: "高级设置" }).click();
-  await expect(page.getByRole("radio", { name: /精细识别/ })).toBeChecked();
+  await expect(page.locator('[name="recognition-mode"], #furniture-mode, .review-option')).toHaveCount(0);
   const choice = page.getByRole("checkbox", {
     name: "先看平面图，确认后再生成 3D",
     exact: true,
@@ -41,6 +40,8 @@ try {
   });
   const job = await start(page, true);
   expect(job.options.recognition_mode).toBe("precise");
+  expect(job.options.collaboration).toBe(true);
+  expect(job.options.furniture_mode).toBe("library");
   const review = page.locator(".structure-review");
   await expect(review).toBeVisible({ timeout: 30000 });
   await expect(review).toContainText("平面图包含估算");
@@ -178,9 +179,7 @@ try {
   await old.goto(base + "/#new-model");
   await old.locator("summary").filter({ hasText: "高级设置" }).click();
   await old.getByRole("button", { name: /使用示例户型/ }).click();
-  await expect(old.getByRole("radio", { name: /精细识别/ })).toBeDisabled();
-  await expect(old.getByRole("radio", { name: /快速识别/ })).toBeChecked();
-  await expect(old.getByText(/本次将使用快速识别/)).toBeVisible();
+  await expect(old.getByText(/当前服务仅支持整图识别/)).toBeVisible();
   const submitted = old.waitForResponse(
     (response) => response.url().endsWith("/api/jobs") && response.request().method() === "POST",
   );

@@ -56,6 +56,9 @@ try {
   }
   await page.route("**/api/interior-image", intercept);
   await page.route("**/api/interior-images/batch", intercept);
+  const health = await page.request.get(base + "/api/health");
+  const { capabilities } = await health.json();
+  const supportsPitch = capabilities?.includes("panorama_pitch");
   await page.goto(base + "/?project=sample#roam");
   const style = page.getByLabel("全屋风格");
   await expect(style).toHaveValue("原木奶油");
@@ -105,6 +108,16 @@ try {
   for (const request of requests) {
     expect(request.views).toHaveLength(request.contexts.length);
     expect(request.guides).toHaveLength(request.contexts.length);
+    // 客厅有可见的沙发，单间和全屋都应保留同一个开场角度。
+    for (const context of request.contexts) {
+      if (!supportsPitch) {
+        expect(context).not.toHaveProperty("pitch");
+      } else if (context.roomId === requests[0].contexts[0].roomId) {
+        expect(context.pitch).toBeGreaterThanOrEqual(-42);
+        expect(context.pitch).toBeLessThanOrEqual(42);
+        expect(context.pitch).toBe(requests[0].contexts[0].pitch);
+      }
+    }
     for (const [i, guide] of request.guides.entries()) {
       const png = Buffer.from(await guide.arrayBuffer());
       expect(guide.type).toBe("image/png");

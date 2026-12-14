@@ -212,6 +212,16 @@ function ManualEditorContent({
   const activeNow = useRef(isActive);
   activeNow.current = isActive;
   const [sidebarTab, setSidebarTab] = useState("objects");
+  const [showOverheadLights, setShowOverheadLights] = useState(false);
+  const [stackedPanels, setStackedPanels] = useState(
+    () => window.matchMedia("(max-width: 980px)").matches,
+  );
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 980px)");
+    const sync = () => setStackedPanels(media.matches);
+    media.addEventListener("change", sync);
+    return () => media.removeEventListener("change", sync);
+  }, []);
   const [focusCanvas, setFocusCanvas] = useState(
     () => window.matchMedia("(max-width: 600px)").matches,
   );
@@ -1672,8 +1682,21 @@ function ManualEditorContent({
         />
       </ProgressBoundary>
     );
+  const toggleAboveCanvas = focusCanvas || stackedPanels;
+  const lightVisibilityToggle = isScene && tool === "lights" && (
+    <label className="light-visibility-toggle">
+      <input
+        type="checkbox"
+        checked={showOverheadLights}
+        onChange={(event) => setShowOverheadLights(event.target.checked)}
+      />
+      <span>显示顶部灯具</span>
+      <small aria-hidden="true">夜间照明独立控制</small>
+    </label>
+  );
   const sceneCanvas = (
     <LivePreview
+      showOverheadLights={showOverheadLights}
       movementFeedback={movementFeedback}
       document={document}
       committedDocument={aiPreview || draft.document}
@@ -1703,7 +1726,7 @@ function ManualEditorContent({
       active={isActive}
       busy={busy || !!aiPreview || !!drawing || pickingWall}
       selected={selected}
-      selectionType={tool === "rooms" ? "rooms" : null}
+      selectionType={tool}
       onRotate={rotate}
       onRotationPreview={previewRotation}
       onRotationFinish={finishRotation}
@@ -2058,6 +2081,7 @@ function ManualEditorContent({
               </button>
             </div>
           )}
+        {toggleAboveCanvas && lightVisibilityToggle}
         <div className="edit-columns">
           <aside
             className="edit-library edit-properties"
@@ -2082,21 +2106,7 @@ function ManualEditorContent({
                 添加
               </button>
             </div>
-            {tool === "lights" && (
-              <div
-                className="light-visibility-note"
-                role="note"
-                aria-label="灯具显示说明"
-              >
-                <strong>顶部灯具默认隐藏外形</strong>
-                <p>
-                  为避免顶部灯具遮挡户型、影响观感，设计预览默认隐藏灯泡、吊灯、吸顶灯和筒灯的外形，夜间照明仍保留。可在灯具素材库查看完整造型。
-                </p>
-                <small>
-                  从列表选中即可调整；保存后切到「夜晚」查看效果。落地灯、台灯等实体灯具正常显示。
-                </small>
-              </div>
-            )}
+            {!toggleAboveCanvas && lightVisibilityToggle}
             <fieldset disabled={busy || (!!drawing && !isScene)}>
               <div
                 className="edit-section object-browser"
@@ -3497,12 +3507,12 @@ function ManualEditorContent({
                                 );
                               }}
                             >
-                              <Copy size={12} />
+                              <Copy size={14} />
                               复制家具
                             </button>
                           )}
-                          <button onClick={remove}>
-                            <Trash2 size={12} />
+                          <button className="delete-object" onClick={remove}>
+                            <Trash2 size={14} />
                             {selected.type === "walls"
                               ? "删除墙体及附着对象"
                               : selected.type === "rooms"

@@ -187,18 +187,11 @@ export default function RealRoam({
     historical?.context ||
     (showingResult ? ready.context : source || (ready || latest)?.context);
   const compactRoom = /卧|卫生间|厕所|bedroom|toilet/i.test(viewName || "");
-  const toilet = viewContext?.landmarks?.find(({ label }) =>
-    /马桶|坐便/.test(label),
-  );
-  let heading = viewContext?.heading;
-  let pitch = viewContext?.pitch ?? (compactRoom ? -20 : -6);
-  if (compactRoom && toilet) {
-    heading = (toilet.x / 100 - 0.5) * 360;
-    pitch = -20;
-  }
-  const defaultHeading = (id) =>
-    project.id === "sample" && id === rooms[0]?.id ? Math.PI / 3 : undefined;
-  const preferredHeading = defaultHeading(viewRoom?.id);
+  const heading = viewContext?.heading;
+  const pitch = viewContext?.pitch ?? (compactRoom ? -20 : -6);
+  // 仅旧版示例需要用固定朝向反推未保存的接缝角。
+  const preferredHeading = project.id === "sample" && viewRoom?.id === rooms[0]?.id
+    ? Math.PI / 3 : undefined;
   const doors = useMemo(
     () => panoramaDoors(viewRoom, viewContext, preferredHeading),
     [viewRoom, viewContext, preferredHeading],
@@ -339,10 +332,7 @@ export default function RealRoam({
 
   function prepare(target) {
     return perform("capture", async (signal) => {
-      const next = panoramaProject.current.capture(
-        target.id,
-        defaultHeading(target.id),
-      );
+      const next = panoramaProject.current.capture(target.id);
       if (!signal.aborted)
         setPreviews((items) => new Map(items).set(target.id, next));
     });
@@ -420,6 +410,7 @@ export default function RealRoam({
         landmarks: view.landmarks,
         anchors: view.anchors,
         heading: view.heading,
+        pitch: projects.health?.capabilities?.includes("panorama_pitch") ? view.pitch : undefined,
         rotation: view.rotation,
         exterior,
         exteriorDescription:
@@ -450,7 +441,7 @@ export default function RealRoam({
       return;
     if (!overview) setRoamView("room");
     return perform(source ? "submit" : "capture", async (signal) => {
-      const view = source ?? await panoramaProject.current.captureForGeneration(room.id, preferredHeading);
+      const view = source ?? await panoramaProject.current.captureForGeneration(room.id);
       if (signal.aborted) return;
       setBusy("submit");
       const form = new FormData();
@@ -486,7 +477,7 @@ export default function RealRoam({
           offset + panoramaBatchLimit,
         )) {
           if (signal.aborted) return;
-          const view = previews.get(target.id) ?? await capture.captureForGeneration(target.id, defaultHeading(target.id));
+          const view = previews.get(target.id) ?? await capture.captureForGeneration(target.id);
           await addReference(form, view, signal);
           setPrepared((number) => number + 1);
           await new Promise((resolve) => setTimeout(resolve, 0));
@@ -988,6 +979,7 @@ export default function RealRoam({
                   </button>
                 )}
                 <button
+                  type="submit"
                   className={
                     remaining.length ? "secondary-button" : "primary-button"
                   }

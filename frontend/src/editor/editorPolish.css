@@ -316,51 +316,14 @@
   border-radius: 0;
   background: transparent;
 }
-.manual-editor
-  .edit-inspector
-  :is(
-    .inspector-group,
-    .surface-transfer,
-    .edit-advanced,
-    .edit-vertices,
-    .local-review
-  )
-  > summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  list-style: none;
-  padding: 12px 0;
+.manual-editor .edit-inspector details > summary {
+  --disclosure-height: 40px;
+  padding: 10px 8px 10px 0;
   margin: 0;
-  font-size: 11px;
-  font-weight: 400;
-  color: #6c8070;
-  cursor: pointer;
+  gap: 10px;
 }
-.manual-editor .edit-inspector summary::-webkit-details-marker {
-  display: none;
-}
-.manual-editor
-  .edit-inspector
-  :is(
-    .inspector-group,
-    .surface-transfer,
-    .edit-advanced,
-    .edit-vertices,
-    .local-review
-  )
-  > summary::after {
-  content: "";
-  width: 5px;
-  height: 5px;
-  border-right: 1px solid #91a18f;
-  border-bottom: 1px solid #91a18f;
-  transform: rotate(-45deg);
-  margin: 0 3px 0 10px;
-  flex: none;
-}
-.manual-editor .edit-inspector details[open] > summary::after {
-  transform: rotate(45deg);
+.manual-editor .edit-inspector details[open] > summary {
+  margin-bottom: 6px;
 }
 .manual-editor .edit-inspector details[open] {
   padding-bottom: 10px;
@@ -374,12 +337,32 @@
 }
 .manual-editor .edit-inspector .edit-delete-row {
   border-top: 1px solid #edf0e9;
-  padding-top: 10px;
-  margin-top: 3px;
+  padding-top: 12px;
+  gap: 8px;
 }
 .manual-editor .edit-inspector .edit-delete-row button {
-  color: #a18d7f;
-  font-size: 10px;
+  flex: 1;
+  justify-content: center;
+  min-height: 36px;
+  border: 1px solid #dce5dc;
+  border-radius: 7px;
+  color: #345540;
+  font-size: 12px;
+}
+.manual-editor .edit-inspector .edit-delete-row .delete-object {
+  color: #984334;
+  border-color: #eedbd5;
+}
+@media (hover: hover) {
+  .manual-editor .edit-inspector .edit-delete-row button:hover:not(:disabled) {
+    background: #edf4e9;
+    border-color: #9eb59c;
+  }
+  .manual-editor .edit-inspector .edit-delete-row .delete-object:hover:not(:disabled) {
+    background: #fff0eb;
+    border-color: #dda99d;
+    color: #842f21;
+  }
 }
 .manual-editor .edit-inspector .local-review {
   margin: 0 14px 12px;
@@ -492,28 +475,48 @@
     transition: none;
   }
 }
-.light-visibility-note {
-  margin: 10px 0 14px;
-  padding: 10px 12px;
-  border: 1px solid #dce6dc;
-  border-radius: 9px;
-  background: #f4f8f2;
-  color: #536a5a;
+.manual-editor .edit-inspector .browse-lighting {
+  width: 100%;
+  justify-content: center;
+  margin-bottom: 12px;
+}
+.manual-editor .light-visibility-toggle {
+  display: grid;
+  grid-template-columns: 16px 1fr;
+  align-items: center;
+  gap: 3px 8px;
+  padding: 11px 12px;
+  border-bottom: 1px solid #e4ebe6;
+  color: #284d38;
   font-size: 12px;
-  line-height: 1.65;
+  line-height: 1.5;
+  cursor: pointer;
 }
-.light-visibility-note strong {
-  display: block;
-  color: #365c45;
-  font-weight: 500;
+.manual-editor .light-visibility-toggle:is(:hover, :focus-within, :has(:checked)) {
+  background: #f1f6ee;
 }
-.light-visibility-note p {
-  margin: 6px 0;
+.manual-editor .light-visibility-toggle input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: #326549;
+  cursor: pointer;
 }
-.light-visibility-note small {
-  display: block;
-  color: #748078;
+.manual-editor .light-visibility-toggle small {
+  grid-column: 2;
+  color: #586e5e;
   font-size: 11px;
+}
+.manual-editor > .light-visibility-toggle {
+  display: flex;
+  flex: none;
+  margin-bottom: 8px;
+  background: white;
+  border: 1px solid #dce5e0;
+  border-radius: 9px;
+}
+.manual-editor > .light-visibility-toggle small {
+  margin-left: auto;
 }
 .presentation-layers {
   padding: 10px 14px;
@@ -574,21 +577,51 @@
   font-size: 12px;
   line-height: 1.65;
 }
-.furniture-sizing button,
-.my-furniture button,
-.furniture-ai-form button {
+.my-furniture button {
   margin: 4px 4px 4px 0;
 }
+.manual-editor .edit-inspector .furniture-sizing .edit-number-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 0;
+}
+.manual-editor .edit-inspector .furniture-sizing .edit-number-grid input {
+  min-width: 0;
+  padding-inline: 6px;
+}
+.manual-editor .edit-inspector :is(.furniture-sizing, .furniture-ai-form) > button {
+  width: 100%;
+  min-height: 36px;
+  font-size: 12px;
+  margin: 4px 0;
+}
+.manual-editor .edit-inspector .furniture-ai-edit {
+  margin: 0 14px 12px;
+  border: 0;
+}
+.manual-editor .edit-inspector .furniture-ai-edit > summary {
+  justify-content: flex-start;
+  gap: 7px;
+  padding-left: 10px;
+  background: #edf4e9;
+  color: #2d553e;
+  border-radius: 7px;
+}
+.manual-editor .edit-inspector .furniture-ai-edit > summary:hover {
+  background: #e1eddb;
+}
+.manual-editor .edit-inspector :is(.furniture-sizing, .furniture-ai-form) p {
+  margin: 0 0 8px;
+  overflow-wrap: anywhere;
+}
+.manual-editor .edit-inspector .furniture-ai-form .inspector-group {
+  margin-top: 8px;
+}
 .my-furniture {
-  padding: 12px;
+  padding: 4px 10px;
   margin: 8px 0;
   border: 1px solid #dce5dd;
   border-radius: 12px;
-}
-.my-furniture summary {
-  cursor: pointer;
-  font-size: 13px;
-  font-weight: 600;
 }
 .personal-furniture-item {
   padding: 10px 0;
@@ -613,9 +646,6 @@
   border-bottom: 1px solid #e2e7df;
   color: #53665a;
   font-size: 12px;
-}
-.dimension-status summary {
-  cursor: pointer;
 }
 .dimension-status p {
   margin: 7px 0 0;

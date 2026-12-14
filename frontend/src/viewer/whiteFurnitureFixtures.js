@@ -6,7 +6,7 @@ function faucet({ bar }, top, outlet, back = -0.41) {
   bar([0, outlet, back], [0, outlet, -0.19], 0.033);
   bar([0, outlet, -0.19], [0, outlet - (outlet - top) * 0.25, -0.19], 0.033);
 }
-function basin(s, kind, height) {
+export function basin(s, kind, height, fittings = s) {
   const { block, bowl, basinTop } = s;
   const kitchen = kind === "sinkCounter",
     wall = kind === "wallBasin";
@@ -20,7 +20,7 @@ function basin(s, kind, height) {
   for (const x of [-0.49, 0.49]) block(x, bottom, 0, 0.02, top - bottom, 1);
   for (const z of [-0.49, 0.49]) block(0, bottom, z, 1, top - bottom, 0.02);
   // 地柜的 height 量到台面，与相邻备餐台齐平。龙头独立伸出台面。
-  faucet(s, top, kitchen ? 1 + Math.min(0.28 / height, 0.35) : 0.98);
+  faucet(fittings, top, kitchen ? 1 + Math.min(0.28 / height, 0.35) : 0.98);
 }
 function washingUnit({ block, hoop }, bottom, height) {
   block(0, bottom, -0.04, 1, height, 0.92, 0.028);
@@ -29,31 +29,30 @@ function washingUnit({ block, hoop }, bottom, height) {
   block(-0.28, bottom + height * 0.875, 0.46, 0.24, height * 0.036, 0.038);
 }
 
-function kitchenSink(s, w, d, h) {
+export function kitchenSink(s, w, d, h, fittings = s) {
   const width = Math.min(0.64, w * 0.78),
     depth = Math.min(0.43, d * 0.68);
   const corner = Math.min(0.045, width * 0.13, depth * 0.13);
   const bottom = 1 - Math.min(0.19 / h, 0.28);
-  cupboard(s, 2, 1, bottom);
   s.sinkSlab(bottom, 1, width / w, depth / d, corner / w, corner / d);
-  s.block(0, bottom - 0.005, 0, width / w, 0.006, depth / d);
-  faucet(s, 1, 1 + Math.min(0.28 / h, 0.35));
+  fittings.block(0, bottom - 0.005, 0, width / w, 0.006, depth / d);
+  faucet(fittings, 1, 1 + Math.min(0.28 / h, 0.35));
+  return bottom;
 }
 
-function cooktop(s, w, d, h) {
+export function cooktop(s, w, d, h, fittings = s) {
   const width = Math.min(0.74, w * 0.89),
     depth = Math.min(0.46, d * 0.8);
   const plate = Math.min(0.012 / h, 0.025);
   const ring = Math.min(0.014 / h, 0.035);
   const top = 1 - plate - ring;
-  cupboard(s, 2, 1, top - 0.06);
   s.block(0, top - 0.06, 0, 1, 0.06, 1, 0.012);
-  s.block(0, top, 0, width / w, plate, depth / d, 0.008);
+  fittings.block(0, top, 0, width / w, plate, depth / d, 0.008);
   for (const side of [-1, 1]) {
     const x = (side * width * 0.245) / w;
     const diameter = Math.min(width * (side < 0 ? 0.35 : 0.29), depth * 0.7);
-    s.oval(x, top + plate, 0, diameter / w, ring * 0.55, diameter / d);
-    s.oval(
+    fittings.oval(x, top + plate, 0, diameter / w, ring * 0.55, diameter / d);
+    fittings.oval(
       x,
       top + plate + ring * 0.55,
       0,
@@ -62,6 +61,7 @@ function cooktop(s, w, d, h) {
       (diameter * 0.55) / d,
     );
   }
+  return top - 0.06;
 }
 function applianceDoor({ block }, microwave) {
   block(0, 0, -0.085, 1, 1, 0.83, 0.028);
@@ -130,11 +130,11 @@ export function fixtureFurniture(
 ) {
   const { block, oval, bowl, bar } = s;
   if (!previousWorktops && key === "sinkCounter") {
-    kitchenSink(s, width, depth, height);
+    cupboard(s, 2, 1, kitchenSink(s, width, depth, height));
     return true;
   }
   if (!previousWorktops && key === "hobCounter") {
-    cooktop(s, width, depth, height);
+    cupboard(s, 2, 1, cooktop(s, width, depth, height));
     return true;
   }
   switch (key) {

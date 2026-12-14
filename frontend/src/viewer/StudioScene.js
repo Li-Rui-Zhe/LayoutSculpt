@@ -12,13 +12,14 @@ import { interactionQuality } from "./interactionQuality.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
-import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
-import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
-import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
-import { SMAAPass } from "three/addons/postprocessing/SMAAPass.js";
+import {
+  disposeInteriorComposer,
+  interiorComposer,
+  usesSoftwareRenderer,
+} from "./interiorRendering.js";
 import { installCutaway, updateCutaway } from "./cutaway.js";
 import { repairLegacyWallMaterials } from "./materialCompatibility.js";
+import { applyDesignFurniture } from "./designFurniture.js";
 import { installFixtureLights, updateFixtureLights } from "./fixtureLights.js";
 import { presets, showcase } from "../catalog.js";
 import {
@@ -62,13 +63,6 @@ function disposeModel(root) {
 }
 
 const isShowcase = (url) => url?.split(/[?#]/)[0] === showcase.model_url;
-
-function usesSoftwareRenderer(renderer) {
-  const gl = renderer.getContext();
-  const info = gl.getExtension("WEBGL_debug_renderer_info");
-  const name = gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
-  return /SwiftShader|llvmpipe|softpipe|Microsoft Basic Render Driver|Software Rasterizer/i.test(name);
-}
 
 export class StudioScene {
   constructor(host, callbacks) {
@@ -158,23 +152,9 @@ export class StudioScene {
         this.callbacks.onZoom?.(zoom);
       }
     });
-    this.composer = new EffectComposer(this.renderer);
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.ao = new GTAOPass(
-      this.scene,
-      this.camera,
-      host.clientWidth,
-      host.clientHeight,
-    );
-    this.ao.blendIntensity = 0.5;
-    this.ao.updateGtaoMaterial({
-      radius: 0.24,
-      thickness: 0.6,
-      distanceExponent: 1.5,
-    });
-    this.composer.addPass(this.ao);
-    this.composer.addPass(new OutputPass());
-    this.composer.addPass(new SMAAPass());
+    const { composer, ao } = interiorComposer(this.renderer, this.scene, this.camera);
+    this.composer = composer;
+    this.ao = ao;
     this.interactionQuality = interactionQuality({
       ratio: devicePixelRatio,
       apply: (ratio) => {
@@ -557,7 +537,7 @@ export class StudioScene {
     return new GLTFLoader().loadAsync(url);
   }
 
-  async load(url) {
+  async load(url, layoutUrl, signal) {
     this.tour?.stop();
     const revision = ++this.revision;
     if (this.modelUrl === url && this.model) {
@@ -581,7 +561,9 @@ export class StudioScene {
       }
       this.callbacks.onLoading?.(true);
       const gltf = await this.loadModel(url);
-      if (this.disposed || revision !== this.revision) {
+      if (layoutUrl && !signal?.aborted && revision === this.revision)
+        await applyDesignFurniture(gltf.scene, layoutUrl, signal);
+      if (this.disposed || revision !== this.revision || signal?.aborted) {
         disposeModel(gltf.scene);
         return;
       }
@@ -1060,8 +1042,7 @@ export class StudioScene {
     this.cachedModels.forEach((entry) => disposeModel(entry.model));
     this.cachedModels.clear();
     this.environment.dispose();
-    this.composer.passes.forEach((p) => p.dispose?.());
-    this.composer.dispose();
+    disposeInteriorComposer(this);
     this.renderer.dispose();
     this.surfaceTextures.forEach((texture) => texture.dispose());
     this.renderer.domElement.remove();

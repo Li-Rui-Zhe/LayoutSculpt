@@ -41,7 +41,7 @@ export default function SourceOverlay({ job, layout: reviewLayout }) {
   if (!job.result?.source_alignment_url)
     return (
       <p className="field-note">
-        此任务没有原图定位记录，可使用上方并排对照；重新使用精细识别后可查看叠加图。
+        此任务没有原图定位记录，可使用上方并排对照；重新识别后可查看叠加图。
       </p>
     );
   if (!comparison)

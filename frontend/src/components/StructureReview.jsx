@@ -245,7 +245,7 @@ export default function StructureReview({
               }
             }}
           >
-            用精细识别重新读取
+            重新识别并对照原图
           </button>
         )}
       {(checkpoint || job.options?.recognition_mode === "precise") && (

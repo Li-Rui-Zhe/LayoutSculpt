@@ -16,6 +16,10 @@ from .schemas import Furnishing, Furniture
 from .asset_selection import asset_styles
 
 
+def _file_identifier(resolved):
+    return hashlib.sha256(str(resolved).encode()).hexdigest()[:24]
+
+
 class LibraryService:
     def __init__(self, settings, store, diy, roots=None):
         self.settings, self.store, self.diy = settings, store, diy
@@ -68,7 +72,7 @@ class LibraryService:
                     stat = resolved.stat()
                 except OSError:
                     continue
-                identifier = hashlib.sha256(str(resolved).encode()).hexdigest()[:24]
+                identifier = _file_identifier(resolved)
                 registered = (
                     entries.get(path.stem)
                     if resolved
@@ -385,7 +389,11 @@ def install_library_routes(app, service):
         )
         await asyncio.to_thread(path.write_bytes, normalized)
         await asyncio.to_thread(service.files)
-        return {"name": name, "dimensions": dimensions}
+        return {
+            "id": f"file:{_file_identifier(path.resolve())}",
+            "name": name,
+            "dimensions": dimensions,
+        }
 
     @app.post("/api/library/placement")
     async def placement(body: dict):

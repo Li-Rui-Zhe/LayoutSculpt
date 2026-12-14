@@ -15,22 +15,26 @@ test("空白或纯空格不产生草稿，图片和非默认选项需要保留",
     { style: "custom" },
     { finishes: { floor: "wood" } },
     { manualReview: true },
-    { collaboration: false },
-    { furnitureMode: "ai" },
   ])
     assert.equal(hasGenerationDraft(value), true);
   assert.equal(hasGenerationDraft({ file: {} }), false);
 });
 
-test("恢复生成草稿保留图片、材质及关闭的设置，缺失字段使用默认值", () => {
+test("恢复生成草稿保留图片、材质与人工核对选项，忽略旧识别和家具档位，缺失字段使用默认值", () => {
   const file = new Blob(["image"]);
   const value = generationDraftContent({
     file,
     collaboration: false,
+    furnitureMode: "basic",
+    manualReview: true,
     finishes: { walls: "stone" },
   });
   assert.equal(value.file, file);
-  assert.equal(value.collaboration, false);
+  assert.equal(value.manualReview, true);
+  assert.equal(
+    hasGenerationDraft({ collaboration: false, furnitureMode: "basic" }),
+    false,
+  );
   assert.deepEqual(value.finishes, { walls: "stone", floor: "" });
   assert.equal(value.style, "natural");
   assert.equal(hasGenerationDraft(generationDraftContent()), false);

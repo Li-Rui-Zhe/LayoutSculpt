@@ -74,6 +74,7 @@ function ReplacementDialog({ document, index, onCommit, onClose }) {
     items,
     current,
     prefs.value.archived,
+    document.layout.rooms.find((room) => room.id === current.room_id),
   ).filter((i) => style === "all" || i.styles?.includes(style));
   let next = null,
     fitError = "";

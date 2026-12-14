@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useMemo } from "react";
+import { Sparkles } from "lucide-react";
 import { api } from "../api.js";
 import { useModels } from "../hooks/useModels.js";
 import ModelFields from "../components/ModelFields.jsx";
@@ -90,7 +91,7 @@ function EditForm({ job, document, item, onPreview, onApply }) {
         value={notes}
         onChange={(e) => setNotes(e.target.value)}
       />
-      <details>
+      <details className="inspector-group">
         <summary>模型设置</summary>
         <ModelFields models={models} idPrefix={`furniture-ai-${job.id}`} />
       </details>
@@ -156,11 +157,14 @@ export default function FurnitureAiEdit(props) {
   const [open, setOpen] = useState(false);
   return (
     <details
-      className="property-disclosure"
+      className="inspector-group furniture-ai-edit"
       open={open}
       onToggle={(e) => setOpen(e.currentTarget.open)}
     >
-      <summary>用一句话调整这件家具</summary>
+      <summary>
+        <Sparkles size={15} aria-hidden="true" />
+        用一句话调整这件家具
+      </summary>
       {open && <EditForm {...props} />}
     </details>
   );

@@ -2,11 +2,11 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { environmentTarget } from "./environment.js";
 
-// 素材、DIY 和人工设计共用展示页的色调响应；阴影只在单件预览中启用。
+// 素材、DIY 和人工设计共用展示页的色调响应。
 export function createPreviewLighting(
   renderer,
   scene,
-  { shadows = false } = {},
+  { shadows = false, interior = false } = {},
 ) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -68,9 +68,10 @@ export function createPreviewLighting(
       const radius = Math.max(0.3, size.length() * 0.65);
       light.target.position.copy(center);
       const side = Math.sign(light.position.z) || -1;
-      light.position
-        .copy(center)
-        .add(new THREE.Vector3(-1.4, 2, side * 1.35).multiplyScalar(radius));
+      const direction = interior
+        ? environmentTarget("midday").position.normalize().multiplyScalar(3)
+        : new THREE.Vector3(-1.4, 2, side * 1.35);
+      light.position.copy(center).addScaledVector(direction, radius);
       Object.assign(light.shadow.camera, {
         left: -radius,
         right: radius,

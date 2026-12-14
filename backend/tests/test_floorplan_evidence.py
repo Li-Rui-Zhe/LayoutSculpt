@@ -186,6 +186,97 @@ def test_outer_edge_hints_are_independent_in_each_axis():
     assert report["vertical"][0]["local_bounds_px"] == [9, 131]
 
 
+@pytest.mark.parametrize(
+    "case, expected",
+    [
+        ("both_jambs", (1.0, 0.9)),
+        ("one_jamb", (1.0, 0.88)),
+        ("wall_missing", (1.1, 0.9)),
+        ("wrong_class", (1.1, 0.9)),
+        ("uncertain", (1.1, 0.9)),
+        ("passage", (1.1, 0.9)),
+        ("outline_conflict", (1.1, 0.9)),
+        ("overlap", (1.1, 0.9)),
+        ("far_away", (1.4, 0.9)),
+    ],
+)
+def test_pixel_openings_use_corroborated_ends_without_changing_other_openings(
+    case, expected
+):
+    from backend.app.opening_review import plan_opening_review
+    from backend.app.source_evidence import (
+        ImageOpening,
+        PixelLayoutExtraction,
+        alignment_from_evidence,
+        pixel_wire,
+    )
+    from backend.tests.test_source_evidence import evidence
+
+    source = evidence()
+    source.dimensions[0].b = [820, 10]
+    source.outline_px = [[20, 10], [820, 10], [820, 130], [20, 130]]
+    source.walls_px[0].b = [820, 10]
+    # The first read traces this opening in the opposite direction to its wall.
+    source.openings_px = [
+        ImageOpening(
+            kind="door",
+            a=[210, 10],
+            b=[120, 10],
+            certainty="uncertain" if case == "uncertain" else "clear",
+        )
+    ]
+    mask = np.zeros((150, 450), dtype=np.uint8)
+    mask[5:16, 10:410] = 1
+    mask[5:16, 60:105] = 2 if case == "wrong_class" else 3
+    if case == "wall_missing":
+        mask[5:16, 105:] = 0
+    size = (900, 150)
+    regions, report, _ = plan_opening_review(source, mask, size)
+    if case == "both_jambs":
+        assert not regions and report["new_crop_count"] == 0
+    alignment = alignment_from_evidence(source, size)
+    alignment["local_segmentation"] = {"opening_review": report}
+    if case == "outline_conflict":
+        alignment["local_segmentation"]["outline_checks"] = {"horizontal": [{}]}
+    opening = {
+        "wall_id": "w",
+        "kind": "passage" if case == "passage" else "door",
+        "offset": 140 if case == "far_away" else 110,
+        "width": 78 if case == "one_jamb" else 90,
+        "height": 2.1,
+        "bottom": 0,
+    }
+    openings = [opening]
+    if case == "overlap":
+        openings.append({**opening, "kind": "passage", "offset": 15, "width": 90})
+    pixels = PixelLayoutExtraction.model_validate(
+        {
+            "input_check": source.input_check,
+            "title": "门洞",
+            "confidence": 1,
+            "scale_note": "",
+            "warnings": [],
+            "outline": source.outline_px,
+            "rooms": [],
+            "walls": [
+                {
+                    "id": "w",
+                    "a": [20, 10],
+                    "b": [820, 10],
+                    "t": 12,
+                    "h": 2.8,
+                    "ext": True,
+                }
+            ],
+            "openings": openings,
+        }
+    )
+    result = pixel_wire(pixels, alignment)["openings"]
+    assert (result[0]["offset"], result[0]["width"]) == pytest.approx(expected)
+    assert [item["kind"] for item in result] == [item["kind"] for item in openings]
+    assert pixels.openings[0].offset == opening["offset"]
+
+
 def test_mixed_disagreements_go_to_manual_review_when_no_local_correction_is_supported():
     from backend.app.opening_review import needs_manual_structure_review
 

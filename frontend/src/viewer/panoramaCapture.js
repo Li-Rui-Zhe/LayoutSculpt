@@ -2,12 +2,14 @@ import * as THREE from "three";
 import categoryColors from "../../../assets/panorama-categories.json";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { whiteFurnitureInstances } from "./whiteFurnitureInstances.js";
-import {
-  whiteFurnitureCatalog,
-  whiteFurnitureKey,
-} from "./whiteModelFurniture.js";
+import { panoramaLandmarks } from "./panoramaSemantics.js";
 import { panoramaFurniture } from "./panoramaFurniture.js";
-import { panoramaAnchorFinder } from "./panoramaAnchors.js";
+import {
+  panoramaAnchorFinder,
+  panoramaObjects,
+  panoramaSightline,
+} from "./panoramaAnchors.js";
+import { panoramaEyeFinder, panoramaFocus } from "./panoramaFraming.js";
 import {
   bindLiveFurniture,
   syncLiveFurniture,
@@ -15,11 +17,14 @@ import {
 } from "../editor/liveModel.js";
 import { canSyncLiveScene } from "../editor/liveSceneUpdates.js";
 import { buildTour } from "./tourModel.js";
+import { openRoomYaw } from "./tourPresentation.js";
 import { recommendedRooms } from "./RoomViews.js";
 import { TourCeiling } from "./TourCeiling.js";
 import { hidePlaceholderVisuals } from "./fixtureLights.js";
 
 const width = 2048;
+const near = 0.025;
+const far = 100;
 // 固定相机不需要步行碰撞余量，也能为狭小的玄关或卫生间取景。
 const tourOptions = { minimumClearance: 0.12 };
 
@@ -33,9 +38,44 @@ const projection = {
     }
   `,
   fragmentShader: `
+    #include <packing>
     uniform samplerCube room;
+    uniform samplerCube roomDepth;
+    uniform vec2 clipRange;
+    uniform bool shadeClay;
     uniform float rotation;
     varying vec2 screenUv;
+
+    // 深度沿所在立方体面的轴测量，换回射线参数后才能跨面比较。
+    float rayDepth(vec3 ray) {
+      float depth = unpackRGBAToDepth(textureCube(roomDepth, ray));
+      vec3 axis = abs(ray);
+      return -perspectiveDepthToViewZ(depth, clipRange.x, clipRange.y) /
+        max(axis.x, max(axis.y, axis.z));
+    }
+
+    // 对称采样抵消平墙斜率，只有两侧整体更靠近相机的凹角才压暗。
+    // 半径用米表示，遮挡跨越前后景时衰减，避免家具外圈出现黑边。
+    float contactLight(vec3 ray, float longitude) {
+      float distanceToEye = rayDepth(ray);
+      if (distanceToEye >= clipRange.y) return 1.0;
+      vec3 tangent = vec3(-sin(longitude), 0., cos(longitude));
+      vec3 up = cross(tangent, ray);
+      float occlusion = 0.;
+      vec2 axis = vec2(1., 0.);
+      // 每对采样旋转 1.2 弧度，远景至少跨过几个深度像素，避免平面出现波纹。
+      for (int i = 0; i < 16; ++i) {
+        float radius = max(0.035, distanceToEye * 0.014) + 0.24 * float(i * i) / 225.;
+        vec3 offset = (tangent * axis.x + up * axis.y) * (radius / distanceToEye);
+        float a = distanceToEye - rayDepth(ray + offset);
+        float b = distanceToEye - rayDepth(ray - offset);
+        float range = 1.0 - smoothstep(0.18, 0.58, max(abs(a), abs(b)));
+        occlusion += range * smoothstep(0.25, 1.5, (a + b) / radius);
+        axis = mat2(0.36237, 0.93203, -0.93203, 0.36237) * axis;
+      }
+      return 1.0 - 0.53 * occlusion / 16.;
+    }
+
     void main() {
       float longitude = (screenUv.x - 0.5) * 6.28318530718 + rotation;
       float latitude = (screenUv.y - 0.5) * 3.14159265359;
@@ -44,6 +84,7 @@ const projection = {
         horizontal * cos(longitude), sin(latitude), horizontal * sin(longitude)
       );
       gl_FragColor = textureCube(room, direction);
+      if (shadeClay) gl_FragColor.rgb *= contactLight(direction, longitude);
       #include <colorspace_fragment>
     }
   `,
@@ -102,38 +143,27 @@ function seamRotation(renderer, scene, camera) {
   return (2 * Math.PI * (boundary + 0.5)) / probeWidth;
 }
 
-function landmarksFor(model, eye, room, layout) {
-  const groups = new Map();
-  model.traverse((mesh) => {
-    const {
-      furniture_index: index,
-      furniture_name: name,
-      room_id,
-    } = mesh.userData;
-    if (!mesh.isMesh || !mesh.visible || index == null || room_id !== room.id)
-      return;
-    let group = groups.get(index);
-    if (!group) {
-      const item = layout?.furniture?.[index];
-      const key = whiteFurnitureKey(item);
-      // 给生图模型传稳定的用途名称，避免旧家具名称中的颜色和材质干扰换风格。
-      const guideLabel = whiteFurnitureCatalog[key]?.label;
-      const label = name || guideLabel;
-      if (!label) return;
-      group = { label, guideLabel, bounds: new THREE.Box3() };
-      groups.set(index, group);
-    }
-    group.bounds.expandByObject(mesh);
-  });
-  return Array.from(groups.values(), ({ label, guideLabel, bounds }) => {
-    const center = bounds.getCenter(new THREE.Vector3()).sub(eye);
-    return {
-      label: Array.from(label).slice(0, 80).join(""),
+function landmarksFor(objects, eye, room, visiblePoint) {
+  const landmarks = [];
+  for (const item of objects.values()) {
+    const { index, label, guideLabel, kind, bounds } = item;
+    if (item.room !== room.id || !label) continue;
+    const point = visiblePoint
+      ? visiblePoint(eye, index, bounds)
+      : bounds.getCenter(new THREE.Vector3());
+    if (!point) continue;
+    const center = point.sub(eye);
+    landmarks.push({
+      index: Number.isInteger(index) ? index : null,
+      label,
       guideLabel,
+      kind,
       yaw: Math.atan2(center.z, center.x),
       pitch: Math.atan2(center.y, Math.hypot(center.x, center.z)),
-    };
-  }).slice(0, 32);
+    });
+    if (landmarks.length === 32) break;
+  }
+  return landmarks;
 }
 
 export function panoramaDoors(room, view, preferredHeading) {
@@ -143,7 +173,9 @@ export function panoramaDoors(room, view, preferredHeading) {
   if (rotation == null && view.heading != null) {
     // 旧全景可用底图家具的实测方位恢复接缝角度。
     const matches = (view.landmarks || []).flatMap(({ label, x }) => {
-      const target = room.landmarks.find((item) => item.label === label);
+      const target = room.landmarks.find(
+        (item) => item.label === label || item.guideLabel === label,
+      );
       return target ? [target.yaw - (x / 100 - 0.5) * 2 * Math.PI] : [];
     });
     rotation =
@@ -159,11 +191,6 @@ export function panoramaDoors(room, view, preferredHeading) {
     ...door,
     yaw: relativeLongitude(door.yaw, rotation),
   }));
-}
-
-function eyePoint(room) {
-  const station = room.stations[0];
-  return new THREE.Vector3(station.x, station.height, station.y);
 }
 
 function modelResources(model) {
@@ -210,6 +237,7 @@ export async function loadPanoramaProject(
       );
       captureLayout = {
         outline: edit.base.layout.outline,
+        rooms: edit.current.layout.rooms,
         furniture: edit.base.furniture.items.map((item, i) =>
           current.get(liveKey(item, i)),
         ),
@@ -237,6 +265,8 @@ export async function loadPanoramaProject(
       });
     }
     const { available, portals } = buildTour(model, tourOptions);
+    const objects = panoramaObjects(model, captureLayout, available);
+    const eyePoint = panoramaEyeFinder(model, tourOptions.minimumClearance);
     const preferred = recommendedRooms(available)[0];
     const rooms = available
       .map((room) => {
@@ -261,8 +291,10 @@ export async function loadPanoramaProject(
           id: room.id,
           name: room.name,
           eye,
+          // 行走以 -Z 为正前方，全景以 +X 为零度。
+          openYaw: openRoomYaw(room, { x: eye.x, y: eye.z }) - Math.PI / 2,
           doors,
-          landmarks: landmarksFor(model, eye, room, captureLayout),
+          landmarks: landmarksFor(objects, eye, room),
         };
       })
       .sort(
@@ -313,11 +345,17 @@ export async function loadPanoramaProject(
       async captureForGeneration(id, heading, rotation) {
         return getSession().capture(id, heading, true, rotation);
       },
-      referenceForComparison(id, rotation, templates = false) {
+      referenceForComparison(
+        id,
+        rotation,
+        templates = false,
+        shaded = templates === true,
+      ) {
         return getSession(templates).referenceForComparison(
           id,
           rotation,
           templates,
+          shaded,
         );
       },
       captureGuide(view) {
@@ -406,7 +444,8 @@ function createWhiteModelScene(model, useFaceNormals = true) {
     1,
     bounds.getSize(new THREE.Vector3()).length() * 0.58,
   );
-  scene.add(new THREE.HemisphereLight("#ffffff", "#d3d1cb", 2));
+  const hemi = new THREE.HemisphereLight("#ffffff", "#d3d1cb", 2);
+  scene.add(hemi);
   const key = new THREE.DirectionalLight("#fffaf3", 1.65);
   key.position.set(-0.65, 1.7, 0.75).multiplyScalar(radius).add(center);
   key.target.position.copy(center);
@@ -427,6 +466,8 @@ function createWhiteModelScene(model, useFaceNormals = true) {
   return {
     model,
     scene,
+    primaryLight: key,
+    hemi,
     bounds,
     clay,
     dispose() {
@@ -450,11 +491,11 @@ function openPanoramaCapture(model, rooms, layout, useFaceNormals) {
   renderer.shadowMap.needsUpdate = true;
   const white = createWhiteModelScene(model, useFaceNormals);
   const { scene } = white;
-  let ceiling, target, quad, screen;
+  let ceiling, target, quad, screen, depthTarget, depthMaterial;
   const guideMaterials = new Map();
   const variants = new Map();
   let activeMode = false;
-  const anchors = new Map();
+  const finders = new Map();
   function useFurniture(mode) {
     if (mode === activeMode) return;
     let changed = variants.get(activeMode)?.set(false);
@@ -478,6 +519,8 @@ function openPanoramaCapture(model, rooms, layout, useFaceNormals) {
     ceiling?.dispose();
     for (const material of guideMaterials.values()) material.dispose();
     target?.dispose();
+    depthTarget?.dispose();
+    depthMaterial?.dispose();
     quad?.geometry.dispose();
     screen?.dispose();
     renderer.dispose();
@@ -491,12 +534,43 @@ function openPanoramaCapture(model, rooms, layout, useFaceNormals) {
       magFilter: THREE.LinearFilter,
       generateMipmaps: false,
     });
-    const camera = new THREE.CubeCamera(0.025, 100, target);
+    const camera = new THREE.CubeCamera(near, far, target);
+    // 独立的 RGBA 深度图避免部分设备重复采集时读到上一房间的深度。
+    depthTarget = new THREE.WebGLCubeRenderTarget(512, {
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
+      generateMipmaps: false,
+    });
+    depthMaterial = new THREE.MeshDepthMaterial({
+      depthPacking: THREE.RGBADepthPacking,
+    });
+    const depthCamera = new THREE.CubeCamera(near, far, depthTarget);
+    const emptyDepth = new THREE.Color(0xffffff);
+
+    function captureRoom(eye, shaded) {
+      camera.position.copy(eye);
+      camera.update(renderer, scene);
+      screen.uniforms.shadeClay.value = shaded;
+      if (!shaded) return;
+      const background = scene.background;
+      try {
+        scene.background = emptyDepth;
+        scene.overrideMaterial = depthMaterial;
+        depthCamera.position.copy(eye);
+        depthCamera.update(renderer, scene);
+      } finally {
+        scene.overrideMaterial = null;
+        scene.background = background;
+      }
+    }
 
     screen = new THREE.ShaderMaterial({
       ...projection,
       uniforms: {
         room: { value: target.texture },
+        roomDepth: { value: depthTarget.texture },
+        clipRange: { value: new THREE.Vector2(near, far) },
+        shadeClay: { value: false },
         rotation: { value: 0 },
       },
     });
@@ -504,11 +578,10 @@ function openPanoramaCapture(model, rooms, layout, useFaceNormals) {
     const output = new THREE.Scene();
     output.add(quad);
     const outputCamera = new THREE.Camera();
-    function referenceForComparison(roomId, rotation, templates) {
+    function referenceForComparison(roomId, rotation, templates, shaded) {
       useFurniture(templates);
       const room = rooms.find((value) => value.id === roomId);
-      camera.position.copy(room.eye);
-      camera.update(renderer, scene);
+      captureRoom(room.eye, shaded);
       screen.uniforms.rotation.value = THREE.MathUtils.degToRad(rotation);
       renderer.setSize(width, width / 2, false);
       renderer.render(output, outputCamera);
@@ -523,8 +596,7 @@ function openPanoramaCapture(model, rooms, layout, useFaceNormals) {
       useFurniture(templates);
       const room = rooms.find((value) => value.id === roomId);
       if (!room) throw new Error("这个房间暂时没有可用的站位。");
-      camera.position.copy(room.eye);
-      camera.update(renderer, scene);
+      captureRoom(room.eye, templates === true);
       screen.uniforms.rotation.value = 0;
       // 存档和重拍共用同一个规范化接缝角，避免 GPU 对相差一整圈的浮点数取样略有差异。
       const rotationDegrees = Number.isFinite(fixedRotation)
@@ -539,26 +611,38 @@ function openPanoramaCapture(model, rooms, layout, useFaceNormals) {
       const image = renderer.domElement.toDataURL("image/jpeg", 0.94);
       if (!image.startsWith("data:image/jpeg;base64,"))
         throw new Error("白模全景导出失败。");
-      const landmarks = room.landmarks.map(({ label, guideLabel, yaw }) => ({
-        label: guideLabel || label,
-        x: Math.round(
-          (relativeLongitude(yaw, rotation) / (2 * Math.PI) + 0.5) * 100,
-        ),
-      }));
-      const focus = room.landmarks.find(
-        ({ label }) =>
-          /床|沙发|餐桌|浴缸|水槽|洗手盆/.test(label) &&
-          !label.includes("床头柜"),
+      if (!finders.has(templates)) {
+        const visiblePoint = panoramaSightline(model);
+        const objects = panoramaObjects(model, layout, rooms);
+        finders.set(templates, {
+          visiblePoint,
+          objects,
+          anchors: panoramaAnchorFinder(model, visiblePoint, objects),
+        });
+      }
+      const finder = finders.get(templates);
+      const subjects = landmarksFor(
+        finder.objects,
+        room.eye,
+        room,
+        finder.visiblePoint,
       );
-      const yaw = preferredHeading ?? focus?.yaw ?? room.doors[0]?.yaw ?? 0;
-      if (!anchors.has(templates))
-        anchors.set(templates, panoramaAnchorFinder(model));
+      const anchors = finder.anchors(room.eye, rotation);
+      const landmarks = panoramaLandmarks(
+        subjects,
+        anchors,
+        finder.objects,
+        rotation,
+        room.id,
+      );
+      const focus = panoramaFocus(subjects);
+      const yaw = preferredHeading ?? focus?.yaw ?? room.openYaw;
       return {
         image,
         templates,
         roomId: room.id,
         roomName: room.name,
-        anchors: anchors.get(templates)(room.eye, rotation),
+        anchors,
         landmarks,
         heading: THREE.MathUtils.radToDeg(relativeLongitude(yaw, rotation)),
         pitch:
@@ -596,8 +680,7 @@ function openPanoramaCapture(model, rooms, layout, useFaceNormals) {
           mesh.material = guideMaterials.get(color);
         });
         scene.background = new THREE.Color(0x191919);
-        camera.position.copy(room.eye);
-        camera.update(renderer, scene);
+        captureRoom(room.eye, false);
         screen.uniforms.rotation.value = THREE.MathUtils.degToRad(rotation);
         renderer.setSize(width, width / 2, false);
         renderer.render(output, outputCamera);

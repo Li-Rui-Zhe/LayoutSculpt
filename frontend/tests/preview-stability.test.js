@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
 import { updateLiveArchitecture } from "../src/editor/liveArchitecture.js";
+import { setOverheadLightsVisible } from "../src/viewer/fixtureLights.js";
 import { previewProgress } from "../src/editor/previewProgress.js";
 import { createPreviewQueue } from "../src/editor/previewQueue.js";
 
@@ -45,6 +46,27 @@ function fixture() {
   group.add(model);
   return { document, model, rt: { group, modelDocument: document } };
 }
+
+test("精细模型加载期间，顶部灯具显隐只作用于草稿中的顶部灯具外形", () => {
+  const { document, rt } = fixture();
+  const next = structuredClone(document);
+  const kinds = ["ceiling", "downlight", "pendant", "bulb", "floor_lamp", "table_lamp"];
+  next.layout.lights = kinds.map((kind) => ({
+    id: kind, kind, x: 1, y: 1, elevation: 2, temperature: 3000,
+    lumens: 500, enabled: kind !== "pendant",
+  }));
+  updateLiveArchitecture(rt, next, true, true);
+  const overlay = rt.architectureOverlay;
+  const markers = overlay.children.filter((node) => node.userData.fixture_id);
+  const lights = overlay.children.filter((node) => node.isLight);
+  assert.equal(lights.length, 5);
+  assert.deepEqual(markers.map((node) => node.visible), [false, false, false, false, true, true]);
+  setOverheadLightsVisible(overlay, true);
+  assert.ok(markers.every((node) => node.visible));
+  assert.ok(lights.every((node) => node.visible && node.intensity > 0));
+  updateLiveArchitecture(rt, document, true, true);
+  assert.equal(rt.architectureOverlay, null);
+});
 
 test("切换地板材质、拼缝与方向时保留旧场景，不重建全屋临时地板", () => {
   const { document, model, rt } = fixture();

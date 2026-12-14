@@ -255,6 +255,52 @@ def refine_estimated_scale(output, alignment):
             "warnings": [*warnings, door_scale_note(basis)]}
 
 
+def _refine_opening_span(opening, wall, spans, openings, scale):
+    """Correct small along-wall drift only where two readers agree on both ends."""
+    if not wall or opening["kind"] == "passage":
+        return
+    line = LineString([wall.a, wall.b])
+    start = opening["offset"]
+    end = start + opening["width"]
+    if end > line.length:
+        return
+    limit = min(0.16 / scale, opening["width"] * 0.18)
+    matches = []
+    for span in spans:
+        if span["kind"] != opening["kind"]:
+            continue
+        points = [Point(span["a"]), Point(span["b"])]
+        if any(line.distance(p) > min(wall.t / 2, 0.08 / scale) for p in points):
+            continue
+        left, right = sorted(line.project(p) for p in points)
+        if left <= 0 or right >= line.length:
+            continue
+        if max(abs(left - start), abs(right - end)) <= limit:
+            matches.append((left, right, span["resolution_px"]))
+    if len(matches) != 1:
+        return
+
+    left, right, resolution = matches[0]
+    # Leave room for two mask pixels of reader disagreement and one of
+    # quantisation. A drifting end should not move the opposite jamb.
+    tolerance = max(1.5, 3 * resolution)
+    if abs(left - start) <= tolerance:
+        left = start
+    if abs(right - end) <= tolerance:
+        right = end
+    if (left, right) == (start, end):
+        return
+    if opening["kind"] == "door" and (right - left) * scale < 0.55:
+        return
+    if any(
+        other is not opening and other["wall_id"] == wall.id
+        and other["offset"] < right and other["offset"] + other["width"] > left
+        for other in openings
+    ):
+        return
+    opening.update(offset=left, width=right - left)
+
+
 def pixel_wire(output, alignment):
     if output.input_check.status == "rejected":
         raise SourceImageRejected(output.input_check)
@@ -281,6 +327,12 @@ def pixel_wire(output, alignment):
         wall["a"], wall["b"] = point(wall["a"]), point(wall["b"])
         wall["t"] *= scale
     pixel_walls = {wall.id: wall for wall in output.walls}
+    local = alignment.get("local_segmentation", {})
+    spans = local.get("opening_review", {}).get("supported_spans", [])
+    if spans and not local.get("outline_checks"):
+        for opening in data["openings"]:
+            wall = pixel_walls.get(opening["wall_id"])
+            _refine_opening_span(opening, wall, spans, data["openings"], scale)
     for opening in data["openings"]:
         leaf = opening.pop("leaf_px")
         pose = _door_leaf_pose(opening, pixel_walls.get(opening["wall_id"]), leaf, alignment)

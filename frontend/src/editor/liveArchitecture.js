@@ -1,7 +1,11 @@
 import * as THREE from "three";
 import { planOrigin, liveKey } from "./liveModel.js";
 import { updateCutaway } from "../viewer/cutaway.js";
-import { updateFixtureLights } from "../viewer/fixtureLights.js";
+import {
+  isOverheadLight,
+  registerOverheadMeshes,
+  updateFixtureLights,
+} from "../viewer/fixtureLights.js";
 import { isGlassBoundary, boundaryFrameParts } from "./balcony.js";
 import { openingParts } from "./openingVisuals.js";
 import { liveSceneSnapshot, liveCapabilities } from "./liveSceneUpdates.js";
@@ -104,6 +108,8 @@ export function updateLiveArchitecture(rt, document, cutaway, night) {
     mesh.position.copy(position);
     mesh.rotation.y = rotation || 0;
     mesh.userData = { ...data, liveOwnMaterial: own };
+    mesh.castShadow = !data.fixture_id && !mesh.material.transparent;
+    mesh.receiveShadow = true;
     overlay.add(mesh);
     return mesh;
   };
@@ -350,6 +356,7 @@ export function updateLiveArchitecture(rt, document, cutaway, night) {
       );
     }
   }
+  const overheadMeshes = [];
   for (const light of document.layout.lights || []) {
     if (light.edit_hidden) continue;
     const color = new THREE.Color(
@@ -367,7 +374,7 @@ export function updateLiveArchitecture(rt, document, cutaway, night) {
       light.elevation,
       light.y - origin.y,
     );
-    add(
+    const marker = add(
       new THREE.SphereGeometry(0.1, 12, 8),
       material,
       p,
@@ -381,6 +388,7 @@ export function updateLiveArchitecture(rt, document, cutaway, night) {
       },
       true,
     );
+    if (isOverheadLight(light.kind)) overheadMeshes.push(marker);
     if (night && light.enabled) {
       const source = new THREE.PointLight(
         color,
@@ -392,6 +400,7 @@ export function updateLiveArchitecture(rt, document, cutaway, night) {
       overlay.add(source);
     }
   }
+  registerOverheadMeshes(overlay, overheadMeshes);
   overlay.userData.fallback = fallback;
   model.add(overlay);
   rt.architectureHidden = hidden;

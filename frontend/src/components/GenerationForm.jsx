@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from "react";
 import {
   UploadCloud,
   ArrowRight,
-  ShieldCheck,
   Check,
   SlidersHorizontal,
   FolderOpen,
@@ -71,12 +70,9 @@ export default function GenerationForm({
   const style = whiteModel ? "natural" : selectedStyle;
   const [styleDescription, setStyleDescription] = useState("");
   const [notes, setNotes] = useState("");
-  const [collaboration, setCollaboration] = useState(true);
   const [manualReview, setManualReview] = useState(false);
-  const [recognitionMode, setRecognitionMode] = useState("precise");
-  const [selectedFurnitureMode, setFurnitureMode] = useState("library");
   const libraryUnavailable = projects.health?.furniture_library?.available === false;
-  const furnitureMode = whiteModel || libraryUnavailable ? "basic" : selectedFurnitureMode;
+  const furnitureMode = whiteModel || libraryUnavailable ? "basic" : "library";
   const [busy, setBusy] = useState(false);
   const [importing, setImporting] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -95,10 +91,7 @@ export default function GenerationForm({
     setStyleDescription(d.styleDescription);
     setNotes(d.notes);
     setFinishes(d.finishes);
-    setCollaboration(d.collaboration);
     setManualReview(d.manualReview);
-    setRecognitionMode(d.recognitionMode);
-    setFurnitureMode(d.furnitureMode);
   };
   const currentDraft = {
     file,
@@ -107,10 +100,7 @@ export default function GenerationForm({
     styleDescription,
     notes,
     finishes,
-    collaboration,
     manualReview,
-    recognitionMode,
-    furnitureMode: selectedFurnitureMode,
   };
   const hasDraft = hasGenerationDraft(currentDraft);
   const cancelSample = () => {
@@ -160,10 +150,7 @@ export default function GenerationForm({
           styleDescription: o.style_description,
           notes: o.notes,
           finishes: { walls: o.wall_material, floor: o.floor_material },
-          collaboration: o.collaboration,
           manualReview: o.review_mode === "manual",
-          recognitionMode: o.recognition_mode || "fast",
-          furnitureMode: o.furniture_mode,
         });
       } else if (initialFile) {
         choose(initialFile);
@@ -208,10 +195,7 @@ export default function GenerationForm({
     styleDescription,
     notes,
     finishes,
-    collaboration,
     manualReview,
-    recognitionMode,
-    selectedFurnitureMode,
     mode,
     replacementId,
   ]);
@@ -228,7 +212,6 @@ export default function GenerationForm({
     !projects.health.capabilities?.includes("custom_style");
   const fastOnly = Array.isArray(projects.health?.capabilities) &&
     !projects.health.capabilities.includes("evidence_recognition");
-  const effectiveRecognitionMode = fastOnly ? "fast" : recognitionMode;
   useEffect(() => {
     setImageInfo(null);
     if (!file) {
@@ -303,9 +286,9 @@ export default function GenerationForm({
         style,
         style_description: style === "custom" ? styleDescription.trim() : "",
         notes,
-        collaboration: String(collaboration),
+        collaboration: "true",
         review_mode: manualReview ? "manual" : "preview",
-        recognition_mode: effectiveRecognitionMode,
+        recognition_mode: fastOnly ? "fast" : "precise",
         model: models.model,
         reasoning_effort: models.effort,
         furniture_mode: furnitureMode,
@@ -761,6 +744,7 @@ export default function GenerationForm({
                     ? "已自选材质"
                     : "按风格自动搭配"}
                 </small>
+                <ChevronDown size={16} aria-hidden="true" />
               </summary>
               <div className="field">
                 {textureStatus.error && (
@@ -822,85 +806,6 @@ export default function GenerationForm({
                 <ChevronDown size={16} aria-hidden="true" />
               </summary>
               <ModelFields models={models} />
-              <div className="field" hidden={whiteModel}>
-                <label htmlFor="furniture-mode">家具方案</label>
-                <select
-                  id="furniture-mode"
-                  value={furnitureMode}
-                  onChange={(e) => setFurnitureMode(e.target.value)}
-                >
-                  <option value="library" disabled={libraryUnavailable}>
-                    精细家具 · 实木、织物与软包细节
-                  </option>
-                  <option value="basic">基础几何 · 快速查看空间布局</option>
-                </select>
-              </div>
-              <label className="review-option">
-                <input
-                  type="checkbox"
-                  checked={collaboration}
-                  onChange={(e) => setCollaboration(e.target.checked)}
-                />
-                <span>
-                  <b>增加一次 AI 结构复核</b>
-                  <small>默认开启，AI 会对照原图查找遗漏。</small>
-                </span>
-                <ShieldCheck size={18} />
-              </label>
-              <fieldset className="recognition-mode-options">
-                <legend>识别方式</legend>
-                {[
-                  ["fast", "快速识别", "整图识别，优先减少等待。"],
-                  [
-                    "precise",
-                    "精细识别",
-                    "先定位墙线，再按疑点细读，耗时较长。",
-                  ],
-                ].map(([id, title, description]) => (
-                  <label key={id} data-selected={effectiveRecognitionMode === id}>
-                    <input
-                      type="radio"
-                      name="recognition-mode"
-                      value={id}
-                      checked={effectiveRecognitionMode === id}
-                      disabled={id === "precise" && fastOnly}
-                      onChange={() => setRecognitionMode(id)}
-                    />
-                    <span>
-                      <b>{title}</b>
-                      <small>{description}</small>
-                    </span>
-                  </label>
-                ))}
-              </fieldset>
-              <div
-                className="generation-review-choice"
-                data-selected={manualReview}
-              >
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={manualReview}
-                    onChange={(e) => setManualReview(e.target.checked)}
-                    aria-labelledby="review-before-3d-title"
-                    aria-describedby="review-before-3d-help"
-                  />
-                  <span>
-                    <b id="review-before-3d-title">
-                      先看平面图，确认后再生成 3D
-                    </b>
-                    <small id="review-before-3d-help">
-                      AI 先完成识别和修正。平面转 3D
-                      前，你可以一次核对墙体、门窗和房间。
-                    </small>
-                  </span>
-                </label>
-                <p aria-live="polite">
-                  {manualReview
-                    ? "只在平面转 3D 前确认一次，之后自动完成。"
-                    : "不勾选则自动生成 3D，无需中途确认。"}
-                </p>
-              </div>
             </details>
           </section>
         </fieldset>
@@ -909,25 +814,39 @@ export default function GenerationForm({
             {error}
           </div>
         )}
-        {((!whiteModel && libraryUnavailable && selectedFurnitureMode === "library") ||
-          (fastOnly && recognitionMode === "precise")) && (
+        {(fastOnly || (!whiteModel && libraryUnavailable)) && (
           <p className="field-note" role="status">
-            {fastOnly && recognitionMode === "precise" && "当前服务支持快速识别，本次将使用快速识别。"}
-            {!whiteModel && libraryUnavailable && selectedFurnitureMode === "library" &&
-              "精细家具库暂不可用，本次将使用基础几何家具。"}
+            {fastOnly && "当前服务仅支持整图识别，无法提供原图叠加。"}
+            {!whiteModel && libraryUnavailable &&
+              "家具库暂不可用，本次将使用基础几何家具。"}
           </p>
         )}
-        <div className="generation-footer" data-ready={!cannotSubmit}>
-          <div className="creation-readiness" role="status">
-            <span className="readiness-dot" />
-            <span>
-              {busy
-                ? importing
-                  ? "正在导入，请稍候…"
-                  : "正在创建，请稍候…"
-                : blockedReason || (whiteModel ? "可以生成白模" : "可以生成 3D 模型")}
-            </span>
+        <div className="generation-footer">
+          <div className="generation-review-choice">
+            <label>
+              <input
+                type="checkbox"
+                disabled={busy || clearing || !draftLoaded}
+                checked={manualReview}
+                onChange={(e) => setManualReview(e.target.checked)}
+                aria-labelledby="review-before-3d-title"
+                aria-describedby="review-before-3d-help"
+              />
+              <span>
+                <b id="review-before-3d-title">先看平面图，确认后再生成 3D</b>
+                <small id="review-before-3d-help" aria-live="polite">
+                  {manualReview
+                    ? "只在平面转 3D 前确认一次，可调整墙体、门窗和房间。"
+                    : "AI 自动核对墙体、门窗和房间，直接完成建模。"}
+                </small>
+              </span>
+            </label>
           </div>
+          {(blockedReason || busy) && (
+            <div className="creation-readiness" role="status">
+              {busy ? (importing ? "正在导入，请稍候…" : "正在创建，请稍候…") : blockedReason}
+            </div>
+          )}
           <div>
             <button
               type="button"

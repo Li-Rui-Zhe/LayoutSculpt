@@ -33,6 +33,10 @@ export function arrivalYaw(room, station, data, furnitureTargets = []) {
       if (target) return yawTo(station, target);
     }
   }
+  return openRoomYaw(room, station, furnitureTargets);
+}
+
+export function openRoomYaw(room, station, furnitureTargets = []) {
   const center = centerOf(room);
   const targets = [
     ...furnitureTargets.filter((p) => insideRoom(p, room.polygon)),

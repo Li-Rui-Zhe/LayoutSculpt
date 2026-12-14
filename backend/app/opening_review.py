@@ -6,7 +6,7 @@ from math import dist
 import numpy as np
 from shapely.geometry import LineString, Polygon, box
 
-from .floorplan_inference import classify_span
+from .floorplan_inference import CLASSES, classify_span
 from .source_evidence import DetailRegion
 
 NAMES = {"wall": "墙体", "window": "窗", "door": "门", "passage": "通道"}
@@ -65,11 +65,56 @@ def opening_blobs(mask, image_size):
     return sorted(blobs, key=lambda item: -item[0])[:40]
 
 
+def _supported_span(observed, mask, image_size):
+    """Require a wall-to-opening transition at both independently read jambs."""
+    if observed.certainty != "clear":
+        return None
+    height, width = mask.shape
+    ratio = np.array([width, height]) / image_size
+    ends = np.array([observed.a, observed.b]) * ratio
+    length = dist(*ends)
+    if length < 18:
+        return None
+
+    # Sample strips just inside and outside each end, in mask coordinates.
+    # A matching centre alone cannot locate the ends of a long window.
+    direction = (ends[1] - ends[0]) / length
+    normal = np.array([-direction[1], direction[0]])
+    offsets = np.arange(-5.5, 6)
+    jambs = []
+    for end, inward in ((ends[0], direction), (ends[1], -direction)):
+        centers = end + offsets[:, None] * inward
+        samples = centers[:, None, :] + np.arange(-3, 4)[:, None] * normal
+        x, y = np.floor(samples).astype(int).transpose(2, 0, 1)
+        if x.min() < 0 or x.max() >= width or y.min() < 0 or y.max() >= height:
+            return None
+        strips = mask[y, x]
+        wall = (strips == CLASSES.index("wall")).sum(axis=1) >= 2
+        aperture = (strips == CLASSES.index(observed.kind)).sum(axis=1) >= 2
+        if wall[:4].sum() < 3 or aperture[-4:].sum() < 3:
+            return None
+        outside = offsets[wall][-1]
+        inside = offsets[aperture][0]
+        transition = (outside + inside) / 2
+        if not 0 < inside - outside <= 3 or abs(transition) > 2:
+            return None
+        # Combine the first read with the local edge, without favouring
+        # either when the mask is quantised or the drawing is low resolution.
+        jambs.append(((end + inward * transition / 2) / ratio).tolist())
+    return {
+        "kind": observed.kind,
+        "a": jambs[0],
+        "b": jambs[1],
+        "resolution_px": dist(observed.a, observed.b) / length,
+    }
+
+
 def plan_opening_review(evidence, mask, image_size):
     """Keep the primary read. Crops are only for type conflicts; missing openings stay hints."""
     matches = 0
     uncertain = 0
     candidates = []
+    supported_spans = []
     cloud_spans = []
     disputed_types = set()
     for index, observed in enumerate(evidence.openings_px):
@@ -80,6 +125,9 @@ def plan_opening_review(evidence, mask, image_size):
             uncertain += 1
         elif signal == observed.kind:
             matches += 1
+            span = _supported_span(observed, mask, image_size)
+            if span:
+                supported_spans.append(span)
         elif observed.kind != "passage" or signal != "wall":
             if observed.kind != "passage":
                 disputed_types.add(index)
@@ -166,6 +214,7 @@ def plan_opening_review(evidence, mask, image_size):
 
     summaries = {
         "agreement_count": matches,
+        "supported_spans": supported_spans,
         "uncertain_count": uncertain,
         "conflict_count": len(conflicts),
         "possible_missing_count": len(missing),

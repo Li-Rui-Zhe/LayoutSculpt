@@ -4,6 +4,7 @@ import { furnitureNames } from "./geometry.js";
 import FurnitureReplacement from "./FurnitureReplacement.jsx";
 import RotationControl from "./RotationControl.jsx";
 import FurnitureExtras from "./FurnitureExtras.jsx";
+import { whiteFurnitureCatalog } from "../library/furnitureTemplates.js";
 
 export default function FurnitureFields({
   item,
@@ -20,16 +21,27 @@ export default function FurnitureFields({
   cancelRotation,
   rotate,
 }) {
+  const template = whiteFurnitureCatalog[item.white_template];
+  const canReplace = !template || template.catalog.length > 0;
   return (
     <>
-      <FurnitureReplacement
-        document={draft.document}
-        index={index}
-        onCommit={(next) => {
-          draft.commit(next, false);
-          setError("");
-        }}
-      />
+      {canReplace && (
+        <FurnitureReplacement
+          document={draft.document}
+          index={index}
+          onCommit={(next) => {
+            draft.commit(next, false);
+            setError("");
+          }}
+        />
+      )}
+      {template && (
+        <p className="field-note">
+          {canReplace
+            ? "自动试配仅供预览。更换款式后，生成的新版模型会带上选定款式。"
+            : "暂无对应款式，预览和导出均保留原造型。"}
+        </p>
+      )}
       {showerKinds.includes(item.kind) && (
         <label className="edit-label">
           淋浴形式
@@ -149,7 +161,7 @@ export default function FurnitureFields({
             )}
             {item.kind === "model" && (
               <option value="model">
-                {item.white_template ? "白模设备" : "GLB 素材"}
+                {item.white_template ? "通用设备" : "GLB 素材"}
               </option>
             )}
             {Object.entries(furnitureNames)

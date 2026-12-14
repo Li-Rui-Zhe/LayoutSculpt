@@ -18,8 +18,6 @@ try {
     .first()
     .click();
   await expect(page.getByLabel("家具方案")).not.toBeVisible();
-  await page.locator("summary").filter({ hasText: "高级设置" }).click();
-  await page.getByRole("radio", { name: /快速识别/ }).check();
   await expect(
     page.getByRole("checkbox", {
       name: "先看平面图，确认后再生成 3D",
