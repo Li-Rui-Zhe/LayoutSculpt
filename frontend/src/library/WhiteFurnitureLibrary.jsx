@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { Search } from "lucide-react";
-import catalog from "../../../assets/white-model/furniture.json" with { type: "json" };
+import {
+  furnitureUseLabels,
+  whiteFurnitureCatalog as catalog,
+} from "./furnitureTemplates.js";
 import Modal from "../components/Modal.jsx";
 import { dimensionLabel } from "./catalogFilters.js";
 import WhiteFurniturePreview from "./WhiteFurniturePreview.jsx";
@@ -17,6 +20,15 @@ const thumbnails = import.meta.glob(
 const items = Object.entries(catalog).map(([key, entry]) => ({
   ...entry,
   key,
+  search: [
+    entry.label,
+    entry.kind,
+    key,
+    ...entry.catalog.map((id) => furnitureUseLabels.get(id)),
+    key === "wardrobe" ? "衣柜 食品柜 家政柜 浴室柜" : "",
+  ]
+    .join(" ")
+    .toLowerCase(),
   thumbnail: thumbnails[`../../../assets/white-model/thumbnails/${key}.webp`],
   dimensionsLabel: dimensionLabel({ dimensions: entry.size }),
 }));
@@ -28,9 +40,7 @@ export default function WhiteFurnitureLibrary() {
   const [showAll, setShowAll] = useState(false);
   const term = query.trim().toLowerCase();
   const visible = term
-    ? items.filter(({ label, kind, key }) =>
-        `${label} ${kind} ${key}`.toLowerCase().includes(term),
-      )
+    ? items.filter((item) => item.search.includes(term))
     : showAll
       ? items
       : commonItems;
@@ -41,8 +51,8 @@ export default function WhiteFurnitureLibrary() {
     >
       <header className="white-furniture-heading">
         <div>
-          <h2>通用家具</h2>
-          <p>生成白模时，系统按户型中的家具类型和尺寸自动匹配。</p>
+          <h2>白模家具模板</h2>
+          <p>真实漫游会按家具类型和尺寸自动匹配模板，供 AI 生图参考。</p>
         </div>
         <label className="library-search">
           <Search size={16} aria-hidden="true" />
@@ -110,7 +120,7 @@ export default function WhiteFurnitureLibrary() {
               setQuery("");
             }}
           >
-            查看全部家具
+            查看全部模板
           </button>
         </div>
       )}

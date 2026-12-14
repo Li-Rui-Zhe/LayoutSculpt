@@ -35,7 +35,7 @@ export const presets = [
     environment: 0.42,
     background: "#e9e7e2",
     ground: "#e9e7e2",
-    ao: 0.56,
+    ao: 0.78,
   },
   {
     id: "sunset",
@@ -55,7 +55,7 @@ export const presets = [
     environment: 0.33,
     background: "#e6cfc2",
     ground: "#e6cfc2",
-    ao: 0.48,
+    ao: 0.7,
   },
   {
     id: "night",
@@ -75,7 +75,7 @@ export const presets = [
     environment: 0.25,
     background: "#293941",
     ground: "#293941",
-    ao: 0.42,
+    ao: 0.6,
   },
 ];
 

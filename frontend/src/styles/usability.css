@@ -35,15 +35,28 @@ select:focus-visible {
   outline: 2px solid #36775d;
   outline-offset: 3px;
 }
-.project-group-select {
-  padding: 10px 16px;
+.project-group-select,
+.project-version-actions label {
   display: grid;
-  gap: 6px;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
   font-size: 12px;
 }
-.project-group-select select {
+.project-group-select {
+  padding: 10px 16px 0;
+}
+.task-rail :is(.project-group-select, .project-version-actions, .version-compare) select,
+.task-rail .version-rename input {
   width: 100%;
+  min-width: 0;
+  min-height: 36px;
   padding: 8px;
+  border: 1px solid var(--panel-border);
+  border-radius: 7px;
+  background: white;
+  color: var(--studio-ink);
+  text-overflow: ellipsis;
 }
 .project-version-row {
   margin-bottom: 10px;
@@ -54,18 +67,76 @@ select:focus-visible {
 }
 .project-version-actions {
   display: flex;
-  justify-content: flex-end;
-  gap: 14px;
-  padding: 5px 10px;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 16px 0;
+}
+.task-more .project-version-actions {
+  padding: 10px;
+  background: #f5f8f4;
+  border-radius: 9px;
+}
+.project-version-actions label {
+  flex: 0 0 100%;
+  min-width: 0;
 }
 .project-version-actions button {
-  background: none;
-  border: 0;
-  color: #426450;
+  flex: 1;
+  min-height: 36px;
+  padding: 6px;
+  background: white;
+  border: 1px solid var(--panel-border);
+  border-radius: 7px;
+  color: #31584a;
   font-size: 12px;
+  white-space: nowrap;
+}
+.project-version-actions button:hover:not(:disabled) {
+  background: #e7eee5;
+  border-color: #a1baa8;
+  color: #254e3e;
+}
+dialog.workspace-help.version-rename[open] {
+  width: min(420px, calc(100vw - 32px));
+}
+.version-rename label,
+.version-compare > label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  min-width: 0;
+}
+.version-rename .form-error {
+  margin: 0;
 }
 .task-filters {
   flex-wrap: wrap;
+}
+@media (max-height: 700px) {
+  .task-rail {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .task-rail > :not(dialog) {
+    flex: none;
+  }
+  .task-list {
+    overflow: visible;
+    padding-block: 8px;
+  }
+  .rail-top {
+    padding-top: 6px;
+  }
+  .rail-title {
+    margin-bottom: 6px;
+  }
+  .task-filters {
+    margin-top: 6px;
+  }
+  .task-filters button {
+    min-height: 32px;
+    padding-block: 4px;
+  }
 }
 .diy-hub-nav {
   padding: 8px 0;
@@ -309,7 +380,7 @@ dialog.workspace-help[open]:not(:has(> .workspace-help-content)) {
     padding-block: 6px;
   }
 }
-@media (max-width: 980px) {
+@media (max-width: 900px) {
   .diy-page .diy-columns {
     display: flex;
     flex-direction: column;

@@ -17,10 +17,15 @@ try {
     viewport: { width: 1440, height: 1000 },
   });
   page.on("pageerror", (error) => errors.push(error.message));
+  // 该验收服务仅模拟整图识别，按旧服务能力进行自动降级。
+  await page.route("**/api/health", async (route) => {
+    const response = await route.fetch();
+    const health = await response.json();
+    health.capabilities = health.capabilities.filter((id) => id !== "evidence_recognition");
+    await route.fulfill({ response, json: health });
+  });
   await page.goto(base);
   await page.getByRole("button", { name: "新建方案", exact: true }).click();
-  await page.locator("summary").filter({ hasText: "高级设置" }).click();
-  await page.getByRole("radio", { name: /快速识别/ }).check();
   const choice = page.getByRole("checkbox", {
     name: "先看平面图，确认后再生成 3D",
     exact: true,
@@ -41,7 +46,7 @@ try {
     ),
   ).toBe(true);
   await page.screenshot({ path: output + "/choice-mobile.png" });
-  checks.push("展开高级设置后显示平面图开关，手机可操作且无横向溢出");
+  checks.push("新建页直接显示平面图开关，手机可操作且无横向溢出");
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.getByRole("button", { name: /使用示例户型/ }).click();
   const submitted = page.waitForResponse(

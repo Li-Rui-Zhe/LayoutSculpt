@@ -3,17 +3,17 @@ import { forwardRef, lazy, Suspense, useLayoutEffect, useState } from "react";
 const MountedViewport = lazy(() => import("./MountedViewport.jsx"));
 
 export default forwardRef(function Viewport(
-  { active = true, url, ...props },
+  { active = true, url, layoutUrl, ...props },
   ref,
 ) {
-  const [lastVisibleUrl, setLastVisibleUrl] = useState(null);
+  const [lastVisible, setLastVisible] = useState(null);
   useLayoutEffect(() => {
-    if (active) setLastVisibleUrl(url);
-  }, [active, url]);
-  const displayedUrl = active ? url : lastVisibleUrl;
-  return displayedUrl ? (
+    if (active) setLastVisible({ url, layoutUrl });
+  }, [active, url, layoutUrl]);
+  const displayed = active ? { url, layoutUrl } : lastVisible;
+  return displayed?.url ? (
     <Suspense fallback={null}>
-      <MountedViewport {...props} active={active} url={displayedUrl} ref={ref} />
+      <MountedViewport {...props} active={active} {...displayed} ref={ref} />
     </Suspense>
   ) : null;
 });

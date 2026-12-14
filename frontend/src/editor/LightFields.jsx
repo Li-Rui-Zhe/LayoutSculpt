@@ -13,7 +13,7 @@ export default function LightFields({
   return (
     <>
       <button
-        className="secondary-button"
+        className="secondary-button browse-lighting"
         onClick={() => setLibraryOpen("lighting")}
       >
         浏览灯具素材库

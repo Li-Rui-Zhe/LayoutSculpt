@@ -414,9 +414,7 @@
   cursor: pointer;
 }
 .result-first .new-task-page .creation-materials > summary small {
-  float: right;
-  font-size: 12px;
-  color: #84907e;
+  color: #5e7062;
 }
 .result-first .new-task-page .creation-materials .field {
   margin-bottom: 16px;
@@ -440,16 +438,6 @@
 .result-first .new-task-page .model-capability[data-ready="false"] {
   color: #986b36;
 }
-.result-first .new-task-page .review-option {
-  margin-bottom: 12px;
-}
-.result-first .new-task-page .review-option b {
-  font-size: 13px;
-}
-.result-first .new-task-page .review-option small {
-  float: none;
-  font-size: 12px;
-}
 .result-first .new-task-page .generation-footer {
   display: flex;
   flex-direction: row;
@@ -465,65 +453,8 @@
   box-shadow: none;
 }
 .result-first .new-task-page .generation-review-choice {
-  margin-top: 18px;
-  padding: 16px;
-  border: 1px solid #bdcdb9;
-  border-radius: 10px;
-  background: #f3f7ef;
-}
-.result-first .new-task-page .recognition-mode-options {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  border: 0;
-  margin: 18px 0 0;
-  padding: 0;
-  min-width: 0;
-}
-.result-first .new-task-page .recognition-mode-options legend {
-  margin-bottom: 10px;
-  color: #344f40;
-  font-size: 13px;
-}
-.result-first .new-task-page .recognition-mode-options label {
-  display: flex;
-  align-items: flex-start;
-  gap: 9px;
-  padding: 13px;
-  border: 1px solid #dce3d8;
-  border-radius: 9px;
-  cursor: pointer;
-  background: #fafbf8;
-}
-.result-first
-  .new-task-page
-  .recognition-mode-options
-  label[data-selected="true"] {
-  border-color: #60835c;
-  background: #edf4e8;
-}
-.result-first .new-task-page .recognition-mode-options input {
-  flex: 0 0 16px;
-  width: 16px;
-  height: 16px;
-  margin: 2px 0 0;
-  accent-color: #315c45;
-}
-.result-first .new-task-page .recognition-mode-options b {
-  display: block;
-  color: #31513b;
-  font-size: 13px;
-}
-.result-first .new-task-page .recognition-mode-options small {
-  display: block;
-  margin-top: 5px;
-  font-size: 12px;
-  line-height: 1.7;
-  color: #66785f;
-}
-.result-first .new-task-page .generation-review-choice[data-selected="true"] {
-  border-color: #60835c;
-  background: #eaf2e5;
+  margin-right: auto;
+  border-radius: 6px;
 }
 .result-first .new-task-page .generation-review-choice:focus-within {
   outline: 2px solid #60835c;
@@ -556,12 +487,6 @@
   line-height: 1.7;
   color: #66785f;
 }
-.result-first .new-task-page .generation-review-choice p {
-  margin: 10px 0 0 30px;
-  font-size: 12px;
-  line-height: 1.7;
-  color: #52694d;
-}
 .result-first .new-task-page .creation-readiness {
   display: flex;
   align-items: center;
@@ -569,13 +494,6 @@
   color: #75816d;
   font-size: 13px;
   line-height: 1.6;
-}
-.result-first .new-task-page .readiness-dot {
-  width: 6px;
-  height: 6px;
-  flex-shrink: 0;
-  border-radius: 50%;
-  background: #8ba178;
 }
 .result-first .new-task-page :is(.primary-button, .secondary-button) {
   min-height: 42px;
@@ -690,15 +608,19 @@
   }
 }
 
-.result-first .new-task-page .model-advanced > summary small {
+.result-first .new-task-page :is(.creation-materials, .model-advanced) > summary small {
   margin-left: auto;
   font-size: 12px;
   font-weight: 400;
 }
-.result-first .new-task-page .model-advanced > summary {
+.result-first .new-task-page :is(.creation-materials, .model-advanced) > summary {
   display: flex;
   align-items: center;
+  list-style: none;
   gap: 8px;
+}
+.result-first .new-task-page :is(.creation-materials, .model-advanced)[open] > summary svg {
+  transform: rotate(180deg);
 }
 @media (max-width: 800px) {
   .result-first .new-task-page .generation-footer {

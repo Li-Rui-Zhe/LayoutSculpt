@@ -66,9 +66,7 @@
   margin-left: auto;
   gap: 6px;
 }
-.library-workspace.asset-library-page
-  .library-actions
-  :is(button, .library-import > summary) {
+.library-workspace.asset-library-page .library-actions > button {
   min-height: 32px;
   padding: 7px 10px;
   border-radius: 7px;
@@ -77,55 +75,6 @@
 .library-workspace.asset-library-page .library-actions > .primary-button {
   background: #345f4c;
   box-shadow: none;
-}
-.library-workspace.asset-library-page .library-model-filters {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 9px 16px;
-  padding: 10px 18px 12px;
-  border-bottom: 1px solid #e3eae0;
-}
-.library-workspace.asset-library-page .library-source-tabs {
-  grid-column: 1;
-  grid-row: 1;
-  flex-basis: auto;
-  flex-wrap: nowrap;
-  gap: 2px;
-  overflow: auto;
-  min-width: 0;
-}
-.library-workspace.asset-library-page .library-source-tabs button {
-  flex: none;
-  padding: 6px 9px;
-  font-size: 11px;
-  border: 0;
-  border-radius: 6px;
-  color: #7c8b77;
-}
-.library-workspace.asset-library-page
-  .library-source-tabs
-  button[aria-pressed="true"] {
-  background: #ebf2e6;
-  color: #386348;
-}
-.library-workspace.asset-library-page .library-filter-options {
-  grid-column: 2;
-  grid-row: 1;
-  width: auto;
-  gap: 12px;
-}
-.library-workspace.asset-library-page .library-filter-options > button,
-.library-workspace.asset-library-page .library-extra-filters summary {
-  padding: 5px 0;
-  font-size: 10px;
-  white-space: nowrap;
-}
-.library-workspace.asset-library-page .library-filter-main {
-  grid-row: 2;
-  grid-column: 1 / -1;
-  gap: 8px;
-  min-width: 0;
 }
 .library-workspace.asset-library-page .library-search {
   min-width: 140px;
@@ -144,11 +93,6 @@
   font-size: 11px;
   color: #657d63;
   background: #fff;
-}
-.library-workspace.asset-library-page .library-extra-filters > div {
-  left: auto;
-  right: 0;
-  top: 29px;
 }
 .library-workspace.asset-library-page .library-content {
   grid-template-columns: minmax(0, 1fr) clamp(300px, 26vw, 390px);
@@ -236,39 +180,49 @@
   gap: 7px;
 }
 .library-workspace.asset-library-page .library-selection-actions button {
-  font-size: 10px;
+  min-height: 34px;
+  font-size: 12px;
+  color: #315a48;
 }
-.library-workspace.asset-library-page .library-inspector .diy-preview-wrap {
+.library-workspace.asset-library-page :is(.library-inspector, .lighting-model) .diy-preview-wrap {
   display: flex;
   flex-direction: column;
+  container-type: inline-size;
+}
+.library-workspace.asset-library-page .library-inspector .diy-preview-wrap {
   height: clamp(265px, 35vh, 390px);
   min-height: 265px;
   border-radius: 10px;
 }
-.library-workspace.asset-library-page .library-inspector .diy-preview {
+.library-workspace.asset-library-page :is(.library-inspector, .lighting-model) .diy-preview {
   position: relative;
   flex: 1;
   min-height: 0;
 }
-.library-workspace.asset-library-page .library-inspector .diy-view-toolbar {
+.library-workspace.asset-library-page :is(.library-inspector, .lighting-model) .diy-view-toolbar {
   position: static;
   order: -1;
-  justify-content: center;
-  gap: 4px;
-  padding: 7px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(54px, 1.5fr) minmax(0, 1fr);
+  gap: 3px;
+  padding: 6px;
+  flex: none;
+  @container (max-width: 245px) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
-.library-workspace.asset-library-page .library-inspector .diy-preview-hint {
+.library-workspace.asset-library-page :is(.library-inspector, .lighting-model) .diy-preview-hint {
   position: static;
   padding: 5px 10px;
   text-align: center;
 }
 .library-workspace.asset-library-page
-  .library-inspector
+  :is(.library-inspector, .lighting-model)
   .diy-view-toolbar
   button {
-  min-height: 26px;
-  padding: 5px 7px;
-  font-size: 10px;
+  min-height: 32px;
+  padding: 4px 1px;
+  font-size: 11px;
   border-radius: 5px;
 }
 .library-workspace.asset-library-page .library-description {
@@ -309,16 +263,8 @@
   .library-workspace.asset-library-page .library-actions {
     gap: 3px;
   }
-  .library-workspace.asset-library-page
-    .library-actions
-    :is(button, .library-import > summary) {
+  .library-workspace.asset-library-page .library-actions > button {
     padding: 7px;
-  }
-  .library-workspace.asset-library-page .library-filter-options {
-    gap: 9px;
-  }
-  .library-workspace.asset-library-page .library-source-tabs button {
-    padding: 6px;
   }
 }
 @media (max-width: 900px) {
@@ -334,22 +280,6 @@
     flex-basis: 100%;
   }
   .library-workspace.asset-library-page .library-actions {
-    flex-wrap: wrap;
-  }
-  .library-workspace.asset-library-page .library-model-filters {
-    padding: 10px 12px;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 8px;
-  }
-  .library-workspace.asset-library-page .library-source-tabs {
-    grid-column: 1;
-  }
-  .library-workspace.asset-library-page .library-filter-options {
-    grid-column: 1;
-    grid-row: 3;
-  }
-  .library-workspace.asset-library-page .library-filter-main {
-    grid-column: 1;
     flex-wrap: wrap;
   }
   .library-workspace.asset-library-page .library-search {
@@ -375,10 +305,6 @@
     border-left: 0;
     border-bottom: 1px solid #e1e8dc;
   }
-  .library-workspace.asset-library-page .library-extra-filters > div {
-    left: 0;
-    right: auto;
-  }
   .library-workspace.asset-library-page .library-cards {
     grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
     gap: 10px;
@@ -394,9 +320,22 @@
     gap: 10px;
   }
   .library-workspace.asset-library-page .library-heading .library-actions {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
     flex-basis: 100%;
     margin: 0;
-    justify-content: flex-start;
+  }
+  .library-workspace.asset-library-page .library-heading .library-actions > button {
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    padding-inline: 2px;
+    white-space: nowrap;
+  }
+  .library-workspace.asset-library-page .library-heading > button {
+    margin-left: auto;
+    padding-inline: 8px;
   }
   .library-workspace.asset-library-page
     .library-material-filters

@@ -128,13 +128,14 @@ export default function VersionCompare({ job, versions, onClose, onRestore }) {
   const others = versions
     .filter((v) => v.status === "succeeded" && v.id !== job.id)
     .sort((a, b) => (b.version || 0) - (a.version || 0));
-  const [other, setOther] = useState(others[0]?.id || ""),
+  const [selectedId, setSelectedId] = useState(others[0]?.id),
     [data, setData] = useState(null),
     [error, setError] = useState("");
   const [restoring, setRestoring] = useState(false),
     [show3d, setShow3d] = useState(false);
   const restoreLock = useRef(false);
-  const otherJob = others.find((v) => v.id === other);
+  const otherJob = others.find((v) => v.id === selectedId) ?? others[0];
+  const other = otherJob?.id;
   const changes = data ? versionChanges(data[1], data[0]) : [];
   useEffect(() => {
     let alive = true;
@@ -163,17 +164,20 @@ export default function VersionCompare({ job, versions, onClose, onRestore }) {
       <p>
         当前：{job.name} · V{job.version}
       </p>
-      <label>
-        对比版本{" "}
-        <select value={other} onChange={(e) => setOther(e.target.value)}>
-          {others.map((v) => (
-            <option key={v.id} value={v.id}>
-              V{v.version} · {v.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      {!others.length && <p>保存第二个设计版本后即可比较。</p>}
+      {otherJob ? (
+        <label>
+          对比版本
+          <select value={other} onChange={(e) => setSelectedId(e.target.value)}>
+            {others.map((v) => (
+              <option key={v.id} value={v.id}>
+                V{v.version} · {v.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : (
+        <p>保存第二个设计版本后即可比较。</p>
+      )}
       {error && <p role="alert">{error}</p>}
       {data && (
         <>

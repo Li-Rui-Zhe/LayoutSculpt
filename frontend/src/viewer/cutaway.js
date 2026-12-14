@@ -22,6 +22,7 @@ export function setCutawaySelection(model, furnitureGroup) {
 
 export function installCutaway(model) {
   const sources = [];
+  const previews = [];
   model.traverse((obj) => {
     if (
       obj.isMesh &&
@@ -70,8 +71,10 @@ export function installCutaway(model) {
     delete preview.userData.cutaway_geometry;
     preview.castShadow = preview.receiveShadow = true;
     obj.parent.add(preview);
+    previews.push(preview);
     obj.userData.cutaway_installed = true;
   }
+  return previews;
 }
 
 export function updateCutaway(

@@ -12,6 +12,7 @@ import ContextRecovery from "../viewer/ContextRecovery.jsx";
 export default forwardRef(function MountedViewport(
   {
     url,
+    layoutUrl,
     state,
     settings,
     active = true,
@@ -68,8 +69,10 @@ export default forwardRef(function MountedViewport(
     engine.current?.settings(settings);
   }, [settings]);
   useLayoutEffect(() => {
-    engine.current?.load(url);
-  }, [url]);
+    const abort = new AbortController();
+    engine.current?.load(url, layoutUrl, abort.signal);
+    return () => abort.abort();
+  }, [url, layoutUrl]);
   useLayoutEffect(() => {
     engine.current?.setActive(active);
   }, [active]);

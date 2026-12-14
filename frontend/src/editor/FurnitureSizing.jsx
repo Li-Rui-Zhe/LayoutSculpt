@@ -1,12 +1,14 @@
 import { useState, useRef, useEffect } from "react";
 import { api } from "../api.js";
 import { dimensionStatus, furnitureSizeStatus } from "./dimensions.js";
+import { furnitureNames } from "./geometry.js";
 
 export default function FurnitureSizing({ item, document, onApply }) {
   const [source, setSource] = useState(
     item.size_reference?.source || "product",
   );
-  const [name, setName] = useState(item.name || "我的家具");
+  const defaultName = furnitureNames[item.kind] || "我的家具";
+  const [name, setName] = useState(item.name || "");
   const [size, setSize] = useState(
     [item.width, item.depth, item.height].map((n) =>
       String(Math.round(n * 1000) / 10),
@@ -14,13 +16,13 @@ export default function FurnitureSizing({ item, document, onApply }) {
   );
   const [message, setMessage] = useState(""),
     [busy, setBusy] = useState(false);
+  const [applied, setApplied] = useState(null);
   const lock = useRef(false);
   useEffect(() => {
     setSource(item.size_reference?.source || "product");
-    setMessage("");
   }, [item.edit_id, item.size_reference?.source]);
   useEffect(() => {
-    setName(item.name || "我的家具");
+    setName(item.name || "");
     setSize(
       [item.width, item.depth, item.height].map((n) =>
         String(Math.round(n * 1000) / 10),
@@ -41,7 +43,7 @@ export default function FurnitureSizing({ item, document, onApply }) {
       height > 3
     )
       throw Error("请输入有效尺寸：宽、深 10～600 cm，高 2～300 cm。");
-    if (!name.trim()) throw Error("请填写家具名称。");
+    if (!name.trim() && item.name) throw Error("请填写家具名称。");
     return {
       ...item,
       name: name.trim(),
@@ -52,9 +54,15 @@ export default function FurnitureSizing({ item, document, onApply }) {
     };
   };
   return (
-    <details className="property-disclosure furniture-sizing">
+    <details
+      className="inspector-group furniture-sizing"
+      onChange={() => {
+        setMessage("");
+        setApplied(null);
+      }}
+    >
       <summary>按商品尺寸试摆</summary>
-      <p>用相近模型试尺寸，不代表商品外形完全一致。按宽 × 深 × 高填写。</p>
+      <p className="field-note">按实际尺寸试摆，家具外形沿用当前模型。</p>
       <p className="field-note">
         {furnitureSizeStatus(item)}。校准房屋不会改变家具尺寸。
       </p>
@@ -79,18 +87,19 @@ export default function FurnitureSizing({ item, document, onApply }) {
         <input
           aria-label="试摆家具名称"
           value={name}
+          placeholder={defaultName}
           maxLength={60}
           onChange={(e) => setName(e.target.value)}
         />
       </label>
       <div className="edit-number-grid">
-        {["商品宽度", "商品进深", "商品高度"].map((label, i) => (
+        {["宽度", "进深", "高度"].map((label, i) => (
           <label className="edit-label" key={label}>
             {label}（cm）
             <input
               type="number"
               step="0.1"
-              aria-label={label}
+              aria-label={`商品${label}`}
               value={size[i]}
               onChange={(e) =>
                 setSize((v) => v.map((n, j) => (j === i ? e.target.value : n)))
@@ -101,15 +110,18 @@ export default function FurnitureSizing({ item, document, onApply }) {
       </div>
       <button
         type="button"
+        className="primary-button"
         disabled={busy}
         onClick={() => {
           try {
-            const result = onApply(value());
+            const next = value();
+            const result = onApply(next);
             if (result !== true)
               throw Error(
                 typeof result === "string" ? result : "当前无法应用尺寸",
               );
-            setMessage("尺寸已应用，可以拖动试摆或撤销。");
+            setMessage("");
+            setApplied(next.size_reference);
           } catch (e) {
             setMessage(e.message);
           }
@@ -119,17 +131,21 @@ export default function FurnitureSizing({ item, document, onApply }) {
       </button>
       <button
         type="button"
+        className="secondary-button"
         disabled={busy}
         onClick={async () => {
           if (lock.current) return;
           lock.current = true;
           setBusy(true);
           setMessage("");
+          setApplied(null);
           try {
+            const preset = value();
+            preset.name ||= defaultName;
             await api("/furniture-presets", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify(value()),
+              body: JSON.stringify(preset),
             });
             setMessage("已存到“我的家具”，可在其他户型中重复使用。");
           } catch (e) {
@@ -143,6 +159,10 @@ export default function FurnitureSizing({ item, document, onApply }) {
         {busy ? "正在保存…" : "存到我的家具"}
       </button>
       {message && <p role="status">{message}</p>}
+      {applied && item.size_reference?.source === applied.source &&
+        ["width", "depth", "height"].every((key) => item[key] === applied[key]) && (
+          <p role="status">尺寸已应用，可以拖动试摆或撤销。</p>
+        )}
       <p className="field-note">
         下单前请实测摆放处净宽、净深和高度，并核对门洞、过道与柜门 /
         抽屉打开所需空间。模型无碰撞不代表现场一定放得下。

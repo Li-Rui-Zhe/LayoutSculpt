@@ -288,7 +288,9 @@ export default function Deliverables({
             FileBox,
             "三维模型",
             "GLB",
-            "可在三维软件中查看和继续使用",
+            draftState.document?.furniture.items.some((item) => item.white_template)
+              ? "自动试配仅供预览。更换款式后，点击「生成最新三维效果」再导出。"
+              : "可在三维软件中查看和继续使用",
             result.model_url,
           ],
           ...(result.blend_url

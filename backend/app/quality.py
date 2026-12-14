@@ -193,10 +193,11 @@ def prepare_generated_furnishing(plan, layout, *, assets=None, fixed_items=(), p
         item.panorama_asset = None
         item.size_reference = None  # AI 生成不等于用户核实过商品尺寸。
     rooms = {room.id: room for room in layout.rooms}
-    shapes = {
-        key: Polygon([(p.x, p.y) for p in room.polygon]).buffer(1e-6)
+    polygons = {
+        key: Polygon([(p.x, p.y) for p in room.polygon])
         for key, room in rooms.items()
     }
+    shapes = {key: polygon.buffer(1e-6) for key, polygon in polygons.items()}
     solids, doors = solid_walls(layout), door_clearances(layout, with_height=True)
     # 补充阶段以已通过检查的家具作为不可移动障碍物。
     accepted = [(item, footprint(item)) for item in fixed_items]
@@ -226,7 +227,7 @@ def prepare_generated_furnishing(plan, layout, *, assets=None, fixed_items=(), p
             and entrance(item).intersection(solids).area > 0.012
         ):
             return False
-        if item.room_id not in shapes or not shapes[item.room_id].covers(shape):
+        if not shapes[item.room_id].covers(shape):
             return False
         if not (-60 <= item.x <= 60 and -60 <= item.y <= 60):
             return False
@@ -276,12 +277,32 @@ def prepare_generated_furnishing(plan, layout, *, assets=None, fixed_items=(), p
             return len(priority) + 1
         return priority.get(item.kind, len(priority))
 
-    offsets = [(0, 0)]
+    offsets = []
     for distance in (0.025, 0.05, 0.1, 0.15, 0.2, 0.25):
         offsets.extend((dx * distance, dy * distance)
                        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
         offsets.extend((dx * distance / math.sqrt(2), dy * distance / math.sqrt(2))
                        for dx, dy in ((1, 1), (1, -1), (-1, 1), (-1, -1)))
+    room_bounds = {}
+
+    def positions(item):
+        # 台面设备的安装高度会在 usable 中调整，每次尝试都使用原来的参考高度。
+        yield item.model_copy() if item.placement_surface == "countertop" else item
+        # 两面墙的越界量常常不同，先分别校正两个方向，保留原尺寸和朝向。
+        # 外接框只给出候选位移，凹角、斜墙和障碍物仍由 usable 按实际轮廓复核。
+        if item.room_id not in room_bounds:
+            room_bounds[item.room_id] = polygons[item.room_id].difference(solids).bounds
+        left, top, right, bottom = room_bounds[item.room_id]
+        x0, y0, x1, y1 = footprint(item).bounds
+        dx = max(left - x0, 0) + min(right - x1, 0)
+        dy = max(top - y0, 0) + min(bottom - y1, 0)
+        moves = [(dx, dy), *offsets] if 0 < math.hypot(dx, dy) <= .25 + 1e-9 else offsets
+        for dx, dy in moves:
+            yield item.model_copy(update={
+                "x": round(item.x + dx, 6) if dx else item.x,
+                "y": round(item.y + dy, 6) if dy else item.y,
+            })
+
     for index, original in sorted(enumerate(result.items), key=placement_priority):
         item = original.model_copy(deep=True)
         label = item.name or item.kind
@@ -299,22 +320,26 @@ def prepare_generated_furnishing(plan, layout, *, assets=None, fixed_items=(), p
                 item.width * scale < .85 or item.depth * scale < 1.8
             ):
                 continue
+            # 紧凑白模再缩一轮会挤入淋浴入口，交给同室洁具重排。
+            if item.white_template == "toilet" and scale < 1 and (
+                item.width * scale < .36 or item.depth * scale < .55
+            ):
+                continue
             if item.kind in SHOWER_KINDS or item.placement_surface == "wall":
                 angles = (0, 90, -90, 180)
             elif item.kind == "bed":
                 angles = (0, 90, -90)
             else:
                 angles = (0,)
-            candidates = ((dx, dy, angle) for angle in angles for dx, dy in offsets)
-            for dx, dy, angle in candidates:
-                candidate = item.model_copy(update={
-                    "x": round(item.x + dx, 6) if dx else item.x,
-                    "y": round(item.y + dy, 6) if dy else item.y,
+            if item.room_id not in shapes:
+                break
+            for angle in angles:
+                oriented = item.model_copy(update={
                     "width": item.width * scale, "depth": item.depth * scale,
                     "rotation": (item.rotation + angle + 180) % 360 - 180 if angle else item.rotation,
                 })
-                if usable(candidate):
-                    placed = candidate
+                placed = next((candidate for candidate in positions(oriented) if usable(candidate)), None)
+                if placed:
                     break
             if placed:
                 break

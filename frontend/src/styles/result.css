@@ -683,7 +683,6 @@
     .form-card,
     .generation-card,
     .upload-drop,
-    .review-option,
     .structure-preview,
     .review-notes,
     .review-ack,
@@ -717,8 +716,7 @@
   :is(
     .deliverable-card p,
     .deliverable-card .file-type,
-    .generation-fields label,
-    .review-option small
+    .generation-fields label
   ) {
   color: #748277;
 }
@@ -857,10 +855,6 @@
 .result-first
   :is(.edit-section, .edit-toolbar, .edit-statusbar, .edit-save-bar) {
   border-color: var(--line);
-}
-.result-first .review-option:has(input:checked) {
-  background: #eef4e8;
-  border-color: #95ab86;
 }
 .result-first .edit-tool-tabs button.active {
   background: #e7efdf;

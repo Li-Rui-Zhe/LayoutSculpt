@@ -80,6 +80,14 @@ try {
     await checkHover(page.locator(selector + ":visible:enabled").first());
   }
 
+  // 展开筛选后，来源按钮仍需完整可见，名称和数量都要能读清。
+  const sources = page.locator(".library-source-tabs");
+  await page.locator(".library-extra-filters summary").click();
+  await expect(sources).toBeVisible();
+  expect(await sources.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await checkHover(sources.getByRole("button", { name: /全部模型/ }));
+  await checkHover(sources.getByRole("button", { name: /官方家具/ }));
+
   // 模拟没有局部悬停规则的新组件，防止全站规则再次覆盖继承的前景色。
   await page.locator(".studio-shell").evaluate((shell) => {
     const surface = document.createElement("div");

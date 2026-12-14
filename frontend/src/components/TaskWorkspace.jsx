@@ -769,6 +769,7 @@ export default function TaskWorkspace({
                   <Viewport
                     ref={viewer}
                     url={url}
+                    layoutUrl={currentResult?.layout_url}
                     active={active && tab === "design"}
                     state={state}
                     settings={settings}
@@ -1667,7 +1668,10 @@ export default function TaskWorkspace({
                         </dd>
                         <dt>家具方案</dt>
                         <dd>
-                          {{ basic: "基础几何", library: "精细家具" }[
+                          {{
+                            basic: job.options.creation_mode === "roam" ? "白模模板" : "基础几何",
+                            library: "家具库",
+                          }[
                             job.result?.furniture?.mode ||
                               job.options.furniture_mode
                           ] || "历史任务未记录"}

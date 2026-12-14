@@ -11,10 +11,7 @@ export function generationDraftContent(value = {}) {
       walls: text(value.finishes?.walls),
       floor: text(value.finishes?.floor),
     },
-    collaboration: value.collaboration !== false,
     manualReview: value.manualReview === true,
-    recognitionMode: value.recognitionMode === "fast" ? "fast" : "precise",
-    furnitureMode: text(value.furnitureMode) || "library",
   };
 }
 
@@ -28,9 +25,6 @@ export function hasGenerationDraft(value) {
     d.style !== "natural" ||
     d.finishes.walls ||
     d.finishes.floor ||
-    !d.collaboration ||
-    d.manualReview ||
-    d.recognitionMode !== "precise" ||
-    d.furnitureMode !== "library",
+    d.manualReview,
   );
 }

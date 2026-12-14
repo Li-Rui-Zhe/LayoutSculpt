@@ -136,15 +136,14 @@ test("所有白模能独立建模，按输入尺寸落地", () => {
     geo.dispose();
   }
 });
-test("家具目录每个内置款唯一对应同用途白模，每个具名家具类别都有默认模板", () => {
+test("白模映射唯一且用途一致，新增的未映射款式保留实物几何", () => {
   const ids = Object.values(whiteFurnitureCatalog).flatMap(
     (entry) => entry.catalog,
   );
   assert.equal(ids.length, new Set(ids).size);
-  assert.deepEqual(
-    ids.toSorted(),
-    designCatalog.items.map((item) => item.kind).toSorted(),
-  );
+  assert.ok(ids.length >= 115, "保留当前已覆盖的内置款式");
+  const catalogIds = new Set(designCatalog.items.map((item) => item.kind));
+  for (const id of ids) assert.ok(catalogIds.has(id), id);
   for (const entry of designCatalog.items) {
     const kind = entry.furniture_kind ?? entry.kind;
     const key = whiteFurnitureKey({
@@ -152,15 +151,14 @@ test("家具目录每个内置款唯一对应同用途白模，每个具名家�
       asset_id: snap,
       panorama_asset: { snapshot: snap, catalog_kind: entry.kind },
     });
-    assert.equal(whiteFurnitureCatalog[key]?.kind, kind, entry.kind);
+    if (ids.includes(entry.kind)) assert.equal(whiteFurnitureCatalog[key]?.kind, kind, entry.kind);
+    else assert.equal(key, null, entry.kind);
   }
   for (const { kind, guide } of Object.values(whiteFurnitureCatalog)) {
     assert.match(categories[guide ?? kind], /^#[0-9a-f]{6}$/i);
     if (kind === "model") assert.ok(guide, "内置家电和配件应各有用途标记");
   }
-  for (const kind of new Set(
-    designCatalog.items.map((item) => item.furniture_kind ?? item.kind),
-  )) {
+  for (const kind of new Set(Object.values(whiteFurnitureCatalog).map((item) => item.kind))) {
     if (kind !== "model") assert.ok(whiteFurnitureKey({ kind }), kind);
   }
 });
@@ -321,7 +319,9 @@ test("取景使用独立网格，保持位置、朝向和语义，释放时恢�
   };
   const a = add(0),
     b = add(1),
-    custom = add(2);
+    custom = add(2),
+    diy = add(3);
+  diy.userData.diy_part_id = "leg";
   const controller = whiteFurnitureInstances(
     model,
     {
@@ -333,6 +333,7 @@ test("取景使用独立网格，保持位置、朝向和语义，释放时恢�
         item,
         { ...item, x: 2, rotation: 270 },
         { ...item, asset_id: snap },
+        { ...item, diy: {} },
       ],
     },
     material,
@@ -341,6 +342,7 @@ test("取景使用独立网格，保持位置、朝向和语义，释放时恢�
   const instances = model.children.find((o) => o.isGroup);
   assert.equal(instances.children.length, 2);
   assert.equal(custom.visible, true);
+  assert.equal(diy.visible, true);
   const [first, second] = instances.children;
   assert.equal(first.geometry, second.geometry);
   assert.notEqual(first.geometry, a.geometry);
@@ -353,7 +355,7 @@ test("取景使用独立网格，保持位置、朝向和语义，释放时恢�
   assert.equal(b.visible, false);
   controller.dispose();
   assert.equal(a.visible, true);
-  assert.equal(model.children.length, 3);
-  for (const m of [a, b, custom]) m.geometry.dispose();
+  assert.equal(model.children.length, 4);
+  for (const m of [a, b, custom, diy]) m.geometry.dispose();
   material.dispose();
 });

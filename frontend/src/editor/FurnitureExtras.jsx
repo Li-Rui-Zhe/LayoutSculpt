@@ -13,7 +13,7 @@ export default function FurnitureExtras({
     <>
       <FurnitureSizing item={item} document={document} onApply={onApply} />
       <details
-        className="property-disclosure"
+        className="inspector-group"
         onToggle={(event) => setAttachmentsOpen(event.currentTarget.open)}
       >
         <summary>家具联动</summary>

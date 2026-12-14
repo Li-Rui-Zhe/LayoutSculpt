@@ -248,6 +248,10 @@ def create_graph(
         }
         trace["input_chars"] = len(instructions) + len(prompt.format(**variables))
         cache_runtime = getattr(client, "cache_identity", None)
+        # 家具初排会筛除放不下的候选。复用时仍需原始名称和房间来补放并清理旧提示。
+        cache_proposal = role in {"furnishing", "furnishing_completion"}
+        if cache_proposal:
+            cache_runtime = [cache_runtime, "furnishing-proposal-v1"]
         if state.get("reidentify_of") and (local_review or role in {"geometry_recovery", "recognition", "recognition_pixels", "source_evidence", "source_audit", "review"}):
             # New user-requested reads get their own cache namespace. A later
             # continuation of this same job can still reuse its valid stages.
@@ -352,11 +356,12 @@ def create_graph(
                     trace["attempts"] += 1
                     try:
                         output = await invoke_model()
+                        proposal = output if cache_proposal else None
                         output = await asyncio.to_thread(validate, output)
                         if enabled:
                             try:
                                 await asyncio.to_thread(
-                                    cache.write, key, output.model_dump()
+                                    cache.write, key, (proposal or output).model_dump()
                                 )
                             except OSError:
                                 trace["cache_write_unavailable"] = True
@@ -1170,7 +1175,8 @@ def create_graph(
             white = (state["options"].get("furniture_mode") == "basic"
                      and state["options"].get("creation_mode") != "model")
             await asyncio.to_thread(
-                complete_missing_furniture, retained, layout, recover, allowed_assets, white=white
+                complete_missing_furniture, retained, layout, recover, allowed_assets,
+                white=white, allow_relayout=not continuing,
             )
             remaining = functional_gaps(layout, retained, requirements)
             recover = [gap for gap in recover if gap in remaining]
@@ -1216,7 +1222,7 @@ def create_graph(
                     note.endswith("尚未完成，已保留现有布置；可继续补齐，无需重新生成整屋。")
                     or note.startswith("局部补充未完成，")
                 )]
-            retained.notes = ["已完成主要家具的局部补充，其他有效布置保持不动。", *retained.notes][:20]
+            retained.notes = ["已完成主要家具的局部补充。", *retained.notes][:20]
         furniture = retained.model_dump()
         (settings.workspace(state["job_id"]) / "furnishing-quality.json").write_text(
             json.dumps({"completion_requested": recover, "remaining": unresolved,

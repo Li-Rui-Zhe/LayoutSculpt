@@ -45,6 +45,69 @@
   outline: 2px solid #698f7a;
   outline-offset: 3px;
 }
+/* 文字折叠行共用整行点击区，弹出菜单、树节点和图标按钮独立处理。 */
+.studio-shell :is(
+  .edit-inspector details,
+  .dimension-status,
+  .my-furniture,
+  .opening-door-options,
+  .presentation-layers,
+  .presentation-layers details,
+  .scene-rotation-tools .rotation-exact,
+  .diy-library > details,
+  .diy-reference-disclosure,
+  .diy-models,
+  .diy-original-request,
+  .diy-part-fields > details,
+  .surface-ai-creator details,
+  .surface-optical-controls,
+  .surface-tint-options,
+  .ai-advanced,
+  .ai-install-location,
+  .interior-privacy,
+  .library-extra-filters,
+  .task-more,
+  .version-compare > details,
+  .workspace-help-content > details
+) {
+  & > summary {
+    display: flex;
+    align-items: center;
+    min-height: var(--disclosure-height, 36px);
+    list-style: none;
+    font-size: 12px;
+    line-height: 1.5;
+    font-weight: 400;
+    color: #445e50;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+  }
+  & > summary::-webkit-details-marker {
+    display: none;
+  }
+  & > summary::after {
+    content: "";
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    margin: 0 4px 0 auto;
+    transform: rotate(-45deg);
+  }
+  &[open] > summary {
+    color: #234b37;
+  }
+  &[open] > summary::after {
+    transform: rotate(45deg);
+  }
+  @media (hover: hover) {
+    & > summary:hover {
+      background: #f1f6ee;
+      color: #214932;
+    }
+  }
+}
 .studio-shell :is(.primary-button, .secondary-button) {
   min-height: 38px;
   border-radius: 9px;
@@ -534,7 +597,7 @@
     margin-top: 8px;
   }
   .studio-shell .manual-editor .dimension-status {
-    padding: 11px 10px;
+    padding: 2px 10px;
     border: 0;
   }
   .studio-shell .manual-editor .edit-feedback:has(.dimension-status[open]) {
@@ -812,7 +875,7 @@
   .studio-shell .library-workspace .library-heading .library-actions {
     gap: 4px;
   }
-  .studio-shell .library-heading .library-actions :is(button, .library-import > summary) {
+  .studio-shell .library-heading .library-actions > button {
     min-height: 34px;
     padding: 6px;
     font-size: 11px;
@@ -934,9 +997,6 @@
   z-index: 3;
   box-shadow: 0 -5px 18px #19392e08;
   padding-block: 12px;
-}
-.studio-shell .generation-footer[data-ready="true"] .readiness-dot {
-  background: #218058;
 }
 .studio-shell .new-task-page[data-has-file="false"] .generation-footer {
   position: static;
@@ -1128,11 +1188,10 @@
 
 .task-more > summary {
   width: fit-content;
-  margin: 0 8px 8px auto;
-  cursor: pointer;
-  color: var(--studio-muted);
-  font-size: 11px;
-  padding: 4px;
+  margin-left: auto;
+  gap: 10px;
+  padding: 4px 8px;
+  border-radius: 7px;
 }
 
 @media (max-width: 700px) {
@@ -1205,5 +1264,19 @@
   }
   .studio-shell .workspace-tabs > button:nth-child(3) {
     display: inline-flex;
+  }
+}
+/* 手机横屏时，筛选区和方案列表并排，首屏即可选方案。 */
+@media (min-width: 568px) and (max-height: 480px) {
+  .studio-shell .factory-body .task-rail.open {
+    display: grid;
+    width: min(620px, 100%);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(4, max-content) 1fr;
+    align-items: start;
+  }
+  .task-rail .task-list {
+    grid-area: 1 / 2 / 6;
+    border-left: 1px solid var(--studio-line);
   }
 }

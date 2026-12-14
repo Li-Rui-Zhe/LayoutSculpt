@@ -55,9 +55,20 @@ export function createSceneObjectFeedback(host, rt) {
     current = next;
     pending = pendingSceneObjects(snapshot, next);
     const failed = phase === "error";
-    const keys = new Set(pending.map((p) => p.key));
+    // 批量载入时由底部汇总进度，只在选中对象上显示详情，避免标签互相遮挡。
+    const object =
+      pending.length === 1
+        ? pending[0]
+        : pending.find(
+            (item) =>
+              item.type === selected?.type && item.index === selected?.index,
+          );
     for (const [key, entry] of entries) {
-      if (keys.has(key)) continue;
+      if (key === object?.key) continue;
+      if (pending.length) {
+        remove(key);
+        continue;
+      }
       const latest = liveObjects(next, entry.object.type).find(
         (item, index) => liveKey(item, index) === entry.object.objectKey,
       );
@@ -77,17 +88,7 @@ export function createSceneObjectFeedback(host, rt) {
       entry.detail.textContent = "已就绪";
       entry.timer = setTimeout(() => remove(key), 850);
     }
-    const prioritized = [...pending].sort(
-      (a, b) =>
-        Number(b.type === selected?.type && b.index === selected?.index) -
-        Number(a.type === selected?.type && a.index === selected?.index),
-    );
-    const displayed = new Set(prioritized.slice(0, 5).map((p) => p.key));
-    for (const object of pending) {
-      if (!displayed.has(object.key)) {
-        remove(object.key);
-        continue;
-      }
+    if (object) {
       let entry = entries.get(object.key);
       if (!entry) {
         const element = document.createElement("div");

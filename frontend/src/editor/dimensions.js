@@ -48,7 +48,7 @@ export function dimensionStatus(layout) {
         layout.scale_note || "图中缺少可靠尺寸，可选一段墙，用已知长度校准。",
     };
   return {
-    label: "尺寸依据待核实",
+    label: "待核实",
     detail: "此方案未记录可追溯的尺寸依据；可选择墙体，按已知长度校准。",
   };
 }

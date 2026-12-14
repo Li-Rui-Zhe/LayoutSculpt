@@ -14,14 +14,12 @@
   white-space: nowrap;
 }
 .editor-more,
-.editor-version,
-.scene-view-more {
+.editor-version {
   position: relative;
   font-size: 12px;
 }
 .editor-more > summary,
-.editor-version > summary,
-.scene-view-more > summary {
+.editor-version > summary {
   cursor: pointer;
   padding: 8px 10px;
   border: 1px solid #d9e3dd;
@@ -31,8 +29,7 @@
   list-style: none;
 }
 .editor-more > div,
-.editor-version > label,
-.scene-view-more > div {
+.editor-version > label {
   position: absolute;
   z-index: 30;
   right: 0;
@@ -45,20 +42,33 @@
 }
 .editor-more > div {
   top: calc(100% + 6px);
+  display: grid;
+  gap: 4px;
+  padding: 6px;
 }
-.editor-version > label,
-.scene-view-more > div {
-  bottom: calc(100% + 6px);
+.editor-more .text-button {
+  min-height: 36px;
+  padding: 6px 8px;
+  font-size: 12px;
+  border-radius: 6px;
+}
+.editor-more .text-button:hover:not(:disabled),
+.manual-editor :is(.editor-more, .editor-version) > summary:is(:hover, :focus-visible),
+.manual-editor :is(.editor-more, .editor-version)[open] > summary {
+  color: #254e3e;
+  background: #e7eee5;
 }
 .editor-version > label {
+  bottom: calc(100% + 6px);
   width: 260px;
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
-.editor-version input {
+.edit-save-bar .editor-version input {
   width: 100%;
   box-sizing: border-box;
+  font-size: 13px;
 }
 .editor-sidebar-tabs {
   display: flex;
@@ -392,11 +402,10 @@
   color: #7f9082;
   bottom: 8px;
 }
-.manual-editor .scene-view-more summary {
-  border: 0;
-  padding: 4px 6px;
-  background: transparent;
-  font-size: 11px;
+.manual-editor .scene-editor-canvas .diy-view-toolbar button {
+  min-height: 32px;
+  padding-inline: 5px;
+  font-size: 12px;
 }
 .manual-editor .edit-save-bar {
   padding-top: 10px;

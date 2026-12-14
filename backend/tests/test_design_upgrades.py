@@ -234,6 +234,7 @@ def test_glb_import_unit_thumbnail_and_sample_copy(tmp_path):
             for i in client.get("/api/library/assets").json()["items"]
             if i["source"] == "imported"
         )
+        assert response.json()["id"] == item["id"]
         assert np.allclose(item["dimensions"], [0.6, 1, 0.8])
         assert client.get(item["thumbnail_url"]).content.startswith(b"\x89PNG")
         sample = client.post("/api/projects/sample")

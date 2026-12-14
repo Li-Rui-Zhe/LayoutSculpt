@@ -308,6 +308,7 @@ export default function TaskRail({
                   <button onClick={() => setComparing(job)}>比较</button>
                 )}
                 <button
+                  disabled={busy}
                   onClick={() => {
                     setEditing(job);
                     setName(job.name);
@@ -364,19 +365,29 @@ export default function TaskRail({
           </div>
         )}
       </div>
-      {error && (
+      {error && !editing && (
         <p role="alert" className="form-error">
           {error}
         </p>
       )}
       {editing && (
-        <Modal title="重命名设计版本" onClose={() => !busy && setEditing(null)}>
+        <Modal
+          title="重命名设计版本"
+          className="workspace-help version-rename"
+          onClose={() => {
+            if (busy) return;
+            setEditing(null);
+            setError("");
+          }}
+        >
           <form
             onSubmit={async (e) => {
               e.preventDefault();
+              if (busy || !name.trim()) return;
+              setError("");
               setBusy(true);
               try {
-                await projects.changeMetadata(editing.id, { name });
+                await projects.changeMetadata(editing.id, { name: name.trim() });
                 setEditing(null);
               } catch (e) {
                 setError(e.message);
@@ -389,17 +400,22 @@ export default function TaskRail({
               版本名称
               <input
                 value={name}
+                readOnly={busy}
                 maxLength={120}
                 required
-                onChange={(e) => setName(e.target.value)}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  setError("");
+                }}
               />
             </label>
+            {error && <p role="alert" className="form-error">{error}</p>}
             <button
               type="submit"
               className="primary-button"
               disabled={busy || !name.trim()}
             >
-              保存名称
+              {busy ? "正在保存…" : "保存名称"}
             </button>
           </form>
         </Modal>

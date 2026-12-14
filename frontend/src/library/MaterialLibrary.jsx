@@ -24,7 +24,6 @@ export default function MaterialLibrary({
 }) {
   const textureStatus = useCustomTextures();
   const texturePicker = useRef(null);
-  const { cards, inspector, showPreview, backButton } = useLibraryPreview();
   const [uploading, setUploading] = useState(false),
     [uploadError, setUploadError] = useState("");
   const prefs = useLibraryPreferences();
@@ -42,6 +41,8 @@ export default function MaterialLibrary({
       `${m.name} ${m.sub} ${m.family} ${m.usage}`.includes(query.trim()),
   );
   const selected = options.find((m) => m.id === selectedId) || options[0];
+  const { cards, inspector, showPreview, backButton, previewImport } =
+    useLibraryPreview(selected?.id);
   const target = rooms.some((r) => r.id === roomId) ? roomId : "all";
   return (
     <>
@@ -65,7 +66,10 @@ export default function MaterialLibrary({
               body: form,
             });
             await loadCustomTextures(true);
+            setOnlyFavorites(false);
+            setQuery("");
             setSelectedId(material.id);
+            previewImport(material.id);
           } catch (e) {
             setUploadError(e.message);
           } finally {
@@ -169,10 +173,23 @@ export default function MaterialLibrary({
             ))}
           </div>
           {!options.length && (
-            <p className="library-empty">没有匹配的材质，请尝试其他关键词。</p>
+            <div className="library-empty">
+              <p>{onlyFavorites ? "没有匹配的收藏材质" : "没有匹配的材质"}</p>
+              {(onlyFavorites || query) && (
+                <button
+                  className="secondary-button"
+                  onClick={() => {
+                    setOnlyFavorites(false);
+                    setQuery("");
+                  }}
+                >
+                  查看全部{labels[category]}材质
+                </button>
+              )}
+            </div>
           )}
         </div>
-        <aside ref={inspector} className="library-inspector material-inspector">
+        <aside ref={inspector} className="library-inspector material-inspector" hidden={!selected}>
           {selected && (
             <>
               {backButton}

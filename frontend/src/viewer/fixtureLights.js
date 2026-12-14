@@ -88,6 +88,25 @@ function fixtureMarkers(model) {
   return markers;
 }
 
+export function isOverheadLight(kind) {
+  return ["bulb", "pendant", "ceiling", "downlight"].includes(kind);
+}
+
+// 只在加载时收集外形，拖动、切换显示时无需遍历整屋或改动独立光源。
+const overheadMeshes = new WeakMap();
+
+export function registerOverheadMeshes(model, meshes) {
+  overheadMeshes.set(model, meshes);
+  setOverheadLightsVisible(model, false);
+}
+
+export function setOverheadLightsVisible(model, visible) {
+  const meshes = overheadMeshes.get(model);
+  if (!meshes) return;
+  for (const mesh of meshes) mesh.visible = visible;
+  model.userData.hiddenFixtureVisualCount = visible ? 0 : meshes.length;
+}
+
 export function hidePlaceholderVisuals(model, markers = fixtureMarkers(model)) {
   const legacyKinds = new Set(
     markers
@@ -100,7 +119,7 @@ export function hidePlaceholderVisuals(model, markers = fixtureMarkers(model)) {
       )
       .map(({ data }) => data.fixture_kind),
   );
-  let hidden = 0;
+  const meshes = [];
   model.traverse((obj) => {
     if (!obj.isMesh) return;
     const data = obj.userData;
@@ -112,11 +131,10 @@ export function hidePlaceholderVisuals(model, markers = fixtureMarkers(model)) {
         (legacyKinds.has("bulb") && obj.name.startsWith("灯泡底座_")) ||
         (legacyKinds.has("pendant") && /^(吊灯灯座|吊灯吊线)_/.test(obj.name)));
     if (!placeholder) return;
-    obj.visible = false;
     obj.castShadow = false;
-    hidden++;
+    meshes.push(obj);
   });
-  model.userData.hiddenFixtureVisualCount = hidden;
+  registerOverheadMeshes(model, meshes);
 }
 
 export function installFixtureLights(model, { sample = false } = {}) {

@@ -88,6 +88,13 @@ export function catalogFacets(items, source, category = "all") {
   };
 }
 
+export function fileSizeLabel(bytes) {
+  if (bytes == null) return "预览后读取";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
 export const dimensionLabel = (item) =>
   item.dimensions
     ? item.dimensions.map((n) => Math.round(n * 100)).join(" × ") + " cm"

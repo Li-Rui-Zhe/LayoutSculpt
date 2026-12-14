@@ -158,18 +158,21 @@ def test_image_brief_distinguishes_explicit_exterior_from_automatic():
 def test_panorama_preserves_landmarks_and_requires_equirectangular_input():
     landmark = {"label": "客厅沙发", "x": 75}
     context = interior_image.ImageContext(
-        framing="panorama", roomId="living", landmarks=[landmark], heading=60
+        framing="panorama", roomId="living", landmarks=[landmark], heading=60, pitch=-25
     ).model_dump(exclude_none=True)
     assert context["roomId"] == "living"
+    assert context["pitch"] == -25
     brief = json.loads(interior_image.compose_image_brief("自然光", context))
     assert brief["furnitureLandmarks"] == [landmark]
     assert "heading" not in brief["sourceView"]
+    assert "pitch" not in brief["sourceView"]
     assert "roomId" not in brief["sourceView"]
     standard = interior_image.ImageContext(
-        roomId="living", landmarks=[landmark], heading=60
+        roomId="living", landmarks=[landmark], heading=60, pitch=-25
     )
     assert standard.roomId is None
     assert standard.landmarks is None and standard.heading is None
+    assert standard.pitch is None
 
     wide, ordinary = io.BytesIO(), io.BytesIO()
     Image.new("RGB", (40, 20)).save(wide, format="JPEG")

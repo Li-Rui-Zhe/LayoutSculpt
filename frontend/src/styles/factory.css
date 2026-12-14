@@ -1764,32 +1764,6 @@ input[type="checkbox"] {
   margin-top: 5px;
   white-space: nowrap;
 }
-.review-option {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 13px 11px;
-  background: #2e463936;
-  border-radius: 6px;
-  border: 1px solid #51664b45;
-}
-.review-option > span {
-  flex: 1;
-}
-.review-option b {
-  font-size: 10px;
-  font-weight: 400;
-}
-.review-option small {
-  display: block;
-  font-size: 9px;
-  color: #799b93;
-  margin-top: 5px;
-  line-height: 1.7;
-}
-.review-option svg {
-  color: #90ac83;
-}
 .creation-note {
   display: flex;
   gap: 10px;
@@ -2516,7 +2490,6 @@ dialog::backdrop {
 .task-heading p,
 .field-note,
 .file-caption,
-.review-option small,
 .delivery-tip p {
   font-size: 12px;
   line-height: 1.8;

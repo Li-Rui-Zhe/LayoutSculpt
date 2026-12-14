@@ -32,14 +32,12 @@ test("米制墙线按统一比例回到原图坐标，不按房间各自拉伸",
   assert.equal(validSourceAlignment({ ...frame, findings: [null] }), false);
 });
 
-test("识别方式可以恢复，重新识别保留在原方案的版本列表", () => {
+test("旧识别档位不再单独产生草稿，重新识别仍保留在原方案的版本列表", () => {
+  assert.equal(hasGenerationDraft({ recognitionMode: "fast" }), false);
   assert.equal(
     generationDraftContent({ recognitionMode: "fast" }).recognitionMode,
-    "fast",
+    undefined,
   );
-  assert.equal(generationDraftContent({}).recognitionMode, "precise");
-  assert.equal(hasGenerationDraft(generationDraftContent()), false);
-  assert.equal(hasGenerationDraft({ recognitionMode: "fast" }), true);
   const groups = projectGroups([
     { id: "a", name: "原方案", created_at: "2026-10-28T00:00:00Z" },
     {
@@ -56,12 +54,23 @@ test("识别方式可以恢复，重新识别保留在原方案的版本列表",
     },
   ]);
   assert.equal(groups.length, 1);
-  assert.deepEqual(groups[0].versions.map((job) => job.projectId), ["a", "a", "a"]);
+  assert.deepEqual(
+    groups[0].versions.map((job) => job.projectId),
+    ["a", "a", "a"],
+  );
 });
 
 test("同一毫秒的旧任务列表晚到时，保留更新的详情", () => {
-  const job = { id: "a", status: "running", updated_at: "2026-12-13T01:00:02.123241+00:00" };
-  const done = { ...job, status: "succeeded", updated_at: "2026-12-13T01:00:02.123899+00:00" };
+  const job = {
+    id: "a",
+    status: "running",
+    updated_at: "2026-12-13T01:00:02.123241+00:00",
+  };
+  const done = {
+    ...job,
+    status: "succeeded",
+    updated_at: "2026-12-13T01:00:02.123899+00:00",
+  };
   const latest = mergeJobs([job], [done]);
   assert.equal(latest[0].status, "succeeded");
   assert.equal(mergeJobs(latest, [job]), latest);

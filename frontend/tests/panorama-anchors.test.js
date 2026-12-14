@@ -37,3 +37,43 @@ test("两间都看到同一张桌，隔墙不借图；书椅不计入餐桌", ()
   anchors = panoramaAnchorFinder(model)(eye, 0);
   assert.deepEqual(anchors, []);
 });
+
+test("家具只有侧面可见时，参考点落在露出的部分，窗后家具不抢占区域图", () => {
+  const model = new THREE.Group();
+  const sofa = new THREE.Mesh(new THREE.BoxGeometry(3, 1, 0.7));
+  sofa.position.y = 0.5;
+  sofa.userData = {
+    room_id: "living",
+    furniture_index: 0,
+    furniture_kind: "sofa",
+  };
+  const column = new THREE.Mesh(new THREE.BoxGeometry(0.45, 3, 0.1));
+  column.position.set(0, 1.5, 2);
+  model.add(sofa, column);
+  const eye = new THREE.Vector3(0, 1.55, 4);
+  const [anchor] = panoramaAnchorFinder(model)(eye, 0);
+  assert.ok(Math.abs(anchor.x - 25) > 2, "参考点应避开画面横向 25% 的柱子");
+  const glass = new THREE.Mesh(new THREE.BoxGeometry(5, 3, 0.04));
+  glass.userData.opening_glass = true;
+  glass.position.set(0, 1.5, 1);
+  model.add(glass);
+  assert.deepEqual(panoramaAnchorFinder(model)(eye, 0), []);
+});
+
+test("穿过遮挡物缝隙只照到空处时，不借用包围盒内实际看不到的家具", () => {
+  const model = new THREE.Group();
+  for (const x of [-1, 1]) {
+    const part = new THREE.Mesh(new THREE.BoxGeometry(0.3, 1, 0.2));
+    part.position.set(x, 0.5, 0);
+    part.userData = {
+      room_id: "dining",
+      furniture_index: 1,
+      furniture_kind: "table",
+    };
+    const screen = new THREE.Mesh(new THREE.BoxGeometry(0.5, 3, 0.1));
+    screen.position.set(x / 2, 1.5, 2);
+    model.add(part, screen);
+  }
+  const eye = new THREE.Vector3(0, 1.55, 4);
+  assert.deepEqual(panoramaAnchorFinder(model)(eye, 0), []);
+});

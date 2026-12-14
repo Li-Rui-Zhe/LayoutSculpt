@@ -1,11 +1,13 @@
 import WorkspaceSidebar from "../components/WorkspaceSidebar.jsx";
+import Modal from "../components/Modal.jsx";
 import ProjectTargetSelect from "./ProjectTargetSelect.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import useLibraryPreview from "./useLibraryPreview.jsx";
 import {
   Box,
   Boxes,
-  Armchair,
+  ChevronLeft,
+  ChevronRight,
   Search,
   RotateCcw,
   Download,
@@ -36,6 +38,7 @@ import {
   matchesCatalog,
   catalogFacets,
   dimensionLabel,
+  fileSizeLabel,
 } from "./catalogFilters.js";
 
 const sources = {
@@ -46,12 +49,6 @@ const sources = {
   generated: "户型方案",
   sample: "示例空间",
 };
-const bytes = (n) =>
-  n == null
-    ? "预览后读取"
-    : n < 1024 * 1024
-      ? `${(n / 1024).toFixed(1)} KB`
-      : `${(n / 1024 / 1024).toFixed(1)} MB`;
 
 function Thumbnail({ item }) {
   const [failed, setFailed] = useState(false);
@@ -103,7 +100,10 @@ export default function AssetLibrary({
         ? saved
         : {
             ...saved,
-            assetType: readContext("assetType", saved.assetType),
+            assetType: readContext(
+              "assetType",
+              saved.assetType === "white-model" ? "models" : saved.assetType,
+            ),
             selectedId: readContext("libraryAsset", saved.selectedId),
             query: readContext("q", saved.query),
             source: readContext("librarySource", saved.source),
@@ -117,6 +117,9 @@ export default function AssetLibrary({
     }
   });
   const importPicker = useRef(null);
+  const pendingImport = useRef(null);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importError, setImportError] = useState("");
   const [importUnit, setImportUnit] = useState("m");
   const [importRotation, setImportRotation] = useState("0");
   const [importing, setImporting] = useState(false);
@@ -173,12 +176,9 @@ export default function AssetLibrary({
   const [category, setCategory] = useState(savedContext.category || "all");
   const [family, setFamily] = useState(savedContext.family || "all");
   const [style, setStyle] = useState(savedContext.style || "all");
-  const { cards, inspector, showPreview, backButton } = useLibraryPreview();
-  const choose = (id) => {
-    setSelectedId(id);
-    showPreview();
-  };
-  const resetFilters = () => {
+  const resetFilters = (nextSource = "all", nextSort = "source") => {
+    setSource(nextSource);
+    setSort(nextSort);
     setQuery("");
     setCategory("all");
     setFamily("all");
@@ -256,7 +256,19 @@ export default function AssetLibrary({
     setError("");
     api("/library/assets")
       .then((v) => {
-        if (alive) setItems(v.items);
+        if (!alive) return;
+        setItems(v.items);
+        const imported = pendingImport.current;
+        if (!imported) return;
+        pendingImport.current = null;
+        // 旧版服务只返回文件名，按最近导入时间区分同名模型。
+        const id = imported.id ?? v.items
+          .filter((item) => item.source === "imported" && item.name === imported.name && !item.archived)
+          .sort((a, b) => b.updated_at.localeCompare(a.updated_at))[0]?.id;
+        if (id) {
+          setSelectedId(id);
+          previewImport(id);
+        }
       })
       .catch((e) => {
         if (alive) setError(e.message);
@@ -313,6 +325,12 @@ export default function AssetLibrary({
     ],
   );
   const selected = visible.find((i) => i.id === selectedId) || visible[0];
+  const { cards, inspector, showPreview, backButton, previewImport } =
+    useLibraryPreview(selected?.id);
+  const choose = (id) => {
+    setSelectedId(id);
+    showPreview();
+  };
   const [cardLimit, setCardLimit] = useState(48);
   useEffect(
     () => setCardLimit(48),
@@ -377,6 +395,83 @@ export default function AssetLibrary({
       className="asset-library-page library-workspace"
       aria-label="素材库页面"
     >
+      {importOpen && (
+        <Modal
+          className="workspace-help library-import"
+          title="导入三维素材"
+          onClose={() => {
+            if (!importing) setImportOpen(false);
+          }}
+        >
+          <label>
+            模型单位
+            <select
+              aria-label="导入模型单位"
+              value={importUnit}
+              disabled={importing}
+              onChange={(e) => setImportUnit(e.target.value)}
+            >
+              <option value="m">米</option>
+              <option value="cm">厘米</option>
+              <option value="mm">毫米</option>
+            </select>
+          </label>
+          <label>
+            模型朝向
+            <select
+              aria-label="导入模型朝向"
+              value={importRotation}
+              disabled={importing}
+              onChange={(e) => setImportRotation(e.target.value)}
+            >
+              {[0, 90, 180, 270].map((v) => (
+                <option key={v} value={v}>
+                  旋转 {v}°
+                </option>
+              ))}
+            </select>
+          </label>
+          {importError && <p className="form-error" role="alert">{importError}</p>}
+          <button
+            className="primary-button"
+            disabled={importing}
+            onClick={() => importPicker.current.click()}
+          >
+            <Upload size={16} />
+            {importing ? "正在导入…" : "选择 GLB 文件"}
+          </button>
+          <input
+            ref={importPicker}
+            hidden
+            type="file"
+            accept=".glb"
+            onChange={async (e) => {
+              const file = e.target.files[0];
+              if (!file || importing) return;
+              e.target.value = "";
+              setImporting(true);
+              setImportError("");
+              try {
+                const form = new FormData();
+                form.append("file", file);
+                form.append("unit", importUnit);
+                form.append("rotation", importRotation);
+                pendingImport.current = await api("/library/import", {
+                  method: "POST",
+                  body: form,
+                });
+                resetFilters("imported", "recent");
+                setRevision((r) => r + 1);
+                setImportOpen(false);
+              } catch (error) {
+                setImportError(error.message);
+              } finally {
+                setImporting(false);
+              }
+            }}
+          />
+        </Modal>
+      )}
       <header className="diy-page-heading library-heading">
         <div className="library-title-group">
           <span className="creative-page-mark">
@@ -395,83 +490,40 @@ export default function AssetLibrary({
                     : assetType === "lighting"
                       ? "灯具"
                       : assetType === "white-model"
-                        ? "白模家具"
+                        ? "真实漫游"
                         : "装修材质"}
               </small>
             </h1>
           </div>
         </div>
+        {onClose && (
+          <button className="secondary-button" onClick={onClose}>
+            返回人工设计
+          </button>
+        )}
+        {assetType === "white-model" && (
+          <button
+            type="button"
+            className="text-button white-template-link"
+            onClick={() => setAssetType("models")}
+          >
+            <ChevronLeft size={14} aria-hidden="true" />
+            返回三维模型
+          </button>
+        )}
         <div className="library-actions" hidden={assetType === "white-model"}>
           <AssetManager onChange={() => setRevision((r) => r + 1)} />
-          <details className="library-import" hidden={assetType !== "models"}>
-            <summary>
+          {assetType === "models" && (
+            <button
+              className="secondary-button"
+              aria-haspopup="dialog"
+              onClick={() => {
+                setImportError("");
+                setImportOpen(true);
+              }}
+            >
               <Upload size={14} />
               导入素材
-            </summary>
-            <div>
-              <select
-                aria-label="导入模型朝向"
-                hidden={assetType !== "models"}
-                value={importRotation}
-                onChange={(e) => setImportRotation(e.target.value)}
-              >
-                {[0, 90, 180, 270].map((v) => (
-                  <option key={v} value={v}>
-                    旋转 {v}°
-                  </option>
-                ))}
-              </select>
-              <select
-                aria-label="导入模型单位"
-                hidden={assetType !== "models"}
-                value={importUnit}
-                onChange={(e) => setImportUnit(e.target.value)}
-              >
-                <option value="m">模型单位：米</option>
-                <option value="cm">模型单位：厘米</option>
-                <option value="mm">模型单位：毫米</option>
-              </select>
-              <button
-                className="secondary-button"
-                disabled={importing}
-                onClick={() => importPicker.current.click()}
-                hidden={assetType !== "models"}
-              >
-                {importing ? "正在导入…" : "导入 GLB"}
-              </button>
-            </div>
-          </details>
-          <input
-            ref={importPicker}
-            hidden
-            type="file"
-            accept=".glb"
-            onChange={async (e) => {
-              const file = e.target.files[0];
-              if (!file) return;
-              setImporting(true);
-              setError("");
-              try {
-                const form = new FormData();
-                form.append("file", file);
-                form.append("unit", importUnit);
-                form.append("rotation", importRotation);
-                await api("/library/import", { method: "POST", body: form });
-                setRevision((r) => r + 1);
-                setSource("imported");
-                resetFilters();
-                setAssetType("models");
-              } catch (e) {
-                setError(e.message);
-              } finally {
-                setImporting(false);
-                e.target.value = "";
-              }
-            }}
-          />
-          {onClose && (
-            <button className="secondary-button" onClick={onClose}>
-              返回人工设计
             </button>
           )}
           <button
@@ -520,21 +572,12 @@ export default function AssetLibrary({
                 aria-label="素材类型"
               >
                 <button
-                  aria-pressed={assetType === "models"}
+                  aria-pressed={assetType === "models" || assetType === "white-model"}
                   onClick={() => setAssetType("models")}
                 >
                   <Box size={16} />
                   三维模型
                 </button>
-                {!onClose && (
-                  <button
-                    aria-pressed={assetType === "white-model"}
-                    onClick={() => setAssetType("white-model")}
-                  >
-                    <Armchair size={16} />
-                    白模家具
-                  </button>
-                )}
                 <button
                   aria-pressed={assetType === "materials"}
                   onClick={() => setAssetType("materials")}
@@ -594,7 +637,7 @@ export default function AssetLibrary({
                   <input
                     type="search"
                     aria-label="搜索 GLB 素材"
-                    placeholder="搜家具、款式、空间，如：沙发 左贵妃"
+                    placeholder="搜索家具、款式或空间"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                   />
@@ -660,6 +703,7 @@ export default function AssetLibrary({
                   />
                   我的收藏
                 </button>
+                <button onClick={() => resetFilters()}>重置筛选</button>
                 <details className="library-extra-filters">
                   <summary>
                     <SlidersHorizontal size={14} />
@@ -690,15 +734,11 @@ export default function AssetLibrary({
                         value={maxWidth}
                         placeholder="不限"
                         onChange={(e) => setMaxWidth(e.target.value)}
-                        style={{ width: 75 }}
                       />{" "}
                       m
                     </label>
                   </div>
                 </details>
-                <button className="text-button" onClick={resetFilters}>
-                  重置筛选
-                </button>
               </div>
             </div>
           )}
@@ -770,7 +810,16 @@ export default function AssetLibrary({
                         {loading && !items.length ? "—" : visible.length}
                       </span>
                     </h2>
-                    <span>选择素材，查看三维细节</span>
+                    {!onClose && (
+                      <button
+                        type="button"
+                        className="text-button white-template-link"
+                        onClick={() => setAssetType("white-model")}
+                      >
+                        查看白模模板
+                        <ChevronRight size={14} aria-hidden="true" />
+                      </button>
+                    )}
                   </div>
                   <div ref={cards} className="library-cards" aria-label="GLB 素材列表">
                     {visible.slice(0, cardLimit).map((item) => (
@@ -820,10 +869,7 @@ export default function AssetLibrary({
                       <p>换一个关键词或分类，也可以去 DIY 生成新素材。</p>
                       <button
                         className="secondary-button"
-                        onClick={() => {
-                          resetFilters();
-                          setSource("all");
-                        }}
+                        onClick={() => resetFilters()}
                       >
                         查看全部模型
                       </button>
@@ -834,8 +880,9 @@ export default function AssetLibrary({
                   className="library-inspector"
                   aria-label="素材预览与应用"
                   ref={inspector}
+                  hidden={!selected}
                 >
-                  {selected ? (
+                  {selected && (
                     <>
                       {backButton}
                       <div className="library-selection">
@@ -944,8 +991,7 @@ export default function AssetLibrary({
                                 key={item.id}
                                 aria-pressed={selected.id === item.id}
                                 onClick={() => {
-                                  resetFilters();
-                                  setSource("builtin");
+                                  resetFilters("builtin", sort);
                                   setFamily(item.family);
                                   choose(item.id);
                                 }}
@@ -972,7 +1018,7 @@ export default function AssetLibrary({
                         </div>
                         <div>
                           <dt>文件大小</dt>
-                          <dd>{bytes(info?.bytes ?? selected.size_bytes)}</dd>
+                          <dd>{fileSizeLabel(info?.bytes ?? selected.size_bytes)}</dd>
                         </div>
                         <div>
                           <dt>网格 / 三角面</dt>
@@ -1103,11 +1149,6 @@ export default function AssetLibrary({
                         素材支持部件编辑；家具放置在人工设计页完成。
                       </p>
                     </>
-                  ) : (
-                    <div className="library-empty">
-                      <Box size={40} />
-                      <p>选择模型后，可旋转查看三维细节。</p>
-                    </div>
                   )}
                 </aside>
               </div>

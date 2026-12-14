@@ -1,13 +1,30 @@
 import { clone, furnitureSpace } from "../editor/geometry.js";
 import {
+  furnitureRoom,
+  templateStyles,
+  whiteFurnitureCatalog,
+} from "./furnitureTemplates.js";
+import {
   furniturePlacementAt,
   validateFurnitureTemplate,
 } from "./placement.js";
 
-export function replacementCandidates(items, current, archived = []) {
+export function replacementCandidates(items, current, archived = [], room) {
   const available = items.filter(
     (i) => i.placeable && !i.archived && !archived.includes(i.id),
   );
+  if (current.white_template && !current.asset_id) {
+    const template = whiteFurnitureCatalog[current.white_template];
+    const surface =
+      current.placement_surface || template?.placement_surface || "floor";
+    const ids = templateStyles(current, furnitureRoom(room), true);
+    return available.filter(
+      (asset) =>
+        ids.includes(asset.catalog_kind) &&
+        asset.furniture_kind === current.kind &&
+        (asset.placement_surface || "floor") === surface,
+    );
+  }
   const source =
     available.find((i) => i.id === current.source_asset_id) ||
     available.find((i) => i.name === current.name);

@@ -12,11 +12,55 @@ from backend.app.quality import (
     prepare_generated_furnishing,
 )
 from backend.app.schemas import Furnishing, Furniture, Layout, LightFixture, Opening
-from backend.app.usability import access_issues, complete_missing_furniture, improve_access
+from backend.app.usability import (
+    access_issues,
+    complete_missing_furniture,
+    improve_access,
+)
 from backend.tests.test_asset_selection import asset
 from backend.tests.test_workflow import furniture_data, layout_data
 
 ASSET = "file:" + "a" * 24
+
+
+def test_corner_correction_preserves_catalog_size_and_respects_move_limit():
+    data = layout_data()
+    data["openings"] = []
+    layout = Layout.model_validate(data)
+    # 两面墙各占用 8 cm，所需位移分别是 20 cm 与 15 cm，恰好达到 25 cm 上限。
+    cabinet = Furniture(kind="cabinet", room_id="living", x=.48, y=.23, width=1.2,
+                        depth=.6, height=2, rotation=0, asset_id=ASSET)
+    plan = Furnishing(items=[cabinet], notes=[])
+    assets = {ASSET: {"dimensions": [1.2, .6, 2]}}
+    result = prepare_generated_furnishing(plan, layout, assets=assets)
+    placed, = result.items
+    assert (placed.x, placed.y, placed.width, placed.depth, placed.rotation) == (.68, .38, 1.2, .6, 0)
+    assert not furnishing_issues(result, layout)
+    assert (cabinet.x, cabinet.y) == (.48, .23)
+    cabinet.y = .21
+    assert not prepare_generated_furnishing(plan, layout, assets=assets).items
+
+
+def test_generated_door_sweep_clears_same_name_blockers_and_preserves_manual_layout():
+    layout = Layout.model_validate(layout_data())
+    layout.openings[0].swing = "right"
+    items = [Furniture(kind="plant", name="绿植", room_id="living", x=x, y=.68, width=.22,
+                       depth=.22, height=.65, rotation=0) for x in (1.18, 1.47)]
+    plan = Furnishing(items=items, notes=[])
+    before = plan.model_dump()
+    _, manual, report = finish_design(layout, plan, automatic=False)
+    assert manual.model_dump() == before
+    assert [issue["code"] for issue in report["access_issues"]] == ["door_swing"]
+    _, moved, report = finish_design(layout, plan)
+    assert len(moved.items) == 2
+    assert all((a.x, a.y) != (b.x, b.y) for a, b in zip(items, moved.items))
+    assert not report["access_issues"] and not furnishing_issues(moved, layout)
+    assert plan.model_dump() == before
+    assert not improve_access(moved, layout)
+    plan.items[0].edit_locked = True
+    assert improve_access(plan, layout)
+    assert (plan.items[0].x, plan.items[0].y) == (1.18, .68)
+    assert access_issues(plan, layout)[0]["code"] == "door_swing"
 
 
 def test_compact_bedroom_uses_single_bed_and_respects_passage_and_existing_cabinet():
@@ -48,6 +92,42 @@ def test_no_fake_tiny_bed_and_no_forced_placement_in_occupied_space():
     complete_missing_furniture(plan, layout, functional_gaps(layout, plan), {}, white=True)
     assert plan.items == items
     assert functional_gaps(layout, plan)[0]["need"] == "床"
+
+
+def test_compact_bathroom_only_reflows_automatic_templates_with_clear_access():
+    data = layout_data()
+    for point in data["outline"]:
+        point["x"] *= 1.98 / 8
+        point["y"] *= 1.54 / 6
+    data["rooms"][0].update(kind="bathroom", name="卫生间")
+    data["openings"][0].update(wall_id="w1", kind="passage", offset=.2, width=.6)
+    layout = Layout.model_validate(data)
+    shower = Furniture(kind="shower_open", white_template="openShower", room_id="living",
+                       x=.58, y=.76, width=.85, depth=.8, height=2.05, rotation=-90)
+    basin = Furniture(kind="sink", white_template="wallBasin", room_id="living",
+                      placement_surface="wall", elevation=.65, x=1.27, y=1.28,
+                      width=.48, depth=.32, height=.24, rotation=180)
+    plan = Furnishing(items=[shower, basin], notes=[])
+    gaps = functional_gaps(layout, plan)
+    assert gaps[0]["kinds"] == ["toilet"]
+    original = plan.model_dump()
+    complete_missing_furniture(plan, layout, gaps, {}, white=True, allow_relayout=False)
+    assert plan.model_dump() == original
+    for change in ({"edit_locked": True}, {"edit_group": "group"}, {"white_template": None}):
+        fixed = plan.model_copy(deep=True)
+        fixed.items[0] = shower.model_copy(update=change)
+        before = fixed.model_dump()
+        complete_missing_furniture(fixed, layout, gaps, {}, white=True)
+        assert fixed.model_dump() == before
+
+    complete_missing_furniture(plan, layout, gaps, {}, white=True)
+    assert [i.white_template for i in plan.items] == ["openShower", "wallBasin", "toilet"]
+    assert plan.items[0].width >= .8 and plan.items[1].elevation == .65
+    assert not furnishing_issues(plan, layout) and not access_issues(plan, layout)
+    assert not functional_gaps(layout, plan)
+    saved = plan.model_dump()
+    complete_missing_furniture(plan, layout, gaps, {}, white=True)
+    assert plan.model_dump() == saved
 
 
 def test_sink_requires_toilet_and_clearance_and_reversed_cabinet_can_turn_in_place():
@@ -181,7 +261,9 @@ def test_table_lamp_does_not_replace_main_light_and_manual_off_is_preserved():
 
 def test_workflow_recovers_only_missing_core_item_and_retains_valid_table(tmp_path):
     import json
+
     from fastapi.testclient import TestClient
+
     from backend.tests.test_workflow import FakeCodex, app_for, create_job, wait_job
 
     class RepairClient(FakeCodex):
@@ -192,19 +274,19 @@ def test_workflow_recovers_only_missing_core_item_and_retains_valid_table(tmp_pa
             if '"completion_only":true' in kwargs["prompt"]:
                 return json.dumps(furniture_data())
             bad = furniture_data()
-            bad["items"][0].update(x=20, y=20)
+            bad["items"][0].update(name="客厅沙发", x=20, y=20)
             bad["items"].append(
-                dict(
-                    name="保留桌",
-                    kind="table",
-                    room_id="living",
-                    x=6,
-                    y=4,
-                    width=1.2,
-                    depth=0.8,
-                    height=0.75,
-                    rotation=0,
-                )
+                {
+                    "name": "保留桌",
+                    "kind": "table",
+                    "room_id": "living",
+                    "x": 6,
+                    "y": 4,
+                    "width": 1.2,
+                    "depth": 0.8,
+                    "height": 0.75,
+                    "rotation": 0,
+                }
             )
             return json.dumps(bad)
 
@@ -226,3 +308,12 @@ def test_workflow_recovers_only_missing_core_item_and_retains_valid_table(tmp_pa
         assert (
             sum('"completion_only":true' in call["prompt"] for call in fake.calls) == 1
         )
+        repeated = wait_job(client, create_job(client, collaboration=False)["id"])
+        assert repeated["status"] == "succeeded"
+        stages = repeated["result"]["pipeline_metrics"]["stages"]
+        assert any(s["role"] == "furnishing" and s["cache_hit"] for s in stages)
+        for result in (job, repeated):
+            report = tmp_path / "jobs" / result["id"] / "furnishing-quality.json"
+            quality = json.loads(report.read_text("utf-8"))
+            assert quality["remaining"] == []
+            assert "暂未放置客厅沙发" not in "".join(quality["notes"])

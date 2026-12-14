@@ -86,8 +86,8 @@
   flex-wrap: wrap;
   align-items: center;
 }
-.library-actions button,
-.library-actions a {
+.library-actions > button,
+.library-actions > a {
   font-size: 11px;
   display: inline-flex;
   align-items: center;
@@ -491,35 +491,26 @@
   font-size: 10px;
   color: #71806b;
 }
-.library-import {
-  position: relative;
-  font-size: 12px;
+dialog.workspace-help.library-import[open] {
+  width: min(392px, calc(100vw - 32px));
 }
-.library-import summary {
-  cursor: pointer;
-  border: 1px solid #dce4d7;
-  background: white;
-  padding: 9px 12px;
-  border-radius: 8px;
-}
-.library-import > div {
-  position: absolute;
-  z-index: 10;
-  top: calc(100% + 6px);
-  right: 0;
+.library-import label {
   display: grid;
-  gap: 8px;
-  padding: 14px;
-  width: 200px;
-  background: white;
-  box-shadow: 0 12px 30px #26352b25;
-  border: 1px solid #dce4d7;
-  border-radius: 10px;
+  gap: 12px;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  font-size: 13px;
 }
-.library-import select {
-  padding: 8px;
-  border: 1px solid #dce4d7;
-  border-radius: 6px;
+.library-import select,
+.asset-manager input {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  border: 1px solid var(--studio-line);
+  border-radius: 7px;
+}
+.library-import .form-error {
+  margin: 0;
 }
 .library-type-tabs {
   padding-bottom: 8px;
@@ -598,18 +589,64 @@
     flex-basis: 100%;
   }
 }
-.asset-manager { margin: 0 0 18px; padding: 14px 18px; border: 1px solid #dbe2d9; border-radius: 12px; background: #fafbf8; }
-.asset-manager p { font-size: 13px; color: #59695d; }
-.asset-manager > button { font-size: 14px; font-weight: 600; color: #315a48; padding: 5px 0; }
-.asset-manager input { border: 1px solid #d5ded3; border-radius: 7px; padding: 8px 10px; background: white; min-width: 220px; max-width: 100%; }
-.managed-assets button { border: 1px solid #d5ded3; border-radius: 7px; padding: 6px 10px; background: white; color: #315a48; }
-.asset-manager button:focus-visible, .asset-manager input:focus-visible { outline: 2px solid #597e64; outline-offset: 2px; }
-.asset-manager button:disabled { opacity: .5; cursor: not-allowed; }
-.storage-usage { display: flex; flex-wrap: wrap; gap: 10px 22px; margin: 12px 0; font-size: 13px; }
-.managed-assets { max-height: 300px; overflow: auto; margin-top: 12px; }
-.managed-assets > div { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid #e2e7de; flex-wrap: wrap; }
-.managed-assets > div > span { flex: 1; min-width: 180px; }
-.managed-assets form { display: flex; flex-wrap: wrap; gap: 8px; }
+.library-workspace .asset-manager p {
+  color: #43594d;
+  font-size: 13px;
+}
+.asset-manager :is(.storage-usage, .managed-assets) span {
+  font-size: inherit;
+  color: var(--studio-ink);
+  letter-spacing: normal;
+}
+.asset-manager .storage-usage {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  gap: 10px;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--studio-paper);
+  font-size: 12px;
+}
+.managed-assets > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  padding-block: 10px;
+  border-top: 1px solid var(--studio-line);
+  font-size: 13px;
+}
+.managed-assets button {
+  min-height: 36px;
+  border: 1px solid var(--studio-line);
+  border-radius: 7px;
+  padding: 6px 10px;
+  background: white;
+  color: #315a48;
+}
+.managed-assets button:hover:not(:disabled) {
+  background: var(--studio-soft);
+  color: #254e3e;
+}
+.managed-assets > div:has(form) > span {
+  grid-column: 1 / -1;
+}
+.managed-assets form {
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+}
+@media (max-width: 520px) {
+  .managed-assets > div > span,
+  .managed-assets form input {
+    grid-column: 1 / -1;
+  }
+  .managed-assets > div,
+  .managed-assets form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 .library-ai-option { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; margin: 12px 0; }
 .library-ai-option input { width: auto; }
 .library-ai-option small { flex-basis: 100%; color: #7d8979; }
