@@ -464,6 +464,32 @@
     height: 17px;
   }
 }
+@media (max-width: 980px) and (max-height: 520px) {
+  .manual-editor :is(.plan-editor-canvas, .scene-editor-canvas) {
+    min-height: 240px;
+    height: calc(100dvh - 60px - var(--bottom-nav-height, 0px));
+  }
+}
+@media (540px <= width <= 700px) and (max-height: 520px) {
+  .manual-editor .edit-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    padding: 4px 6px;
+    margin-bottom: 6px;
+  }
+  .manual-editor .edit-history {
+    display: flex;
+    margin: 0 0 0 auto;
+    width: auto;
+  }
+  .manual-editor .edit-tool-tabs button {
+    flex-direction: row;
+    min-height: 34px;
+  }
+  .manual-editor .edit-tool-tabs .space-detail {
+    display: none;
+  }
+}
 @media (max-width: 410px) {
   .manual-editor .edit-tool-tabs .space-detail {
     display: none;

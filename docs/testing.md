@@ -38,13 +38,23 @@ pnpm test:prelaunch
 
 测试数量会随版本变化，以本次测试输出和 CI 结果为准。历史验收记录不代表当前版本已通过检查。
 
-`test:prelaunch` 启动独立测试服务，使用固定 AI 响应和真实建模器，Windows 默认使用本机 Edge，Mac 使用 Playwright Chromium（先执行 `pnpm exec playwright install chromium`）；自动选择空闲测试端口和独立数据目录。输出位于 `data/`，不修改用户任务、不调用真实 AI。
+`test:prelaunch` 启动独立测试服务，使用固定 AI 响应和真实建模器，Windows 默认使用本机 Edge，Mac 使用 Playwright Chromium（先执行 `pnpm exec playwright install chromium`）。服务自动选择空闲端口，在 `data/prelaunch-tests/<UUID>` 下运行。成功退出后自动清理本次临时数据库和模型，验收报告和截图保存在 `data/visual-review/`。验收失败或指定 `node scripts/prelaunch.mjs --keep-data` 时保留本次目录，便于复查。
+
+在项目根目录执行 `python -m scripts.clean_prelaunch` 预览超过 7 天的旧验收目录。用 `--days 14` 调整保留天数，追加 `--apply` 才会删除。清理范围限定在上述 UUID 目录，跳过正在使用、近期更新或包含符号链接的目录。
 
 ## 专项浏览器检查
 
+| 运行命令 | 检查内容 |
+| --- | --- |
+| `node scripts/prelaunch.mjs --diy` | 模板编辑、撤销重做、版本保存、移出和恢复、锁定部件后切换模板、真实 GLB 下载和导入。用固定响应检查旧任务晚到、后台刷新、取消和重试入口。 |
+| `node scripts/prelaunch.mjs --gaussian` | 高斯预览按需加载、高度和朝向、GLB 入库和放置、重新打开、SPLAT 导出、损坏文件恢复，以及用合成环拍图检查主体贴边提示。 |
+| `node scripts/prelaunch.mjs --progressive` | 验证真实建筑初稿切换到完整家具模型，以及失败后继续同一任务。验收服务等待浏览器读到初稿再释放模拟家具响应。 |
+
+上述专项可以单独运行。常规 `pnpm test:prelaunch` 包含渐进生成、悬停对比度、主流程和异常恢复。验收服务使用固定 AI 响应，并关闭该服务的 AI 缓存，避免相同样本过早命中结果。
+
 精细识别专项运行 `node scripts/prelaunch.mjs --source-evidence`，覆盖独立读图分歧、统一坐标叠加、透明度与房间名称、移动端和刷新恢复、人工确认和自动交付后的真实 GLB、成品原图叠加的切换，以及旧服务的能力提示。坐标、图像证据和传输顺序专项见 `backend/tests/test_source_evidence.py` 与 `frontend/tests/source-alignment.test.js`。固定响应测试和单张真实图对照均不能代替多样本准确率评估。
 
-保留在 `scripts/review/`，避免与日常启动脚本混放。完整验收使用 `pnpm test:prelaunch`；只复验渐进生成与同任务继续可运行 `node scripts/prelaunch.mjs --progressive`，同样使用隔离服务和空闲端口。
+浏览器检查脚本位于 `scripts/review/`。
 
 部分旧专项脚本需要已有任务及运行中的本机服务，默认端口可能为 5173、8000 或 8011，请先核对脚本参数及 `REVIEW_URL` 支持情况；不要为运行测试结束其他项目的进程。
 

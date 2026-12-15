@@ -47,7 +47,8 @@ def solid_walls(layout):
         for start, end in [(o.offset, o.offset + o.width) for o in openings] + [
             (line.length, line.length)
         ]:
-            if start > cursor:
+            # 门洞端点换算到米后可能与墙端相差一个浮点尾数，避免生成零长墙段。
+            if start - cursor > 1e-9:
                 segment = LineString(
                     [line.interpolate(cursor), line.interpolate(start)]
                 )
@@ -78,7 +79,17 @@ def door_clearances(layout, *, with_height=False):
     return result
 
 
-def furnishing_issues(plan, layout):
+def excessive_overlap(item, shape, other, other_shape):
+    if not shape.intersects(other_shape):
+        return False
+    # 只允许椅子部分收进桌下，两张桌子之间仍按普通家具处理。
+    pair = {item.kind, other.kind}
+    tucked = "chair" in pair and bool(pair & {"table", "desk"})
+    allowed = min(shape.area, other_shape.area) * (.35 if tucked else .06)
+    return shape.intersection(other_shape).area > max(.012, allowed)
+
+
+def furnishing_issues(plan, layout, *, check_sizes=True):
     """Return specific repair feedback, allowing intentional rugs and tucked chairs."""
     plan = plan.model_copy(
         update={"items": [i for i in plan.items if not i.edit_hidden]}
@@ -141,16 +152,11 @@ def furnishing_issues(plan, layout):
                 continue
             if "rug" in {item.kind, other.kind}:
                 continue
-            # Chairs may tuck partially under a table, but not disappear into it.
-            overlap = shape.intersection(other_shape).area
-            allowed = (
-                0.35
-                if {item.kind, other.kind} <= {"chair", "table", "desk"}
-                and item.kind != other.kind
-                else 0.06
-            )
-            if overlap > max(0.012, min(shape.area, other_shape.area) * allowed):
+            if excessive_overlap(item, shape, other, other_shape):
                 issues.append(f"{label} 与 {other.name or other.kind} 重叠，请调整位置")
+        # 局部调整保留既有尺寸。旧方案中的短床提示仍写入交付报告，避免阻塞其他房间的摆放。
+        if not check_sizes:
+            continue
         if item.kind == "bed":
             # 明确标注的儿童短床和带护栏的婴儿床按各自尺度检查。
             if item.white_template == "crib" or "婴儿床" in item.name:
@@ -258,9 +264,7 @@ def prepare_generated_furnishing(plan, layout, *, assets=None, fixed_items=(), p
                 continue
             if "rug" in {item.kind, other.kind}:
                 continue
-            allowed = (0.35 if {item.kind, other.kind} <= {"chair", "table", "desk"}
-                       and item.kind != other.kind else 0.06)
-            if shape.intersection(other_shape).area > max(0.012, min(shape.area, other_shape.area) * allowed):
+            if excessive_overlap(item, shape, other, other_shape):
                 return False
         return True
 
@@ -362,11 +366,22 @@ def prepare_generated_furnishing(plan, layout, *, assets=None, fixed_items=(), p
 
 def finish_design(layout, plan, *, automatic=True, requirements=""):
     """Add editable lighting and face chairs toward nearby tables; preserve manual work."""
+    from .usability import (
+        access_issues,
+        door_sweeps,
+        fixed_indices,
+        improve_access,
+        nearby_table,
+    )
+
     layout, plan = layout.model_copy(deep=True), plan.model_copy(deep=True)
     changes = []
     if automatic:
         walls = solid_walls(layout)
-        for item in plan.items:
+        fixed = fixed_indices(plan, layout)
+        for index, item in enumerate(plan.items):
+            if index in fixed:
+                continue
             if item.kind != "counter" or item.depth <= 0.8 or item.width >= 0.8:
                 continue
             # Some plans encode an east/west cabinet as an excessively deep north/
@@ -387,21 +402,14 @@ def finish_design(layout, plan, *, automatic=True, requirements=""):
             changes.append(
                 f"{item.name or '厨房地柜'} 校正局部宽深与柜门朝向，保留占地"
             )
-        for chair in (item for item in plan.items if item.kind == "chair"):
-            tables = [
-                item
-                for item in plan.items
-                if item.room_id == chair.room_id
-                and item.kind in {"table", "desk"}
-                and item.height >= 0.65
-            ]
-            if not tables:
+        previous_issues = None
+        for index, chair in enumerate(plan.items):
+            if chair.kind != "chair" or index in fixed:
                 continue
-            table = min(
-                tables, key=lambda item: math.hypot(item.x - chair.x, item.y - chair.y)
-            )
-            if math.hypot(table.x - chair.x, table.y - chair.y) > 2:
+            table_index = nearby_table(chair, plan)
+            if table_index is None:
                 continue
+            table = plan.items[table_index]
             # Face the nearest table edge rather than fanning every chair toward
             # the table's centre. The table itself may be rotated.
             a = math.radians(table.rotation)
@@ -416,6 +424,8 @@ def finish_design(layout, plan, *, automatic=True, requirements=""):
             angle = math.degrees(math.atan2(-(fx * c - fy * s), fx * s + fy * c))
             if table.white_template == "roundTable":
                 angle = math.degrees(math.atan2(dx, -dy))
+            if abs(math.remainder(angle - chair.rotation, 360)) < .005:
+                continue
             candidate = chair.model_copy(update={"rotation": round(angle, 2)})
             room = next(r for r in layout.rooms if r.id == chair.room_id)
             if (
@@ -425,12 +435,16 @@ def finish_design(layout, plan, *, automatic=True, requirements=""):
             ):
                 continue
             original = chair.rotation
-            previous_issues = set(furnishing_issues(plan, layout))
+            if previous_issues is None:
+                previous_issues = set(furnishing_issues(plan, layout))
             chair.rotation = candidate.rotation
-            if set(furnishing_issues(plan, layout)) - previous_issues:
+            current_issues = set(furnishing_issues(plan, layout))
+            if current_issues - previous_issues:
                 chair.rotation = original
-            elif abs(original - chair.rotation) > 1:
-                changes.append(f"{chair.name or '餐椅'} 朝向桌面")
+            else:
+                previous_issues = current_issues
+                if abs(math.remainder(original - chair.rotation, 360)) > 1:
+                    changes.append(f"{chair.name or '餐椅'} 朝向桌面")
         for room in layout.rooms:
             polygon = Polygon([(p.x, p.y) for p in room.polygon])
             if len(layout.lights) >= 12 or any(
@@ -475,12 +489,12 @@ def finish_design(layout, plan, *, automatic=True, requirements=""):
                 )
             )
             changes.append(f"为{room.name}配置可编辑主灯")
-    from .usability import access_issues, improve_access
+    sweeps = list(door_sweeps(layout))
     if automatic:
-        changes.extend(improve_access(plan, layout))
+        changes.extend(improve_access(plan, layout, allow_relayout=not requirements.strip(), sweeps=sweeps))
         from .lighting_quality import add_task_lighting
         changes.extend(add_task_lighting(layout, plan))
-    access = access_issues(plan, layout)
+    access = access_issues(plan, layout, sweeps=sweeps)
     report = {
         "version": 1,
         "changes": changes,

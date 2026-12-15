@@ -6,6 +6,10 @@
   --studio-paper: #f2f5f2;
   --studio-line: #dce5e0;
   --studio-green: #155742;
+  --studio-green-hover: #183e31;
+  --studio-button-border: #d6ded5;
+  --studio-button-hover: #f0f4ed;
+  --studio-button-hover-ink: #244e40;
   --studio-soft: #e6f2ec;
   --studio-gold: #a28250;
   --studio-shadow: 0 2px 4px #19392e06, 0 8px 22px #19392e06;
@@ -42,8 +46,7 @@
   --creative-soft: var(--studio-paper);
 }
 .studio-shell :is(button, a, input, textarea, select, summary):focus-visible {
-  outline: 2px solid #698f7a;
-  outline-offset: 3px;
+  outline-color: #698f7a;
 }
 /* 文字折叠行共用整行点击区，弹出菜单、树节点和图标按钮独立处理。 */
 .studio-shell :is(
@@ -55,6 +58,7 @@
   .presentation-layers details,
   .scene-rotation-tools .rotation-exact,
   .diy-library > details,
+  .diy-finish-panel,
   .diy-reference-disclosure,
   .diy-models,
   .diy-original-request,
@@ -125,17 +129,17 @@
 }
 .studio-shell .primary-button:hover:not(:disabled) {
   color: #fff;
-  background: #183e31;
-  border-color: #183e31;
+  background: var(--studio-green-hover);
+  border-color: var(--studio-green-hover);
 }
 .studio-shell .secondary-button {
   color: var(--studio-ink);
-  border-color: #d6ded5;
+  border-color: var(--studio-button-border);
   background: #fff;
 }
 .studio-shell .secondary-button:hover:not(:disabled) {
-  color: #244e40;
-  background: #f0f4ed;
+  color: var(--studio-button-hover-ink);
+  background: var(--studio-button-hover);
   border-color: #a4b9a9;
 }
 .studio-shell
@@ -231,6 +235,7 @@
   border-right: 0;
 }
 .studio-shell .navigation-strip button {
+  position: relative;
   width: 100%;
   min-height: clamp(54px, 7.8vh, 66px);
   border-radius: 11px;
@@ -240,7 +245,7 @@
   gap: 6px;
   padding: 6px 0;
   flex-shrink: 0;
-  transition: border-color 150ms;
+  transition: background-color 150ms, color 150ms;
   white-space: nowrap;
 }
 .studio-shell .navigation-strip .nav-extra {
@@ -250,24 +255,42 @@
   display: none;
 }
 .studio-shell .navigation-strip button:hover:not(:disabled) {
-  background: #30574c;
+  background: #264b40;
   color: #fff;
 }
-.studio-shell .navigation-strip button.active,
-.studio-shell .navigation-strip button.active:hover:not(:disabled) {
-  color: #113e30;
-  background: #d8eee2;
+.studio-shell .navigation-strip button:is(
+  .active,
+  .nav-more[aria-expanded="true"],
+  .nav-more:has(+ .nav-extra .active)
+) {
+  background: #29604f;
+  color: #fff;
+  & svg {
+    color: #adf1d3;
+  }
+  &::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: calc(50% - 11px);
+    width: 3px;
+    height: 22px;
+    border-radius: 3px;
+    background: #92e6bf;
+    @media (max-width: 700px) {
+      left: calc(50% - 11px);
+      top: 0;
+      width: 22px;
+      height: 3px;
+    }
+  }
 }
 .studio-shell .navigation-strip .new-project:not(.active) svg {
   color: #f4d9a7;
 }
 .studio-shell .navigation-strip button:focus-visible {
-  outline-color: transparent;
-  outline-offset: -2px;
-}
-.studio-shell .navigation-strip button:focus-visible span {
-  text-decoration: underline 2px;
-  text-underline-offset: 3px;
+  outline-color: #d8f7e8;
+  outline-offset: 0;
 }
 @media (min-width: 701px) {
   .navigation-strip .nav-extra button[data-surface="ai"] {
@@ -330,6 +353,27 @@
 .studio-shell .rail-title h2,
 .studio-shell .rail-title > svg {
   color: var(--studio-ink);
+}
+.studio-shell .rail-empty {
+  padding: 24px 8px;
+  color: var(--studio-muted);
+}
+.studio-shell .rail-empty p {
+  margin: 8px 0 12px;
+  font-size: 12px;
+}
+.studio-shell .task-filters button {
+  min-height: 34px;
+  color: #496053;
+  padding: 5px 2px;
+}
+.studio-shell .task-filters button span {
+  opacity: 1;
+}
+.studio-shell .task-filters button:is(.active, :hover) {
+  color: var(--studio-green);
+  background: var(--studio-soft);
+  border-radius: 5px 5px 0 0;
 }
 .studio-shell .factory-workspace {
   padding: 20px;
@@ -513,7 +557,7 @@
 .studio-shell .edit-toolbar {
   background: #fcfdf9;
 }
-.studio-shell .manual-editor :is(.edit-properties, .edit-rooms) {
+.studio-shell .manual-editor :is(.edit-properties) {
   background: #fffefa;
 }
 .studio-shell .edit-section {
@@ -609,19 +653,8 @@
 }
 
 /* 新建：突出上传和风格，弱化辅助设置，不增加操作步骤。 */
-.studio-shell .workspace-breadcrumb {
-  display: none;
-}
 .studio-shell .new-task-page {
   padding: 0;
-}
-.studio-eyebrow {
-  display: block;
-  margin-bottom: 9px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 2px;
-  color: var(--studio-gold);
 }
 .studio-shell .new-task-page .page-heading {
   align-items: center;
@@ -738,9 +771,6 @@
 .studio-shell .diy-page .diy-page-heading p {
   font-size: 13px;
 }
-.studio-shell .diy-page .diy-page-heading .creative-eyebrow {
-  display: none;
-}
 .studio-shell .diy-page :is(.diy-library, .diy-properties) {
   padding: 18px;
 }
@@ -749,12 +779,12 @@
   padding: 6px 8px;
   border-radius: 6px;
 }
-.studio-shell .diy-page .diy-request-shell {
-  border-color: var(--studio-line);
-  border-radius: 11px;
+.studio-shell .diy-library .diy-request-shell > summary::after {
+  margin-left: 2px;
 }
-.studio-shell .diy-hub-nav > [role="tablist"] {
-  background: #e8ece3;
+.studio-shell .diy-library .diy-request-shell > summary:hover {
+  background: #e0efe6;
+  border-color: #96bca5;
 }
 .studio-shell .surface-studio {
   background: #f8f8f3;
@@ -996,7 +1026,6 @@
   bottom: 0;
   z-index: 3;
   box-shadow: 0 -5px 18px #19392e08;
-  padding-block: 12px;
 }
 .studio-shell .new-task-page[data-has-file="false"] .generation-footer {
   position: static;
@@ -1181,9 +1210,6 @@
     padding-inline: 8px;
     font-size: 12px;
   }
-  .studio-shell .new-task-page .generation-footer {
-    padding: 8px 12px;
-  }
 }
 
 .task-more > summary {
@@ -1226,11 +1252,6 @@
   .studio-shell .navigation-strip .nav-more {
     display: flex;
   }
-  .studio-shell .navigation-strip:has(.nav-extra .active) .nav-more,
-  .studio-shell .navigation-strip .nav-more[aria-expanded="true"] {
-    color: #113e30;
-    background: #d8eee2;
-  }
   .studio-shell .navigation-strip .nav-extra,
   .studio-shell .navigation-strip .nav-divider {
     display: none;
@@ -1264,6 +1285,57 @@
   }
   .studio-shell .workspace-tabs > button:nth-child(3) {
     display: inline-flex;
+  }
+}
+/* 低矮窗口把高度留给画布，横屏手机的底部图标与文字并排。 */
+@media (max-height: 600px) {
+  .studio-shell .factory-header {
+    height: 48px;
+  }
+  .studio-shell .brand-symbol {
+    width: 32px;
+    height: 32px;
+  }
+  .studio-shell .factory-workspace,
+  .studio-shell .factory-workspace.creation-workspace {
+    padding-block: 6px;
+  }
+  .studio-shell .workspace-tabs {
+    height: 40px;
+  }
+  .studio-shell .workspace-tabs > button {
+    min-height: 38px;
+  }
+}
+@media (min-width: 701px) and (max-height: 600px) {
+  .studio-shell .navigation-strip {
+    padding-block: 6px;
+    gap: 3px;
+  }
+  .studio-shell .navigation-strip button {
+    min-height: 44px;
+    gap: 3px;
+    padding-block: 3px;
+  }
+  .studio-shell .navigation-strip button svg {
+    width: 18px;
+    height: 18px;
+  }
+}
+@media (520px <= width <= 700px) and (max-height: 520px) {
+  .studio-shell .factory-body {
+    --bottom-nav-height: calc(44px + env(safe-area-inset-bottom, 0px));
+  }
+  .studio-shell .navigation-strip {
+    padding-block: 2px calc(2px + env(safe-area-inset-bottom, 0px));
+  }
+  .studio-shell .navigation-strip button {
+    flex-direction: row;
+    min-height: 40px;
+  }
+  .studio-shell .navigation-strip button svg {
+    width: 17px;
+    height: 17px;
   }
 }
 /* 手机横屏时，筛选区和方案列表并排，首屏即可选方案。 */

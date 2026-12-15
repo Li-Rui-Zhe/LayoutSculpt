@@ -357,35 +357,6 @@
 }
 
 /* 家庭系列：选型信息先于文件信息，留出真实模型的查看空间。 */
-.library-collection-summary {
-  display: flex;
-  align-items: center;
-  gap: 24px;
-  margin: 0 22px 14px;
-  padding: 14px 18px;
-  border: 1px solid #dedfd3;
-  border-radius: 10px;
-  background: linear-gradient(110deg, #ebe9de, #f6f5ed);
-  color: #5d665a;
-  font-size: 12px;
-}
-.library-collection-summary > div {
-  display: grid;
-  gap: 5px;
-  margin-right: auto;
-}
-.library-collection-summary strong {
-  font-size: 15px;
-  color: #344d3d;
-}
-.library-collection-summary b {
-  font-size: 23px;
-  font-weight: 500;
-  color: #344d3d;
-}
-.library-series-hint {
-  font-size: 11px;
-}
 .library-filters > .library-tabs {
   order: -2;
   flex-basis: 100%;
@@ -515,18 +486,6 @@ dialog.workspace-help.library-import[open] {
 .library-type-tabs {
   padding-bottom: 8px;
 }
-.library-collection-summary {
-  padding: 9px 14px;
-  margin-bottom: 8px;
-}
-.library-collection-summary > div {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.library-collection-summary > div > span {
-  font-size: 11px;
-}
 .library-filters {
   padding-bottom: 10px;
   gap: 7px;
@@ -554,28 +513,11 @@ dialog.workspace-help.library-import[open] {
   padding: 14px;
 }
 @media (max-width: 1100px) {
-  .library-series-hint {
-    display: none;
-  }
   .library-content {
     grid-template-columns: minmax(280px, 1fr) minmax(300px, 1fr);
   }
 }
 @media (max-width: 900px) {
-  .library-collection-summary {
-    margin: 0 12px 12px;
-    gap: 12px;
-    flex-wrap: wrap;
-  }
-  .library-collection-summary > div {
-    flex-basis: 100%;
-  }
-  .library-collection-summary > div > span {
-    display: none;
-  }
-  .library-collection-summary b {
-    font-size: 19px;
-  }
   .library-cards {
     grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
   }

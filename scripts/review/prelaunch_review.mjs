@@ -70,12 +70,12 @@ try {
   await page.getByLabel("任务名称").fill("浏览器验收 · 独立测试数据");
   await page.locator("summary").filter({ hasText: "高级设置" }).click();
   await page
-    .getByRole("checkbox", { name: "先看平面图，确认后再生成 3D", exact: true })
+    .getByRole("radio", { name: "先核对平面图", exact: true })
     .check();
   await expect(
-    page.getByRole("button", { name: "生成 3D 模型" }),
+    page.getByRole("button", { name: "开始识别户型" }),
   ).toBeEnabled({ timeout: 30000 });
-  await page.getByRole("button", { name: "生成 3D 模型" }).click();
+  await page.getByRole("button", { name: "开始识别户型" }).click();
   await expect(
     page.getByRole("heading", { name: "先确认结构，再生成三维" }),
   ).toBeVisible({ timeout: 30000 });

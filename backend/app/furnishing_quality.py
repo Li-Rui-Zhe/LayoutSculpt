@@ -136,13 +136,19 @@ def functional_gaps(layout, plan, requirements=""):
         "living": [({"sofa", "armchair"}, "座椅")],
         "kitchen": [({"counter"}, "厨房操作台")],
         "bathroom": [({"toilet"}, "坐便器"), ({"sink"}, "洗手台")],
-        "dining": [({"table"}, "餐桌")],
-        "study": [({"desk", "table"}, "书桌")],
+        "dining": [({"table"}, "餐桌"), ({"chair", "bench", "armchair"}, "餐椅")],
+        "study": [({"desk", "table"}, "书桌"), ({"chair", "bench", "armchair"}, "书椅")],
     }
+    aliases = {
+        "坐便器": "坐便器|马桶", "洗手台": "洗手台|洗漱台|洗脸盆", "厨房操作台": "厨房操作台|操作台",
+        "餐椅": "餐椅|椅子?|座椅|凳子?", "书椅": "书椅|办公椅|电脑椅|椅子?|座椅|凳子?",
+        "餐桌": "餐桌|餐桌椅|桌椅", "书桌": "书桌|办公桌|书桌椅|桌椅",
+    }
+    clauses = [part.strip() for part in re.split(r"[，,。；;\n]", requirements)]
     gaps = []
     for room in layout.rooms:
         if (
-            room.kind not in rules
+            room.kind not in rules or room.edit_hidden or room.edit_locked
             or Polygon([(p.x, p.y) for p in room.polygon]).area < 2
         ):
             continue
@@ -152,12 +158,15 @@ def functional_gaps(layout, plan, requirements=""):
             room.name.strip(), re.IGNORECASE,
         ):
             continue
+        scope = rf"(?:(?:我|全屋|所有房间)\s*|{re.escape(room.name)}(?:里|内)?\s*)?"
         for kinds, label in rules[room.kind]:
             # 仅识别清晰的否定要求，不从含糊描述推断用户意图。
-            aliases = {"坐便器": "坐便器|马桶", "洗手台": "洗手台|洗漱台|洗脸盆", "厨房操作台": "厨房操作台|操作台"}.get(label, label)
-            clauses = re.split(r"[，。；;\n]", requirements)
-            scope = rf"(?:(?:我|全屋|所有房间)\s*|{re.escape(room.name)}(?:里|内)?\s*)?"
-            if any(re.fullmatch(rf"{scope}(?:不需要|不放|不要|不设|无需)\s*(?:{aliases})[了的吧]?[！!。\s]*", clause.strip()) for clause in clauses):
+            exclude = rf"{scope}(?:不需要|不放|不要|不设|无需)\s*(?:{aliases.get(label, label)})[了的吧]?[！!。\s]*"
+            if any(re.fullmatch(exclude, clause) for clause in clauses):
+                if label in {"餐桌", "书桌"}:
+                    break
+                continue
+            if label == "书椅" and any(re.fullmatch(rf"{scope}(?:只用|只要)?站立办公", clause) for clause in clauses):
                 continue
             if any(item.room_id == room.id and item.kind in kinds and not item.edit_hidden for item in plan.items):
                 continue

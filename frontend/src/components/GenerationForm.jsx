@@ -4,6 +4,8 @@ import {
   UploadCloud,
   ArrowRight,
   Check,
+  ClipboardCheck,
+  Sparkles,
   SlidersHorizontal,
   FolderOpen,
   Box,
@@ -71,6 +73,7 @@ export default function GenerationForm({
   const [styleDescription, setStyleDescription] = useState("");
   const [notes, setNotes] = useState("");
   const [manualReview, setManualReview] = useState(false);
+  const reviewMode = manualReview ? "manual" : "preview";
   const libraryUnavailable = projects.health?.furniture_library?.available === false;
   const furnitureMode = whiteModel || libraryUnavailable ? "basic" : "library";
   const [busy, setBusy] = useState(false);
@@ -287,7 +290,7 @@ export default function GenerationForm({
         style_description: style === "custom" ? styleDescription.trim() : "",
         notes,
         collaboration: "true",
-        review_mode: manualReview ? "manual" : "preview",
+        review_mode: reviewMode,
         recognition_mode: fastOnly ? "fast" : "precise",
         model: models.model,
         reasoning_effort: models.effort,
@@ -823,31 +826,48 @@ export default function GenerationForm({
         )}
         <div className="generation-footer">
           <div className="generation-review-choice">
-            <label>
-              <input
-                type="checkbox"
-                disabled={busy || clearing || !draftLoaded}
-                checked={manualReview}
-                onChange={(e) => setManualReview(e.target.checked)}
-                aria-labelledby="review-before-3d-title"
-                aria-describedby="review-before-3d-help"
-              />
-              <span>
-                <b id="review-before-3d-title">先看平面图，确认后再生成 3D</b>
-                <small id="review-before-3d-help" aria-live="polite">
-                  {manualReview
-                    ? "只在平面转 3D 前确认一次，可调整墙体、门窗和房间。"
-                    : "AI 自动核对墙体、门窗和房间，直接完成建模。"}
-                </small>
-              </span>
-            </label>
+            <div
+              className="review-modes"
+              role="radiogroup"
+              aria-label="建模前的平面图核对方式"
+              aria-describedby="review-before-3d-help"
+            >
+              {[
+                ["preview", Sparkles, "自动生成"],
+                ["manual", ClipboardCheck, "先核对平面图"],
+              ].map(([value, Icon, label]) => (
+                <label key={value}>
+                  <input
+                    type="radio"
+                    name="review-mode"
+                    value={value}
+                    disabled={busy || clearing || !draftLoaded}
+                    checked={reviewMode === value}
+                    onChange={() => setManualReview(value === "manual")}
+                  />
+                  <span>
+                    <Icon size={16} aria-hidden="true" />
+                    {label}
+                  </span>
+                </label>
+              ))}
+            </div>
+            <small id="review-before-3d-help" aria-live="polite">
+              {manualReview ? (
+                <>
+                  可调整墙体、门窗和房间，<span>确认一次后建模。</span>
+                </>
+              ) : (
+                "AI 核对户型后直接建模。"
+              )}
+            </small>
           </div>
           {(blockedReason || busy) && (
             <div className="creation-readiness" role="status">
               {busy ? (importing ? "正在导入，请稍候…" : "正在创建，请稍候…") : blockedReason}
             </div>
           )}
-          <div>
+          <div className="generation-actions">
             <button
               type="button"
               className="secondary-button"
@@ -870,9 +890,11 @@ export default function GenerationForm({
                 ? importing
                   ? "正在导入项目"
                   : "正在创建任务"
-                : whiteModel
-                  ? "生成漫游白模"
-                  : "生成 3D 模型"}
+                : manualReview
+                  ? "开始识别户型"
+                  : whiteModel
+                    ? "生成漫游白模"
+                    : "生成 3D 模型"}
             </button>
           </div>
         </div>

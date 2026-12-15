@@ -814,3 +814,27 @@ def test_detail_doors_only_correct_an_undersized_unlabelled_plan():
     assert refine_estimated_scale(pixels, estimated) is estimated
     pixels.openings[-1] = pixels.openings[0]
     assert refine_estimated_scale(pixels, estimated) is estimated
+
+
+def test_narrow_bedrooms_need_four_matching_leaves_and_allow_thick_wall_faces():
+    source = evidence()
+    source.dimensions = []
+    source.outline_px = [[10, 10], [190, 10], [190, 130], [10, 130]]
+    estimated = alignment_from_evidence(source, (200, 150))
+    pixels = PixelLayoutExtraction.model_validate({
+        "input_check": source.input_check, "title": "狭长卧室", "confidence": 1, "scale_note": "",
+        "warnings": [], "outline": source.outline_px,
+        "rooms": [{"id": str(x), "name": "卧室", "kind": "bedroom",
+                   "polygon": [[x, 10], [x+48, 10], [x+48, 40], [x, 40]]} for x in (20, 80)],
+        "walls": [{"id": "w", "a": [20, 40], "b": [180, 40], "t": 6, "h": 2.7, "ext": False}],
+        "openings": [{"wall_id": "w", "kind": "door", "offset": x-20, "width": 8,
+                      "height": 2.1, "bottom": 0, "leaf_px": {"hinge": [x, 37], "tip": [x, 29]}}
+                     for x in (25, 55, 85, 115)],
+    })
+    updated = refine_estimated_scale(pixels, estimated)
+    assert updated["meters_per_pixel"] * 8 == pytest.approx(.85)
+    pixels.openings[0].leaf_px.tip = [25, 27]
+    assert refine_estimated_scale(pixels, estimated) is estimated
+    pixels.openings[0].leaf_px.tip = [25, 29]
+    pixels.walls[0].t = 3
+    assert refine_estimated_scale(pixels, estimated) is estimated

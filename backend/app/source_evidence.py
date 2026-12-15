@@ -213,8 +213,16 @@ def _door_leaf_pose(opening, wall, leaf, alignment):
     if centerline.length == 0 or width < 8:
         return
     jambs = [centerline.interpolate(offset) for offset in (opening["offset"], opening["offset"] + width)]
-    distances = [jamb.distance(Point(hinge)) for jamb in jambs]
-    if min(distances) > width * 0.3 or not 0.6 * width <= math.dist(hinge, tip) <= 1.4 * width:
+    hinge_point = Point(hinge)
+    distances = [jamb.distance(hinge_point) for jamb in jambs]
+    # 厚墙上的铰链可能画在墙面，沿墙方向仍应对准门框。
+    projected = centerline.project(hinge_point)
+    on_jamb = (
+        min(distances) <= width * .4
+        and centerline.distance(hinge_point) <= wall.t / 2
+        and min(abs(projected - opening["offset"]), abs(projected - opening["offset"] - width)) <= width * .1
+    )
+    if (min(distances) > width * .3 and not on_jamb) or not .6 * width <= math.dist(hinge, tip) <= 1.4 * width:
         return
     at_end = distances[1] < distances[0]
     fixed, opposite = reversed(jambs) if at_end else jambs
@@ -230,23 +238,29 @@ def refine_estimated_scale(output, alignment):
     if alignment["scale_basis"]["method"] != "estimated_long_edge_10m":
         return alignment
     scale = alignment["meters_per_pixel"]
-    small = [
-        room for room in output.rooms if room.kind == "bedroom"
-        and Polygon(room.polygon).area * scale**2 < 4
-    ]
+    bedrooms = [Polygon(room.polygon) for room in output.rooms if room.kind == "bedroom"]
+    small = [room for room in bedrooms if room.area * scale**2 < 8]
     if len(small) < 2:
+        return alignment
+    # 狭长房间即使面积超过 4 平，也可能连两米的床都无法横放。
+    require_leaf_match = sum(room.area * scale**2 < 4 for room in small) < 2
+    if require_leaf_match and all(min(x1 - x0, y1 - y0) * scale >= 2
+                                  for x0, y0, x1, y1 in (room.bounds for room in small)):
         return alignment
     walls = {wall.id: wall for wall in output.walls}
     spans = []
     for opening in output.openings:
-        if opening.leaf_px:
-            pose = _door_leaf_pose(
-                opening.model_dump(), walls.get(opening.wall_id), opening.leaf_px.model_dump(), alignment
-            )
-            if pose:
-                spans.append(pose[2])
+        leaf = opening.leaf_px
+        if not leaf:
+            continue
+        if require_leaf_match and abs(math.dist(leaf.hinge, leaf.tip) / opening.width - 1) > .1:
+            continue
+        pose = _door_leaf_pose(opening.model_dump(), walls.get(opening.wall_id), leaf.model_dump(), alignment)
+        if pose:
+            spans.append(pose[2])
     widths = _width_cluster(spans)
-    if len(widths) < 4 or not 0.34 <= median(widths) * scale < 0.60:
+    limit = .50 if require_leaf_match else .60
+    if len(widths) < 4 or not .34 <= median(widths) * scale < limit:
         return alignment
     basis = {"method": "estimated_door_width", "anchor_count": 0, "door_count": len(widths),
              "assumed_width_m": 0.85, "evidence": "pixel_door_leaves"}

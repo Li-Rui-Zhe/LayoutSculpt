@@ -343,6 +343,20 @@
     flex-basis: 100%;
   }
 }
+@media (500px <= width <= 900px) and (max-height: 520px) {
+  .library-workspace.asset-library-page .library-heading {
+    padding: 6px 10px;
+    gap: 6px;
+  }
+  .library-workspace.asset-library-page .library-heading .library-actions {
+    flex-basis: auto;
+    margin-left: auto;
+  }
+  .library-workspace.asset-library-page .library-heading .library-actions > button {
+    flex-direction: row;
+    padding-inline: 6px;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .library-workspace.asset-library-page .library-card {
     transition: none;

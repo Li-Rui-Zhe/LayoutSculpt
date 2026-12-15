@@ -35,7 +35,7 @@ def walls_at_height(layout, bottom, top):
                 and top <= hole.bottom + hole.height + 1e-6
             ):
                 continue
-            if end > start:
+            if end - start > 1e-9:
                 parts.append(
                     LineString([line.interpolate(start), line.interpolate(end)]).buffer(
                         wall.thickness / 2, cap_style=2

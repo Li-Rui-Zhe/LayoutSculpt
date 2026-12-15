@@ -43,6 +43,70 @@ class FurnitureGate(FakeCodex):
         return await super().generate(**kwargs)
 
 
+def test_preview_overlaps_planning_and_never_rewinds_progress(tmp_path):
+    planning = asyncio.Event()
+    builds = []
+
+    class Planner(FurnitureGate):
+        blocked = False
+
+        async def generate(self, **kwargs):
+            if kwargs["schema"]["title"] == "Furnishing":
+                planning.set()
+            return await super().generate(**kwargs)
+
+    async def builder(settings, workspace, *args, **kwargs):
+        builds.append(workspace.name)
+        if workspace.name == "initial-pending":
+            await asyncio.wait_for(planning.wait(), 5)
+        return await fake_builder(settings, workspace, *args, **kwargs)
+
+    planner = Planner()
+    settings = replace(Settings(), data_dir=tmp_path)
+    with TestClient(create_app(settings, client=planner, model_builder=builder)) as client:
+        job_id = upload(client)
+        try:
+            job = wait_for(client, job_id, lambda j: bool((j.get("result") or {}).get("preview")))
+            assert job["stage"] == "规划家具布置" and job["progress"] >= 58
+        finally:
+            planner.released = True
+        assert wait_job(client, job_id)["status"] == "succeeded"
+        assert builds == ["initial-pending", job_id]
+        assert sum(call["schema"]["title"] == "Furnishing" for call in planner.calls) == 1
+
+
+def test_slow_preview_is_cancelled_before_final_export(tmp_path):
+    cancelled = asyncio.Event()
+
+    async def builder(settings, workspace, *args, **kwargs):
+        if workspace.name == "initial-pending":
+            try:
+                await asyncio.Event().wait()
+            finally:
+                cancelled.set()
+        assert cancelled.is_set()
+        return await fake_builder(settings, workspace, *args, **kwargs)
+
+    settings = replace(Settings(), data_dir=tmp_path)
+    with TestClient(create_app(settings, client=FakeCodex(), model_builder=builder)) as client:
+        job = wait_job(client, upload(client))
+        assert job["status"] == "succeeded" and "preview" not in job["result"]
+
+
+def test_failed_preview_keeps_final_export_and_source_checks(tmp_path):
+    async def builder(settings, workspace, *args, **kwargs):
+        if workspace.name == "initial-pending":
+            raise RuntimeError("preview failed")
+        return await fake_builder(settings, workspace, *args, **kwargs)
+
+    settings = replace(Settings(), data_dir=tmp_path)
+    with TestClient(create_app(settings, client=FakeCodex(), model_builder=builder)) as client:
+        job = wait_job(client, upload(client))
+        assert job["status"] == "succeeded"
+        assert client.get(job["result"]["model_url"]).content.startswith(b"glTF")
+        assert client.get(f"/api/jobs/{job['id']}/preview/model.glb").status_code == 404
+
+
 def test_preview_then_continue_same_job_without_repeating_completed_ai(tmp_path):
     codex = FurnitureGate()
     settings = replace(Settings(), data_dir=tmp_path)

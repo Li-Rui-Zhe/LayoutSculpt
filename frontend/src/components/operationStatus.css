@@ -7,21 +7,6 @@
   font-size: 12px;
   line-height: 1.5;
 }
-.model-capability {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 10px 0;
-  font-size: 13px;
-}
-.model-capability span {
-  flex: 1;
-  min-width: 180px;
-}
-.model-capability[data-ready="false"] {
-  color: #936329;
-}
 .operation-status {
   min-width: 0;
 }

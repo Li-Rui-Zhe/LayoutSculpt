@@ -59,51 +59,6 @@
   font-size: 9px;
   color: #7d8975;
 }
-.diy-hub-nav {
-  flex: none;
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px 20px;
-  padding: 12px 0;
-}
-.diy-hub-nav > div {
-  display: flex;
-  gap: 6px;
-}
-.diy-hub-nav button {
-  padding: 9px 16px;
-  color: #56704a;
-  background: #edf2e7;
-  border: 1px solid #d4dfca;
-  border-radius: 7px;
-  font-size: 12px;
-}
-.diy-hub-nav button[aria-selected="true"] {
-  background: #345f4b;
-  color: white;
-  border-color: #345f4b;
-}
-.diy-hub-nav label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 11px;
-  color: #63735b;
-}
-.diy-hub-nav select {
-  padding: 8px;
-  max-width: min(350px, 65vw);
-  background: white;
-  border: 1px solid #d4dfca;
-  border-radius: 6px;
-}
-.diy-hub-nav p {
-  width: 100%;
-  margin: 0;
-  color: #829075;
-  font-size: 11px;
-}
 .edit-toolbar {
   display: flex;
   align-items: center;
@@ -206,34 +161,6 @@
   font-size: 10px;
   padding: 7px 10px;
   min-height: 30px;
-}
-.edit-intro {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 12px 0;
-  color: #8fa9a4;
-  flex: none;
-}
-.edit-intro p {
-  font-size: 10px;
-  line-height: 1.8;
-  flex: 1;
-}
-.edit-intro label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 9px;
-  white-space: nowrap;
-}
-.edit-intro select {
-  background: #1f3338;
-  border: 1px solid #3a5256;
-  padding: 5px 7px;
-  border-radius: 4px;
-  font-size: 10px;
-  color: #bacdbd;
 }
 .edit-columns {
   display: grid;
@@ -403,11 +330,6 @@
 .edit-section select:focus,
 .edit-save-bar input:focus {
   border-color: #a9c499;
-}
-.edit-selected-name {
-  font-size: 11px;
-  color: #a8c39f;
-  margin-top: 12px;
 }
 .edit-label {
   display: block;
@@ -715,11 +637,6 @@
   width: 190px;
   font-size: 10px;
 }
-.heading-actions .edit-active {
-  border-color: #aac69b;
-  background: #304d3e;
-  color: #d8e8ce;
-}
 @media (max-width: 1250px) {
   .edit-tool-tabs button {
     padding: 8px;
@@ -739,15 +656,6 @@
   }
   .plan-sheet-head small {
     display: none;
-  }
-  .edit-intro {
-    gap: 5px;
-  }
-  .edit-intro p {
-    font-size: 9px;
-  }
-  .edit-intro label {
-    font-size: 8px;
   }
   .edit-save-bar {
     gap: 10px;
@@ -816,16 +724,6 @@
   .edit-save-bar input {
     width: 100%;
   }
-  .edit-intro {
-    align-items: flex-start;
-    flex-wrap: wrap;
-  }
-  .edit-intro label {
-    margin-left: 23px;
-  }
-  .edit-intro p {
-    flex-basis: 80%;
-  }
 }
 @media (max-width: 700px) {
   .edit-toolbar {
@@ -869,12 +767,6 @@
   .edit-number-grid {
     gap: 12px;
   }
-  .edit-intro {
-    padding: 10px 0;
-  }
-  .edit-intro p {
-    font-size: 9px;
-  }
   .edit-save-bar {
     align-items: stretch;
     gap: 12px;
@@ -897,10 +789,6 @@
   }
   .plan-legend > span:last-child {
     display: none;
-  }
-  .heading-actions {
-    flex-wrap: wrap;
-    justify-content: flex-end;
   }
   .edit-section .section-heading h2 {
     font-size: 12px;
@@ -994,12 +882,6 @@
   display: none;
   font-size: 9px;
   color: #9eb6ad;
-}
-.property-group-title {
-  font-size: 11px;
-  color: #c0d2bd;
-  margin: 16px 0 12px;
-  font-weight: 500;
 }
 
 .opening-composer h3 {
@@ -1191,18 +1073,6 @@
 .plan-editor-canvas > svg.is-panning,
 .plan-editor-canvas > svg.is-panning * {
   cursor: grabbing !important;
-}
-.edit-save-bar > label.review-ack {
-  flex-direction: row;
-  align-items: center;
-  max-width: 330px;
-  margin: 12px 0;
-}
-.edit-save-bar .review-ack input[type="checkbox"] {
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  min-width: 18px;
 }
 @media (min-width: 981px) {
   .edit-library fieldset {

@@ -66,32 +66,24 @@ export default function TaskRail({
   useEffect(() => {
     if (open) closeButton.current?.focus({ preventScroll: true });
   }, [open]);
-  const matchingType = projects.jobs.filter(
-    (job) =>
-      (groupId === "all" || job.projectId === groupId) &&
-      (mode === "all" || taskMode(job) === mode),
-  );
-  const currentJobs = matchingType.filter((job) => !job.archived);
-  const counts = {
-    all: currentJobs.length,
-    active: currentJobs.filter((job) => !terminal(job.status)).length,
-    done: currentJobs.filter((job) => job.status === "succeeded").length,
-    failed: currentJobs.filter((job) => job.status === "failed").length,
-    archived: matchingType.length - currentJobs.length,
+  const search = query.trim().toLowerCase();
+  const filtered =
+    !!search || mode !== "all" || groupId !== "all" || filter !== "all";
+  const matchingJobs = projects.jobs.filter((job) => {
+    if (groupId !== "all" && job.projectId !== groupId) return false;
+    if (mode !== "all" && taskMode(job) !== mode) return false;
+    if (!search) return true;
+    const text = [job.name, job.result?.title, job.id, modeLabels[taskMode(job)]];
+    return text.join(" ").toLowerCase().includes(search);
+  });
+  const currentJobs = matchingJobs.filter((job) => !job.archived);
+  const jobs = {
+    all: currentJobs,
+    active: currentJobs.filter((job) => !terminal(job.status)),
+    done: currentJobs.filter((job) => job.status === "succeeded"),
+    failed: currentJobs.filter((job) => job.status === "failed"),
+    archived: matchingJobs.filter((job) => job.archived),
   };
-  const jobs = matchingType.filter(
-    (j) =>
-      (filter === "archived" ? j.archived : !j.archived) &&
-      (filter === "all" ||
-        filter === "archived" ||
-        (filter === "failed" && j.status === "failed") ||
-        (filter === "active"
-          ? !terminal(j.status)
-          : filter === "done" && j.status === "succeeded")) &&
-      `${j.name} ${j.result?.title || ""} ${j.id} ${modeLabels[taskMode(j)]}`
-        .toLowerCase()
-        .includes(query.trim().toLowerCase()),
-  );
   return (
     <aside
       className={`task-rail ${open ? "open" : ""}`}
@@ -144,6 +136,7 @@ export default function TaskRail({
         <label className="task-search">
           <Search size={14} />
           <input
+            type="search"
             aria-label="搜索任务"
             placeholder={
               projects.hasMoreHistory
@@ -169,7 +162,7 @@ export default function TaskRail({
               onClick={() => setFilter(id)}
             >
               {label}
-              <span>{counts[id]}</span>
+              <span>{jobs[id].length}</span>
             </button>
           ))}
         </div>
@@ -215,7 +208,7 @@ export default function TaskRail({
             当前显示最近任务及关联父版本。筛选、统计与比较仅针对已加载记录，可继续加载历史。
           </p>
         )}
-        {jobs.map((job) => (
+        {jobs[filter].map((job) => (
           <div key={job.id} className="project-version-row">
             <button
               className={`task-card ${!creating && projects.selectedId === job.id ? "selected" : ""}`}
@@ -348,20 +341,30 @@ export default function TaskRail({
             {projects.historyLoading ? "正在加载…" : "加载更多历史任务"}
           </button>
         )}
-        {!jobs.length && (
+        {!jobs[filter].length && (
           <div className="rail-empty">
             <FolderOpen size={27} />
-            <p>
+            <p role="status">
               {projects.loading
                 ? "正在读取任务…"
-                : query
-                  ? "没有找到匹配任务"
-                  : mode !== "all"
-                    ? `没有符合条件的「${modeLabels[mode]}」任务`
-                    : filter === "active"
-                      ? "暂无进行中的任务"
-                      : "这里将保存你的设计任务"}
+                : filtered
+                  ? "当前筛选条件下没有方案"
+                  : "这里将保存你的设计任务"}
             </p>
+            {filtered && !projects.loading && (
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => {
+                  setQuery("");
+                  setMode("all");
+                  setFilter("all");
+                  setGroupId("all");
+                }}
+              >
+                清除筛选
+              </button>
+            )}
           </div>
         )}
       </div>

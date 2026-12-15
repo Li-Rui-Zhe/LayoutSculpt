@@ -26,6 +26,7 @@
 .room-tour-overlay {
   position: absolute;
   inset: 0;
+  container: room-tour / size;
   z-index: 15;
   pointer-events: none;
   color: #fff;
@@ -46,7 +47,13 @@
   gap: 16px;
   padding: 20px;
 }
+.tour-heading > div:nth-child(2) {
+  min-width: 0;
+}
 .tour-heading h3 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   margin: 4px 0 0;
   font-size: 22px;
   color: #fff;
@@ -75,14 +82,6 @@
   background: #edf3e9;
   color: #244333;
   font-weight: 650;
-}
-@media (max-width: 650px) {
-  .tour-heading > div:nth-child(2) small {
-    display: none;
-  }
-  .tour-heading {
-    flex-wrap: wrap;
-  }
 }
 .tour-bottom {
   position: absolute;
@@ -199,10 +198,11 @@
 }
 .tour-map-panel {
   position: absolute;
-  top: 128px;
+  top: 92px;
+  z-index: 1;
   right: 20px;
   width: 260px;
-  max-height: calc(100% - 180px);
+  max-height: calc(100% - 104px);
   overflow: auto;
   background: #f8faf7f5;
   backdrop-filter: blur(18px);
@@ -213,6 +213,9 @@
   box-shadow: 0 12px 45px #0003;
 }
 .tour-map-panel header {
+  position: sticky;
+  top: 0;
+  background: #f8faf7;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -344,42 +347,6 @@
   outline: 3px solid #b0d5a2;
   outline-offset: 3px;
 }
-@media (max-width: 650px) {
-  .tour-heading {
-    padding: 12px;
-    gap: 9px;
-  }
-  .tour-heading h3 {
-    font-size: 17px;
-  }
-  .tour-heading small {
-    font-size: 9px;
-  }
-  .tour-back,
-  .tour-map-toggle,
-  .tour-image {
-    padding: 9px;
-    font-size: 11px;
-  }
-  .tour-map-panel {
-    right: 12px;
-    top: 160px;
-    width: 235px;
-  }
-  .tour-bottom {
-    bottom: 14px;
-  }
-  .tour-movement-pad {
-    left: 12px;
-    bottom: 14px;
-    width: 142px;
-  }
-  .tour-movement-pad + .tour-bottom {
-    left: 164px;
-    right: 10px;
-    font-size: 11px;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
   .tour-frame-fade {
     animation: none;
@@ -443,21 +410,115 @@
   background: #e7efdf;
   color: #264337;
 }
-@media (max-width: 650px) {
-  .tour-recommended {
-    margin: 0 12px;
-    max-width: calc(100% - 24px);
+
+@container room-tour (max-width: 800px) or (max-height: 360px) {
+  .tour-heading {
+    padding: 6px 8px;
+    gap: 6px;
   }
+  .tour-heading h3 {
+    margin: 0;
+    font-size: 15px;
+  }
+  .tour-heading small,
   .tour-recommended span {
     display: none;
   }
+  .room-tour-overlay :is(.tour-back, .tour-map-toggle, .tour-image) {
+    flex: none;
+    min-height: 34px;
+    padding: 6px 8px;
+    font-size: 12px;
+    gap: 4px;
+  }
+  .tour-map-panel {
+    right: 8px;
+    top: 52px;
+    max-height: calc(100% - 60px);
+  }
+  .tour-bottom {
+    bottom: 8px;
+  }
+  .tour-movement-pad {
+    left: 8px;
+    bottom: 8px;
+    width: 132px;
+  }
+  .tour-movement-pad + .tour-bottom {
+    left: 146px;
+    right: 8px;
+    font-size: 11px;
+  }
+  .tour-recommended {
+    margin: 0 8px;
+    max-width: calc(100% - 16px);
+    padding: 3px;
+  }
+  .room-tour-overlay .tour-lighting button,
+  .room-tour-overlay .tour-recommended button {
+    font-size: 12px;
+    padding: 6px 8px;
+    white-space: nowrap;
+  }
 }
-@media (max-width: 650px) {
+@container room-tour (width < 500px) {
+  .tour-heading {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
   .tour-lighting {
-    order: 4;
+    grid-area: 2 / 1 / 3 / 3;
     margin-left: 0;
   }
-  .tour-map-toggle {
-    margin-left: auto;
+  .tour-map-panel {
+    top: 94px;
+    width: calc(100% - 16px);
+    max-height: calc(100% - 102px);
+  }
+  .tour-map-panel ~ .tour-movement-pad {
+    visibility: hidden;
+  }
+}
+@container room-tour (max-height: 340px) {
+  .tour-pad-label {
+    display: none;
+  }
+  .tour-move-button {
+    min-height: 38px;
+  }
+  .tour-map-panel {
+    inset: 6px 6px 6px auto;
+    width: min(380px, 100% - 12px);
+    max-height: none;
+    display: grid;
+    grid-template-columns: 2fr 3fr;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 6px;
+    padding: 8px;
+  }
+  .tour-map-panel header {
+    grid-column: 1 / -1;
+  }
+  .tour-map-panel svg[role="img"] {
+    height: 100%;
+    margin: 0;
+  }
+  .tour-room-list {
+    overflow: auto;
+    align-content: start;
+  }
+  .tour-map-panel p {
+    display: none;
+  }
+}
+@container room-tour (max-height: 340px) or (width < 500px) {
+  .tour-map-panel ~ .tour-bottom {
+    visibility: hidden;
+  }
+}
+@container room-tour (height < 225px) and (width < 500px) {
+  .tour-recommended {
+    margin-left: 148px;
+    max-width: calc(100% - 156px);
   }
 }

@@ -15,8 +15,8 @@ const checks = [],
 async function start(page, manual) {
   await page.goto(base + "/#new-model");
   await expect(page.locator('[name="recognition-mode"], #furniture-mode, .review-option')).toHaveCount(0);
-  const choice = page.getByRole("checkbox", {
-    name: "先看平面图，确认后再生成 3D",
+  const choice = page.getByRole("radio", {
+    name: "先核对平面图",
     exact: true,
   });
   await expect(choice).not.toBeChecked();
@@ -25,7 +25,10 @@ async function start(page, manual) {
   const submitted = page.waitForResponse(
     (r) => r.url().endsWith("/api/jobs") && r.request().method() === "POST",
   );
-  await page.getByRole("button", { name: "生成 3D 模型", exact: true }).click();
+  await page.getByRole("button", {
+    name: manual ? "开始识别户型" : "生成 3D 模型",
+    exact: true,
+  }).click();
   return (await submitted).json();
 }
 
@@ -82,7 +85,7 @@ try {
   await overlay.scrollIntoViewIfNeeded();
   await page.screenshot({ path: output + "/overlay-desktop.png" });
   checks.push(
-    "精细识别分步执行，勾选审核后，AI 先处理分歧，再一次展示原图叠加与估算位置",
+    "精细识别分步执行，选择核对后，AI 先处理分歧，再一次展示原图叠加与估算位置",
   );
   checks.push("统一像素映射、透明度调节、房间名称及对照提示正确显示");
   await page.setViewportSize({ width: 390, height: 844 });
@@ -161,7 +164,7 @@ try {
   checks.push("自动交付后可随时切换原图与成品结构叠加");
   expect(automaticConfirmations).toBe(0);
   await automatic.close();
-  checks.push("同一处门窗分歧，勾选后只确认一次，默认零次确认交付真实模型");
+  checks.push("同一处门窗分歧，手动核对只确认一次，默认零次确认交付真实模型");
   const old = await browser.newPage({
     viewport: { width: 1440, height: 1000 },
   });

@@ -563,6 +563,19 @@
     padding: 14px;
   }
 }
+@media (max-height: 600px) {
+  .roam-panorama,
+  .roam-placeholder {
+    min-height: 160px;
+    height: calc(100dvh - 170px);
+  }
+}
+@media (max-height: 600px) and (max-width: 900px) {
+  .roam-panorama,
+  .roam-placeholder {
+    height: calc(100dvh - 210px - var(--bottom-nav-height, 0px));
+  }
+}
 
 .roam-quick-room {
   display: none;

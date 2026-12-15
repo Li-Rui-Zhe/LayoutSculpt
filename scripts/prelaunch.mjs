@@ -1,4 +1,6 @@
 import { existsSync } from "node:fs";
+import { mkdir, realpath, rm, writeFile } from "node:fs/promises";
+import { once } from "node:events";
 import { createServer } from "node:net";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
@@ -18,11 +20,20 @@ await new Promise((resolve, reject) => {
 const port = socket.address().port;
 await new Promise((resolve) => socket.close(resolve));
 const base = `http://127.0.0.1:${port}`;
-const testData = path.join(root, "data", "prelaunch-tests", randomUUID());
+const testRoot = path.join(await realpath(root), "data", "prelaunch-tests");
+const testData = path.join(testRoot, randomUUID());
+async function checkTestRoot() {
+  if ((await realpath(testRoot)) !== testRoot)
+    throw new Error("验收目录含有重定向，请检查 data/prelaunch-tests 路径。");
+}
 const recognitionCheckpoint = process.argv.includes("--recognition-checkpoint");
 const sourceEvidence = process.argv.includes("--source-evidence");
+const python = findPython(root);
+await mkdir(testRoot, { recursive: true });
+await checkTestRoot();
+await mkdir(testData);
 const child = spawn(
-  findPython(root),
+  python,
   [
     "-m",
     "uvicorn",
@@ -48,11 +59,14 @@ const child = spawn(
     },
   },
 );
+const closed = new Promise((resolve) => child.once("close", resolve));
 let serverLog = "";
+let passed = false;
 child.stderr.on("data", (data) => {
   serverLog = (serverLog + data).slice(-8000);
 });
 try {
+  await once(child, "spawn");
   let ready = false;
   for (let attempt = 0; attempt < 100; attempt++) {
     if (child.exitCode !== null)
@@ -70,6 +84,8 @@ try {
   process.env.REVIEW_URL = base;
   if (process.argv.includes("--hover")) {
     await import("./review/verify_hover_contrast.mjs");
+  } else if (process.argv.includes("--diy")) {
+    await import("./review/verify_diy_studio.mjs");
   } else if (process.argv.includes("--gaussian")) {
     await import("./review/verify_gaussian_studio.mjs");
   } else if (sourceEvidence) {
@@ -82,8 +98,17 @@ try {
       await import("./review/prelaunch_review.mjs");
       await import("./review/resilience_review.mjs");
     }
-    await import("./review/progressive_review.mjs");
+    const gate = path.join(testData, "wait-for-preview");
+    await writeFile(gate, "");
+    try {
+      const { reviewProgressive } =
+        await import("./review/progressive_review.mjs");
+      await reviewProgressive(() => rm(gate, { force: true }));
+    } finally {
+      await rm(gate, { force: true });
+    }
   }
+  passed = true;
 } finally {
   if (process.platform === "win32") {
     try {
@@ -94,5 +119,12 @@ try {
     } catch {}
   } else {
     child.kill("SIGTERM");
+  }
+  await closed;
+  if (passed && !process.argv.includes("--keep-data")) {
+    await checkTestRoot();
+    await rm(testData, { recursive: true, force: true, maxRetries: 3 });
+  } else {
+    console.log("已保留本次验收数据", testData);
   }
 }
