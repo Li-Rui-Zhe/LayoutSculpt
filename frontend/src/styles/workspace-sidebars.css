@@ -288,3 +288,21 @@
     box-shadow: 0 8px 28px #20342d30;
   }
 }
+@media (max-height: 520px) and (max-width: 900px) {
+  .diy-workspace-layout:not([hidden]) {
+    gap: 6px;
+  }
+  .library-workspace.asset-library-page .asset-filter-sidebar .library-type-tabs button,
+  .diy-mode-sidebar nav button {
+    min-height: 36px;
+  }
+  .diy-page .diy-workbench > .diy-preview-wrap {
+    height: clamp(230px, 60dvh, 310px);
+  }
+}
+@media (max-height: 520px) and (500px <= width <= 900px) {
+  .library-workspace.asset-library-page .asset-filter-sidebar .library-type-tabs button,
+  .diy-mode-sidebar nav button {
+    flex-direction: row;
+  }
+}

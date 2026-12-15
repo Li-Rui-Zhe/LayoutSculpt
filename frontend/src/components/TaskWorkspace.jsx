@@ -1,11 +1,7 @@
-import RoomIcon from "./RoomIcon.jsx";
-import { ComparisonButton, ReferencePlan } from "./InlineComparison.jsx";
+import { ReferencePlan } from "./InlineComparison.jsx";
 import ImageCompare from "./ImageCompare.jsx";
 import OperationStatus from "./OperationStatus.jsx";
-import TaskProgress from "./TaskProgress.jsx";
 import InitialPreviewStatus from "./InitialPreviewStatus.jsx";
-import EnvironmentPicker from "./EnvironmentPicker.jsx";
-import CutawayHint from "./CutawayHint.jsx";
 import ProgressBoundary from "./ProgressBoundary.jsx";
 import { lazy, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -15,23 +11,7 @@ import {
   ListChecks,
   FolderDown,
   Download,
-  Sparkles,
-  Focus,
-  PanelsTopLeft,
-  Footprints,
-  Bookmark,
-  History,
-  Undo2,
-  Redo2,
-  Plus,
-  Minus,
-  Maximize,
-  Check,
-  ArrowUpRight,
-  RotateCcw,
-  Square,
   SlidersHorizontal,
-  Upload,
   ArrowRight,
   PencilRuler,
   TriangleAlert,
@@ -43,21 +23,29 @@ import ShareExport from "./ShareExport.jsx";
 import Viewport from "./Viewport.jsx";
 import RoomTourOverlay from "./RoomTourOverlay.jsx";
 import Modal from "./Modal.jsx";
-import { MaterialDock } from "./Materials.jsx";
-import { useStudio, initialStudio } from "../hooks/useStudio.js";
-import { effortLabel } from "../hooks/useModels.js";
+import { useStudio } from "../hooks/useStudio.js";
 import { showcase } from "../catalog.js";
 import { terminal } from "../api.js";
 import { projectParent } from "../projects.js";
 import { StatusBadge } from "./TaskRail.jsx";
 import WorkspaceSidebar from "./WorkspaceSidebar.jsx";
-const ManualEditor = lazy(() => import("../editor/ManualEditor.jsx"));
 import StructureReview from "./StructureReview.jsx";
 import SourceOverlay from "./SourceOverlay.jsx";
 import RetryDialog from "./RetryDialog.jsx";
-import { generationError } from "../hooks/modelSelection.js";
 import { useUrlContext } from "../hooks/urlContext.js";
 import { materialSelection } from "../materials/assignments.js";
+import { Activity } from "./TaskActivity.jsx";
+import { CanvasActions } from "./CanvasActions.jsx";
+import { RoomViewTools } from "./RoomViewTools.jsx";
+import {
+  RoomPanel,
+  OverviewPanel,
+  AppearancePanel,
+  TaskPanel,
+  TaskRecovery,
+} from "./WorkspacePanels.jsx";
+
+const ManualEditor = lazy(() => import("../editor/ManualEditor.jsx"));
 
 const defaultSettings = {
   shadows: true,
@@ -65,148 +53,7 @@ const defaultSettings = {
   grid: false,
   cutaway: true,
 };
-export function IconButton({
-  label,
-  icon: Icon,
-  onClick,
-  disabled = false,
-  active = false,
-}) {
-  return (
-    <button
-      type="button"
-      className={`icon-button ${active ? "active" : ""}`}
-      title={label}
-      aria-label={label}
-      onClick={onClick}
-      disabled={disabled}
-    >
-      <Icon size={17} aria-hidden="true" />
-    </button>
-  );
-}
-function stagesFor(job) {
-  if (job?.restructure_of)
-    return [
-      ["读取原图与现有结构", 5],
-      ["复核墙体与门窗", 40],
-      ["规划家具布置", 58],
-      ["构建三维模型", 82],
-      ["成果交付", 100],
-    ];
-  if (job?.refine_of)
-    return [
-      ["保留原户型结构", 5],
-      ["重新规划家具", 58],
-      ["构建三维模型", 82],
-      ["成果交付", 100],
-    ];
-  if (job?.edited_of)
-    return [
-      ["读取人工设计", 5],
-      ["生成三维版本", 82],
-      ["成果交付", 100],
-    ];
-  return job?.rebuild_of
-    ? [
-        ["复用户型布局", 5],
-        ["更新三维效果", 82],
-        ["成果交付", 100],
-      ]
-    : [
-        ["识别户型结构", 12],
-        ...(job?.options.collaboration !== false ? [["复核空间关系", 40]] : []),
-        ["规划家具布置", 58],
-        ["构建三维模型", 82],
-        ["成果交付", 100],
-      ];
-}
-function Pipeline({ job }) {
-  const steps = stagesFor(job);
-  return (
-    <ol className="task-pipeline">
-      {steps.map(([name, threshold], index) => {
-        const reviewIncomplete =
-          threshold === 40 &&
-          ["timed_out", "incomplete"].includes(job?.result?.ai_review?.status);
-        const done =
-          job?.status === "succeeded" ||
-          job?.progress >= (steps[index + 1]?.[1] ?? 100);
-        const active = !done && job?.progress >= threshold;
-        return (
-          <li
-            key={name}
-            className={
-              reviewIncomplete
-                ? "review-incomplete"
-                : done
-                  ? "done"
-                  : active
-                    ? "current"
-                    : ""
-            }
-          >
-            <span className="pipeline-step-marker">
-              {reviewIncomplete ? (
-                <TriangleAlert size={13} />
-              ) : done ? (
-                <Check size={13} />
-              ) : (
-                String(index + 1).padStart(2, "0")
-              )}
-            </span>
-            <b>
-              {reviewIncomplete
-                ? "AI 复核未完成"
-                : threshold === 40 &&
-                    job?.result?.ai_review?.status === "estimated"
-                  ? "AI 已定稿，部分结构为估算"
-                  : name}
-            </b>
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
-function Activity({ job, events }) {
-  return (
-    <section className="activity-page">
-      <div className="section-heading">
-        <h2>生成记录</h2>
-        <StatusBadge status={job.status} />
-      </div>
-      <TaskProgress job={job} />
-      <Pipeline job={job} />
-      <div className="activity-intro">
-        <p>任务 #{job.id.slice(0, 8).toUpperCase()}</p>
-      </div>
-      <div className="activity-list" aria-live="polite">
-        {events.length ? (
-          events.map((event) => (
-            <div key={event.id}>
-              <span className="activity-dot" />
-              <time>
-                {new Date(event.created_at).toLocaleTimeString("zh-CN")}
-              </time>
-              <div>
-                {event.agent && <b>{event.agent}</b>}
-                <p>{generationError(event.message)}</p>
-              </div>
-            </div>
-          ))
-        ) : (
-          <div className="muted">正在同步本任务的生成记录…</div>
-        )}
-      </div>
-      {job.error && (
-        <div className="form-error" role="alert">
-          {generationError(job.error)}
-        </div>
-      )}
-    </section>
-  );
-}
+
 // 外观、撤销和导出按任务隔离，渲染器由应用复用。
 export default function TaskWorkspace({
   job,
@@ -238,8 +85,8 @@ export default function TaskWorkspace({
 }) {
   const id = job?.id || "sample";
   const parentId = job && projectParent(job);
-  const { state, update, undo, redo, canUndo, canRedo, storageError } =
-    useStudio(id);
+  const studio = useStudio(id);
+  const { state, update, undo, redo, storageError } = studio;
   const [rooms, setRooms] = useState([]);
   const [roomView, setRoomView] = useUrlContext("room", "", active);
   const [roomIsolated, setRoomIsolated] = useState(false);
@@ -289,31 +136,23 @@ export default function TaskWorkspace({
       sessionStorage.setItem(`workspace-tab:${id}`, tab);
     } catch {}
   }, [id, tab]);
+  const editRequest =
+    job?.status === "succeeded"
+      ? placementRequest || boundaryRequest || diyMode
+      : reviewing && (boundaryRequest || (active && reviewEditorRequest));
   useEffect(() => {
-    if (diyMode && job?.status === "succeeded") setTab("edit");
-  }, [diyMode, job?.status]);
-  useEffect(() => {
-    if (placementRequest && job?.status === "succeeded") setTab("edit");
-  }, [placementRequest, job?.status]);
-  useEffect(() => {
-    if (
-      boundaryRequest &&
-      ["succeeded", "awaiting_review"].includes(job?.status)
-    )
-      setTab("edit");
-  }, [boundaryRequest, job?.status]);
-  useEffect(() => {
-    if (active && reviewing && reviewEditorRequest) setTab("edit");
-  }, [reviewEditorRequest, reviewing]);
+    if (editRequest) setTab("edit");
+  }, [editRequest, setTab]);
   const editingRoamLayout = !!onReturnFromLayout;
   useEffect(() => {
     if (editingRoamLayout) setTab("edit");
   }, [editingRoamLayout, setTab]);
   const [selectedPanel, setPanel] = useState(hasModel ? "rooms" : "task");
   // 房间和外观依赖三维视口，查看图纸、记录和成果时保留预览页的选择。
-  const panel = tab !== "design" && ["rooms", "design"].includes(selectedPanel)
-    ? "task"
-    : selectedPanel;
+  const panel =
+    tab !== "design" && ["rooms", "design"].includes(selectedPanel)
+      ? "task"
+      : selectedPanel;
   useEffect(() => {
     if (!materialRequest || lastMaterialRequest.current === materialRequest.id)
       return;
@@ -355,7 +194,11 @@ export default function TaskWorkspace({
   useEffect(() => {
     if (!inspectorOpen || !active || tour) return;
     const close = (event) => {
-      if (event.key === "Escape" && !event.defaultPrevented && !document.querySelector("dialog[open]")) {
+      if (
+        event.key === "Escape" &&
+        !event.defaultPrevented &&
+        !document.querySelector("dialog[open]")
+      ) {
         setInspectorOpen(false);
         host.current?.querySelector(".workspace-tools button")?.focus();
       }
@@ -558,7 +401,14 @@ export default function TaskWorkspace({
     <header className="task-heading">
       <div className="project-title">
         <h1 title={job?.name || title}>{title}</h1>
-        <StatusBadge status={job?.status} />
+        {imported ? (
+          <span className="status-badge">
+            <Box size={11} aria-hidden="true" />
+            本地导入
+          </span>
+        ) : (
+          <StatusBadge status={job?.status} />
+        )}
       </div>
       {job?.status === "succeeded" && (
         <div className="project-actions">
@@ -572,15 +422,17 @@ export default function TaskWorkspace({
               <PencilRuler size={16} />
               <span>编辑布局</span>
             </button>
-          ) : !editingRoamLayout && (
-            <button
-              className="secondary-button export-button"
-              aria-label="导出成果"
-              onClick={() => setTab("assets")}
-            >
-              <Download size={15} />
-              <span>导出成果</span>
-            </button>
+          ) : (
+            !editingRoamLayout && (
+              <button
+                className="secondary-button export-button"
+                aria-label="导出成果"
+                onClick={() => setTab("assets")}
+              >
+                <Download size={15} />
+                <span>导出成果</span>
+              </button>
+            )
           )}
         </div>
       )}
@@ -711,21 +563,29 @@ export default function TaskWorkspace({
             <div className="workspace-tools" hidden={!!tour}>
               <button
                 aria-label="方案面板"
-                title={tab === "design" ? "房间、概览、外观与任务" : "概览与任务"}
+                title={
+                  tab === "design" ? "房间、概览、外观与任务" : "概览与任务"
+                }
                 aria-expanded={inspectorVisible}
                 aria-controls={`inspector-${id}`}
                 className={inspectorVisible ? "active" : ""}
                 onClick={() => setInspectorOpen(!inspectorOpen)}
               >
                 <SlidersHorizontal size={15} />
-                <span className="tool-label"><span>方案</span>面板</span>
+                <span className="tool-label">
+                  <span>方案</span>面板
+                </span>
               </button>
             </div>
           </nav>
           <div
             className={`work-surface ${tab === "design" ? "canvas-surface" : ""} ${tour ? "tour-active" : ""}`}
           >
-            <div className="design-panel" data-compare={comparePlan && !!job?.source_url && !tour} hidden={tab !== "design"}>
+            <div
+              className="design-panel"
+              data-compare={comparePlan && !!job?.source_url && !tour}
+              hidden={tab !== "design"}
+            >
               <OperationStatus
                 active={
                   hasModel || initialModel ? loading : !terminal(job?.status)
@@ -785,7 +645,9 @@ export default function TaskWorkspace({
                     }}
                     onZoom={setZoom}
                     showThumbnails={
-                      inspectorVisible && panel === "design" && !captureRequested
+                      inspectorVisible &&
+                      panel === "design" &&
+                      !captureRequested
                     }
                     onThumbnails={setThumbs}
                     onRooms={setRooms}
@@ -817,185 +679,38 @@ export default function TaskWorkspace({
                           : "示例模型"}
                     </small>
                   </div>
-                  <div className="canvas-actionbar">
-                    <div className="canvas-controls">
-                      <div>
-                        <button
-                          aria-pressed={view === "perspective"}
-                          className={view === "perspective" ? "active" : ""}
-                          onClick={() => reset()}
-                        >
-                          <Box size={14} />
-                          三维
-                        </button>
-                        <button
-                          aria-pressed={view === "top"}
-                          className={view === "top" ? "active" : ""}
-                          onClick={() => reset(true)}
-                        >
-                          <PanelsTopLeft size={15} aria-hidden="true" />
-                          俯视
-                        </button>
-                      </div>
-                      <IconButton
-                        label="居中并适配户型"
-                        icon={Focus}
-                        onClick={() => reset(view === "top")}
-                      />
-                      <span />
-                      <IconButton
-                        label="缩小"
-                        icon={Minus}
-                        onClick={() => viewer.current?.zoom(1 / 1.12)}
-                      />
-                      <span className="zoom-value">{zoom}%</span>
-                      <IconButton
-                        label="放大"
-                        icon={Plus}
-                        onClick={() => viewer.current?.zoom(1.12)}
-                      />
-                    </div>
-                    <div
-                      className="wall-display-options"
-                      role="group"
-                      aria-label="墙体显示方式"
-                    >
-                      <div className="wall-display-switch">
-                        {[
-                          [true, "剖切展示", "剖切展示", "查看室内布局与家具"],
-                          [false, "完整墙体", "完整墙体", "查看完整墙高与门窗"],
-                        ].map(([cutaway, label, accessibleLabel, title]) => (
-                          <button
-                            key={label}
-                            type="button"
-                            aria-label={accessibleLabel}
-                            aria-pressed={settings.cutaway === cutaway}
-                            title={title}
-                            className={
-                              settings.cutaway === cutaway ? "active" : ""
-                            }
-                            disabled={loading || !!modelError}
-                            onClick={() => {
-                              if (settings.cutaway !== cutaway)
-                                update({ settings: { ...settings, cutaway } });
-                            }}
-                          >
-                            {label}
-                          </button>
-                        ))}
-                      </div>
-                      {settings.cutaway && <CutawayHint />}
-                    </div>
-                    {job?.source_url && (
-                      <ComparisonButton label="原图与三维对照" active={comparePlan}
-                        onClick={() => setComparePlan(!comparePlan)} />
-                    )}
-                    <div className="canvas-toolbar">
-                      <EnvironmentPicker
-                        value={state.preset}
-                        onChange={(preset) => update({ preset })}
-                      />
-                      <span />
-                      <IconButton
-                        label="撤销"
-                        icon={Undo2}
-                        onClick={undo}
-                        disabled={!canUndo}
-                      />
-                      <IconButton
-                        label="重做"
-                        icon={Redo2}
-                        onClick={redo}
-                        disabled={!canRedo}
-                      />
-                      <span />
-                      <IconButton
-                        label="导出当前效果图"
-                        icon={Download}
-                        onClick={() => setCaptureRequested(true)}
-                        disabled={loading || !!modelError}
-                      />
-                      <button
-                        type="button"
-                        className="icon-button interior-capture-entry"
-                        title="用当前视角作为效果图底图"
-                        aria-label="用当前视角生成效果图"
-                        onClick={selectInteriorView}
-                        disabled={loading || !!modelError}
-                      >
-                        <Sparkles size={16} aria-hidden="true" />
-                        <span>取景<span className="capture-detail">出图</span></span>
-                      </button>
-                      <IconButton
-                        label="全屏工作区"
-                        icon={Maximize}
-                        onClick={() => {
-                          const action = document.fullscreenElement
-                            ? document.exitFullscreen()
-                            : host.current.requestFullscreen();
-                          action.catch(() => setNotice("当前浏览器不支持全屏"));
-                        }}
-                      />
-                    </div>
-                  </div>
-                  {comparePlan && job?.source_url && !tour && <ReferencePlan key={job.source_url} src={job.source_url} />}
-                  <div className="room-view-tools">
-                    <button
-                      className="tour-entry"
-                      title="进入房间，从室内视角自由走动"
-                      disabled={loading || !!modelError || !rooms.length}
-                      onClick={() => {
-                        if (viewer.current?.startTour(roomView)) {
-                          setRoomIsolated(false);
-                        } else
-                          setNotice(
-                            "这个模型暂未找到合适的室内落脚位置。请确认有房间边界，并为家具之间留出空间；仍可使用鸟瞰查看。",
-                          );
-                      }}
-                    >
-                      <Footprints size={16} aria-hidden="true" />
-                      室内行走
-                    </button>
-
-                    <button
-                      disabled={loading || !!modelError}
-                      title="记住当前视角，稍后可一键恢复"
-                      onClick={() => {
-                        const value = viewer.current?.cameraState();
-                        if (!value) {
-                          setNotice(
-                            "三维场景尚未就绪，请加载完成后再保存镜头。",
-                          );
-                          return;
-                        }
-                        setSavedCamera(value);
-                        try {
-                          localStorage.setItem(
-                            `camera:${id}`,
-                            JSON.stringify(value),
-                          );
-                          setNotice(
-                            "镜头已保存，可点击“恢复镜头”返回当前视角。",
-                          );
-                        } catch {
-                          setNotice(
-                            "镜头已保留在当前页面；浏览器存储不可用，关闭页面后不会保留。",
-                          );
-                        }
-                      }}
-                    >
-                      <Bookmark size={15} aria-hidden="true" />
-                      保存镜头
-                    </button>
-                    <button
-                      hidden={!savedCamera}
-                      disabled={loading}
-                      onClick={() => viewer.current?.restoreCamera(savedCamera)}
-                    >
-                      <History size={15} aria-hidden="true" />
-                      恢复镜头
-                    </button>
-                  </div>
+                  <CanvasActions
+                    job={job}
+                    comparePlan={comparePlan}
+                    setComparePlan={setComparePlan}
+                    loading={loading}
+                    modelError={modelError}
+                    zoom={zoom}
+                    view={view}
+                    setNotice={setNotice}
+                    setCaptureRequested={setCaptureRequested}
+                    viewer={viewer}
+                    host={host}
+                    settings={settings}
+                    reset={reset}
+                    selectInteriorView={selectInteriorView}
+                    studio={studio}
+                  />
+                  {comparePlan && job?.source_url && !tour && (
+                    <ReferencePlan key={job.source_url} src={job.source_url} />
+                  )}
+                  <RoomViewTools
+                    id={id}
+                    rooms={rooms}
+                    roomView={roomView}
+                    setRoomIsolated={setRoomIsolated}
+                    savedCamera={savedCamera}
+                    setSavedCamera={setSavedCamera}
+                    loading={loading}
+                    modelError={modelError}
+                    setNotice={setNotice}
+                    viewer={viewer}
+                  />
                   <div className="canvas-caption">
                     <span>拖动旋转 · 滚轮缩放</span>
                     <span>右键平移</span>
@@ -1084,11 +799,23 @@ export default function TaskWorkspace({
                 {(canViewOverlay || job.status === "succeeded") && (
                   <div className="source-toolbar">
                     {canViewOverlay && (
-                      <div className="review-view-tabs" role="group" aria-label="原始户型显示方式">
-                        <button type="button" aria-pressed={!showOverlay} onClick={() => setShowOverlay(false)}>
+                      <div
+                        className="review-view-tabs"
+                        role="group"
+                        aria-label="原始户型显示方式"
+                      >
+                        <button
+                          type="button"
+                          aria-pressed={!showOverlay}
+                          onClick={() => setShowOverlay(false)}
+                        >
                           只看原图
                         </button>
-                        <button type="button" aria-pressed={showOverlay} onClick={() => setShowOverlay(true)}>
+                        <button
+                          type="button"
+                          aria-pressed={showOverlay}
+                          onClick={() => setShowOverlay(true)}
+                        >
                           原图叠加
                         </button>
                       </div>
@@ -1172,40 +899,24 @@ export default function TaskWorkspace({
           hidden={!inspectorVisible}
         >
           <div className="inspector-tabs">
-            {hasModel && tab === "design" && (
-              <button
-                type="button"
-                className={panel === "rooms" ? "active" : ""}
-                aria-pressed={panel === "rooms"}
-                onClick={() => setPanel("rooms")}
-              >
-                房间
-              </button>
-            )}
-
-            <button
-              className={panel === "overview" ? "active" : ""}
-              aria-pressed={panel === "overview"}
-              onClick={() => setPanel("overview")}
-            >
-              概览
-            </button>
-            {tab === "design" && (
-              <button
-                className={panel === "design" ? "active" : ""}
-                aria-pressed={panel === "design"}
-                onClick={() => setPanel("design")}
-              >
-                外观
-              </button>
-            )}
-            <button
-              className={panel === "task" ? "active" : ""}
-              aria-pressed={panel === "task"}
-              onClick={() => setPanel("task")}
-            >
-              任务
-            </button>
+            {[
+              hasModel && tab === "design" && ["rooms", "房间"],
+              ["overview", "概览"],
+              tab === "design" && ["design", "外观"],
+              ["task", "任务"],
+            ]
+              .filter(Boolean)
+              .map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  className={panel === key ? "active" : ""}
+                  aria-pressed={panel === key}
+                  onClick={() => setPanel(key)}
+                >
+                  {label}
+                </button>
+              ))}
             <button
               className="inspector-close"
               aria-label="收起设置面板"
@@ -1222,615 +933,71 @@ export default function TaskWorkspace({
             tabIndex={panel === "overview" ? 0 : undefined}
           >
             {panel === "rooms" ? (
-              <section className="model-room-panel" aria-label="三维房间">
-                <div className="room-panel-heading">
-                  <h2>房间</h2>
-                  {rooms.length > 0 && <span>{rooms.length} 个</span>}
-                </div>
-                {rooms.length > 0 ? (
-                  <>
-                    <div className="room-views" role="radiogroup" aria-label="定位房间">
-                      {[{ id: "", name: "全屋视角" }, ...rooms].map((room) => (
-                        <label key={room.id} className="room-view-option">
-                          <RoomIcon name={room.name} />
-                          <span>{room.name}</span>
-                          <input
-                            type="radio"
-                            name={`room-view-${id}`}
-                            value={room.id}
-                            checked={roomView === room.id}
-                            onChange={() => selectRoom(room.id)}
-                          />
-                        </label>
-                      ))}
-                    </div>
-                    <button
-                      hidden={!roomView}
-                      disabled={loading}
-                      aria-pressed={roomIsolated}
-                      onClick={() => {
-                        if (
-                          viewer.current?.isolateRoom(
-                            roomIsolated ? null : roomView,
-                          )
-                        )
-                          setRoomIsolated(!roomIsolated);
-                        else
-                          setNotice(
-                            "此模型没有可用的房间边界，请保存为新的三维版本后重试。",
-                          );
-                      }}
-                    >
-                      {roomIsolated ? "退出房间隔离" : "只看此房间"}
-                    </button>
-                  </>
-                ) : (
-                  <p>
-                    {loading ? "正在读取房间…" : "当前模型暂无房间可定位。"}
-                  </p>
-                )}
-              </section>
+              <RoomPanel
+                id={id}
+                rooms={rooms}
+                roomView={roomView}
+                roomIsolated={roomIsolated}
+                setRoomIsolated={setRoomIsolated}
+                loading={loading}
+                setNotice={setNotice}
+                viewer={viewer}
+                selectRoom={selectRoom}
+              />
             ) : panel === "overview" ? (
-              <div className="overview-panel">
-                <div className="overview-heading">
-                  <span className="eyebrow">空间方案</span>
-                  <h2>
-                    {job || imported
-                      ? "你的空间方案"
-                      : "你的家，可以这样开始。"}
-                  </h2>
-                  <p>
-                    {job || imported
-                      ? "从原始户型，查看完整空间。"
-                      : "先逛逛这个家，再创造你的。"}
-                  </p>
-                </div>
-                {job?.source_url ? (
-                  <button
-                    className="source-preview"
-                    aria-label="查看原始户型图"
-                    onClick={() => {
-                      setTab("source");
-                      if (mobile) setInspectorOpen(false);
-                    }}
-                  >
-                    <img src={job.source_url} alt="当前方案的原始户型图" />
-                    <span>
-                      原图对照 <ArrowUpRight size={14} />
-                    </span>
-                  </button>
-                ) : (
-                  <div className="sample-overview">
-                    <span className="sample-eyebrow">
-                      原创样板间 / 光庭系列
-                    </span>
-                    <h3>{showcase.title.split(" · ")[0]}</h3>
-                    <p>把自然光留给生活，把温柔留给夜晚。</p>
-                    <div
-                      className="sample-palette"
-                      aria-label="奶油白、胡桃木、鼠尾草绿配色"
-                    >
-                      <i style={{ background: "#e9e1ce" }} />
-                      <i style={{ background: "#79583e" }} />
-                      <i style={{ background: "#87947a" }} />
-                      <span>自然 · 温润 · 松弛</span>
-                    </div>
-                    <div className="sample-features">
-                      <span>洞石岛台</span>
-                      <span>胡桃木客厅</span>
-                      <span>静谧书房</span>
-                      <span>花园露台</span>
-                    </div>
-                  </div>
-                )}
-                <div className="overview-actions">
-                  {!job && (
-                    <button
-                      className="primary-button full-width"
-                      onClick={onCreate}
-                    >
-                      <Plus size={16} />
-                      生成我的户型
-                    </button>
-                  )}
-                  {!job && (
-                    <button
-                      className="secondary-button full-width"
-                      disabled={busy}
-                      onClick={async () => {
-                        setBusy(true);
-                        try {
-                          const value = await projects.copySample();
-                          projects.select(value);
-                        } catch (e) {
-                          setActionError(e.message);
-                        } finally {
-                          setBusy(false);
-                        }
-                      }}
-                    >
-                      {busy ? "正在准备独立副本…" : "复制示例，开始我的设计"}
-                    </button>
-                  )}
-                  <button
-                    className="secondary-button full-width"
-                    onClick={() => {
-                      setTab("design");
-                      setPanel("design");
-                    }}
-                    disabled={!hasModel}
-                  >
-                    <SlidersHorizontal size={16} />
-                    调整外观
-                  </button>
-                  {job?.status === "succeeded" && (
-                    <button
-                      className="text-button full-width"
-                      disabled={busy}
-                      onClick={() => setImproving(true)}
-                    >
-                      改进方案 <ArrowRight size={14} />
-                    </button>
-                  )}
-                </div>
-                <div className="overview-stats">
-                  <div>
-                    <strong>
-                      {currentResult?.area ??
-                        (!job && !imported ? showcase.area : "—")}
-                      <small>㎡</small>
-                    </strong>
-                    <span>户型面积</span>
-                  </div>
-                  <div>
-                    <strong>
-                      {currentResult?.room_count ??
-                        (!job && !imported ? showcase.room_count : "—")}
-                    </strong>
-                    <span>{!job && !imported ? "功能分区" : "空间数量"}</span>
-                  </div>
-                </div>
-                {!job && !imported && (
-                  <p className="overview-count-note">
-                    客厅、餐厅、厨房为连通的开放区域，分别计为功能分区；另含主卧、书房、浴室和露台。
-                  </p>
-                )}
-                {currentResult && (
-                  <div className="overview-verification">
-                    <h3>结构核对</h3>
-                    <p>
-                      <span
-                        className={`review-dot ${currentResult.consistency?.source_reviewed ? "verified" : "pending"}`}
-                      />
-                      {currentResult.consistency?.source_kind ===
-                      "authored_sample"
-                        ? "原创设计示例 · 非图片识别结果"
-                        : currentResult.consistency?.source_reviewed
-                          ? "原图结构已人工核对"
-                          : "原图结构未经人工核对"}
-                    </p>
-                    <p>
-                      <span
-                        className={`review-dot ${currentResult.consistency?.geometry_verified ? "verified" : "pending"}`}
-                      />
-                      {currentResult.consistency?.geometry_verified
-                        ? "三维几何校验通过"
-                        : "三维几何尚未校验"}
-                    </p>
-                    {!!currentResult.quality?.issues.length && (
-                      <button
-                        className="text-button"
-                        onClick={() => setPanel("task")}
-                      >
-                        {currentResult.quality.issues.length} 处问题待查看{" "}
-                        <ArrowRight size={13} />
-                      </button>
-                    )}
-                  </div>
-                )}
-                <p className="overview-footnote">
-                  {job
-                    ? "当前任务与成果保存在本机"
-                    : imported
-                      ? "正在预览本地 GLB 文件"
-                      : "示例空间可自由探索"}
-                </p>
-              </div>
+              <OverviewPanel
+                job={job}
+                projects={projects}
+                onCreate={onCreate}
+                imported={imported}
+                hasModel={hasModel}
+                setTab={setTab}
+                setPanel={setPanel}
+                setInspectorOpen={setInspectorOpen}
+                mobile={mobile}
+                busy={busy}
+                setBusy={setBusy}
+                setActionError={setActionError}
+                setImproving={setImproving}
+              />
             ) : panel === "design" ? (
-              <>
-                {hasModel && (
-                  <div className="inspector-section inspector-materials">
-                    <div className="section-heading">
-                      <h2>墙面与地板</h2>
-                    </div>
-                    <MaterialDock
-                      state={state}
-                      onSelect={selectMaterial}
-                      onCategory={(category) => update({ category })}
-                      rooms={rooms}
-                      onRoom={(floorTarget) => update({ floorTarget })}
-                      onSaveFloors={
-                        job?.status === "succeeded"
-                          ? () => {
-                              setFloorRequest({
-                                id: crypto.randomUUID(),
-                                state: structuredClone(state),
-                              });
-                              setTab("edit");
-                            }
-                          : null
-                      }
-                    />
-                  </div>
-                )}
-                <div className="inspector-section">
-                  <div className="section-heading">
-                    <h2>空间概览</h2>
-                    <Box size={14} />
-                  </div>
-                  <div className="space-stats">
-                    <div>
-                      <strong>
-                        {currentResult?.area ??
-                          (!job && !imported ? showcase.area : "—")}
-                        <small>㎡</small>
-                      </strong>
-                      <span>建筑轮廓面积</span>
-                    </div>
-                    <div>
-                      <strong>
-                        {currentResult?.room_count ??
-                          (!job && !imported ? showcase.room_count : "—")}
-                      </strong>
-                      <span>{!job && !imported ? "功能分区" : "识别空间"}</span>
-                    </div>
-                  </div>
-                </div>
-                {!hasModel ? (
-                  <div className="inspector-section muted">
-                    生成完成后，可调整当前任务的材质、光照和显示效果。
-                  </div>
-                ) : (
-                  <>
-                    {currentResult?.quality && (
-                      <div className="inspector-section">
-                        <div className="section-heading">
-                          <h2>设计检查</h2>
-                          <Check size={14} />
-                        </div>
-                        <p className="verification-state">
-                          {currentResult.consistency?.source_kind ===
-                          "authored_sample"
-                            ? "原创设计示例 · 非图片识别结果"
-                            : currentResult.consistency?.source_reviewed
-                              ? "原图结构已人工核对"
-                              : "原图结构尚未人工核对"}{" "}
-                          ·{" "}
-                          {currentResult.consistency?.geometry_verified
-                            ? "模型截面校验通过"
-                            : "模型尚未执行截面校验"}
-                        </p>
-                        <p className="field-note">
-                          {currentResult.quality.furniture_count} 件家具 ·{" "}
-                          {currentResult.quality.decorative_light_count != null
-                            ? `${currentResult.quality.editable_light_count} 盏独立灯具 · ${currentResult.quality.decorative_light_count} 处装饰光源`
-                            : `${currentResult.quality.light_count} 盏灯`}
-                        </p>
-                        <p className="field-note">
-                          {currentResult.quality.issues.length
-                            ? `有 ${currentResult.quality.issues.length} 处结构或摆放问题，详见任务说明。`
-                            : "未检测到明显的家具穿墙、重叠或堵门。"}
-                        </p>
-                      </div>
-                    )}
-                    <div className="inspector-section">
-                      <div className="section-heading">
-                        <h2>环境与照明</h2>
-                      </div>
-                      <EnvironmentPicker
-                        inline
-                        value={state.preset}
-                        thumbnails={thumbs}
-                        onChange={(preset) => update({ preset })}
-                      />
-                      {state.preset === "night" && (
-                        <p className="field-note">
-                          {id === "sample"
-                            ? "切换夜晚，查看空间的暖光照明效果。"
-                            : "夜晚由方案中的灯具照明。进入人工设计可调整灯位、亮度和色温。旧任务可更新三维效果以补充照明。"}
-                        </p>
-                      )}
-                      <div className="slider-heading">
-                        <label htmlFor="daylight">环境光强度</label>
-                        <b>{state.daylight}%</b>
-                      </div>
-                      <input
-                        id="daylight"
-                        type="range"
-                        min="0"
-                        max="100"
-                        value={state.daylight}
-                        onChange={(e) =>
-                          update({ daylight: Number(e.target.value) })
-                        }
-                      />
-                    </div>
-                    <div className="inspector-section">
-                      <div className="section-heading">
-                        <h2>显示设置</h2>
-                        <SlidersHorizontal size={14} />
-                      </div>
-                      {[
-                        ["shadows", "模型阴影"],
-                        ["rotate", "自动旋转"],
-                        ["grid", "地面参考线"],
-                      ].map(([key, label]) => (
-                        <label className="toggle-row" key={key}>
-                          {label}
-                          <input
-                            type="checkbox"
-                            role="switch"
-                            checked={settings[key]}
-                            onChange={(e) =>
-                              update({
-                                settings: {
-                                  ...settings,
-                                  [key]: e.target.checked,
-                                },
-                              })
-                            }
-                          />
-                        </label>
-                      ))}
-                      <button
-                        className="text-button reset-appearance"
-                        onClick={() => {
-                          update(structuredClone(initialStudio));
-                          reset();
-                        }}
-                      >
-                        <RotateCcw size={12} />
-                        重置本任务外观
-                      </button>
-                    </div>
-                    {!job && (
-                      <div className="inspector-section">
-                        <button
-                          className="secondary-button full-width"
-                          onClick={onImportModel}
-                        >
-                          <Upload size={14} />
-                          导入本地 GLB
-                        </button>
-                        <p className="field-note">
-                          可预览已有模型，导入文件仅保留在当前页面。
-                        </p>
-                      </div>
-                    )}
-                  </>
-                )}
-              </>
+              <AppearancePanel
+                job={job}
+                imported={imported}
+                onImportModel={onImportModel}
+                id={id}
+                rooms={rooms}
+                setFloorRequest={setFloorRequest}
+                hasModel={hasModel}
+                setTab={setTab}
+                thumbs={thumbs}
+                settings={settings}
+                reset={reset}
+                selectMaterial={selectMaterial}
+                studio={studio}
+              />
             ) : (
-              <>
-                {job ? (
-                  <>
-                    {tab !== "activity" && (
-                      <div className="inspector-section">
-                        <div className="section-heading">
-                          <h2>任务状态</h2>
-                          <StatusBadge status={job.status} />
-                        </div>
-                        {!(
-                          tab === "design" &&
-                          !hasModel &&
-                          !initialModel &&
-                          !terminal(job.status)
-                        ) && <TaskProgress job={job} />}
-                        <Pipeline job={job} />
-                      </div>
-                    )}
-                    <div className="inspector-section">
-                      <div className="section-heading">
-                        <h2>生成参数</h2>
-                        <span>独立快照</span>
-                      </div>
-                      <dl className="task-parameters">
-                        <dt>生成模型</dt>
-                        <dd>
-                          {job.result?.model || job.options.model || "本地默认"}
-                        </dd>
-                        <dt>推理强度</dt>
-                        <dd>
-                          {effortLabel(
-                            job.result?.reasoning_effort ||
-                              job.options.reasoning_effort,
-                          )}
-                        </dd>
-                        <dt>空间风格</dt>
-                        <dd>
-                          {
-                            {
-                              natural: "自然原木",
-                              cream: "奶油简约",
-                              modern: "现代雅致",
-                              custom: "自定义风格",
-                            }[job.options.style]
-                          }
-                          {job.options.style === "custom" && (
-                            <p className="field-note">
-                              {job.options.style_description}
-                            </p>
-                          )}
-                        </dd>
-                        <dt>AI 结构复核</dt>
-                        <dd>
-                          {job.options.collaboration ? "已启用" : "未启用"}
-                        </dd>
-                        <dt>家具方案</dt>
-                        <dd>
-                          {{
-                            basic: job.options.creation_mode === "roam" ? "白模模板" : "基础几何",
-                            library: "家具库",
-                          }[
-                            job.result?.furniture?.mode ||
-                              job.options.furniture_mode
-                          ] || "历史任务未记录"}
-                        </dd>
-                      </dl>
-                      {job.options.notes && (
-                        <div className="task-notes">
-                          <b>设计要求</b>
-                          <p>{job.options.notes}</p>
-                        </div>
-                      )}
-                      {parentId && (
-                        <button
-                          className="text-button"
-                          onClick={async () => {
-                            const parent = projects.jobs.find(
-                              (j) => j.id === parentId,
-                            );
-                            if (parent) projects.select(parent);
-                            else
-                              setActionError(
-                                "来源任务暂未加载，请在任务栏中搜索其编号。",
-                              );
-                          }}
-                        >
-                          来源任务 #{parentId.slice(0, 6)}{" "}
-                          <ArrowUpRight size={12} />
-                        </button>
-                      )}
-                    </div>
-                    {job.result && (
-                      <div className="inspector-section">
-                        <h2>识别说明</h2>
-                        <p className="field-note">{job.result.scale_note}</p>
-                        {job.result.warnings?.length > 0 && (
-                          <details>
-                            <summary>
-                              查看 {job.result.warnings.length} 条说明
-                            </summary>
-                            <ul>
-                              {job.result.warnings.map((text, i) => (
-                                <li key={i}>{text}</li>
-                              ))}
-                            </ul>
-                          </details>
-                        )}
-                      </div>
-                    )}
-                  </>
-                ) : (
-                  <div className="inspector-section">
-                    <h2>开始你的第一个设计</h2>
-                    <p className="field-note">
-                      示例用于体验效果。上传自己的户型图，即可建立独立的生成任务。
-                    </p>
-                    <button
-                      className="primary-button full-width"
-                      onClick={onCreate}
-                    >
-                      <Plus size={14} />
-                      新建生成任务
-                    </button>
-                  </div>
-                )}
-              </>
+              <TaskPanel
+                job={job}
+                projects={projects}
+                onCreate={onCreate}
+                parentId={parentId}
+                hasModel={hasModel}
+                tab={tab}
+                setActionError={setActionError}
+                initialModel={initialModel}
+              />
             )}
           </div>
           {job && job.status !== "succeeded" && (
-            <div className="inspector-footer">
-              {job.can_review_recognition && (
-                <button
-                  className="primary-button full-width"
-                  disabled={busy}
-                  onClick={async () => {
-                    setBusy(true);
-                    setActionError("");
-                    try {
-                      await projects.reviewRecognition(job.id);
-                    } catch (error) {
-                      setActionError(error.message);
-                    } finally {
-                      setBusy(false);
-                    }
-                  }}
-                >
-                  查看已识别的平面图
-                </button>
-              )}
-              {job.can_recover_structure && (
-                <>
-                  <p className="field-note">
-                    可从已保存的平面结构继续，沿用本次审核设置。
-                  </p>
-                  <button
-                    className="secondary-button full-width"
-                    disabled={busy}
-                    onClick={() => action("retry", { reuse_structure: true })}
-                  >
-                    <PencilRuler size={14} />
-                    {job.options.review_mode === "preview"
-                      ? "用已识别结构继续生成"
-                      : "继续核对已识别结构"}
-                  </button>
-                </>
-              )}
-              {actionError && (
-                <p className="field-error" role="alert">
-                  {actionError}
-                </p>
-              )}
-              {job.result?.failure?.code === "input_image_rejected" ? (
-                <p className="field-note">
-                  原图已保留。请在左侧更换图片后继续，当前图片不会继续建模。
-                </p>
-              ) : !terminal(job.status) ? (
-                <button
-                  className="secondary-button full-width"
-                  disabled={busy}
-                  onClick={() => action("cancel")}
-                >
-                  <Square size={13} />
-                  取消本次生成
-                </button>
-              ) : (
-                <>
-                  {["authentication", "quota_exceeded"].includes(
-                    job.result?.failure?.code,
-                  ) && (
-                    <button
-                      className="secondary-button full-width"
-                      onClick={onConnections}
-                    >
-                      检查 AI 接入
-                    </button>
-                  )}
-                  <button
-                    className="primary-button full-width"
-                    disabled={busy}
-                    onClick={() =>
-                      action("continue", { revision: job.updated_at })
-                    }
-                  >
-                    <RotateCcw size={14} />
-                    {busy ? "正在继续…" : "继续生成"}
-                  </button>
-                  <p className="field-note">
-                    沿用原设置，复用有效步骤；已有设计版本保留。
-                  </p>
-                  <button
-                    className="text-button full-width"
-                    disabled={busy}
-                    onClick={() => setRetrying(true)}
-                  >
-                    更换模型重新生成
-                  </button>
-                </>
-              )}
-              <small>当前任务与其他生成相互独立</small>
-            </div>
+            <TaskRecovery
+              job={job}
+              onConnections={onConnections}
+              busy={busy}
+              actionError={actionError}
+              setRetrying={setRetrying}
+              action={action}
+            />
           )}
         </WorkspaceSidebar>
       </div>

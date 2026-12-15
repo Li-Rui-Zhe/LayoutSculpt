@@ -23,6 +23,73 @@ from backend.tests.test_workflow import furniture_data, layout_data
 ASSET = "file:" + "a" * 24
 
 
+def test_dining_pair_matches_rotated_table_and_preserves_user_choices():
+    data = layout_data()
+    data["rooms"][0].update(kind="dining", name="餐厅")
+    layout = Layout.model_validate(data)
+    table = Furniture(kind="table", room_id="living", x=4, y=3, width=1.4,
+                      depth=.8, height=.75, rotation=33, edit_locked=True)
+    plan = Furnishing(items=[table], notes=[])
+    before = table.model_dump()
+    assert not functional_gaps(layout, plan, "餐厅不要餐椅")
+    assert not functional_gaps(layout, plan, "不放椅子")
+    assert not functional_gaps(layout, Furnishing(items=[], notes=[]), "不要餐桌")
+    gaps = functional_gaps(layout, plan)
+    assert [g["need"] for g in gaps] == ["餐椅"]
+    complete_missing_furniture(plan, layout, gaps, {}, white=True)
+    assert table.model_dump() == before
+    assert [i.white_template for i in plan.items] == [None, "chair", "chair"]
+    assert {i.rotation for i in plan.items[1:]} == {-147, 33}
+    assert not functional_gaps(layout, plan)
+    assert not furnishing_issues(plan, layout) and not access_issues(plan, layout)
+    complete_missing_furniture(plan, layout, gaps, {}, white=True)
+    assert len(plan.items) == 3
+    plan.items = [table, plan.items[1].model_copy(update={"kind": "bench", "white_template": None})]
+    assert not functional_gaps(layout, plan)
+
+
+def test_study_uses_catalog_chair_and_checks_pullout_before_adding():
+    data = layout_data()
+    data["rooms"][0].update(kind="study", name="书房")
+    layout = Layout.model_validate(data)
+    desk = Furniture(kind="desk", room_id="living", x=4, y=.45, width=1.4,
+                     depth=.65, height=.75, rotation=0)
+    plan = Furnishing(items=[desk], notes=[])
+    assert not functional_gaps(layout, plan, "书房站立办公")
+    assets = {ASSET: {"name": "办公转椅", "dimensions": [.62, .65, 1.12], "asset_id": ASSET,
+                      "kind": "chair", "catalog_kind": "office_chair"}}
+    gaps = functional_gaps(layout, plan)
+    complete_missing_furniture(plan, layout, gaps, assets, white=False)
+    chair = plan.items[1]
+    assert len(plan.items) == 2 and chair.asset_id == ASSET and chair.rotation == 180
+    assert (chair.width, chair.depth, chair.height) == (.62, .65, 1.12)
+    assert not furnishing_issues(plan, layout) and not access_issues(plan, layout)
+    blocker = desk.model_copy(update={"kind": "cabinet", "y": 1.9, "edit_locked": True})
+    plan.items = [desk, blocker]
+    complete_missing_furniture(plan, layout, gaps, assets, white=False)
+    assert plan.items == [desk, blocker] and functional_gaps(layout, plan) == gaps
+
+
+def test_legacy_short_bed_warning_survives_seating_repair_in_adjacent_room():
+    data = layout_data()
+    data["rooms"] = [
+        {"id": key, "name": name, "kind": kind, "polygon": [
+            {"x": x, "y": y} for x, y in [(left, 0), (left + 4, 0), (left + 4, 6), (left, 6)]
+        ]}
+        for key, name, kind, left in [("b", "次卧", "bedroom", 0), ("d", "餐厅", "dining", 4)]
+    ]
+    layout = Layout.model_validate(data)
+    bed = Furniture(kind="bed", room_id="b", x=2, y=3, width=.9, depth=1.65, height=.8, rotation=0)
+    table = Furniture(kind="table", room_id="d", x=6, y=3, width=1.4, depth=.8, height=.75, rotation=0)
+    plan = Furnishing(items=[bed, table], notes=[])
+    original = furnishing_issues(plan, layout)
+    assert len(original) == 1 and "尺寸" in original[0]
+    complete_missing_furniture(plan, layout, functional_gaps(layout, plan), {}, white=True)
+    assert len(plan.items) == 4 and not functional_gaps(layout, plan)
+    assert furnishing_issues(plan, layout) == original
+    assert original[0] in finish_design(layout, plan)[2]["issues"]
+
+
 def test_corner_correction_preserves_catalog_size_and_respects_move_limit():
     data = layout_data()
     data["openings"] = []

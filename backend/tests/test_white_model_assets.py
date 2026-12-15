@@ -190,3 +190,32 @@ def test_roam_locally_fills_missing_bed_and_rebuild_keeps_white_mode(tmp_path, r
         rebuilt = wait_job(client, response.json()["id"])
         assert rebuilt["status"] == "succeeded", rebuilt.get("error")
         assert rebuilt["options"]["furniture_mode"] == "basic"
+
+
+@pytest.mark.parametrize("missing_table", [False, True])
+def test_dining_pair_is_completed_locally_even_if_table_arrives_late(tmp_path, missing_table):
+    class DiningPlanner(FakeCodex):
+        async def generate(self, **kwargs):
+            result = json.loads(await super().generate(**kwargs))
+            title = kwargs["schema"]["title"]
+            if title in {"PixelLayoutExtraction", "LayoutExtraction", "SourceEvidence"}:
+                rooms = result["labels"] if title == "SourceEvidence" else result["rooms"]
+                rooms[0].update(name="餐厅", kind="dining")
+            if title == "Furnishing":
+                completion = '"completion_only":true' in kwargs["prompt"]
+                items = [] if missing_table and not completion else [piece("roundTable").model_dump()]
+                result = {"items": items, "notes": []}
+            return json.dumps(result)
+
+    planner = DiningPlanner()
+    with TestClient(app_for(tmp_path, planner)) as client:
+        response = client.post(
+            "/api/jobs",
+            files={"file": ("plan.png", image_bytes(), "image/png")},
+            data={"furniture_mode": "basic", "creation_mode": "roam", "collaboration": "false"},
+        )
+        job = wait_job(client, response.json()["id"])
+        assert job["status"] == "succeeded" and job["result"]["quality"]["furnishing_complete"]
+        result = client.get(job["result"]["layout_url"]).json()
+        assert [item["white_template"] for item in result["furniture"]] == ["roundTable", "chair", "chair"]
+        assert sum(call["schema"]["title"] == "Furnishing" for call in planner.calls) == 1 + missing_table

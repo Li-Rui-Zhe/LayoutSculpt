@@ -164,6 +164,7 @@ export default function App() {
   useEffect(() => setModeSwitchFile(null), [surface]);
   const [railOpen, setRailOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const navigation = useRef(null);
   const moreToggle = useRef(null);
   const extraLinks = useRef(null);
   useEffect(() => {
@@ -264,6 +265,19 @@ export default function App() {
   const selectedNav = railOpen || (moreOpen && !moreLinks.some(([id]) => id === surface))
     ? null
     : surface;
+  useEffect(() => {
+    const nav = navigation.current;
+    const revealSelection = () => {
+      if (moreToggle.current.offsetWidth) return;
+      if (moreOpen) setMoreOpen(false);
+      if (nav.scrollHeight > nav.clientHeight) {
+        nav.querySelector("button.active")?.scrollIntoView({ block: "nearest" });
+      }
+    };
+    revealSelection();
+    window.addEventListener("resize", revealSelection);
+    return () => window.removeEventListener("resize", revealSelection);
+  }, [selectedNav, moreOpen]);
   const renderLink = ([id, Icon, label]) => (
     <button
       key={id}
@@ -466,7 +480,7 @@ export default function App() {
         />
       )}
       <div className="factory-body">
-        <nav className="navigation-strip" aria-label="项目导航">
+        <nav ref={navigation} className="navigation-strip" aria-label="项目导航">
           <button
             className={railOpen ? "active" : ""}
             ref={taskMenu}

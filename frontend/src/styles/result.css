@@ -1,14 +1,4 @@
 /* Light design workspace: navigation, model stage and contextual inspector. */
-:root {
-  color: #293b36;
-  background: #f3f4f0;
-  color-scheme: light;
-  --muted: #728078;
-  --line: #dde3da;
-  --accent: #315f4e;
-  --accent-dark: #eaf0e9;
-  --gold: #a48149;
-}
 .result-first {
   background: #f3f4f0;
 }
@@ -83,9 +73,6 @@
 }
 .connection.online {
   color: #537462;
-}
-.result-first .local-tag {
-  color: #637b6d;
 }
 .navigation-strip {
   width: 68px;
@@ -278,24 +265,6 @@
   color: #315f4e;
   font-weight: 600;
   box-shadow: 0 1px 3px #293b361a;
-}
-.quick-lighting {
-  display: flex;
-  gap: 2px;
-}
-.quick-lighting button {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 11px;
-  padding: 7px 9px;
-  min-height: 32px;
-  border-radius: 5px;
-  color: #728078;
-}
-.quick-lighting button.active {
-  background: #edf2e9;
-  color: #315f4e;
 }
 .result-first .icon-button {
   color: #79867c;
@@ -560,35 +529,6 @@
 .inspector-materials .tabs {
   gap: 14px;
 }
-.result-first .light-presets > button {
-  background: #fff;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  overflow: hidden;
-}
-.result-first .light-presets > button.active {
-  border-color: #7e9a7f;
-}
-.result-first .light-presets > button:hover {
-  border-color: #7e9a7f;
-  background: #f0f4ec;
-  color: var(--hover-on-light);
-}
-.result-first .light-presets > button > span {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 10px 8px;
-  font-size: 11px;
-}
-.result-first .light-presets small {
-  margin-left: auto;
-  color: var(--muted);
-}
-.result-first .primary-button {
-  background: #315f4e;
-  color: #fff;
-}
 .retry-dialog {
   width: min(480px, calc(100vw - 32px));
 }
@@ -603,19 +543,6 @@
 }
 .retry-dialog .field-note {
   line-height: 1.7;
-}
-.result-first .primary-button:hover:not(:disabled) {
-  background: #254e3e;
-  color: #fff;
-}
-.result-first .secondary-button {
-  background: #fff;
-  border: 1px solid #d8e0d4;
-  color: #486553;
-}
-.result-first .secondary-button:hover:not(:disabled) {
-  background: #f0f4ec;
-  color: #315f4e;
 }
 .result-first .text-button {
   color: #56785f;
@@ -652,14 +579,11 @@
     .tabs button,
     .swatch small,
     .restore-material,
-    .upload-copy p,
-    .generation-intro p,
     .source-page > p,
     .activity-intro,
     .activity-list p,
     .activity-list time,
     .review-heading p,
-    .review-ack,
     .review-notes
   ) {
   color: #748277;
@@ -671,8 +595,7 @@
     .slider-heading b,
     .tabs button.active,
     .task-pipeline li.done,
-    .task-pipeline li.current,
-    .workspace-breadcrumb b
+    .task-pipeline li.current
   ) {
   color: #395c48;
 }
@@ -680,23 +603,13 @@
   :is(
     .verification-state,
     .activity-page > .task-pipeline,
-    .form-card,
-    .generation-card,
     .upload-drop,
-    .structure-preview,
     .review-notes,
-    .review-ack,
     .deliverable-card,
     .delivery-tip,
-    .model-tip,
-    .sample-plan-button,
     .edit-toolbar,
-    .edit-statusbar,
     .edit-properties,
-    .edit-inspector,
-    .edit-warning,
-    .modal-panel,
-    .modal
+    .edit-inspector
   ) {
   background: #fff;
   color: #395247;
@@ -722,13 +635,11 @@
 }
 .result-first
   :is(
-    .generation-intro,
     .generation-fields,
     .generation-options,
     .generation-footer,
     .creation-shell,
     .structure-review,
-    .review-board,
     .activity-page,
     .source-page,
     .deliverables-page
@@ -833,9 +744,7 @@
     .generation-options,
     .structure-pair figcaption,
     .edit-properties,
-    .edit-save-bar,
-    .edit-rooms,
-    .edit-help
+    .edit-save-bar
   ) {
   background: #fff;
   color: #395247;
@@ -845,7 +754,6 @@
   :is(
     .page-heading p,
     .edit-label,
-    .edit-selected-name,
     .edit-section .field-note,
     .upload-drop span,
     .upload-drop small
@@ -853,7 +761,7 @@
   color: #748277;
 }
 .result-first
-  :is(.edit-section, .edit-toolbar, .edit-statusbar, .edit-save-bar) {
+  :is(.edit-section, .edit-toolbar, .edit-save-bar) {
   border-color: var(--line);
 }
 .result-first .edit-tool-tabs button.active {
@@ -864,8 +772,7 @@
   :is(
     .style-choice,
     .improvement-options label,
-    .edit-section,
-    .edit-add-button
+    .edit-section
   ) {
   background: #fff;
   border-color: var(--line);
@@ -873,8 +780,7 @@
 .result-first
   :is(
     .style-choice.selected,
-    .improvement-options label:has(input:checked),
-    .edit-save-bar.review-confirmed
+    .improvement-options label:has(input:checked)
   ) {
   background: #edf3e6;
   border-color: #95ab86;
@@ -884,30 +790,22 @@
   :is(
     .field > label,
     .field-heading label,
-    .creation-note b,
-    .edit-save-bar > div > span,
-    .edit-selected-name
+    .edit-save-bar > div > span
   ) {
   color: #46634f;
 }
 .result-first
   :is(
     .style-choice small,
-    .creation-note p,
     .file-caption,
     .file-caption button,
     .improvement-options small,
-    .edit-help,
     .edit-save-bar small,
     .edit-section small,
     .edit-label,
     .edit-issues button span
   ) {
   color: #718176;
-}
-.result-first .upload-symbol {
-  background: #edf3e6;
-  color: #6d8662;
 }
 .result-first .task-workspace:fullscreen {
   background: #f3f4f0;
@@ -977,9 +875,6 @@
   .result-first .canvas-toolbar {
     padding: 0 7px;
     gap: 0;
-  }
-  .quick-lighting button {
-    padding: 7px;
   }
 }
 @media (max-width: 700px) {
@@ -1090,12 +985,6 @@
   .result-first .zoom-value {
     display: none;
   }
-  .quick-lighting button {
-    padding: 6px;
-  }
-  .quick-lighting button > span {
-    display: none;
-  }
   .result-first .canvas-toolbar .icon-button {
     width: 25px;
     min-width: 25px;
@@ -1196,15 +1085,6 @@
   background: #fff8eb;
 }
 
-.navigation-strip .mobile-help {
-  display: none;
-}
-@media (max-width: 700px) {
-  .navigation-strip .mobile-help {
-    display: flex;
-  }
-}
-
 /* 按画布可用宽度安排工具，侧栏切换时也能保持分组。 */
 .result-first .canvas-surface {
   container: design-preview / inline-size;
@@ -1240,6 +1120,9 @@
 }
 .result-first .design-panel #viewport {
   grid-row: 2;
+}
+.result-first .design-panel > .canvas-loading {
+  z-index: 3;
 }
 .result-first .design-panel .room-view-tools {
   position: relative;
@@ -1340,4 +1223,44 @@
   .result-first .canvas-actionbar .canvas-controls > div button { padding-inline: 3px; }
   .result-first .canvas-actionbar .canvas-controls .icon-button { width: 25px; }
   .result-first .canvas-actionbar .interior-capture-entry { padding-inline: 4px; }
+}
+@media (max-height: 520px) {
+  .result-first .design-panel .room-view-tools {
+    margin: 6px;
+  }
+  @container design-preview (548px <= width <= 790px) {
+    .result-first .canvas-actionbar {
+      display: flex;
+      gap: 4px;
+      padding: 3px 6px;
+    }
+    .result-first .canvas-actionbar .canvas-controls > div {
+      margin: 0;
+    }
+    .canvas-actionbar .canvas-controls > div svg,
+    .canvas-actionbar .canvas-controls > span,
+    .canvas-actionbar .environment-trigger > span,
+    .canvas-actionbar .capture-detail {
+      display: none;
+    }
+    .result-first .canvas-actionbar .canvas-controls > div button,
+    .result-first .canvas-actionbar .wall-display-switch button,
+    .result-first .canvas-actionbar .comparison-toggle,
+    .result-first .canvas-actionbar .interior-capture-entry {
+      padding-inline: 4px;
+    }
+    .result-first .canvas-actionbar .icon-button:not(.interior-capture-entry) {
+      width: 30px;
+      min-width: 30px;
+    }
+  }
+  @container design-preview (548px <= width < 600px) {
+    .canvas-actionbar .comparison-toggle svg,
+    .canvas-actionbar .interior-capture-entry svg {
+      display: none;
+    }
+    .canvas-actionbar .environment-trigger {
+      padding-inline: 4px;
+    }
+  }
 }

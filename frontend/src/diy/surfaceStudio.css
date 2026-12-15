@@ -163,9 +163,6 @@
 .surface-studio .primary-button {
   color: #fff;
 }
-.diy-hub-nav button[aria-selected="true"] {
-  color: #fff;
-}
 .surface-studio-layout {
   align-items: start;
 }
@@ -191,8 +188,7 @@
 .surface-creation-modes,
 .surface-paint-toolbar,
 .surface-preview-heading,
-.surface-ai-examples,
-.surface-ai-result-heading {
+.surface-ai-examples {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -290,11 +286,6 @@
   width: 35px;
   height: 30px;
 }
-.surface-drawing-notice {
-  background: #fff4d9;
-  padding: 10px 14px;
-  border-radius: 8px;
-}
 .surface-preview-heading {
   justify-content: center;
   margin: 8px 0 16px;
@@ -334,9 +325,6 @@
   padding: 16px;
   border-radius: 10px;
   background: #f1f4ed;
-}
-.surface-ai-result-heading {
-  justify-content: space-between;
 }
 .surface-ai-result img {
   display: block;

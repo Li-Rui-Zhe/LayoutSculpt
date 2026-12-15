@@ -1,6 +1,11 @@
-from backend.app.schemas import Layout, Furnishing
-from backend.app.usability import access_issues
-from backend.tests.test_workflow import layout_data, furniture_data
+from backend.app.quality import (
+    finish_design,
+    furnishing_issues,
+    prepare_generated_furnishing,
+)
+from backend.app.schemas import Furnishing, Furniture, Layout
+from backend.app.usability import access_issues, improve_access
+from backend.tests.test_workflow import furniture_data, layout_data
 
 
 def test_door_sweep_is_advisory_locatable_and_does_not_move_anything():
@@ -40,3 +45,143 @@ def test_cabinet_access_and_bed_access():
     plan = Furnishing(items=[cabinet, bed], notes=[])
     assert any(i["code"] == "front_access" for i in access_issues(plan, layout))
     assert not any(i["code"] == "bed_access" for i in access_issues(plan, layout))
+
+
+def piece(kind, x, y, width, depth, **fields):
+    return Furniture(room_id="living", kind=kind, x=x, y=y, width=width, depth=depth,
+                     height=.75, rotation=0, **fields)
+
+
+def test_desk_moves_with_seat_and_device_but_respects_manual_and_locked_items():
+    layout = Layout.model_validate(layout_data())
+    plan = Furnishing(items=[
+        piece("desk", 4, 1.25, 1.2, .7),
+        piece("chair", 4, .65, .45, .45),
+        piece("model", 4, 1.25, .35, .25, elevation=.75, placement_surface="countertop",
+              white_template="laptop"),
+    ], notes=[])
+    before = plan.model_dump()
+    assert [issue["code"] for issue in access_issues(plan, layout)] == ["chair_access"]
+    assert finish_design(layout, plan, automatic=False)[1].model_dump() == before
+    _, moved, report = finish_design(layout, plan)
+    assert not report["access_issues"] and not furnishing_issues(moved, layout)
+    assert plan.model_dump() == before
+    offsets = {round(b.y - a.y, 4) for a, b in zip(plan.items, moved.items)}
+    assert len(offsets) == 1 and 0 < offsets.pop() <= .4
+    assert moved.items[-1].elevation == .75
+    assert not improve_access(moved, layout)
+    for index in range(3):
+        locked = plan.model_copy(deep=True)
+        locked.items[index].edit_locked = True
+        assert not improve_access(locked, layout)
+
+
+def test_bedside_tables_clear_the_head_but_not_the_middle_of_a_bed():
+    layout = Layout.model_validate(layout_data())
+    plan = Furnishing(items=[piece("bed", 4, 3, 1.8, 2),
+                             piece("nightstand", 2.8, 2.23, .48, .45),
+                             piece("nightstand", 5.2, 2.23, .48, .45)], notes=[])
+    assert not access_issues(plan, layout)
+    assert not improve_access(plan, layout)
+    for stand in plan.items[1:]:
+        stand.y = 3
+    assert [issue["code"] for issue in access_issues(plan, layout)] == ["bed_access"]
+
+
+def test_bed_and_nightstand_can_clear_fixed_wardrobe_together():
+    layout = Layout.model_validate(layout_data())
+    wardrobe = piece("cabinet", 6, 2.8, 2, .6, edit_locked=True)
+    wardrobe.rotation = 90
+    rug = piece("rug", 4, 4, 2.2, 1.2)
+    rug.height = .02
+    plan = Furnishing(items=[piece("bed", 4, 3, 1.8, 2),
+                             piece("nightstand", 5.2, 2.23, .48, .45), wardrobe, rug], notes=[])
+    assert [issue["code"] for issue in access_issues(plan, layout)] == ["front_access"]
+    assert improve_access(plan, layout)
+    assert not access_issues(plan, layout)
+    assert plan.items[0].x < 4 and round(plan.items[1].x - plan.items[0].x, 4) == 1.2
+    assert plan.items[2] == wardrobe
+    assert plan.items[3].x == plan.items[0].x
+
+
+def test_sofa_and_coffee_table_move_together_to_reconnect_door_and_passage():
+    data = layout_data()
+    data["openings"].append({"wall_id": "w2", "kind": "passage", "offset": 1, "width": 1, "height": 2.1, "bottom": 0})
+    layout = Layout.model_validate(data)
+    sofa = piece("sofa", 4, 3, 5.2, .8)
+    sofa.rotation = 90
+    plan = Furnishing(items=[sofa, piece("coffee_table", 3, 3, .45, 1)], notes=[])
+    assert not furnishing_issues(plan, layout)
+    assert [issue["code"] for issue in access_issues(plan, layout)] == ["door_route"]
+    assert improve_access(plan, layout)
+    assert not access_issues(plan, layout)
+    assert plan.items[0].y != 3 and plan.items[0].y == plan.items[1].y
+    assert plan.items[0].x - plan.items[1].x == 1
+
+
+def test_local_bed_clearance_alone_does_not_imply_a_route_from_door():
+    layout = Layout.model_validate(layout_data())
+    divider = piece("bookshelf", 4, 3, .5, 5.2)
+    plan = Furnishing(items=[divider, piece("bed", 6, 3, 1.5, 2)], notes=[])
+    assert [issue["code"] for issue in access_issues(plan, layout)] == ["furniture_route"]
+    divider.edit_hidden = True
+    assert not access_issues(plan, layout)
+    divider.edit_hidden = False
+    divider.elevation = 2
+    assert not access_issues(plan, layout)
+
+
+def test_desk_and_table_do_not_get_chair_overlap_allowance():
+    layout = Layout.model_validate(layout_data())
+    plan = Furnishing(items=[piece("desk", 4, 3, 1, .8), piece("table", 4.8, 3, 1, .8)], notes=[])
+    assert furnishing_issues(plan, layout)
+    adjusted = prepare_generated_furnishing(plan, layout)
+    assert len(adjusted.items) == 2 and not furnishing_issues(adjusted, layout)
+    plan.items[0].kind = "chair"
+    assert not furnishing_issues(plan, layout)
+
+
+def test_narrow_dining_room_turns_the_set_without_shrinking_or_removing_chairs():
+    data = layout_data()
+    for point in data["outline"]:
+        point["x"] *= 2.5 / 8
+    data["rooms"][0]["kind"] = "dining"
+    layout = Layout.model_validate(data)
+    table = piece("table", 1.25, 3, 1.1, 1.1, white_template="roundTable")
+    chairs = []
+    for x, y, angle in [(1.25, 2.14, 0), (1.25, 3.86, 180), (.39, 3, -90), (2.11, 3, 90)]:
+        chair = piece("chair", x, y, .50, .54)
+        chair.rotation = angle
+        chairs.append(chair)
+    plan = Furnishing(items=[table, *chairs], notes=[])
+    assert len(access_issues(plan, layout)) == 2
+    _, moved, report = finish_design(layout, plan)
+    assert not report["access_issues"] and not furnishing_issues(moved, layout)
+    assert moved.items[0].rotation != 0
+    assert [(i.kind, i.width, i.depth) for i in moved.items] == [(i.kind, i.width, i.depth) for i in plan.items]
+    assert finish_design(layout, moved)[1] == moved
+    assert finish_design(layout, plan, requirements="餐桌保持原角度")[1] == plan
+    plan.items[2].edit_locked = True
+    assert finish_design(layout, plan)[1] == plan
+
+
+def test_bed_can_change_wall_to_clear_wardrobe_without_moving_locked_items():
+    data = layout_data()
+    data["rooms"][0]["kind"] = "bedroom"
+    data["openings"][0].update(kind="passage", offset=.15, width=.75)
+    for point in data["outline"]:
+        point["x"] *= 2.9 / 8
+        point["y"] *= 2.3 / 6
+    layout = Layout.model_validate(data)
+    bed = piece("bed", 1.78, 1.1, 1.35, 1.95)
+    bed.rotation = 90
+    cabinet = piece("cabinet", .4, 1.75, .76, .45, edit_locked=True)
+    cabinet.rotation = -90
+    plan = Furnishing(items=[bed, cabinet], notes=[])
+    assert [issue["code"] for issue in access_issues(plan, layout)] == ["bed_access", "front_access"]
+    _, moved, report = finish_design(layout, plan)
+    assert not report["access_issues"] and not furnishing_issues(moved, layout)
+    assert moved.items[1] == cabinet
+    assert moved.items[0].rotation != bed.rotation
+    assert (moved.items[0].width, moved.items[0].depth) == (1.35, 1.95)
+    assert finish_design(layout, plan, automatic=False)[1] == plan

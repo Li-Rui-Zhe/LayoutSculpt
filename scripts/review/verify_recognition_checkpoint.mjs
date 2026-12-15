@@ -26,19 +26,36 @@ try {
   });
   await page.goto(base);
   await page.getByRole("button", { name: "新建方案", exact: true }).click();
-  const choice = page.getByRole("checkbox", {
-    name: "先看平面图，确认后再生成 3D",
+  const choice = page.getByRole("radio", {
+    name: "先核对平面图",
     exact: true,
   });
   await expect(choice).toBeVisible();
   await expect(choice).not.toBeChecked();
   await choice.scrollIntoViewIfNeeded();
   await page.screenshot({ path: output + "/choice-desktop.png" });
+  const footer = page.locator(".generation-footer");
+  const form = page.locator(".new-task-page > form");
+  const automatic = page.getByRole("radio", { name: "自动生成", exact: true });
+  for (const width of [500, 600, 800]) {
+    await form.evaluate((el, px) => {
+      el.style.width = px + "px";
+    }, width);
+    const initial = await footer.boundingBox();
+    await choice.check();
+    expect(
+      await footer.evaluate((el) => el.scrollWidth <= el.clientWidth),
+    ).toBe(true);
+    expect((await footer.boundingBox()).height).toBe(initial.height);
+    await automatic.check();
+  }
+  await form.evaluate((el) => el.style.removeProperty("width"));
+  checks.push("宽屏内压窄表单时底栏无横向溢出，切换核对方式高度稳定");
   await page.setViewportSize({ width: 390, height: 844 });
   await choice.scrollIntoViewIfNeeded();
   await choice.check();
   await expect(page.locator(".generation-review-choice")).toContainText(
-    "只在平面转 3D 前确认一次",
+    "确认一次后建模",
   );
   expect(
     await page.evaluate(
@@ -46,13 +63,13 @@ try {
     ),
   ).toBe(true);
   await page.screenshot({ path: output + "/choice-mobile.png" });
-  checks.push("新建页直接显示平面图开关，手机可操作且无横向溢出");
+  checks.push("新建页显示自动生成与平面核对选项，手机可操作且无横向溢出");
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.getByRole("button", { name: /使用示例户型/ }).click();
   const submitted = page.waitForResponse(
     (r) => r.url().endsWith("/api/jobs") && r.request().method() === "POST",
   );
-  await page.getByRole("button", { name: "生成 3D 模型", exact: true }).click();
+  await page.getByRole("button", { name: "开始识别户型", exact: true }).click();
   const created = await submitted;
   expect(created.status()).toBe(201);
   const job = await created.json();

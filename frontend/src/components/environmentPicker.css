@@ -224,18 +224,21 @@
     transform: translateY(0);
   }
 }
-@media (max-width: 650px) {
+@media (max-width: 700px), (max-height: 520px) {
   .environment-picker:not(.is-inline) .environment-panel {
     position: fixed;
     top: auto;
-    bottom: 16px;
+    bottom: calc(var(--bottom-nav-height, 0px) + 10px);
     left: 12px;
     right: 12px;
-    width: auto;
-    max-height: calc(100dvh - 32px);
+    width: min(400px, 100vw - 24px);
+    margin-inline: auto;
+    max-height: calc(100dvh - var(--bottom-nav-height, 0px) - 20px);
     overflow-y: auto;
     z-index: 100;
   }
+}
+@media (max-width: 650px) {
   .environment-picker .environment-trigger {
     padding: 6px;
     gap: 4px;

@@ -11,6 +11,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GaussianSplat } from "three/addons/objects/GaussianSplat.js";
 import { SPLATLoader } from "three/addons/loaders/SPLATLoader.js";
 import { RotateCcw } from "lucide-react";
+import { createFrameRenderer } from "../../viewer/frameRenderer.js";
 import { assetPose } from "./asset.js";
 
 export default function GaussianPreview({ asset, settings, snapshotRef }) {
@@ -20,7 +21,7 @@ export default function GaussianPreview({ asset, settings, snapshotRef }) {
   useImperativeHandle(snapshotRef, () => () => {
     const rt = runtime.current;
     if (!rt) return null;
-    rt.draw();
+    rt.frames.flush();
     return rt.canvas.toDataURL("image/png");
   }, []);
   current.current = settings;
@@ -51,7 +52,7 @@ export default function GaussianPreview({ asset, settings, snapshotRef }) {
       }
       rt.camera.updateProjectionMatrix();
       rt.controls.update();
-      rt.draw();
+      rt.frames.request();
     },
     [asset],
   );
@@ -65,7 +66,7 @@ export default function GaussianPreview({ asset, settings, snapshotRef }) {
         antialias: true,
         forceWebGL: true,
       });
-      let geometry, model, controls, grid, observer;
+      let geometry, model, controls, grid, observer, frames;
       const lost = (event) => {
         event.preventDefault();
         if (!dead) setMessage("显卡上下文已中断，请重新打开预览。");
@@ -73,6 +74,9 @@ export default function GaussianPreview({ asset, settings, snapshotRef }) {
       cleanup = () => {
         runtime.current = null;
         observer?.disconnect();
+        frames?.close();
+        if (controls && frames)
+          controls.removeEventListener("change", frames.request);
         controls?.dispose();
         model?.material.dispose();
         model?.geometry.dispose();
@@ -113,20 +117,22 @@ export default function GaussianPreview({ asset, settings, snapshotRef }) {
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
       controls = new OrbitControls(camera, canvas);
       controls.enablePan = true;
-      const draw = () => {
-        if (!dead) renderer.render(scene, camera);
-      };
-      runtime.current = { camera, model, grid, controls, draw, canvas };
+      frames = createFrameRenderer(() => renderer.render(scene, camera));
+      runtime.current = { camera, model, grid, controls, frames, canvas };
+      let width = 0, height = 0;
       const resize = () => {
         const w = element.clientWidth,
           h = element.clientHeight;
-        if (!w || !h) return;
+        if (!w || !h || (w === width && h === height)) return;
+        width = w;
+        height = h;
         camera.aspect = w / h;
         renderer.setSize(w, h, false);
         apply(true);
       };
-      controls.addEventListener("change", draw);
+      controls.addEventListener("change", frames.request);
       resize();
+      frames.flush();
       observer = new ResizeObserver(resize);
       observer.observe(element);
       setMessage("");
