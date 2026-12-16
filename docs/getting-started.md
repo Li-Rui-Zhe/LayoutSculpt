@@ -167,3 +167,24 @@ data/floorplan-runtime/bin/python -m pip install -r backend/requirements-floorpl
 如果使用 OpenBIM FloorPlan AI M2-DA，可以从官方 v1.0.0 发布页下载 `M2_DA_FT_v2_best.pt`。该文件的 SHA-256 为 `cd7f41460ca1d3cc99bca9c61db8ac83d0381ddec385d55257e3ccb99967ffd7`。请按权重和训练数据的许可核对使用范围。[官方权重](https://github.com/Chunling1/OpenBIM-FloorPlan-AI/releases/tag/v1.0.0)
 
 在单独的导出环境安装 `torch`、`torchvision`、`onnx` 与 `segmentation-models-pytorch`，然后运行 `python scripts/export_floorplan_model.py M2_DA_FT_v2_best.pt data/floorplan-model/structure.onnx`。之后在新建页上传户型即可自动启用。核对浅色隔墙时，程序会跳过门窗位置，对照原图中连续线迹的宽度、两侧底色和模型分割结果。墙线过细、错位或缺失时仍会保留疑点。
+
+### 在 CPU 上微调 M2-DA 分割层
+
+在独立训练环境中，从项目根目录运行以下命令。示例使用 `data/training` 下的 `images/train`、`images/val` 存放 PNG，`labels/train`、`labels/val` 存放同名 TXT。每行是 YOLO 多边形标注，先写类别编号，再写归一化的顶点坐标对。0 代表墙，1 代表门，2 代表窗。同一户型的不同画法应放在同一组，另留一批图做最终测试。
+
+```sh
+python -m pip install -r backend/requirements-floorplan.txt onnx scipy
+python -m scripts.train_floorplan_head data/floorplan-model/structure.onnx data/training data/runs/m2da-01
+```
+
+每轮从原始单输出模型开始，使用新的输出目录。脚本冻结特征提取层，训练最后一层的 580 个参数。训练时单独采样原模型漏识别、误报或分错类别的门窗像素，再按各区域真实占比加权。`validation.json` 记录墙、窗、门的交并比、精确率和召回率，以及逐扇匹配的命中、误报和单图退步清单。
+
+候选模型的平均交并比须同时高于原模型与原模型加镜像复核的结果。各类像素指标须达到原版水平。脚本按原图长边的 1.5% 作为中心匹配容差，逐扇一对一匹配。任何一张验证图的门或窗命中数减少、误报增加，都会分别记入 `lost_hits`、`added_false_positives` 并淘汰该组合。通过筛选的组合中优先导出平均交并比退步图最少的一组。
+
+候选模型保留原始分割层作为第二个输出。CPU 推理时，原图与水平镜像的输出按 7 比 3 对齐合并。程序按类别和中心坐标逐一核对门窗，遇到消失、偏移或粘连时，先在对应区域恢复原版结果。若新轮廓覆盖原框内至少 70% 的同类像素，则尝试保留原框四边并修复框内轮廓。修复后重新核对门窗位置和各类像素交并比。若仍有冲突或某个已有类别的交并比低于 80%，依次尝试局部恢复版和整张原版。
+
+补全一扇门需要原版门像素覆盖候选门像素的至少 20%，且两个视角均有同一位置的门，边框各边偏差最多 2 个分割像素。新增门的长边至少为短边的两倍。原版已识别至少三扇门时，若候选长边和短边都小于同图门对应边长中位数的一半，则跳过该碎片。
+
+原版识别出至少三扇门时，程序还会沿候选门的长边方向检查两端是否都有墙体。搜索距离取候选门跨度与全图门跨度中位数中的较大值。验证报告的 `plan_openings` 记录整图门窗全对率、漏检图数和误报图数，统计全部符合尺寸条件的门窗。
+
+将 `STUDIO_FLOORPLAN_MODEL` 指向 `LayoutLens.onnx` 的绝对路径，通过项目入口用独立样本复测。已有模型可直接使用原文件名加载。单独读取 ONNX 第一个输出会跳过上述保护。无门通道仍由原图结构识别和几何检查处理，评测时还要检查预标通行线与最终三维成品。
