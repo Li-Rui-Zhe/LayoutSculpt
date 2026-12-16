@@ -1,12 +1,12 @@
 """Use local pixel evidence to choose original-resolution opening crops."""
 
-from collections import Counter, deque
+from collections import Counter
 from math import dist
 
 import numpy as np
 from shapely.geometry import LineString, Polygon, box
 
-from .floorplan_inference import CLASSES, classify_span
+from .floorplan_inference import CLASSES, classify_span, opening_components
 from .source_evidence import DetailRegion
 
 NAMES = {"wall": "墙体", "window": "窗", "door": "门", "passage": "通道"}
@@ -25,44 +25,19 @@ def opening_box(a, b, image_size, padding=None):
 def opening_blobs(mask, image_size):
     """Collect coherent door/window regions in source-image coordinates."""
     height, width = mask.shape
-    remaining = np.where(mask >= 2, mask, 0)
-    pending = deque()
-    pixels = np.argwhere(remaining)
-    blobs = []
-    for y, x in pixels.tolist():
-        kind = remaining[y, x]
-        if not kind:
-            continue
-        pending.append((y, x))
-        remaining[y, x] = 0
-        left = right = x
-        top = bottom = y
-        area = 0
-        while pending:
-            row, col = pending.popleft()
-            area += 1
-            left, right = min(left, col), max(right, col)
-            top, bottom = min(top, row), max(bottom, row)
-            for v, u in [
-                (row - 1, col),
-                (row + 1, col),
-                (row, col - 1),
-                (row, col + 1),
-            ]:
-                if 0 <= v < height and 0 <= u < width and remaining[v, u] == kind:
-                    remaining[v, u] = 0
-                    pending.append((v, u))
-        across, down = right + 1 - left, bottom + 1 - top
-        if area < 18 or min(across, down) < 2 or max(across, down) < 8:
-            continue
-        bounds = [
-            left * image_size[0] / width,
-            top * image_size[1] / height,
-            (right + 1) * image_size[0] / width,
-            (bottom + 1) * image_size[1] / height,
-        ]
-        blobs.append((area, "window" if kind == 2 else "door", box(*bounds)))
-    return sorted(blobs, key=lambda item: -item[0])[:40]
+    return [
+        (
+            area,
+            kind,
+            box(
+                left * image_size[0] / width,
+                top * image_size[1] / height,
+                right * image_size[0] / width,
+                bottom * image_size[1] / height,
+            ),
+        )
+        for area, kind, (left, top, right, bottom) in opening_components(mask)
+    ]
 
 
 def _supported_span(observed, mask, image_size):
