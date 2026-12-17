@@ -2,7 +2,7 @@
 import {
   Color,
   BufferGeometry,
-  Float32BufferAttribute,
+  BufferAttribute,
   Mesh,
   MeshStandardMaterial,
 } from "three";
@@ -10,14 +10,63 @@ import { MarchingCubes } from "three/addons/objects/MarchingCubes.js";
 import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
 import { assetPose } from "./asset.js";
 
-export async function placementMesh(asset, settings) {
-  const resolution = 48;
+export async function placementMesh(asset, settings, faces = null) {
   const material = new MeshStandardMaterial({
     vertexColors: true,
     roughness: 1,
   });
-  const iso = new MarchingCubes(resolution, material, false, true, 90000);
   const geo = new BufferGeometry();
+  try {
+    if (faces) {
+      // The single-photo mesh already has full-resolution connectivity.
+      const xyz = new Float32Array(asset.count * 3);
+      const rgba = new Float32Array(asset.count * 4);
+      const floats = new Float32Array(asset.buffer);
+      const bytes = new Uint8Array(asset.buffer);
+      const color = new Color();
+      for (let i = 0; i < asset.count; i++) {
+        const offset = i * 32 + 24;
+        xyz[i * 3] = floats[i * 8];
+        xyz[i * 3 + 1] = floats[i * 8 + 1];
+        xyz[i * 3 + 2] = floats[i * 8 + 2];
+        color
+          .setRGB(
+            bytes[offset] / 255,
+            bytes[offset + 1] / 255,
+            bytes[offset + 2] / 255,
+          )
+          .convertSRGBToLinear()
+          .toArray(rgba, i * 4);
+        rgba[i * 4 + 3] = 1;
+      }
+      geo.setAttribute("position", new BufferAttribute(xyz, 3));
+      geo.setAttribute("color", new BufferAttribute(rgba, 4));
+      geo.setIndex(new BufferAttribute(faces, 1));
+      geo.computeVertexNormals();
+    } else {
+      extractSurface(asset, geo, material);
+    }
+    const pose = assetPose(asset, settings);
+    geo.applyQuaternion(pose.rotation);
+    geo.scale(pose.scale, pose.scale, pose.scale);
+    geo.translate(...pose.offset.toArray());
+    geo.computeBoundingBox();
+    const meshHeight = geo.boundingBox.max.y - geo.boundingBox.min.y;
+    if (meshHeight <= 0) throw Error("无法提取家具高度。");
+    const correction = settings.height / meshHeight;
+    geo.scale(correction, correction, correction);
+    return await new GLTFExporter().parseAsync(new Mesh(geo, material), {
+      binary: true,
+    });
+  } finally {
+    geo.dispose();
+    material.dispose();
+  }
+}
+
+function extractSurface(asset, geo, material) {
+  const resolution = 48;
+  const iso = new MarchingCubes(resolution, material, false, true, 90000);
   try {
     const center = asset.min.map((v, i) => (v + asset.max[i]) / 2);
     const span = Math.max(...asset.max.map((v, i) => v - asset.min[i])) * 1.12;
@@ -83,29 +132,22 @@ export async function placementMesh(asset, settings) {
     iso.update();
     if (!iso.count || iso.count > iso.positionArray.length / 3)
       throw Error("当前密度无法提取可摆放的表面。");
-    for (const name of ["position", "normal", "color"]) {
+    for (const name of ["position", "normal"]) {
       const values = iso.geometry
         .getAttribute(name)
         .array.slice(0, iso.count * 3);
-      geo.setAttribute(name, new Float32BufferAttribute(values, 3));
+      geo.setAttribute(name, new BufferAttribute(values, 3));
     }
+    // The library's GLB normalizer expects four components per vertex colour.
+    const colors = iso.geometry.getAttribute("color");
+    const rgba = new BufferAttribute(new Float32Array(iso.count * 4), 4);
+    for (let i = 0; i < iso.count; i++) {
+      rgba.setXYZW(i, colors.getX(i), colors.getY(i), colors.getZ(i), 1);
+    }
+    geo.setAttribute("color", rgba);
     geo.scale(span / 2, span / 2, span / 2);
     geo.translate(...center);
-    const pose = assetPose(asset, settings);
-    geo.applyQuaternion(pose.rotation);
-    geo.scale(pose.scale, pose.scale, pose.scale);
-    geo.translate(...pose.offset.toArray());
-    geo.computeBoundingBox();
-    const meshHeight = geo.boundingBox.max.y - geo.boundingBox.min.y;
-    if (meshHeight <= 0) throw Error("无法提取家具高度。");
-    const correction = settings.height / meshHeight;
-    geo.scale(correction, correction, correction);
-    return await new GLTFExporter().parseAsync(new Mesh(geo, material), {
-      binary: true,
-    });
   } finally {
-    geo.dispose();
     iso.geometry.dispose();
-    material.dispose();
   }
 }

@@ -12,6 +12,32 @@ from .source_evidence import SourceEvidence, compare_source, image_wall_findings
 from .wall_evidence import combine_wall_observations
 
 
+def covered_by_local_review(state):
+    """Only reuse decisions for the exact issues and revision already reviewed."""
+    alignment = state.get("source_alignment") or {}
+    repair = alignment.get("local_repair") or {}
+    if (
+        state.get("recognition_review")
+        or state.get("restructure_of")
+        or not repair.get("attempted")
+    ):
+        return False
+    if repair.get("revision") != structure_hash(state["layout"]):
+        return False
+    blocking = [f for f in alignment["findings"] if f["blocking"]]
+    return bool(blocking) and all(
+        any(
+            issue.get("box") == target["box"]
+            and issue["code"] == target["code"]
+            and issue.get("expected_kind") == target.get("expected_kind")
+            and issue.get("span_px") == target.get("span_px")
+            and issue.get("wall_id") == target.get("wall_id")
+            for target in repair["targets"]
+        )
+        for issue in blocking
+    )
+
+
 def merged_findings(primary, independent):
     walls = combine_wall_observations(primary, independent)
     distinct = []

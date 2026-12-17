@@ -9,7 +9,7 @@
 ## 开发前
 
 1. 用 `git status` 检查本地修改，保存自己的工作后再同步远程。
-2. 新功能分支可使用 `codex/功能名称`。不要覆盖其他人的修改或强制推送共享分支。
+2. 按改动目的选择 `feat/`、`fix/`、`docs/`、`test/`、`refactor/` 或 `chore/` 前缀，后接简短的英文描述，例如 `fix/gaussian-history`。不要覆盖其他人的修改或强制推送共享分支。
 3. 使用 `pnpm dev:all` 启动开发环境。开发端口通过 `.env` 的 `STUDIO_FRONTEND_PORT` 统一配置，不要只改 Vite 端口。
 
 ## 文件与数据边界

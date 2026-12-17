@@ -15,10 +15,12 @@ TEMPLATE_BY_ASSET = {
 }
 
 
-def white_template_input():
+def white_template_input(needed=None):
     """按用途分组，避免把精细素材、缩略图和重复字段放进规划请求。"""
     groups = {}
     for key, entry in WHITE_FURNITURE.items():
+        if needed and entry["kind"] not in needed:
+            continue
         dimensions = [round(value, 3) for value in entry["size"]]
         spec = [entry["label"], *dimensions]
         if "placement_surface" in entry:

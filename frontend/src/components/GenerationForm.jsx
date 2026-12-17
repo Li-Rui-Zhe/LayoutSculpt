@@ -20,7 +20,7 @@ import FloorplanExamples from "./FloorplanExamples.jsx";
 import { materials, materialCategories } from "../catalog.js";
 import { useCustomTextures } from "../materials/customTextures.js";
 import MaterialSample from "./MaterialSample.jsx";
-import ModelFields from "./ModelFields.jsx";
+import { GenerationModelFields, SourceField } from "./ModelFields.jsx";
 import OperationStatus from "./OperationStatus.jsx";
 import { useProgressGate } from "./useProgressGate.js";
 import {
@@ -54,6 +54,8 @@ export default function GenerationForm({
   const models = useModels({
     initialModel: replacementJob?.options?.model,
     initialEffort: replacementJob?.options?.reasoning_effort,
+    preferredEffort: "medium",
+    rememberEffort: false,
   });
   const picker = useRef(null);
   const preview = useRef(null);
@@ -264,8 +266,7 @@ export default function GenerationForm({
     if (imageInfo?.file !== file) return "正在读取户型图";
     if (!imageReady) return "无法读取图片，请更换户型图";
     if (models.loading) return "正在读取识图模型";
-    if (!models.ready)
-      return `请在${whiteModel ? "识别设置" : "高级设置"}中选择可用的识图模型`;
+    if (!models.ready) return "请选择支持识图的生成模型";
     if (styleUnsupported) return "当前服务暂不支持自定义风格，请更新服务";
     if (style === "custom" && !styleDescription.trim())
       return "描述一下你想要的空间风格";
@@ -348,13 +349,12 @@ export default function GenerationForm({
       />
     </div>
   );
+  const sourceName = models.provider === "deepseek" ? "DeepSeek API" : "本机 Codex";
   const modelStatus = models.loading
     ? "正在检测识图模型…"
     : !models.ready
       ? "请选择可用的识图模型"
-      : models.selected?.supports_image === true
-        ? "AI 已就绪 · 自动识别户型"
-        : "已选用配置的模型";
+      : sourceName;
   return (
     <div className="new-task-page" data-mode={mode} data-has-file={!!file}>
       {draftError && <p role="alert">{draftError}</p>}
@@ -738,6 +738,7 @@ export default function GenerationForm({
               )}
             </div>
             {!whiteModel && notesField}
+            <GenerationModelFields models={models} />
 
             <details className="creation-materials" hidden={whiteModel}>
               <summary>
@@ -808,7 +809,7 @@ export default function GenerationForm({
                 <small role="status" data-ready={models.ready}>{modelStatus}</small>
                 <ChevronDown size={16} aria-hidden="true" />
               </summary>
-              <ModelFields models={models} />
+              <SourceField models={models} />
             </details>
           </section>
         </fieldset>

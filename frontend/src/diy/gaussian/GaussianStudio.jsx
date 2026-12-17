@@ -3,42 +3,72 @@ import { useEffect, useRef, useState } from "react";
 import {
   Scan,
   Camera,
+  ImagePlus,
   FolderOpen,
   Download,
+  History,
+  Upload,
+  CloudUpload,
+  Box,
+  Library,
+  Axis3D,
   Save,
   RotateCw,
 } from "lucide-react";
+import GaussianHistory from "./GaussianHistory.jsx";
 import GaussianPreview from "./GaussianPreview.jsx";
+import PhotoProgress from "./PhotoProgress.jsx";
 import { exportAsset, maxFileBytes, readAsset } from "./asset.js";
-import { reconstructCapture, reviewEvidence } from "./capture.js";
+import {
+  reconstructCapture,
+  reconstructPhoto,
+  reviewEvidence,
+} from "./capture.js";
 import { getFile, listAssets, removeAsset, saveAsset } from "./storage.js";
 import { api } from "../../api.js";
 import "./gaussian.css";
 
-const sampleName = "松木斗柜示例";
+const samples = [
+  {
+    name: "青绿扶手椅示例",
+    file: "teal-armchair.splat",
+    source: "单图生成示例",
+    mode: "single",
+  },
+  {
+    name: "松木斗柜示例",
+    file: "pine-chest.splat",
+    source: "环拍重建示例",
+    mode: "capture",
+  },
+];
+const loadingSample = "正在读取示例…";
 const defaults = { height: 0.8, turn: 0, tilt: 0 };
 export default function GaussianStudio({ onLibrary }) {
   const [asset, setAsset] = useState(null),
     [settings, setSettings] = useState(defaults);
   const [height, setHeight] = useState("0.8"),
     [name, setName] = useState(""),
-    [id, setId] = useState(null);
-  const [items, setItems] = useState([]),
-    [shelfError, setShelfError] = useState("");
-  const [mode, setMode] = useState("import"),
+    [savedItem, setSavedItem] = useState(null);
+  const [dragging, setDragging] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [mode, setMode] = useState("single"),
     [source, setSource] = useState("");
-  const [busy, setBusy] = useState(""),
+  const [busy, setBusy] = useState("正在读取历史记录…"),
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
   const [clockwise, setClockwise] = useState(null),
     [elevation, setElevation] = useState(null);
-  const [confirmDelete, setConfirmDelete] = useState(null);
   const [capture, setCapture] = useState(null);
+  const [photoProgressId, setPhotoProgressId] = useState(null);
+  const single = capture?.kind === "single";
   const [feedback, setFeedback] = useState("");
   const [otherVersion, setOtherVersion] = useState(null);
   const [showingNew, setShowingNew] = useState(false);
   const snapshotRef = useRef(null);
+  const workbench = useRef(null);
   const upload = useRef(null),
+    photo = useRef(null),
     photos = useRef(null),
     active = useRef(null);
   const validHeight = Number(height) >= 0.01 && Number(height) <= 20;
@@ -47,7 +77,7 @@ export default function GaussianStudio({ onLibrary }) {
     next,
     label,
     origin,
-    key = null,
+    item = null,
     pose = null,
     inputs = null,
   ) {
@@ -62,10 +92,9 @@ export default function GaussianStudio({ onLibrary }) {
     setAsset(next);
     setName(label);
     setSource(origin);
-    setId(key);
+    setSavedItem(item);
     setSettings(transform);
     setHeight(String(transform.height));
-    setConfirmDelete(null);
   }
   async function run(label, operation) {
     active.current?.abort();
@@ -83,34 +112,47 @@ export default function GaussianStudio({ onLibrary }) {
       if (active.current === controller) {
         active.current = null;
         setBusy("");
+        setPhotoProgressId(null);
       }
     }
   }
-  function demo() {
-    return run("正在读取松木斗柜…", async (signal) => {
-      const r = await fetch("/gaussian/pine-chest.splat", { signal });
-      if (!r.ok) throw Error("松木斗柜示例读取失败，请重试。");
-      const value = readAsset(await r.arrayBuffer(), "pine-chest.splat");
-      signal.throwIfAborted();
-      install(value, sampleName, "内置示例");
-    });
+  async function loadSample(signal, sample = samples[0]) {
+    const r = await fetch(`/gaussian/${sample.file}`, { signal });
+    if (!r.ok) throw Error(`${sample.name}读取失败，请重试。`);
+    const value = readAsset(await r.arrayBuffer(), sample.file);
+    signal.throwIfAborted();
+    install(value, sample.name, sample.source);
   }
   useEffect(() => {
-    let live = true;
-    listAssets()
-      .then((all) => {
-        if (live) setItems(all);
-      })
-      .catch(() => {
-        if (live) setShelfError("无法读取此浏览器的作品，请检查本机存储权限。");
-      });
-    demo();
+    run("正在读取历史记录…", async (signal) => {
+      try {
+        const all = await listAssets();
+        signal.throwIfAborted();
+        if (all.length) return await restore(all[0], signal);
+      } catch {
+        signal.throwIfAborted();
+        setError("无法恢复上次的作品，请打开历史记录查看其他作品。");
+      }
+      setBusy(loadingSample);
+      await loadSample(signal);
+    });
     return () => {
-      live = false;
       active.current?.abort();
       active.current = null;
     };
   }, []);
+  async function installGenerated(result, label, origin, signal) {
+    signal.throwIfAborted();
+    const next = readAsset(result.buffer, "generated.splat");
+    install(next, label, origin, null, defaults, result.capture);
+    await remember(signal, {
+      asset: next,
+      name: label,
+      source: origin,
+      settings: defaults,
+      capture: result.capture,
+    });
+  }
   function loadFile(file) {
     if (!file) return;
     return run("正在读取高斯文件…", async (signal) => {
@@ -120,15 +162,42 @@ export default function GaussianStudio({ onLibrary }) {
       install(next, file.name.replace(/\.[^.]+$/, ""), "文件导入");
     });
   }
+  function dropPhoto(event) {
+    event.preventDefault();
+    setDragging(false);
+    if (busy && busy !== loadingSample) return;
+    const files = event.dataTransfer.files;
+    if (files.length !== 1 || !/^image\/(jpeg|png|webp)$/.test(files[0].type)) {
+      setError("请拖入一张 JPG、PNG 或 WebP 家具照片。");
+      return;
+    }
+    fromPhoto(files[0]);
+  }
+  function fromPhoto(file) {
+    if (!file) return;
+    setMode("single");
+    return run("正在生成三维模型…", async (signal) => {
+      const progressId = crypto.randomUUID();
+      setPhotoProgressId(progressId);
+      const result = await reconstructPhoto(file, signal, progressId);
+      await installGenerated(
+        result,
+        file.name
+          .replace(/\.[^.]+$/, "")
+          .trim()
+          .slice(0, 80) || "单图家具",
+        "单图生成 · TripoSR",
+        signal,
+      );
+      setNotice("已自动保存到历史记录，可按实物调整高度。");
+    });
+  }
   function fromCapture(files) {
     if (!files.length) return;
+    if (files.length === 1 && files[0].type.startsWith("image/"))
+      return fromPhoto(files[0]);
     return run("正在读取环拍素材…", async (signal) => {
-      const {
-        buffer,
-        views,
-        source,
-        capture: inputs,
-      } = await reconstructCapture(
+      const result = await reconstructCapture(
         files,
         { clockwise, elevation },
         signal,
@@ -136,20 +205,14 @@ export default function GaussianStudio({ onLibrary }) {
           if (!signal.aborted) setBusy(status);
         },
       );
-      signal.throwIfAborted();
-      install(
-        readAsset(buffer, "capture.splat"),
-        "环拍家具",
-        source,
-        null,
-        { ...defaults },
-        inputs,
+      await installGenerated(result, "环拍家具", result.source, signal);
+      setNotice(
+        `已根据 ${result.views} 个视角生成并自动保存，请按实物填写高度。`,
       );
-      setNotice(`已根据 ${views} 个视角生成，请按实物填写高度。`);
     });
   }
   function snapshot() {
-    return { asset, source, id, capture, name };
+    return { asset, source, savedItem, capture, name, settings, height };
   }
   function switchVersion() {
     if (!otherVersion || busy) return;
@@ -158,12 +221,15 @@ export default function GaussianStudio({ onLibrary }) {
     setName(otherVersion.name);
     setSource(otherVersion.source);
     setCapture(otherVersion.capture);
-    setId(otherVersion.id);
+    setSavedItem(otherVersion.savedItem);
+    setSettings(otherVersion.settings);
+    setHeight(otherVersion.height);
     setShowingNew(!showingNew);
     setNotice("");
+    setError("");
   }
   function refine() {
-    if (!capture || busy) return;
+    if (!capture || busy || !validHeight) return;
     return run("正在请 AI 分析环拍重建指标…", async (signal) => {
       const plan = await api("/diy/gaussian/refinement", {
         method: "POST",
@@ -185,14 +251,27 @@ export default function GaussianStudio({ onLibrary }) {
       );
       signal.throwIfAborted();
       const next = readAsset(result.buffer, "refined.splat");
+      const label =
+        name
+          .replace(/ · 优化版$/, "")
+          .trim()
+          .slice(0, 73) || "环拍家具";
+      const nextName = label + " · 优化版";
+      const origin = "AI 优化 · " + result.source;
       if (!showingNew) setOtherVersion(snapshot());
       setAsset(next);
-      if (!showingNew)
-        setName(name.replace(/ · 优化版$/, "").slice(0, 73) + " · 优化版");
-      setSource("AI 优化 · " + result.source);
+      setName(nextName);
+      setSource(origin);
       setCapture(result.capture);
-      setId(null);
+      setSavedItem(null);
       setShowingNew(true);
+      await remember(signal, {
+        asset: next,
+        name: nextName,
+        source: origin,
+        settings,
+        capture: result.capture,
+      });
       setNotice(plan.model + " · " + plan.reason);
     });
   }
@@ -201,53 +280,89 @@ export default function GaussianStudio({ onLibrary }) {
     event.target.value = "";
     read(files);
   };
-  async function persist(signal) {
-    const item = {
-      id: id || crypto.randomUUID(),
-      name: name.trim(),
-      settings,
-      source,
-      count: asset.count,
-      updated: Date.now(),
-    };
-    await saveAsset(item, asset.buffer, capture);
+  async function remember(signal, result) {
+    setPhotoProgressId(null);
+    setBusy("正在保存到历史记录…");
+    try {
+      await persist(signal, result);
+    } catch {
+      signal.throwIfAborted();
+      throw Error(
+        "模型已生成，自动保存失败。请检查浏览器存储空间后重试保存，或先导出 SPLAT。",
+      );
+    }
+  }
+  async function persist(signal, result = snapshot()) {
+    const item = await saveAsset(
+      {
+        id: result.savedItem?.id || crypto.randomUUID(),
+        name: result.name.trim(),
+        settings: result.settings,
+        source: result.source,
+        count: result.asset.count,
+        updated: Date.now(),
+      },
+      result.asset.buffer,
+      result.capture,
+    );
     signal.throwIfAborted();
-    setId(item.id);
-    setItems((previous) => [item, ...previous.filter((v) => v.id !== item.id)]);
-    setShelfError("");
+    setSavedItem(item);
     return item;
   }
   function save() {
     if (!canSave) return;
     return run("正在保存作品…", async (signal) => {
       await persist(signal);
-      setNotice("已保存到此浏览器的「我的作品」。");
+      setNotice("已保存到此浏览器的历史记录。");
     });
   }
+  async function restore(item, signal) {
+    const record = await getFile(item.id);
+    if (!record) throw Error("作品文件已被移除。");
+    const value = readAsset(record.buffer ?? record, "saved.splat");
+    signal.throwIfAborted();
+    install(
+      value,
+      item.name,
+      item.source,
+      item,
+      item.settings,
+      record.capture || null,
+    );
+    if (record.capture)
+      setMode(record.capture.kind === "single" ? "single" : "capture");
+    else {
+      const sample = samples.find((entry) => entry.source === item.source);
+      if (sample) setMode(sample.mode);
+    }
+  }
   function open(item) {
+    if (
+      item.id &&
+      item.id === savedItem?.id &&
+      item.updated === savedItem.updated
+    ) {
+      setHistoryOpen(false);
+      return;
+    }
     return run("正在打开作品…", async (signal) => {
-      const record = await getFile(item.id);
-      if (!record) throw Error("作品文件已被移除。");
-      const value = readAsset(record.buffer ?? record, "saved.splat");
-      signal.throwIfAborted();
-      install(
-        value,
-        item.name,
-        item.source,
-        item.id,
-        item.settings,
-        record.capture || null,
-      );
+      if (item.id) await restore(item, signal);
+      else {
+        await loadSample(signal, item);
+        setMode(item.mode);
+      }
+      setHistoryOpen(false);
+      workbench.current?.scrollIntoView({ block: "nearest" });
     });
   }
   function discard(item) {
     return run("正在删除作品…", async (signal) => {
       await removeAsset(item.id);
       signal.throwIfAborted();
-      setItems((previous) => previous.filter((v) => v.id !== item.id));
-      setConfirmDelete(null);
-      if (id === item.id) setId(null);
-      setNotice("已从我的作品移除。");
+      if (savedItem?.id === item.id) setSavedItem(null);
+      if (otherVersion?.savedItem?.id === item.id)
+        setOtherVersion({ ...otherVersion, savedItem: null });
+      setNotice("已从历史记录移除。");
     });
   }
   function download() {
@@ -273,7 +388,7 @@ export default function GaussianStudio({ onLibrary }) {
     return run("正在生成可摆放的家具网格…", async (signal) => {
       const { placementMesh } = await import("./placementMesh.js");
       signal.throwIfAborted();
-      const mesh = await placementMesh(asset, settings);
+      const mesh = await placementMesh(asset, settings, capture?.faces);
       signal.throwIfAborted();
       const item = await persist(signal);
       const form = new FormData();
@@ -293,14 +408,45 @@ export default function GaussianStudio({ onLibrary }) {
   }
   return (
     <section className="gs-studio" aria-label="高斯溅射 DIY 页面">
-      <header>
+      <header className="gs-heading">
         <h1>高斯溅射 DIY</h1>
-        <p>导入高斯家具，或用一圈环拍素材重建。</p>
+        <div className="gs-actions">
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            onClick={() => setHistoryOpen(true)}
+          >
+            <History size={16} />
+            历史记录
+          </button>
+          <button
+            type="button"
+            disabled={!!busy}
+            onClick={() => upload.current.click()}
+            title="支持 SPLAT 和 3DGS PLY，最多 100 万个高斯、96 MB"
+          >
+            <FolderOpen size={16} />
+            导入模型
+          </button>
+        </div>
+        <input
+          type="file"
+          aria-label="导入高斯文件"
+          accept=".splat,.ply"
+          ref={upload}
+          hidden
+          onChange={(e) => changeFile(e, (files) => loadFile(files[0]))}
+        />
       </header>
       <div className="gs-layout">
-        <div className="gs-workbench">
+        <div className="gs-workbench" ref={workbench}>
           {asset ? (
-            <GaussianPreview asset={asset} settings={settings} snapshotRef={snapshotRef} />
+            <GaussianPreview
+              asset={asset}
+              settings={settings}
+              snapshotRef={snapshotRef}
+              frontView={single || source === samples[0].source}
+            />
           ) : (
             <div className="gs-stage gs-empty">
               <Scan size={36} />
@@ -308,176 +454,180 @@ export default function GaussianStudio({ onLibrary }) {
             </div>
           )}
           <div className="gs-caption">
-            <strong>{name || "家具预览"}</strong>
-            <small>
-              {asset
-                ? `${source} · ${asset.count.toLocaleString()} 个高斯`
-                : ""}
-            </small>
+            <Box size={20} aria-hidden="true" />
+            <div>
+              <strong title={name}>{name || "家具预览"}</strong>
+              <small>
+                {asset
+                  ? `${source} · ${asset.count.toLocaleString()} 个高斯点`
+                  : ""}
+              </small>
+            </div>
+            <ImageCompare
+              title={single ? "原图与模型对照" : "环拍照片与重建对照"}
+              sources={capture?.photos}
+              sourceLabel={single ? "家具原图" : "环拍参考照片"}
+              result={() => snapshotRef.current?.()}
+              resultLabel="当前高斯重建视角"
+            />
           </div>
-          <ImageCompare title="环拍照片与重建对照" sources={capture?.photos} sourceLabel="环拍参考照片"
-            result={() => snapshotRef.current?.()} resultLabel="当前高斯重建视角" />
-          <div className="gs-controls" role="group" aria-label="家具尺寸与朝向">
-            <label>
-              模型高度（米）
-              <input
-                type="number"
-                min=".01"
-                max="20"
-                step=".01"
-                value={height}
-                disabled={!asset || !!busy}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  setHeight(v);
-                  if (Number(v) >= 0.01 && Number(v) <= 20)
-                    setSettings((s) => ({ ...s, height: Number(v) }));
-                }}
-              />
-            </label>
-            <button
-              type="button"
-              disabled={!asset || !!busy}
-              onClick={() =>
-                setSettings((s) => ({ ...s, tilt: (s.tilt + 1) % 4 }))
-              }
-            >
-              <RotateCw size={15} />
-              翻转 90°
-            </button>
-            <button
-              type="button"
-              disabled={!asset || !!busy}
-              onClick={() =>
-                setSettings((s) => ({ ...s, turn: (s.turn + 1) % 4 }))
-              }
-            >
-              <RotateCw size={15} />
-              水平转向 90°
-            </button>
-          </div>
-          {!validHeight && (
-            <small role="alert">高度范围为 0.01 至 20 米。</small>
-          )}
         </div>
         <div className="gs-panel">
-          <div className="gs-inputs" role="group" aria-label="高斯素材来源">
-            <button
-              type="button"
-              aria-pressed={mode === "import"}
-              onClick={() => setMode("import")}
-            >
-              <FolderOpen size={16} />
-              导入文件
-            </button>
-            <button
-              type="button"
-              aria-pressed={mode === "capture"}
-              onClick={() => setMode("capture")}
-            >
-              <Camera size={16} />
-              环拍重建
-            </button>
-          </div>
-          {mode === "import" ? (
-            <>
-              <p>
-                支持 .splat 和含高斯参数的 .ply，最多 100 万个高斯、96 MB。PLY
-                使用基础色。
-              </p>
+          <div className="gs-source">
+            <div className="gs-inputs" role="group" aria-label="高斯素材来源">
               <button
-                className="primary-button"
                 type="button"
-                disabled={!!busy}
-                onClick={() => upload.current.click()}
+                aria-pressed={mode === "single"}
+                onClick={() => setMode("single")}
               >
-                选择高斯文件
+                <ImagePlus size={16} />
+                单图生成
               </button>
-              <input
-                type="file"
-                aria-label="导入高斯文件"
-                accept=".splat,.ply"
-                ref={upload}
-                hidden
-                onChange={(e) => changeFile(e, (files) => loadFile(files[0]))}
-              />
-            </>
-          ) : (
-            <>
-              <p>
-                用纯色背景，从同一高度、距离匀速绕家具一圈。可选一段视频，或按文件名顺序排列的
-                8–48 张照片。保持完整轮廓入镜。
-              </p>
-              <label>
-                从上方看的相机运动方向
-                <select
-                  value={clockwise == null ? "auto" : clockwise ? "cw" : "ccw"}
-                  onChange={(e) =>
-                    setClockwise(
-                      e.target.value === "auto"
-                        ? null
-                        : e.target.value === "cw",
-                    )
-                  }
-                >
-                  <option value="auto">自动识别</option>
-                  <option value="cw">顺时针环绕</option>
-                  <option value="ccw">逆时针环绕</option>
-                </select>
-              </label>
-              <label>
-                拍摄俯角
-                <select
-                  value={elevation ?? "auto"}
-                  onChange={(e) =>
-                    setElevation(
-                      e.target.value === "auto" ? null : Number(e.target.value),
-                    )
-                  }
-                >
-                  <option value="auto">自动估计</option>
-                  {[0, 10, 20, 30].map((v) => (
-                    <option key={v} value={v}>
-                      {v}°{v === 0 ? "（平视）" : ""}
-                    </option>
-                  ))}
-                </select>
-              </label>
               <button
-                className="primary-button"
                 type="button"
-                disabled={!!busy}
-                onClick={() => photos.current.click()}
+                aria-pressed={mode === "capture"}
+                onClick={() => setMode("capture")}
               >
-                选择照片或视频
+                <Camera size={16} />
+                环拍重建
               </button>
-              <input
-                ref={photos}
-                hidden
-                type="file"
-                multiple
-                accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime"
-                aria-label="环拍照片或视频"
-                onChange={(e) => changeFile(e, fromCapture)}
-              />
-            </>
-          )}
-          {busy && (
-            <div className="gs-feedback" role="status">
-              {busy}{" "}
-              {/环拍|视角|重建/.test(busy) && (
-                <button type="button" onClick={() => active.current?.abort()}>
-                  取消
-                </button>
-              )}
             </div>
-          )}
-          {error && (
-            <p role="alert" className="gs-error">
-              {error}
-            </p>
-          )}
-          {capture && (
+            {mode === "single" ? (
+              <>
+                {!photoProgressId && (
+                  <>
+                    <button
+                      className="gs-upload"
+                      type="button"
+                      aria-label="上传一张照片并生成"
+                      disabled={!!busy && busy !== loadingSample}
+                      data-dragging={dragging}
+                      onClick={() => photo.current.click()}
+                      onDragOver={(event) => {
+                        event.preventDefault();
+                        if (!event.currentTarget.disabled) setDragging(true);
+                      }}
+                      onDragLeave={() => setDragging(false)}
+                      onDrop={dropPhoto}
+                    >
+                      <CloudUpload size={26} />
+                      <strong>
+                        {dragging ? "松开即可生成" : "上传一张照片并生成"}
+                      </strong>
+                      <span>JPG、PNG、WebP · 最大 20 MB</span>
+                    </button>
+                    <p>
+                      从斜前方拍全家具，背景尽量简洁。AI 会补全被遮挡的部分。
+                    </p>
+                  </>
+                )}
+                <input
+                  type="file"
+                  aria-label="单张家具照片"
+                  accept="image/jpeg,image/png,image/webp"
+                  ref={photo}
+                  hidden
+                  onChange={(e) =>
+                    changeFile(e, (files) => fromPhoto(files[0]))
+                  }
+                />
+              </>
+            ) : (
+              <>
+                <p>
+                  匀速绕家具拍一圈，保持高度和距离。上传一段视频或按文件名排序的
+                  8–48 张照片。
+                </p>
+                <div className="gs-capture-fields">
+                  <label>
+                    环拍方向
+                    <select
+                      aria-label="从上方看的相机运动方向"
+                      value={
+                        clockwise == null ? "auto" : clockwise ? "cw" : "ccw"
+                      }
+                      onChange={(e) =>
+                        setClockwise(
+                          e.target.value === "auto"
+                            ? null
+                            : e.target.value === "cw",
+                        )
+                      }
+                    >
+                      <option value="auto">自动识别</option>
+                      <option value="cw">顺时针环绕</option>
+                      <option value="ccw">逆时针环绕</option>
+                    </select>
+                  </label>
+                  <label>
+                    拍摄俯角
+                    <select
+                      value={elevation ?? "auto"}
+                      onChange={(e) =>
+                        setElevation(
+                          e.target.value === "auto"
+                            ? null
+                            : Number(e.target.value),
+                        )
+                      }
+                    >
+                      <option value="auto">自动估计</option>
+                      {[0, 10, 20, 30].map((v) => (
+                        <option key={v} value={v}>
+                          {v}°{v === 0 ? "（平视）" : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                <button
+                  className="primary-button"
+                  type="button"
+                  disabled={!!busy}
+                  onClick={() => photos.current.click()}
+                >
+                  <Upload size={17} />
+                  选择照片或视频
+                </button>
+                <input
+                  ref={photos}
+                  hidden
+                  type="file"
+                  multiple
+                  accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime"
+                  aria-label="环拍照片或视频"
+                  onChange={(e) => changeFile(e, fromCapture)}
+                />
+              </>
+            )}
+            {photoProgressId ? (
+              <PhotoProgress
+                key={photoProgressId}
+                id={photoProgressId}
+                onCancel={() => active.current?.abort()}
+              />
+            ) : (
+              busy && (
+                <div className="gs-feedback" role="status">
+                  {busy}{" "}
+                  {/环拍|视角|重建/.test(busy) && (
+                    <button
+                      type="button"
+                      onClick={() => active.current?.abort()}
+                    >
+                      取消
+                    </button>
+                  )}
+                </div>
+              )
+            )}
+            {error && (
+              <p role="alert" className="gs-error">
+                {error}
+              </p>
+            )}
+          </div>
+          {capture && !single && (
             <section className="gs-refine" aria-label="优化环拍作品">
               <input
                 aria-label="希望优化哪里（选填）"
@@ -487,7 +637,11 @@ export default function GaussianStudio({ onLibrary }) {
                 disabled={!!busy}
                 onChange={(e) => setFeedback(e.target.value)}
               />
-              <button type="button" disabled={!!busy} onClick={refine}>
+              <button
+                type="button"
+                disabled={!!busy || !validHeight}
+                onClick={refine}
+              >
                 AI 再优化
               </button>
               {otherVersion && (
@@ -511,77 +665,92 @@ export default function GaussianStudio({ onLibrary }) {
                 onChange={(e) => setName(e.target.value)}
               />
             </label>
-            <div>
+            <div
+              className="gs-controls"
+              role="group"
+              aria-label="家具尺寸与朝向"
+            >
+              <label>
+                模型高度
+                <input
+                  type="number"
+                  aria-label="模型高度（米）"
+                  min=".01"
+                  max="20"
+                  step=".01"
+                  value={height}
+                  disabled={!asset || !!busy}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setHeight(v);
+                    if (Number(v) >= 0.01 && Number(v) <= 20)
+                      setSettings((s) => ({ ...s, height: Number(v) }));
+                  }}
+                />
+                <span>米</span>
+              </label>
+              <button
+                type="button"
+                disabled={!asset || !!busy}
+                onClick={() =>
+                  setSettings((s) => ({ ...s, tilt: (s.tilt + 1) % 4 }))
+                }
+              >
+                <Axis3D size={15} />
+                翻转 90°
+              </button>
+              <button
+                type="button"
+                disabled={!asset || !!busy}
+                onClick={() =>
+                  setSettings((s) => ({ ...s, turn: (s.turn + 1) % 4 }))
+                }
+              >
+                <RotateCw size={15} />
+                水平转向 90°
+              </button>
+            </div>
+            {!validHeight && (
+              <small role="alert">高度范围为 0.01 至 20 米。</small>
+            )}
+            <div className="gs-outputs">
               <button type="button" disabled={!canSave} onClick={save}>
                 <Save size={15} />
-                保存作品
+                {savedItem ? "保存修改" : "保存作品"}
               </button>
               <button type="button" disabled={!canSave} onClick={download}>
                 <Download size={15} />
                 导出 SPLAT
               </button>
             </div>
-            <button type="button" disabled={!canSave} onClick={placeInLibrary}>
+            <button
+              className="gs-library primary-button"
+              type="button"
+              disabled={!canSave}
+              onClick={placeInLibrary}
+            >
+              <Library size={16} />
               保存并加入家具素材库
             </button>
-            <p>户型中使用可摆放的网格，高斯原件保存在「我的作品」。</p>
+            {notice && (
+              <p className="gs-notice" role="status">
+                {notice}
+              </p>
+            )}
           </div>
-          {notice && <p role="status">{notice}</p>}
-          <section className="gs-shelf" aria-label="我的高斯作品">
-            <h2>我的作品</h2>
-            <p>保存在此浏览器。导出文件可换设备使用。</p>
-            {shelfError && <p role="alert">{shelfError}</p>}
-            {[...items]
-              .sort((a, b) => b.updated - a.updated)
-              .map((item) => (
-                <div key={item.id}>
-                  <button
-                    type="button"
-                    className="gs-item"
-                    disabled={!!busy}
-                    onClick={() => open(item)}
-                  >
-                    {item.name}
-                  </button>
-                  {confirmDelete === item.id ? (
-                    <>
-                      <button
-                        type="button"
-                        disabled={!!busy}
-                        onClick={() => discard(item)}
-                      >
-                        确认移除
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDelete(null)}
-                      >
-                        取消
-                      </button>
-                    </>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={!!busy}
-                      aria-label={`移除 ${item.name}`}
-                      onClick={() => setConfirmDelete(item.id)}
-                    >
-                      移除
-                    </button>
-                  )}
-                </div>
-              ))}
-            <button
-              type="button"
-              className="gs-demo"
-              disabled={!!busy}
-              onClick={demo}
-            >
-              打开松木斗柜示例
-            </button>
-          </section>
         </div>
       </div>
+      {historyOpen && (
+        <GaussianHistory
+          samples={samples}
+          currentId={savedItem?.id}
+          busy={busy}
+          error={error}
+          onOpen={open}
+          onRemove={discard}
+          onClose={() => setHistoryOpen(false)}
+        />
+      )}
     </section>
   );
 }

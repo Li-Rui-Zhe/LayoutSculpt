@@ -7,6 +7,24 @@ from backend.app import gaussian_routes
 from backend.app.gaussian_refinement import install_gaussian_refinement
 
 
+def test_single_photo_does_not_require_camera_calibration(tmp_path, monkeypatch):
+    monkeypatch.setenv("STUDIO_DATA_DIR", str(tmp_path))
+    installed = {"cv2", "scipy", "onnxruntime", "skimage"}
+    monkeypatch.setattr(
+        gaussian_routes, "find_spec", lambda name: name if name in installed else None
+    )
+    folder = tmp_path / "furniture-model"
+    folder.mkdir()
+    for name in ("triplane.onnx", "nerf.onnx"):
+        (folder / name).touch()
+    assert not gaussian_routes.single_available()
+    (folder / "triplane.onnx_data").touch()
+    assert gaussian_routes.single_available()
+    assert not gaussian_routes.available()
+    installed.remove("onnxruntime")
+    assert not gaussian_routes.single_available()
+
+
 def test_text_only_ai_uses_configured_model_and_rejects_unrecognized_strategies():
     app = FastAPI()
     calls = []

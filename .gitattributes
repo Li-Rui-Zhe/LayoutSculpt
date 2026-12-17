@@ -5,6 +5,7 @@
 
 # 模型、图片和字体按二进制保存，不做换行转换。
 *.glb binary
+*.splat binary
 *.blend binary
 *.png binary
 *.jpg binary

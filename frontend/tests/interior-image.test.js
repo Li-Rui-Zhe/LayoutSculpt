@@ -83,6 +83,26 @@ test("等待时间不冒充生成百分比，异常时间不会显示 NaN", () =
   assert.equal(elapsedLabel("bad"), "正在处理");
 });
 const settle = () => new Promise((resolve) => setImmediate(resolve));
+test("暂停期间低频同步，其他页面恢复后回到生成进度轮询", async () => {
+  const timers = [];
+  let paused = true;
+  const stop = pollInteriorHistory({
+    load: async () => ({
+      queue_pause: paused ? "登录失效" : null,
+      items: [{ status: paused ? "queued" : "generating" }],
+    }),
+    onData: () => {},
+    onError: assert.fail,
+    schedule: (fn, ms) => timers.push({ fn, ms }),
+    unschedule: () => {},
+  });
+  await settle();
+  assert.equal(timers[0].ms, 10000);
+  paused = false;
+  await timers[0].fn();
+  assert.equal(timers[1].ms, 2000);
+  stop();
+});
 test("首次读取失败仍能自动恢复，完成后停止轮询", async () => {
   let attempts = 0;
   const pending = [],

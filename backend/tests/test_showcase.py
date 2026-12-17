@@ -1,13 +1,18 @@
 import json
+
 import numpy as np
-import trimesh
 import pytest
+import trimesh
 from shapely.geometry import Polygon, box
 
-from backend.app.schemas import Layout, Furnishing
-from backend.app.quality import footprint, validate_generated_furnishing
-from backend.app.architecture import opening_footprint, validate_generated_structure, wall_sections
+from backend.app.architecture import (
+    opening_footprint,
+    validate_generated_structure,
+    wall_sections,
+)
 from backend.app.consistency import verify_export
+from backend.app.quality import footprint, validate_generated_furnishing
+from backend.app.schemas import Furnishing, Layout
 from scripts.build_showcase import ROOT, SHOWCASE_ID, document
 
 
@@ -31,9 +36,9 @@ def test_bathroom_entrance_is_inside_and_clear_on_both_sides():
     assert bathroom_door["door_leaf"] and bathroom_door["width"] - .06 >= .70
     approach = box(west - .90, start, east + .60, end)
     door_top = bathroom_door["bottom"] + bathroom_door["height"]
-    for bottom, top, _, footprint in wall_sections(doc):
+    for bottom, top, _, section in wall_sections(doc):
         if bottom < door_top and top > bathroom_door["bottom"]:
-            assert footprint.intersection(approach).area < 1e-6
+            assert section.intersection(approach).area < 1e-6
 
 
 def test_bathroom_fixtures_leave_space_to_use_and_keep_toilet_out_of_entry_view():
@@ -105,6 +110,32 @@ def test_shipped_showcase_uses_real_assets_and_tv_elevation():
     assert sum(f.get("fixture_visual_placeholder") is False for f in fixtures) == 8
 
 
+def test_media_wall_mount_contacts_stone_and_trim_clears_tv():
+    scene = trimesh.load(ROOT / f"public/models/{SHOWCASE_ID}.glb", force="scene")
+    tv = trimesh.Scene()
+    panel = None
+    slats = []
+    for (_, node), edge in scene.graph.transforms.edge_data.items():
+        if edge.get("metadata", {}).get("builtin_kind") == "wall_television":
+            transform, key = scene.graph[node]
+            tv.add_geometry(scene.geometry[key], transform=transform)
+        elif node.startswith(("电视墙洞石背板", "胡桃木格栅")):
+            transform, key = scene.graph[node]
+            bounds = scene.geometry[key].copy().apply_transform(transform).bounds
+            if node.startswith("电视墙洞石背板"):
+                panel = bounds
+            else:
+                slats.append(bounds)
+
+    assert panel is not None and slats
+    assert any(mesh.visual.material.baseColorTexture is not None for mesh in tv.geometry.values())
+    low, high = tv.bounds
+    assert high[0] == pytest.approx(panel[0, 0], abs=.001)
+    assert tv.bounds[:, 2].mean() == pytest.approx(panel[:, 2].mean(), abs=.001)
+    for start, end in slats:
+        assert end[2] < low[2] or start[2] > high[2]
+
+
 def test_showcase_garden_keeps_real_room_count_area_and_low_boundaries():
     data = document()
     layout = Layout.model_validate({k: v for k, v in data.items() if k in Layout.model_fields})
@@ -120,6 +151,7 @@ def test_showcase_garden_keeps_real_room_count_area_and_low_boundaries():
 
 def test_showcase_finishes_are_reproducible_and_foliage_uses_shared_parts():
     import numpy as np
+
     from scripts.showcase_finishes import olive_tree, travertine_texture
 
     assert travertine_texture().tobytes() == travertine_texture().tobytes()
@@ -152,8 +184,8 @@ def test_shipped_showcase_retains_backdrop_and_attached_decorations_follow_walls
 
 
 def test_backdrop_survives_layout_roundtrip_without_changing_full_structure():
-    from backend.app.glb_builder import Builder
     from backend.app.consistency import structure_hash
+    from backend.app.glb_builder import Builder
     doc = document()
     layout = Layout.model_validate({k: v for k, v in doc.items() if k in Layout.model_fields})
     regular = layout.model_copy(deep=True)

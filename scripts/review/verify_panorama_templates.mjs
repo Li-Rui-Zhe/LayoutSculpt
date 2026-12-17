@@ -27,8 +27,9 @@ try {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   let items = [];
+  let queuePause = null;
   await page.route("**/api/interior-images", (route) =>
-    route.fulfill({ json: { items } }),
+    route.fulfill({ json: { items, queue_pause: queuePause } }),
   );
   async function intercept(route) {
     const req = route.request();
@@ -152,8 +153,25 @@ try {
   await expect(switcher.locator("option:checked")).toHaveText(roomName);
   await switcher.selectOption({ label: "主卧" });
   await expect(page.locator(".roam-viewbar strong")).toHaveText("主卧");
+  const total = requests.length;
+  const ready = items;
+  items = [{ ...ready[0], status: "queued", image_url: null, batch_id: "paused" }, ...ready.slice(1)];
+  queuePause = "请检查本机登录状态。";
+  await page.route("**/api/interior-images/queue/resume", (route) => {
+    queuePause = null;
+    items = ready;
+    return route.fulfill({ json: { ok: true } });
+  });
+  await page.reload();
+  await expect(page.getByText(queuePause)).toBeVisible();
+  await expect(page.getByRole("button", { name: "停止排队" })).toBeVisible();
+  const resume = page.getByRole("button", { name: "继续生成排队的全景" });
+  await resume.click();
+  await expect(resume).toHaveCount(0);
+  expect(queuePause).toBeNull();
+  expect(requests).toHaveLength(total);
   expect(errors).toEqual([]);
-  console.log("白模单房间、整屋双图、全屋换风格与去重已通过。");
+  console.log("白模单房间、整屋双图、换风格、去重和手机端暂停恢复已通过。");
 } finally {
   await browser.close();
 }

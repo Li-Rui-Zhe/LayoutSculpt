@@ -52,6 +52,26 @@ def piece(kind, x, y, width, depth, **fields):
                      height=.75, rotation=0, **fields)
 
 
+def test_floor_plants_yield_to_bedside_turns_and_chair_pullout():
+    layout = Layout.model_validate(layout_data())
+    bed = piece("bed", 3, 3, 1.8, 2.2)
+    chair = piece("chair", 6, 3, .46, .5)
+    chair.rotation = 90
+    corner = piece("plant", 7.5, 5.5, .4, .4)
+    plan = Furnishing(items=[
+        piece("plant", 4.25, 4, .55, .55),
+        piece("plant", 6.5, 3, .4, .4),
+        corner, bed, chair,
+    ], notes=[])
+    fitted = prepare_generated_furnishing(plan, layout)
+    assert fitted.items == [corner, bed, chair]
+    assert finish_design(layout, plan, automatic=False)[1].items == plan.items
+
+    bed.rotation = 90
+    plants = Furnishing(items=[piece("plant", 2, 4.25, .55, .55), corner], notes=[])
+    assert prepare_generated_furnishing(plants, layout, fixed_items=[bed]).items == [corner]
+
+
 def test_desk_moves_with_seat_and_device_but_respects_manual_and_locked_items():
     layout = Layout.model_validate(layout_data())
     plan = Furnishing(items=[

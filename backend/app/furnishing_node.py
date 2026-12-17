@@ -218,7 +218,7 @@ def create_furnishing_node(settings, store, run_agent, library):
                     state, "furnishing_completion", "furniture-planning", Furnishing,
                     {"layout": layout_input(layout), "furniture_assets": candidates,
                      "completion_only": True, "missing_functions": recover,
-                     "fixed_furniture": [item.model_dump() for item in retained.items],
+                     "fixed_furniture": [item.model_dump(exclude_defaults=True) for item in retained.items],
                      "previous_issues": retained.notes, "style": state["options"]["style"]},
                     transform=prepare_additions,
                 )

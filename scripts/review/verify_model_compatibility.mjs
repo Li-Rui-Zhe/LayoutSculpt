@@ -27,12 +27,12 @@ try {
     effort = page.locator("#project-effort");
   await expect(model).toBeEnabled();
   await model.selectOption("gpt-6.1-sol");
-  await expect(effort).toBeEnabled();
+  await expect(effort).toBeVisible();
   const values = await effort
-    .locator("option")
+    .getByRole("radio")
     .evaluateAll((items) => items.map((item) => item.value));
   expect(values).toEqual(["low", "medium", "high", "xhigh", "max", "ultra"]);
-  await effort.selectOption("high");
+  await effort.getByRole("radio", { name: "高", exact: true }).check();
   report.checks.push("新任务的 gpt-6.1-sol 提供完整档位，可选择 high");
   await page.reload({ waitUntil: "domcontentloaded" });
   await page

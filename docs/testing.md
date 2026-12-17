@@ -47,10 +47,12 @@ pnpm test:prelaunch
 | 运行命令 | 检查内容 |
 | --- | --- |
 | `node scripts/prelaunch.mjs --diy` | 模板编辑、撤销重做、版本保存、移出和恢复、锁定部件后切换模板、真实 GLB 下载和导入。用固定响应检查旧任务晚到、后台刷新、取消和重试入口。 |
-| `node scripts/prelaunch.mjs --gaussian` | 高斯预览按需加载、高度和朝向、GLB 入库和放置、重新打开、SPLAT 导出、损坏文件恢复，以及用合成环拍图检查主体贴边提示。 |
+| `node scripts/prelaunch.mjs --gaussian` | 双示例切换、跨标签页历史记录、删除确认、GLB 入库与放置、SPLAT 导出、损坏文件恢复。用合成环拍图检查贴边提示、优化前后尺寸独立和当前作品编辑保留。 |
 | `node scripts/prelaunch.mjs --progressive` | 验证真实建筑初稿切换到完整家具模型，以及失败后继续同一任务。验收服务等待浏览器读到初稿再释放模拟家具响应。 |
 
 上述专项可以单独运行。常规 `pnpm test:prelaunch` 包含渐进生成、悬停对比度、主流程和异常恢复。验收服务使用固定 AI 响应，并关闭该服务的 AI 缓存，避免相同样本过早命中结果。
+
+高斯专项默认用固定策略验证环拍优化。若已[安装单图模型](../README.md#gaussian)，把环境变量 `REVIEW_GAUSSIAN_PHOTO` 设为本地家具照片路径，再运行 `pnpm test:prelaunch --gaussian`。这会额外在本机 CPU 上执行单图生成，检查进度、取消后立即重试、原图对照、刷新恢复和原始网格入库。照片需完整展示主体，大小在 20 MB 以内。
 
 精细识别专项运行 `node scripts/prelaunch.mjs --source-evidence`，覆盖独立读图分歧、统一坐标叠加、透明度与房间名称、移动端和刷新恢复、人工确认和自动交付后的真实 GLB、成品原图叠加的切换，以及旧服务的能力提示。坐标、图像证据和传输顺序专项见 `backend/tests/test_source_evidence.py` 与 `frontend/tests/source-alignment.test.js`。固定响应测试和单张真实图对照均不能代替多样本准确率评估。
 

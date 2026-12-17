@@ -86,6 +86,7 @@ export default function RealRoam({
         };
   const [previews, setPreviews] = useState(() => new Map());
   const [records, setRecords] = useState([]);
+  const [queuePause, setQueuePause] = useState("");
   const [rooms, setRooms] = useState([]);
   const [roomId, setRoomId] = useState("");
   const [versionId, setVersionId] = useUrlContext("roamVersion", "");
@@ -279,6 +280,7 @@ export default function RealRoam({
           }
         }
         setRecords(value.items);
+        setQueuePause(value.queue_pause || "");
         setHistoryLoaded(true);
         setHistoryError(false);
       },
@@ -432,6 +434,7 @@ export default function RealRoam({
     event.preventDefault();
     if (
       busy ||
+      queuePause ||
       running ||
       waiting.length ||
       !canGenerateRoom ||
@@ -460,7 +463,7 @@ export default function RealRoam({
   }
 
   function generateRemaining() {
-    if (!project.url || inheritance.pending || busy || !remaining.length || !hasBrief || !historyLoaded) return;
+    if (!project.url || inheritance.pending || busy || queuePause || !remaining.length || !hasBrief || !historyLoaded) return;
     setRoamView("room");
     setPrepared(0);
     return perform("batch", async (signal) => {
@@ -492,6 +495,13 @@ export default function RealRoam({
     });
   }
 
+  function resumeQueue() {
+    return perform("resume", async (signal) => {
+      await api("/interior-images/queue/resume", { method: "POST", signal });
+      if (!signal.aborted) refresh((n) => n + 1);
+    });
+  }
+
   function stopWaiting() {
     return perform("stop", async (signal) => {
       const batches = new Set(waiting.map(({ active }) => active.batch_id));
@@ -507,16 +517,29 @@ export default function RealRoam({
   const generatingRoom = roomStates.find(
     ({ active }) => active?.status === "generating",
   )?.room.name;
-  const progressText =
-    busy === "batch"
+  const stopButton = waiting.length > 0 && (
+    <button className="text-button" type="button" disabled={!!busy} onClick={stopWaiting}>
+      停止排队
+    </button>
+  );
+  const pausePanel = queuePause && (
+    <section className="roam-batch" aria-labelledby="roam-pause-title">
+      <div className="roam-batch-heading">
+        <h2 id="roam-pause-title"><Layers size={16} /> 全景队列已暂停</h2>
+        {stopButton}
+      </div>
+      <p role="status">{queuePause}</p>
+      <button className="primary-button" type="button" disabled={!!busy} onClick={resumeQueue}>
+        {busy === "resume" ? "正在恢复…" : "继续生成排队的全景"}
+      </button>
+    </section>
+  );
+  const waitingText = waiting.length ? waiting.length + " 间排队" : "";
+  const progressText = queuePause
+    ? ""
+    : busy === "batch"
       ? "准备白模底图 " + prepared + " 张"
-      : generatingRoom
-        ? generatingRoom +
-          "生成中" +
-          (waiting.length ? " · " + waiting.length + " 间排队" : "")
-        : waiting.length
-          ? waiting.length + " 间排队"
-          : "";
+      : [generatingRoom && generatingRoom + "生成中", waitingText].filter(Boolean).join(" · ");
 
   const compareOverview = comparison === "plan" && !!job?.source_url;
   const comparePanorama = comparison === "panorama" && showingResult && !!displayed?.view_url;
@@ -793,6 +816,7 @@ export default function RealRoam({
           </div>
           <WorkspaceSidebar
             label="真实漫游侧栏"
+            header={pausePanel}
             className="roam-sidebar"
             compactToggle={`房间与生成 · ${rooms.length} 间`}
             compactExpanded={roomListOpen}
@@ -818,7 +842,7 @@ export default function RealRoam({
                         active?.status === "generating"
                           ? "生成中"
                           : active?.status === "queued"
-                            ? "排队中"
+                            ? (queuePause ? "已暂停" : "排队中")
                             : record?.status === "failed"
                               ? "可重试"
                               : complete
@@ -871,16 +895,7 @@ export default function RealRoam({
                     operationKey={project.id}
                     showSlow={false}
                   />
-                  {waiting.length > 0 && (
-                    <button
-                      className="text-button"
-                      type="button"
-                      disabled={!!busy}
-                      onClick={stopWaiting}
-                    >
-                      停止排队
-                    </button>
-                  )}
+                  {stopButton}
                 </section>
               )}
               <form className="roam-form" onSubmit={generate}>
@@ -966,7 +981,7 @@ export default function RealRoam({
                     {!prompt.trim() ? "填写装修想法或选择预设风格" : "填写窗外景色或选择自动匹配"}
                   </button>
                 )}
-                {remaining.length > 0 && (
+                {remaining.length > 0 && !queuePause && (
                   <button
                     className="primary-button"
                     type="button"
@@ -985,6 +1000,7 @@ export default function RealRoam({
                   }
                   disabled={
                     !canGenerateRoom ||
+                    !!queuePause ||
                     !!busy ||
                     !!running ||
                     !!waiting.length ||

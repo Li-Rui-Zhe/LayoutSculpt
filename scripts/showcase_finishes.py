@@ -5,6 +5,50 @@ import trimesh
 from PIL import Image
 
 
+def lake_at_dusk():
+    """Original artwork for the sample TV, with a rippled reflection below the shore."""
+    rng = np.random.default_rng(89)
+    width, height = 960, 540
+    shore = 356
+    y, x = np.mgrid[:shore, :width]
+    sky = np.array([120, 151, 153])
+    glow = np.array([255, 201, 141])
+    rgb = sky + (glow - sky) * np.sin(y / shore * np.pi / 2)[..., None]
+    distance = np.hypot(x - 635, y - 157)
+    rgb += np.exp(-distance[..., None] / 130) * [68, 40, 22]
+    rgb[distance < 39] = [255, 246, 211]
+
+    # Layer the distant ridges in warm haze and give the nearer ones a tree line.
+    for i, (profile, color) in enumerate([
+        ([156, 126, 181, 147, 216, 203, 228, 175, 139], [175, 144, 114]),
+        ([134, 190, 158, 217, 228, 266, 245, 224, 187], [113, 124, 111]),
+        ([227, 244, 268, 283, 262, 310, 264, 246, 172], [67, 94, 88]),
+        ([179, 229, 269, 308, 354, 430, 390, 303, 290], [30, 59, 56]),
+    ]):
+        ridge = np.interp(x[0], np.linspace(0, width, len(profile)), profile)
+        for count in (24, 64, 180, width):
+            ridge += np.interp(x[0], np.linspace(0, width, count), rng.normal(0, 48 / np.sqrt(count), count))
+        if i >= 2:
+            ridge -= np.minimum(rng.exponential(1.5 * i, width), 14)
+        depth = y - ridge
+        haze = np.clip(depth / 140, 0, .65) * (1 - i / 4)
+        rgb = np.where((depth >= 0)[..., None], color + haze[..., None] * (glow - color), rgb)
+
+    y, x = np.mgrid[:height - shore, :width]
+    ripple = rng.normal(size=y.shape[0])
+    offset = ripple[:, None] * (1 + y / 18)
+    reflection = rgb[np.clip(shore - 1 - y + offset, 0, shore - 1).astype(int), x]
+    water = .73 * reflection + .27 * np.array([119, 147, 139])
+    water += (ripple[:, None] * 4)[..., None]
+    glints = (abs(x - 635 + 4 * offset) < 8 + y / 6) & (offset > 2)
+    water[glints] = [255, 215, 157]
+    art = np.vstack([rgb, water])
+    art += rng.normal(0, 2.5, (height, width, 1))
+    image = Image.fromarray(np.clip(art, 0, 255).astype(np.uint8))
+    image.format = "JPEG"
+    return image
+
+
 def travertine_texture():
     rng = np.random.default_rng(27)
     y, x = np.mgrid[:512, :512]

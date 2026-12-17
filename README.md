@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="#quickstart"><strong>开始使用</strong></a>　·　<a href="#workflow">户型识别</a>　·　<a href="#white-model">白模漫游</a>　·　<a href="#furniture">家具素材</a>　·　<a href="#connections">AI 接入</a>　·　<a href="docs/README.md">文档中心</a>
+  <a href="#quickstart"><strong>开始使用</strong></a>　·　<a href="#workflow">户型识别</a>　·　<a href="#white-model">白模漫游</a>　·　<a href="#furniture">家具素材</a>　·　<a href="#connections">AI 接入</a>　·　<a href="#gaussian">高斯溅射</a>　·　<a href="docs/README.md">文档中心</a>
 </p>
 
 **造个家 LayoutSculpt** 是一款在本机运行的开源 AI 空间设计工作台。上传户型图，先看房间和门洞，再到室内环顾，或直接移动家具、调整墙面和地板，最后导出三维模型。
@@ -152,21 +152,6 @@
 
 生成期间可以切换到另一件家具，稍后在「我的素材」查看进度。误移出的家具可在「已移出素材 · 可恢复」中找回。
 
-<details>
-<summary><strong>高斯溅射 DIY · 用环拍照片、视频或现有模型制作素材</strong></summary>
-
-在 **DIY 创作 → 高斯溅射 DIY**，可导入 SPLAT 或 3DGS PLY，也可上传一圈 8–48 张顺序照片或一段完整环拍视频。拍摄时尽量用纯色背景，保持高度和距离，让家具四周留白。
-
-在项目 Python 环境运行 `python -m pip install -r backend/requirements-gaussian.txt` 可启用 CPU 相机求解。纯色背景优先按颜色提取轮廓。若使用可选的 BiRefNet-general-lite 分割模型，把对应的 ONNX 权重放在数据目录的 `furniture-model/birefnet-lite.onnx`。当颜色轮廓缺失或贴边时，程序才调用模型。照片对齐后，程序结合轮廓与稀疏深度重建形状。缺少重建依赖或照片无法可靠对齐时，浏览器会回退到轮廓重建；未拍到的凹陷、透明件和反光面可能失真。
-
-内置的松木斗柜由 24 张环拍照片重建，原始影像来自 Amazon.com 的 [Amazon Berkeley Objects 数据集](https://amazon-berkeley-objects.s3.amazonaws.com/index.html)（商品 B01MG6BPC6），按 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 授权。
-
-环拍作品可以直接保存。若要调整，可填写希望改善的部位，再点「AI 再优化」。工作台把重建指标和反馈交给「AI 接入」里配置的 DeepSeek 或 Codex，由模型选择策略，本机用同一圈素材重新重建。可以在原版和优化版间切换，保存当前预览。保存的环拍作品会在当前浏览器同时保留用于重建的帧。
-
-可以旋转预览、按实物校准高度、保存到当前浏览器，或导出调整后的 SPLAT。PLY 导入保留基础色。选择「保存并加入家具素材库」会另外生成可放入户型的彩色网格。
-
-</details>
-
 [家具与素材使用 →](docs/design-workflows.md)　[家具选型与单件换款 →](docs/furniture-selection-and-replacement.md)
 
 <a id="connections"></a>
@@ -187,6 +172,63 @@
 可选择 **DeepSeek 官方 API**、复用本机 Codex，或为项目准备独立的 Codex 环境。户型识别和参考图创作需要支持图片的模型。纯文字模型可用于描述式家具、墙面和地板创作。写实全景与室内效果图还需要本机 Codex 的 ImageGen 能力。
 
 [AI 接入与模型选择 →](docs/ai-connections.md)
+
+<a id="gaussian"></a>
+
+## 08 / 用一张照片生成家具模型
+
+<p align="center">
+  <a href="docs/images/gaussian.gif">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/gaussian-poster.webp" />
+      <img src="docs/images/gaussian.gif" alt="旋转查看单图生成的青绿扶手椅，从历史记录中切换到环拍重建的松木斗柜" width="100%" />
+    </picture>
+  </a>
+</p>
+
+<p align="center"><sub>单图生成的青绿扶手椅 · 24 个视角重建的松木斗柜</sub></p>
+
+打开 **DIY 创作 → 高斯溅射 DIY** 就能旋转、全屏查看扶手椅。在「历史记录」里可以切换两件内置示例。浏览示例和导入 SPLAT、3DGS PLY 文件都无需下载 AI 权重。
+
+1. 完成下方安装后，选择「单图生成」，拖入一张 JPG、PNG 或 WebP 照片（最大 20 MB）即开始。建议从斜前方拍全家具，给四周留白。
+2. 查看本机 CPU 的处理阶段和耗时，随时可以取消。完成后对照原图检查形状，尤其是模型推测的背面和遮挡部分。
+3. 把初始高度 0.8 米改为实物高度，按需调整朝向。点「保存并加入家具素材库」即可在户型中摆放，也可导出调整后的 SPLAT。
+
+生成结果和参考照片自动保存在当前浏览器、当前网站地址的「历史记录」中。重新打开会恢复最近保存的作品。手动调整后点「保存修改」。清除网站数据前请先导出模型。
+
+<details>
+<summary><strong>首次安装单图模型 · 本机 CPU</strong></summary>
+
+先完成下方「开始使用」中的项目安装。在项目根目录运行对应命令，脚本将下载并校验约 3.6 GB 的权重，放在数据目录的 `furniture-model` 下。
+
+**macOS / Linux**
+
+```bash
+.venv/bin/python -m pip install -r backend/requirements-gaussian-single.txt
+.venv/bin/python scripts/setup_gaussian.py
+```
+
+**Windows / PowerShell**
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r backend/requirements-gaussian-single.txt
+.\.venv\Scripts\python.exe scripts/setup_gaussian.py
+```
+
+单图流程用透明通道、背景色或 BiRefNet 分离主体，再使用 [TripoSR](https://github.com/VAST-AI-Research/TripoSR) 的 [ONNX 转换版](https://huggingface.co/Heliosoph/triposr-onnx) 重建三维表面。高斯预览和入库网格共用同一批顶点。
+
+</details>
+
+<details>
+<summary><strong>环拍重建、AI 优化与示例来源</strong></summary>
+
+绕家具匀速拍一圈，保持相机高度和距离。选择一段环拍视频，或按文件名顺序上传 8–48 张照片。若想在本机用 COLMAP 解算相机位置，用上方对应的 Python 运行 `-m pip install -r backend/requirements-gaussian.txt`。缺少组件或照片对齐失败时，浏览器会尝试轮廓重建。纯色背景效果更好，透明件、反光面和隐蔽凹陷容易失真。
+
+需要细调时填写反馈，点「AI 再优化」。已配置的 DeepSeek 或 Codex 根据重建指标和反馈选择策略，本机复用原始环拍帧计算。原版和优化版可分别调整高度与朝向，切换对照后保存。
+
+松木斗柜由 24 张环拍照片重建，原始影像来自 Amazon.com 的 [Amazon Berkeley Objects 数据集](https://amazon-berkeley-objects.s3.amazonaws.com/index.html)（商品 B01MG6BPC6），按 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 授权。
+
+</details>
 
 ---
 

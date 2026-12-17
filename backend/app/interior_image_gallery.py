@@ -90,8 +90,19 @@ class InteriorImageGallery:
             if guide_file is None:
                 raise ValueError("missing saved furniture guide")
             guide = guide_file.read_bytes()
-        self._write_record(self._folder(identifier), {**record, "queued": False})
+        record.pop("pause_reason", None)
+        record["queued"] = False
+        self._write_record(self._folder(identifier), record)
         return record, data, guide
+
+    def requeue(self, identifier, reason=None):
+        record = self.read(identifier)
+        if record.get("archived") or self.media_file(identifier, "result.png"):
+            return False
+        record.pop("error", None)
+        record.update(queued=True, pause_reason=reason)
+        self._write_record(self._folder(identifier), record)
+        return True
 
     def complete(self, identifier, png):
         folder = self._folder(identifier)
@@ -105,6 +116,7 @@ class InteriorImageGallery:
 
     def fail(self, record, message):
         stored = self.read(record["id"])
+        stored.pop("pause_reason", None)
         self._write_record(
             self._folder(stored["id"]), {**stored, "queued": False, "error": message}
         )
@@ -148,6 +160,12 @@ class InteriorImageGallery:
             if queued
             else "failed",
             **({"batch_id": record["batch_id"]} if record.get("batch_id") else {}),
+            "has_guide": bool(record.get("has_guide")),
+            **(
+                {"pause_reason": record["pause_reason"]}
+                if queued and record.get("pause_reason")
+                else {}
+            ),
             "view_url": f"{base}/view.jpg",
             "image_url": f"{base}/result.png" if ready else None,
             "thumbnail_url": f"{base}/thumbnail.jpg" if ready else None,

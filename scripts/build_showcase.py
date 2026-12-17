@@ -4,8 +4,8 @@ This is an explicitly designed sample, not an AI recognition result. No Blender
 or downloaded models are required. Re-run to reproduce its model and metadata.
 """
 
-import json
 import hashlib
+import json
 import math
 import sys
 from pathlib import Path
@@ -14,7 +14,8 @@ import numpy as np
 import trimesh
 from PIL import Image
 from scipy.spatial import cKDTree
-from shapely.geometry import Polygon, box as rectangle
+from shapely.geometry import Polygon
+from shapely.geometry import box as rectangle
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -22,15 +23,28 @@ SHOWCASE_ID = "forest-home-v3"
 
 from backend.app.architecture import validate_generated_structure
 from backend.app.consistency import verify_export
-from backend.app.glb_builder import Builder, CUT_HEIGHT
-from backend.app.schemas import Layout
-from backend.app.schemas import Furnishing
+from backend.app.glb_builder import CUT_HEIGHT, Builder
 from backend.app.quality import validate_generated_furnishing
 from backend.app.sample_objects import sample_object
-from scripts.showcase_textiles import draped_throw, sofa_triangles, upper_surface, curtain_panel
-from scripts.showcase_finishes import travertine_texture, cushion_mesh, vessel_mesh, olive_tree
+from backend.app.schemas import Furnishing, Layout
+from scripts.showcase_finishes import (
+    cushion_mesh,
+    lake_at_dusk,
+    olive_tree,
+    travertine_texture,
+    vessel_mesh,
+)
 from scripts.showcase_garden import Garden
+from scripts.showcase_textiles import (
+    curtain_panel,
+    draped_throw,
+    sofa_triangles,
+    upper_surface,
+)
 from tools.home_collection import surface_maps
+
+MEDIA_CENTER = 4.25
+PANEL_FACE = 5.86  # 40 mm of stone on the living-room face of the dividing wall.
 
 
 def points(x0, z0, x1, z1):
@@ -68,7 +82,7 @@ def document():
         ("south", (6, 8.6), (9.6, 8.6), True, "cream"),
         ("terrace_front", (0, 9.6), (6, 9.6), True, "cream"),
         ("spine", (6, 0), (6, 8.6), False, "cream"),
-        ("bed_study", (6, 4.18), (9.6, 4.18), False, "sage"),
+        ("bed_study", (6, 4.18), (9.6, 4.18), False, "cream"),
         ("study_bath", (6, 5.9), (9.6, 5.9), False, "cream"),
         ("terrace", (0, 7.18), (6, 7.18), False, "cream"),
     ]
@@ -132,21 +146,17 @@ def document():
     item("toilet", "一体裙包坐便器", "bath", 6.92, 8.13, 0.4, 0.68, 0.76, 180)
     item("sofa", "亚麻模块沙发", "living", 1.25, 4.6, 3.0, 1.02, 0.86, 270)
     item("armchair", "胡桃木阅读椅", "living", 4.57, 3.62, 0.78, 0.8, 0.86, 35)
-    item("tv_console", "格栅电视低柜", "living", 5.61, 4.25, 1.08, 0.4, 0.48, 90)
-    item("wall_television", "超薄壁挂电视", "living", 5.8, 4.25, 0.94, 0.10, 0.54, 90, 0.96)
+    item("tv_console", "格栅电视低柜", "living", 5.61, MEDIA_CENTER, 1.08, 0.4, 0.48, 90)
+    tv_depth = .10
+    item("wall_television", "超薄壁挂电视", "living", PANEL_FACE - tv_depth / 2,
+         MEDIA_CENTER, .94, tv_depth, .54, 90, .875)
     # 窄餐区沿长向摆桌，椅子分居左右，避免北墙挤占拉椅空间。
     for z in [.93, 1.78]:
         item("chair", "原木温莎椅", "dining", 3.72, z, 0.46, 0.5, 0.8, 270)
         item("chair", "原木温莎椅", "dining", 5.1, z, 0.46, 0.5, 0.8, 90)
-    for name, room, x, z, h in [
-        ("客厅橄榄树", "living", 0.65, 6.5, 1.75),
-        ("餐边绿植", "dining", 5.48, 0.4, 1.35),
-        ("卧室绿植", "bedroom", 9.1, 2.55, 1.15),
-        ("露台橄榄树", "terrace", 5.30, 9.02, 1.8),
-        ("露台绿植", "terrace", 4.25, 9.05, 1.15),
-    ]:
-        span = .82 if name == "露台橄榄树" else .55
-        item("plant", name, room, x, z, span, span, h, elevation=.036 if room == "terrace" else 0)
+    # 落地绿植靠边摆放，留出床侧、拉椅区和露台门正前方的通道。
+    item("plant", "客厅橄榄树", "living", .65, 6.5, .55, .55, 1.75)
+    item("plant", "露台橄榄树", "terrace", 5.30, 9.02, .82, .82, 1.8, elevation=.036)
     return {
         "title": "林间光庭 · 设计师私宅",
         "confidence": 1,
@@ -277,7 +287,17 @@ class Showcase(Builder):
             for index, node in enumerate(asset.graph.nodes_geometry):
                 transform, geometry = asset.graph[node]
                 key = f"showcase_{model}_{index}"
-                self.scene.geometry[key] = asset.geometry[geometry].copy(include_cache=True)
+                mesh = asset.geometry[geometry].copy(include_cache=True)
+                if kind == "wall_television" and mesh.visual.material.name == "专用_screen":
+                    # Map the original glass face so the art follows the editable TV.
+                    uv = (mesh.vertices[:, :2] - mesh.bounds[0, :2]) / mesh.extents[:2]
+                    art = lake_at_dusk()
+                    screen = trimesh.visual.material.PBRMaterial(
+                        name="电视_暮色山湖", baseColorTexture=art, roughnessFactor=.24,
+                        metallicFactor=.04, emissiveTexture=art, emissiveFactor=[.32, .32, .32],
+                    )
+                    mesh.visual = trimesh.visual.TextureVisuals(uv=uv, material=screen)
+                self.scene.geometry[key] = mesh
                 parts.append((key, transform))
             self.asset_cache[model] = (asset.bounds, parts)
         bounds, parts = self.asset_cache[model]
@@ -412,6 +432,33 @@ class Showcase(Builder):
             material=shade,
         )
 
+    def media_wall(self):
+        # Keep the panel clear of the skirting and the casings of both doorways.
+        center = MEDIA_CENTER
+        face = PANEL_FACE
+        bottom, height = .12, 1.58
+        wall = {"wall_id": "spine", "room_id": "living"}
+        self.block("电视墙洞石背板", face + .02, center, .04, 1.12, height, bottom,
+                   "stone", radius=.005, metadata=wall)
+        for side in (-1, 1):
+            self.block("电视墙古铜嵌条", face - .002, center + side * .49, .004, .005,
+                       height, bottom, "metal", self.bronze, .001, metadata=wall)
+            for offset in (.506, .526, .546):
+                self.block("胡桃木格栅", face - .009, center + side * offset, .018, .015,
+                           height, bottom, "wood", radius=.003, metadata=wall)
+                # Rotate the horizontal wood scan to run down each upright.
+                slat = self.scene.geometry[f"胡桃木格栅_{self.node_index}"]
+                slat.visual.uv = slat.visual.uv[:, ::-1] + [0, side * offset]
+
+        grille = scanned_finish(material("音响_石墨织网", [63, 64, 60]), "fabric")
+        self.scanned_material_names.add(grille.name)
+        self.block("壁挂音响机身", face - .035, center, .07, .72, .063, .703,
+                   "dark", self.charcoal, .021, metadata=wall)
+        self.block("壁挂音响织网", face - .071, center, .006, .68, .055, .707,
+                   "fabric", grille, .002, metadata=wall)
+        self.block("壁挂音响古铜铭牌", face - .075, center + .283, .002, .036,
+                   .009, .73, "metal", self.bronze, 0, metadata=wall)
+
     def decorate(self):
         self.architectural_details()
         # Soft, rounded lounge anchors the entire apartment composition.
@@ -447,12 +494,7 @@ class Showcase(Builder):
         )
         self.disc("胡桃边几底座", 3.9, 5.4, 0.21, 0.26, 0.06, "wood")
         self.disc("胡桃边几桌面", 3.9, 5.4, 0.36, 0.055, 0.32, "wood")
-        # The media panel fits between the two doors, leaving their routes open.
-        self.block("电视墙洞石背板", 5.88, 4.25, 0.04, 1.12, 1.74, 0.06, "stone", radius=0.015)
-        for z in np.linspace(3.71, 3.77, 3):
-            self.block(
-                "胡桃木格栅", 5.85, z, 0.035, 0.023, 1.7, 0.08, "wood", radius=0.008
-            )
+        self.media_wall()
         # An island, ribbed base and stone countertop create a second focal point.
         self.block("岛台胡桃底座", 1.72, 1.95, 2.25, 0.7, 0.82, 0.06, radius=0.07)
         self.block(
@@ -494,10 +536,10 @@ class Showcase(Builder):
         self.box("画作苔绿色块", self.pos(4.95, 1.5, 0.2), [0.38, 0.5, 0.008], "accent")
         self.box("画作竖线", self.pos(4.66, 1.47, 0.21), [0.025, 0.46, 0.008], "dark")
         self.block(
-            "主卧地毯", 7.82, 1.9, 2.55, 3.1, 0.015, 0.047, "fabric", self.paper, 0.12
+            "主卧地毯", 7.82, 2.25, 2.55, 2.4, 0.015, 0.035, "fabric", self.paper, 0.12
         )
         for x in [6.58, 9.05]:
-            self.disc("床头木墩", x, 0.75, 0.25, 0.44, 0.05, "wood")
+            self.disc("床头木墩", x, 0.75, 0.25, 0.455, 0.035, "wood")
             self.disc("床头台灯黄铜底座", x, 0.75, 0.07, 0.025, 0.49, "metal")
             self.block("床头台灯细杆", x, 0.75, 0.012, 0.012, 0.15, 0.515,
                        "metal", self.bronze, 0.004)
@@ -676,9 +718,11 @@ class Showcase(Builder):
                            "fixture_enabled": True, "fixture_visual_placeholder": False,
                            "fixture_cast_shadow": False})
         # Same refined fixture as the library and generated homes.
-        self.light_fixture(dict(id="reading_lamp", kind="floor_lamp", name="亚麻阅读落地灯",
-                                x=.55, y=2.48, elevation=1.5, lumens=420,
-                                temperature=2700, enabled=True, cast_shadow=False))
+        self.light_fixture({
+            "id": "reading_lamp", "kind": "floor_lamp", "name": "亚麻阅读落地灯",
+            "x": .55, "y": 2.48, "elevation": 1.5, "lumens": 420,
+            "temperature": 2700, "enabled": True, "cast_shadow": False,
+        })
         # Stone vanity backsplash and an actual reflective, round-topped mirror.
         self.block("浴室洞石背墙", 7.15, 6.012, 1.16, 0.022, 1.78, 0.12,
                    "stone", radius=0.01, metadata={"cutaway_upper": True})

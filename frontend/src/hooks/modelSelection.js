@@ -16,6 +16,17 @@ export function chooseModel(catalog, current, requiresImage = true) {
   );
 }
 
+export function chooseEffort(item, saved, preferred) {
+  const efforts = item?.efforts || [];
+  const defaultEffort =
+    [preferred, item?.default_effort].find((value) => efforts.includes(value)) || "";
+  return {
+    efforts,
+    defaultEffort,
+    effort: efforts.includes(saved) ? saved : defaultEffort,
+  };
+}
+
 export function generationError(value) {
   const text = String(value || "")
     .replaceAll("\\'", "'")

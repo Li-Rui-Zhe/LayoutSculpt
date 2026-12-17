@@ -1,5 +1,3 @@
-# Optional CPU reconstruction for the Gaussian furniture studio.
+# Full CPU reconstruction, including multi-view camera calibration.
+-r requirements-gaussian-single.txt
 pycolmap==3.12.5
-opencv-python-headless>=4.9,<5
-scipy>=1.11,<2
-onnxruntime>=1.20,<2

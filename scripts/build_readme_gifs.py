@@ -18,6 +18,7 @@ GROUPS = {
     "materials": ("05", "材质搭配", "MATERIALS", "materials-poster.webp"),
     "diy": ("06", "家具创作", "FURNITURE DIY", "diy-poster.webp"),
     "ai-connections": ("07", "模型接入", "CONNECTIONS", "ai-connections-poster.webp"),
+    "gaussian": ("08", "高斯溅射", "GAUSSIAN DIY", "gaussian-poster.webp"),
 }
 
 

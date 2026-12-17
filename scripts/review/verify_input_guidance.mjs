@@ -83,6 +83,19 @@ try {
             efforts: ["medium"],
             default_effort: "medium",
           },
+          {
+            id: "adjustable",
+            name: "多档模型",
+            supports_image: true,
+            efforts: ["low", "medium", "high", "xhigh", "max", "ultra"],
+            default_effort: "low",
+          },
+          {
+            id: "provider-default",
+            name: "服务默认模型",
+            supports_image: true,
+            efforts: ["low"],
+          },
         ],
       });
     if (p === "/api/ai/settings") return json({ default_provider: "codex" });
@@ -195,6 +208,20 @@ try {
   const submit = page.locator(".generation-footer [type=submit]");
   const example = page.getByRole("button", { name: "使用示例户型" });
   await expect(example).toBeEnabled();
+  await expect(page.locator("#project-effort")).toContainText("中仅此档位");
+  await expect(page.locator("#project-effort input")).toHaveCount(0);
+  const model = page.locator("#project-model");
+  const effort = page.locator("#project-effort");
+  await model.selectOption("adjustable");
+  await expect(effort.getByRole("radio")).toHaveCount(6);
+  await expect(effort.getByRole("radio", { name: "中" })).toBeChecked();
+  await model.selectOption("provider-default");
+  const fallback = effort.getByRole("radio", { name: "服务默认" });
+  await expect(fallback).toBeChecked();
+  await effort.getByRole("radio", { name: "低" }).check();
+  await fallback.check();
+  await expect(fallback).toBeChecked();
+  await model.selectOption("test-model");
   await picker.setInputFiles({
     name: "损坏.png", mimeType: "image/png", buffer: Buffer.from("invalid"),
   });

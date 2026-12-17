@@ -381,6 +381,101 @@
   line-height: 1.7;
   color: #788576;
 }
+.generation-ai {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  border-top: 1px solid #e7ebe3;
+  padding: 14px 0 20px;
+}
+.result-first .new-task-page .generation-ai .model-field {
+  flex: 2 1 195px;
+  min-width: 0;
+  margin: 0;
+}
+.generation-effort {
+  flex: 3 1 295px;
+  min-width: 0;
+}
+.generation-ai .field-heading {
+  min-height: 30px;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.result-first .generation-ai .field-heading :is(label, span) {
+  color: #2d4638;
+  font-size: 14px;
+  font-weight: 600;
+}
+.generation-ai .field-heading small {
+  font-size: 12px;
+  color: #63766a;
+}
+.result-first .new-task-page .generation-ai .model-field select {
+  height: 46px;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.generation-ai .effort-fixed {
+  display: flex;
+  align-items: center;
+  min-height: 46px;
+  gap: 10px;
+  color: #2d4638;
+  font-size: 14px;
+}
+.effort-fixed small {
+  font-size: 12px;
+  color: #63766a;
+}
+.generation-ai .effort-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(40px, 1fr));
+  padding: 3px;
+  gap: 2px;
+  border: 1px solid #dce5df;
+  border-radius: 9px;
+  background: #f3f6f4;
+}
+.effort-options label {
+  position: relative;
+  min-width: 0;
+}
+.effort-options input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.effort-options span {
+  display: grid;
+  place-items: center;
+  min-height: 38px;
+  border-radius: 6px;
+  font-size: 13px;
+  color: #40594d;
+  overflow-wrap: anywhere;
+}
+.effort-options input:enabled:hover + span {
+  background: #e1ece6;
+  color: #144f3f;
+}
+.effort-options input:checked + span,
+.effort-options input:checked:hover + span {
+  background: #185743;
+  color: white;
+  font-weight: 600;
+}
+.effort-options input:focus-visible + span {
+  outline: 2px solid #387859;
+  outline-offset: 2px;
+}
+.effort-options input:disabled {
+  cursor: default;
+}
 .result-first .new-task-page :is(.creation-materials, .model-advanced) {
   border: 0;
   border-top: 1px solid #e7ebe3;

@@ -2,9 +2,8 @@
   --ai-ink: #2c473a;
   --ai-muted: #7c897c;
   --ai-line: #e2e8de;
-  align-self: center;
   width: 100%;
-  max-width: 1320px;
+  max-width: 1800px;
   min-height: 0;
   min-width: 0;
   overflow: auto;
@@ -539,7 +538,7 @@
 }
 @media (min-width: 920px) {
   .ai-settings-layout {
-    grid-template-columns: minmax(240px, 26%) minmax(0, 1fr);
+    grid-template-columns: clamp(240px, 26%, 340px) minmax(0, 1fr);
     gap: clamp(20px, 2.2vw, 34px);
   }
   .ai-provider-cards {

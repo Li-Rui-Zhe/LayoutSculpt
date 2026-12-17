@@ -19,13 +19,14 @@ MODELS = (
 )
 
 
-def segment_foreground(rgb):
+def segment_foreground(rgb, *, reuse=True):
     """Return a 0/1 mask the same size as rgb, or None when no model is present."""
     choice = next((item for item in MODELS if item[1].is_file()), None)
     if choice is None:
         return None
     kind, path, size = choice
-    session = _load(path)
+    # A single photo needs the memory back for the 3D encoder immediately.
+    session = _cached_load(path) if reuse else _load(path, reuse=False)
     if session is None:
         return None
     height, width = rgb.shape[:2]
@@ -45,8 +46,7 @@ def segment_foreground(rgb):
     return (full >= 0.45).astype("uint8")
 
 
-@lru_cache(maxsize=1)
-def _load(path):
+def _load(path, *, reuse=True):
     try:
         import onnxruntime as ort
     except ImportError:
@@ -55,6 +55,10 @@ def _load(path):
     options = ort.SessionOptions()
     options.intra_op_num_threads = 4
     options.inter_op_num_threads = 1
+    options.enable_cpu_mem_arena = reuse
     return ort.InferenceSession(
         str(path), sess_options=options, providers=["CPUExecutionProvider"]
     )
+
+
+_cached_load = lru_cache(maxsize=1)(_load)

@@ -1,5 +1,6 @@
 import json
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -270,6 +271,43 @@ def test_missing_model_or_runtime_leaves_existing_recognition_usable(
     Image.new("RGB", (128, 128), "white").save(source)
     assert run_floorplan_evidence(tmp_path, source) is None
     model.touch()
+    assert run_floorplan_evidence(tmp_path, source) is None
+
+
+@pytest.mark.parametrize("invalid", [False, True])
+def test_default_model_selection_and_invalid_mask_fallback(
+    tmp_path, monkeypatch, invalid
+):
+    folder = tmp_path / "floorplan-model"
+    folder.mkdir()
+    preferred = folder / "LayoutLens.onnx"
+    original = folder / "structure.onnx"
+    preferred.touch()
+    original.touch()
+    monkeypatch.delenv("STUDIO_FLOORPLAN_MODEL", raising=False)
+    calls = []
+
+    def run(command, *, timeout, **kwargs):
+        model = Path(command[2])
+        calls.append(model)
+        assert 0 < timeout <= 45
+        mask = Image.new("P", (20, 20))
+        if model == original or not invalid:
+            mask.putpixel((2, 3), 1)
+        mask.save(command[4])
+        return SimpleNamespace(stdout=b'{"provider":"CPUExecutionProvider"}')
+
+    monkeypatch.setattr("backend.app.floorplan_evidence.subprocess.run", run)
+    source = tmp_path / "source.png"
+    _, metadata = run_floorplan_evidence(tmp_path, source)
+    assert calls == ([preferred, original] if invalid else [preferred])
+    assert metadata["model"] == calls[-1].name
+    assert metadata["fallback"] is invalid
+    monkeypatch.setenv("STUDIO_FLOORPLAN_MODEL", str(original))
+    _, metadata = run_floorplan_evidence(tmp_path, source)
+    assert calls[-1] == original
+    assert metadata["model"] == "custom" and not metadata["fallback"]
+    monkeypatch.setenv("STUDIO_FLOORPLAN_MODEL", str(tmp_path / "missing.onnx"))
     assert run_floorplan_evidence(tmp_path, source) is None
 
 

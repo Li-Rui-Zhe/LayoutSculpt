@@ -1,0 +1,5 @@
+# Single-photo reconstruction works without COLMAP.
+opencv-python-headless>=4.9,<5
+scipy>=1.11,<2
+onnxruntime>=1.20,<2
+scikit-image>=0.25,<1

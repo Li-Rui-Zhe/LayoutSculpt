@@ -9,7 +9,7 @@ const output = path.resolve(
   process.env.README_RECORDING_DIR || "data/readme-recording",
 );
 const requested = process.argv[2];
-const groups = ["showcase", "materials", "furniture", "diy", "ai-connections"];
+const groups = ["showcase", "materials", "furniture", "diy", "ai-connections", "gaussian"];
 if (requested && !groups.includes(requested))
   throw Error(`请选择 ${groups.join(" / ")}`);
 await mkdir(output, { recursive: true });
@@ -250,6 +250,7 @@ async function record(name) {
     const selector =
       {
         diy: ".diy-preview-wrap canvas",
+        gaussian: ".gs-canvas canvas",
         furniture: ".library-inspector canvas",
       }[name] || "#viewport canvas";
     const box = await page.locator(selector).boundingBox();
@@ -376,6 +377,24 @@ async function record(name) {
         .click();
       await page.waitForTimeout(450);
       await shot("撤销修改 · 回到上一个设计状态", 1200);
+    }
+    if (name === "gaussian") {
+      await page.goto(`${base}/?diyMode=gaussian#diy`);
+      const stage = page.locator(".gs-stage");
+      await expect(stage).toHaveAttribute("data-rendered", "true");
+      await expect(page.getByLabel("作品名称", { exact: true })).toHaveValue("青绿扶手椅示例");
+      await shot("单张照片生成的扶手椅", 1500);
+      await orbit("拖动查看扶手与椅背", 16, 115, 18);
+      await page.getByRole("button", { name: "复位家具视角" }).click();
+      await page.getByRole("button", { name: "历史记录" }).click();
+      const dialog = page.getByRole("dialog", { name: "历史记录" });
+      await expect(dialog.getByText(/暂无作品/)).toBeVisible();
+      await shot("从历史记录切换内置示例", 1250);
+      await dialog.getByRole("button", { name: "打开松木斗柜示例" }).click();
+      await expect(page.getByLabel("作品名称", { exact: true })).toHaveValue("松木斗柜示例");
+      await expect(stage).toHaveAttribute("data-rendered", "true");
+      await shot("多角度环拍重建的松木斗柜", 1400);
+      await orbit("旋转查看柜体深度", 12, 74);
     }
     if (name === "ai-connections") {
       await page.goto(`${base}/#ai`);
