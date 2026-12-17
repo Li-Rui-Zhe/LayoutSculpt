@@ -40,6 +40,7 @@
 ## 不分发
 
 - 用户上传图、任务成果、数据库、检查点、缓存和本机日志。
+- 本机模型权重（含 `.onnx`、`.onnx_data`）、环拍中间帧和用户导出的 SPLAT、PLY。项目内置的 SPLAT 示例在 `.gitignore` 中按文件名放行。
 - 旧品牌界面截图、开发期间的视觉验收图片与个人任务流水。
 - 旧示例 `apartment.glb` 及 Blender 源工程。
 - 可再生的 `.blend` 文件、Blender 安装包及项目单独的 CLI 安装。
@@ -50,7 +51,7 @@
 
 ### README 展示素材
 
-README 使用轻量 SVG 横幅、七段实机 GIF 与对应 WebP 静态封面。顺序为「空间预览 → 户型图转 3D → 白模与原图对照 → 家具素材 → 材质搭配 → 家具创作 → 模型接入」，统一宽度、章节编号和字幕。接入页采用紧凑画幅展示模型选择与保存状态。浏览器偏好减少动态效果时展示静态封面。
+README 使用轻量 SVG 横幅、八段实机 GIF 与对应 WebP 静态封面。顺序为「空间预览 → 户型图转 3D → 白模与原图对照 → 家具素材 → 材质搭配 → 家具创作 → 模型接入 → 高斯溅射」，统一宽度、章节编号和字幕。接入页采用紧凑画幅展示模型选择与保存状态。浏览器偏好减少动态效果时展示静态封面。
 
 空间采用当前「林间光庭」，家具素材组从仓库读取高靠背三人功能沙发、四抽储物双人床和单槽沥水厨房地柜的 GLB，家具创作组采用内置玄关柜模板。AI 接入页使用示例模型、`DEMO` 密钥标识和浏览器内存中的演示设置，展示保存与未保存状态。录制使用隔离的任务列表、素材列表与草稿。原始帧、中间文件和检查报告默认保存在 `data/readme-recording/`。
 
@@ -61,7 +62,7 @@ node scripts/review/record_readme.mjs
 python scripts/build_readme_gifs.py
 ```
 
-Python 使用项目 `.venv`，Windows 可执行 `.venv\Scripts\python.exe scripts/build_readme_gifs.py`。录制默认连接 `http://127.0.0.1:8000`，可用 `STUDIO_BASE_URL` 指定已有项目服务。单独重录可在命令末尾加 `showcase`、`materials`、`furniture`、`diy` 或 `ai-connections`。录制和编码可通过同一个 `README_RECORDING_DIR` 指定目录。整组通过后，清单标记为 `complete`，编码器据此生成 GIF、静态封面和检查报告。字体优先使用 Windows 微软雅黑或 macOS 苹方。若本机已安装 Chrome，可以设置 `REVIEW_BROWSER_CHANNEL=chrome` 使用该浏览器录制。
+Python 使用项目 `.venv`，Windows 可执行 `.venv\Scripts\python.exe scripts/build_readme_gifs.py`。录制默认连接 `http://127.0.0.1:8000`，可用 `STUDIO_BASE_URL` 指定已有项目服务。单独重录可在命令末尾加 `showcase`、`materials`、`furniture`、`diy`、`ai-connections` 或 `gaussian`。录制和编码可通过同一个 `README_RECORDING_DIR` 指定目录。整组通过后，清单标记为 `complete`，编码器据此生成 GIF、静态封面和检查报告。字体优先使用 Windows 微软雅黑或 macOS 苹方。若本机已安装 Chrome，可以设置 `REVIEW_BROWSER_CHANNEL=chrome` 使用该浏览器录制。
 
 「户型图转 3D」回放同一张合成测试图的原图、本地分割、最终平面和实际导出的 GLB。重录这一段时，将 `STUDIO_DATA_DIR` 指向已完成的合成质量基准工作区副本，启动该副本的工作台，并将 `STUDIO_BASE_URL` 指向其地址。选择有本地分割和成品 GLB 的案例，运行以下命令。第一条命令的两个参数分别是该轮报告路径和报告中的案例名。
 

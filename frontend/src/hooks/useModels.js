@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api.js";
-import { chooseModel, selectableModel } from "./modelSelection.js";
+import { chooseEffort, chooseModel, selectableModel } from "./modelSelection.js";
 
 const effortLabels = {
   none: "关闭",
@@ -18,6 +18,8 @@ export const effortLabel = (value) =>
 export function useModels({
   initialModel = "",
   initialEffort = "",
+  preferredEffort = "",
+  rememberEffort = true,
   requiresImage = true,
 } = {}) {
   const initialProvider = initialModel
@@ -39,19 +41,17 @@ export function useModels({
     }
   });
   const [savedEfforts, setSavedEfforts] = useState(() => {
+    const initial = initialModel && initialEffort
+      ? { [initialModel]: initialEffort }
+      : {};
+    if (!rememberEffort) return initial;
     try {
       const value = JSON.parse(localStorage.getItem("habitat-model-efforts"));
-      const saved =
-        value && typeof value === "object" && !Array.isArray(value)
-          ? value
-          : {};
-      return initialModel && initialEffort
-        ? { ...saved, [initialModel]: initialEffort }
-        : saved;
+      return value && typeof value === "object" && !Array.isArray(value)
+        ? { ...value, ...initial }
+        : initial;
     } catch {
-      return initialModel && initialEffort
-        ? { [initialModel]: initialEffort }
-        : {};
+      return initial;
     }
   });
   const sequence = useRef(0);
@@ -132,16 +132,16 @@ export function useModels({
     }
   };
   const selected = catalog?.items.find((item) => item.id === model);
-  const efforts = selected?.efforts || [];
-  const effort = efforts.includes(savedEfforts[model])
-    ? savedEfforts[model]
-    : efforts.includes(selected?.default_effort)
-      ? selected.default_effort
-      : "";
+  const { efforts, defaultEffort, effort } = chooseEffort(
+    selected,
+    savedEfforts[model],
+    preferredEffort,
+  );
   const selectEffort = (value) => {
-    if (!efforts.includes(value)) return;
+    if (!efforts.includes(value) && (value !== "" || defaultEffort)) return;
     const next = { ...savedEfforts, [model]: value };
     setSavedEfforts(next);
+    if (!rememberEffort) return;
     try {
       localStorage.setItem("habitat-model-efforts", JSON.stringify(next));
     } catch {
@@ -159,6 +159,7 @@ export function useModels({
     refresh,
     selected,
     efforts,
+    defaultEffort,
     effort,
     selectEffort,
     requiresImage,

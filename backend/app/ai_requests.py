@@ -18,7 +18,7 @@ def layout_input(layout):
     )
 
 
-def furnishing_schema(output_type, *, library, surface_catalog=None, creation_mode=None):
+def furnishing_schema(output_type, *, library, surface_catalog=None, creation_mode=None, needed=None):
     schema = output_type.model_json_schema()
     furniture = schema["$defs"]["Furniture"]
     omitted = {"edit_id", "edit_locked", "edit_hidden", "edit_group", "source_asset_id", "asset_family", "parent_furniture_id", "size_reference", "placement_surface", "panorama_asset"}
@@ -36,9 +36,15 @@ def furnishing_schema(output_type, *, library, surface_catalog=None, creation_mo
         furniture["properties"]["kind"]["enum"].remove("model")
     else:
         omitted.add("asset_id")
+        templates = [
+            key for key, item in WHITE_FURNITURE.items() if not needed or item["kind"] in needed
+        ]
         furniture["properties"]["white_template"] = {
-            "anyOf": [{"type": "string", "enum": list(WHITE_FURNITURE)}, {"type": "null"}]
+            "anyOf": [{"type": "string", "enum": templates}, {"type": "null"}]
         }
+    if needed:
+        kinds = furniture["properties"]["kind"]
+        kinds["enum"] = [kind for kind in kinds["enum"] if kind in needed]
     for key in omitted:
         furniture["properties"].pop(key, None)
     furniture["required"] = [

@@ -17,6 +17,7 @@ from PIL import Image
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 from starlette.datastructures import UploadFile
 
+from .ai_failures import MESSAGES, classify_ai_error
 from .codex import CodexError, codex_command_args
 from .interior_image_gallery import MEDIA_TYPES, InteriorImageGallery
 from .panorama_reference import shared_furniture_reference
@@ -30,6 +31,8 @@ TIMEOUT = 360
 MAX_IMAGE_BYTES = 24 * 1024 * 1024
 NO_STORE = {"Cache-Control": "no-store"}
 QUEUE_CANCELLED = "已停止排队，可重新生成。"
+IMAGE_FAILED = "Codex 未返回效果图。请确认本机 Codex 已登录并可使用 ImageGen，再重试。"
+IMAGE_UNAVAILABLE = "无法启动本机 Codex，请检查安装路径和运行权限。"
 logger = logging.getLogger(__name__)
 
 
@@ -225,16 +228,18 @@ def generated_png(stdout: bytes, output_root: Path) -> bytes:
             thread = str(UUID(event["thread_id"]))
             break
     if thread is None:
-        raise ValueError("missing generation thread")
+        raise CodexError("missing generation thread")
     directory = output_root / thread
     if directory.resolve() != directory or not directory.is_dir():
-        raise ValueError("missing generation directory")
+        raise CodexError("missing generation directory")
     # The CLI saves ImageGen output under its own thread ID. Ignore agent text and paths.
     images = [
         file
         for file in directory.glob("*.png")
         if file.is_file() and file.resolve() == file
     ]
+    if not images:
+        raise CodexError("missing generated image")
     if len(images) != 1:
         raise ValueError("expected a single generated PNG")
     with images[0].open("rb") as stream:
@@ -250,6 +255,42 @@ def generated_png(stdout: bytes, output_root: Path) -> bytes:
         output = io.BytesIO()
         pixels.save(output, format="PNG")
         return output.getvalue()
+
+
+def image_failure_reason(error):
+    message = str(error).casefold()
+    if any(
+        text in message
+        for text in ("insufficient_quota", "quota exceeded", "usage limit")
+    ):
+        return MESSAGES["quota_exceeded"]
+    code = classify_ai_error(error)["code"]
+    if code in {
+        "authentication",
+        "quota_exceeded",
+        "rate_limited",
+        "service_unavailable",
+    }:
+        return MESSAGES[code]
+    return None
+
+
+def cli_failure(stdout, stderr):
+    # Only inspect error events. Agent text and raw diagnostics stay private.
+    for line in reversed(stdout.splitlines()):
+        try:
+            event = json.loads(line)
+        except (ValueError, UnicodeError):
+            continue
+        if isinstance(event, dict) and event.get("type") in {"turn.failed", "error"}:
+            reason = image_failure_reason(event.get("error") or event)
+            if reason:
+                return reason
+    return image_failure_reason((stderr or b"").decode("utf-8", "replace"))
+
+
+class ImageServiceError(CodexError):
+    """Only contains a safe, actionable message for the local gallery."""
 
 
 async def generate_interior_png(
@@ -331,10 +372,10 @@ async def generate_interior_png(
             env=env,
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.DEVNULL,
+            stderr=asyncio.subprocess.PIPE,
         )
         try:
-            stdout, _ = await asyncio.wait_for(
+            stdout, stderr = await asyncio.wait_for(
                 process.communicate(prompt.encode("utf-8")), TIMEOUT
             )
         finally:
@@ -345,10 +386,19 @@ async def generate_interior_png(
                     pass
                 await process.wait()
         if process.returncode:
+            reason = cli_failure(stdout, stderr)
+            if reason:
+                raise ImageServiceError(reason)
             raise CodexError("ImageGen CLI failed")
-    return await asyncio.to_thread(
-        generated_png, stdout, (codex_home / "generated_images").resolve()
-    )
+    try:
+        return await asyncio.to_thread(
+            generated_png, stdout, (codex_home / "generated_images").resolve()
+        )
+    except CodexError:
+        reason = cli_failure(stdout, stderr)
+        if reason:
+            raise ImageServiceError(reason) from None
+        raise
 
 
 def install_interior_image_route(app, ai, data_dir):
@@ -357,6 +407,7 @@ def install_interior_image_route(app, ai, data_dir):
     worker = None
     active_id = None
     pending = deque()
+    paused_id = pause_reason = previous_failure = None
     closing = False
 
     def require_local(request):
@@ -412,17 +463,24 @@ def install_interior_image_route(app, ai, data_dir):
             error = exc.detail
         except TimeoutError:
             error = "生成效果图超时，请稍后重试。"
+        except (CodexError, FileNotFoundError, PermissionError) as exc:
+            if isinstance(exc, ImageServiceError):
+                reason = str(exc)
+            elif isinstance(exc, CodexError):
+                reason = image_failure_reason(exc)
+            else:
+                reason = IMAGE_UNAVAILABLE
+            if record.get("batch_id"):
+                return record, reason
+            error = reason or IMAGE_FAILED
         except (
-            CodexError,
             OSError,
             ValueError,
             KeyError,
             TypeError,
             Image.DecompressionBombError,
         ):
-            error = (
-                "Codex 未返回效果图。请确认本机 Codex 已登录并可使用 ImageGen，再重试。"
-            )
+            error = IMAGE_FAILED
         else:
             try:
                 await asyncio.to_thread(gallery.complete, record["id"], png)
@@ -446,6 +504,9 @@ def install_interior_image_route(app, ai, data_dir):
 
     # 调用时持有锁。已开始的房间标注为处理中，待生成的房间保留在磁盘。
     async def start_next():
+        nonlocal previous_failure
+        if pause_reason or worker is not None:
+            return
         while pending:
             identifier = pending.popleft()
             try:
@@ -453,6 +514,7 @@ def install_interior_image_route(app, ai, data_dir):
                     gallery.start, identifier
                 )
             except (OSError, ValueError):
+                previous_failure = None
                 try:
                     await asyncio.to_thread(
                         gallery.fail,
@@ -464,24 +526,62 @@ def install_interior_image_route(app, ai, data_dir):
                 continue
             launch(record, reference, guide)
             break
+        else:
+            previous_failure = None
+
+    async def handle_failure(record, reason):
+        nonlocal paused_id, pause_reason, previous_failure
+        # One ambiguous CLI failure can be specific to the room.
+        if not reason and not previous_failure:
+            await asyncio.to_thread(gallery.fail, record, IMAGE_FAILED)
+            previous_failure = record
+            return
+        reason = reason or "连续两间未能生图，请检查本机 Codex 登录和 ImageGen 服务。"
+        if await asyncio.to_thread(gallery.requeue, record["id"], reason):
+            paused_id, pause_reason = record["id"], reason
+            pending.appendleft(paused_id)
+            if (
+                previous_failure
+                and previous_failure["batch_id"] == record["batch_id"]
+                and not previous_failure.get("resubmitted")
+            ):
+                previous_id = previous_failure["id"]
+                if await asyncio.to_thread(gallery.requeue, previous_id):
+                    pending.appendleft(previous_id)
+        previous_failure = None
 
     async def advance(task):
-        nonlocal worker, active_id
+        nonlocal worker, active_id, previous_failure
         async with lock:
             if task is worker and not closing:
                 worker = active_id = None
+                try:
+                    failure = (
+                        None if task.cancelled() or task.exception() else task.result()
+                    )
+                    if not task.cancelled() and task.exception():
+                        logger.warning("效果图生成意外中断。")
+                    if failure:
+                        await handle_failure(*failure)
+                    else:
+                        previous_failure = None
+                except (OSError, ValueError):
+                    logger.warning("无法更新全景排队状态。")
                 await start_next()
 
     async def resume():
-        nonlocal closing, worker, active_id
+        nonlocal closing, worker, active_id, previous_failure, paused_id, pause_reason
         async with lock:
             closing = False
             worker = active_id = None
+            previous_failure = paused_id = pause_reason = None
             pending.clear()
             saved = await asyncio.to_thread(gallery.list, None, True)
-            pending.extend(
-                item["id"] for item in reversed(saved) if item["status"] == "queued"
-            )
+            for item in reversed(saved):
+                if item["status"] == "queued":
+                    pending.append(item["id"])
+                    if item.get("pause_reason"):
+                        paused_id, pause_reason = item["id"], item["pause_reason"]
             await start_next()
 
     async def read_reference(view, *, panorama):
@@ -506,11 +606,29 @@ def install_interior_image_route(app, ai, data_dir):
     async def list_interior_images(request: Request):
         require_local(request)
         async with lock:
-            running = active_id if worker is not None and not worker.done() else None
-            items = await asyncio.to_thread(gallery.list, running)
+            items = await asyncio.to_thread(gallery.list, active_id)
         return JSONResponse(
-            {"items": items, "folder": str(gallery.root)}, headers=NO_STORE
+            {"items": items, "folder": str(gallery.root), "queue_pause": pause_reason},
+            headers=NO_STORE,
         )
+
+    @app.post("/api/interior-images/queue/resume")
+    async def continue_queue(request: Request):
+        nonlocal paused_id, pause_reason
+        require_local(request)
+        async with lock:
+            if paused_id:
+                try:
+                    await asyncio.to_thread(gallery.requeue, paused_id)
+                except FileNotFoundError:
+                    pending.remove(paused_id)
+                except (OSError, ValueError):
+                    raise HTTPException(
+                        503, "无法恢复全景队列，请检查本机磁盘。"
+                    ) from None
+                paused_id = pause_reason = None
+                await start_next()
+        return {"ok": True}
 
     @app.get("/api/interior-images/{identifier}/{filename}")
     async def interior_image_file(identifier: str, filename: str, request: Request):
@@ -556,7 +674,9 @@ def install_interior_image_route(app, ai, data_dir):
                 raise HTTPException(422, "家具区域图仅用于白模全景。")
             guide = await read_guide(form.get("guide"), image)
         async with lock:
-            if pending or (worker is not None and not worker.done()):
+            if pause_reason:
+                raise HTTPException(409, "全景队列已暂停。" + pause_reason)
+            if pending or worker is not None:
                 raise HTTPException(409, "已有一个生图任务正在运行，请等待完成后重试。")
             try:
                 record = await asyncio.to_thread(
@@ -619,6 +739,8 @@ def install_interior_image_route(app, ai, data_dir):
                 entries.append((reference, context, guide))
 
         async with lock:
+            if pause_reason:
+                raise HTTPException(409, "全景队列已暂停。" + pause_reason)
             existing = await asyncio.to_thread(gallery.list, active_id)
             occupied = [
                 item
@@ -660,13 +782,33 @@ def install_interior_image_route(app, ai, data_dir):
                 )
             except (OSError, ValueError):
                 raise HTTPException(503, "无法保存全景队列，请检查本机磁盘。") from None
+            # A user may already have retried the first room while the second ran.
+            if (
+                previous_failure
+                and previous_failure["context"]["projectId"] in projects
+                and any(
+                    already_submitted(context, previous_failure)
+                    for _, context, _ in remaining
+                )
+            ):
+                previous_failure["resubmitted"] = True
             pending.extend(record["id"] for record in records)
-            if worker is None or worker.done():
-                await start_next()
+            await start_next()
             items = await asyncio.to_thread(
                 lambda: [gallery.public_record(record, active_id) for record in records]
             )
         return JSONResponse({"items": items}, status_code=202, headers=NO_STORE)
+
+    async def cancel_waiting(item):
+        nonlocal paused_id, pause_reason
+        await asyncio.to_thread(gallery.fail, item, QUEUE_CANCELLED)
+        pending.remove(item["id"])
+        if item["id"] == paused_id:
+            if pending:
+                paused_id = pending[0]
+                await asyncio.to_thread(gallery.requeue, paused_id, pause_reason)
+            else:
+                paused_id = pause_reason = None
 
     @app.post("/api/interior-images/batches/{batch_id}/cancel")
     async def cancel_batch(batch_id: UUID, request: Request):
@@ -675,8 +817,7 @@ def install_interior_image_route(app, ai, data_dir):
             items = await asyncio.to_thread(gallery.list, active_id, True)
             for item in items:
                 if item.get("batch_id") == batch_id.hex and item["id"] in pending:
-                    await asyncio.to_thread(gallery.fail, item, QUEUE_CANCELLED)
-                    pending.remove(item["id"])
+                    await cancel_waiting(item)
         return {"ok": True}
 
     @app.post("/api/interior-images/{identifier}/cancel")
@@ -692,8 +833,7 @@ def install_interior_image_route(app, ai, data_dir):
                 await asyncio.gather(worker, return_exceptions=True)
                 record = await asyncio.to_thread(gallery.read, identifier)
             elif identifier in pending:
-                await asyncio.to_thread(gallery.fail, record, QUEUE_CANCELLED)
-                pending.remove(identifier)
+                await cancel_waiting(record)
                 record = await asyncio.to_thread(gallery.read, identifier)
             return JSONResponse(gallery.public_record(record, None), headers=NO_STORE)
 
@@ -701,9 +841,7 @@ def install_interior_image_route(app, ai, data_dir):
     async def archive_image(identifier: str, body: ImageArchive, request: Request):
         require_local(request)
         async with lock:
-            if identifier in pending or (
-                identifier == active_id and worker is not None and not worker.done()
-            ):
+            if identifier in pending or identifier == active_id:
                 raise HTTPException(409, "请先取消生成，再移入归档。")
             try:
                 await asyncio.to_thread(gallery.archive, identifier, body.archived)

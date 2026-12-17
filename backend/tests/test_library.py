@@ -179,6 +179,13 @@ def test_ai_selects_from_shared_catalog_and_persists_snapshot(tmp_path, source):
             payload = json.loads(
                 kwargs["prompt"].split("输入结构数据：\n", 1)[1].strip()
             )
+            if payload.get("completion_only"):
+                assert source == "diy"
+                assert payload["fixed_furniture"][0]["asset_id"].startswith("diy:")
+                assert {asset["kind"] for asset in payload["furniture_assets"]} <= {"sofa", "armchair"}
+                plan = furniture_data()
+                plan["items"][0].update(x=6, y=4)
+                return json.dumps(plan)
             chosen = next(
                 i
                 for i in payload["furniture_assets"]
@@ -206,5 +213,6 @@ def test_ai_selects_from_shared_catalog_and_persists_snapshot(tmp_path, source):
         if source == "diy":
             assert item["kind"] == "custom" and item["asset_id"] is None
             assert len(item["diy"]["parts"]) == 2
+            assert any(piece["kind"] == "sofa" for piece in document["furniture"])
         else:
             assert item["asset_id"].startswith("snapshot:")

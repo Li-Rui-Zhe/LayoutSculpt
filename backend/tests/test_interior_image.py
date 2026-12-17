@@ -284,6 +284,134 @@ def test_batch_keeps_room_order_and_continues_after_a_failed_image(
         assert not post_panorama_batch(client, "bedroom").json()["items"]
 
 
+@pytest.mark.parametrize(
+    "failure, attempts", [("HTTP 401", 1), ("ImageGen CLI failed", 2)]
+)
+def test_batch_pauses_and_resumes_only_unfinished_rooms(
+    tmp_path, monkeypatch, failure, attempts
+):
+    calls = []
+    png = io.BytesIO()
+    Image.new("RGB", (40, 20), "white").save(png, format="PNG")
+    rooms = ["living", "bedroom", "study", "bath", "kitchen", "dining", "entry"]
+
+    async def generate(client, brief, reference, *, panorama):
+        calls.append(json.loads(brief)["sourceView"]["roomName"])
+        if 1 < len(calls) <= 1 + attempts:
+            raise interior_image.CodexError(failure + " private-diagnostic")
+        return png.getvalue()
+
+    monkeypatch.setattr(interior_image, "generate_interior_png", generate)
+    address = ("127.0.0.1", 1234)
+    with TestClient(app_for(tmp_path, FakeCodex()), client=address) as client:
+        records = post_panorama_batch(client, *rooms).json()["items"]
+        waiting = wait_for_gallery(
+            client, lambda items: any(i.get("pause_reason") for i in items)
+        )
+        assert calls == rooms[: 1 + attempts]
+        assert sum(item["status"] == "queued" for item in waiting) == 6
+        assert post_panorama_batch(client, "office").status_code == 409
+        assert "private-diagnostic" not in client.get("/api/interior-images").text
+        assert all(
+            "private-diagnostic" not in path.read_text()
+            for path in tmp_path.rglob("record.json")
+        )
+
+    with TestClient(app_for(tmp_path, FakeCodex()), client=address) as client:
+        assert client.get("/api/interior-images").json()["queue_pause"]
+        assert calls == rooms[: 1 + attempts]
+        for _ in range(2):
+            assert client.post("/api/interior-images/queue/resume").status_code == 200
+        final = wait_for_gallery(
+            client, lambda items: all(i["status"] == "ready" for i in items)
+        )
+        assert calls == rooms[: 1 + attempts] + rooms[1:]
+        assert {i["id"] for i in final} == {i["id"] for i in records}
+        assert not client.get("/api/interior-images").json()["queue_pause"]
+
+
+def test_manual_retry_during_second_failure_does_not_duplicate_a_room(
+    tmp_path, monkeypatch
+):
+    release = Event()
+    calls = []
+    png = io.BytesIO()
+    Image.new("RGB", (40, 20), "white").save(png, format="PNG")
+
+    async def generate(client, brief, reference, *, panorama):
+        calls.append(json.loads(brief)["sourceView"]["roomName"])
+        if len(calls) == 2:
+            await asyncio.to_thread(release.wait, 5)
+        if len(calls) <= 2:
+            raise interior_image.CodexError("ImageGen CLI failed")
+        return png.getvalue()
+
+    monkeypatch.setattr(interior_image, "generate_interior_png", generate)
+    with TestClient(
+        app_for(tmp_path, FakeCodex()), client=("127.0.0.1", 1234)
+    ) as client:
+        try:
+            post_panorama_batch(client, "living", "study")
+            wait_for_gallery(client, lambda _: len(calls) == 2)
+            assert len(post_panorama_batch(client, "living").json()["items"]) == 1
+        finally:
+            release.set()
+        wait_for_gallery(
+            client, lambda items: any(i.get("pause_reason") for i in items)
+        )
+        assert client.post("/api/interior-images/queue/resume").status_code == 200
+        wait_for_gallery(
+            client, lambda items: all(i["status"] in {"failed", "ready"} for i in items)
+        )
+        assert calls == ["living", "study", "study", "living"]
+
+
+def test_paused_batch_can_be_cancelled_without_restarting_generation(
+    tmp_path, monkeypatch
+):
+    calls = []
+
+    async def generate(client, brief, reference, *, panorama):
+        calls.append(brief)
+        raise FileNotFoundError("private-path")
+
+    monkeypatch.setattr(interior_image, "generate_interior_png", generate)
+    with TestClient(
+        app_for(tmp_path, FakeCodex()), client=("127.0.0.1", 1234)
+    ) as client:
+        records = post_panorama_batch(client, "living", "bedroom", "study").json()[
+            "items"
+        ]
+        wait_for_gallery(
+            client, lambda items: any(i.get("pause_reason") for i in items)
+        )
+        assert (
+            client.post(f"/api/interior-images/{records[0]['id']}/cancel").status_code
+            == 200
+        )
+        assert client.get("/api/interior-images").json()["queue_pause"]
+        batch = records[0]["batch_id"]
+        assert (
+            client.post(f"/api/interior-images/batches/{batch}/cancel").status_code
+            == 200
+        )
+        gallery = client.get("/api/interior-images").json()
+        assert not gallery["queue_pause"]
+        assert all(
+            item["error"] == interior_image.QUEUE_CANCELLED for item in gallery["items"]
+        )
+        assert len(calls) == 1
+
+
+def test_cli_failure_uses_only_safe_service_errors():
+    event = {"type": "turn.failed", "error": {"codexErrorInfo": "usageLimitExceeded"}}
+    assert "额度" in interior_image.cli_failure(json.dumps(event).encode(), None)
+    assert "登录" in interior_image.cli_failure(b"", b"HTTP 401 private-diagnostic")
+    assert not interior_image.cli_failure(
+        b'{"type":"item.completed","text":"401"}', b""
+    )
+
+
 def test_batch_can_stop_waiting_rooms_and_restores_saved_queue(tmp_path, monkeypatch):
     calls = []
     release = asyncio.Event()

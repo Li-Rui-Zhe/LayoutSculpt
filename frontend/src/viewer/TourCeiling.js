@@ -31,8 +31,11 @@ export class TourCeiling {
       const d = o.userData;
       if (d.structure_kind === "ceiling") existing.add(d.room_id);
       if (d.structure_kind === "room") floors.push(o);
+      // 窗帘等挂墙装饰也记录 wall_id，挂点高度不能参与推算层高。
       if (
         (d.wall_id || d.architecture_network) &&
+        !d.decoration_kind &&
+        !d.presentation_layer_id &&
         !d.opening_kind &&
         d.furniture_index == null &&
         !d.fixture_id &&

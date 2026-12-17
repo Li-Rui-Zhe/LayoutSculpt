@@ -132,6 +132,12 @@ def test_basic_workflow_carries_templates_through_local_completion(tmp_path):
                 return await super().generate(**kwargs)
             prompt = kwargs["prompt"]
             assert '"white_templates"' in prompt and '"chaiseRight"' in prompt
+            if '"completion_only":true' in prompt:
+                fields = kwargs["schema"]["$defs"]["Furniture"]["properties"]
+                assert set(fields["kind"]["enum"]) == {"sofa", "armchair"}
+                assert "bedDouble" not in prompt
+                assert "roundTable" in prompt  # Already placed, still needed for clearance.
+                assert "roundTable" not in fields["white_template"]["anyOf"][0]["enum"]
             item = (
                 piece("chaiseRight", 2, 3)
                 if '"completion_only":true' in prompt

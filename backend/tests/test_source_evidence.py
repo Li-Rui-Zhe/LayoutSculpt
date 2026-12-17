@@ -10,8 +10,10 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image, ImageDraw
 
+from backend.app.automatic_review import covered_by_local_review
 from backend.app.codex import CodexClient, CodexError
 from backend.app.config import Settings
+from backend.app.consistency import structure_hash
 from backend.app.local_structure_repair import needs_fresh_read
 from backend.app.main import create_app
 from backend.app.source_evidence import (
@@ -30,8 +32,8 @@ from backend.app.source_evidence import (
     refine_estimated_scale,
     validate_evidence,
 )
-from backend.tests.test_progressive_generation import upload, wait_for
 from backend.app.wall_evidence import wall_findings
+from backend.tests.test_progressive_generation import upload, wait_for
 from backend.tests.test_workflow import (
     FakeCodex,
     app_for,
@@ -295,6 +297,29 @@ def test_independent_disagreement_delivers_estimate_without_confirmation(tmp_pat
         assert len(ai.calls) == 5
 
 
+@pytest.mark.parametrize("failure", ["timeout", "unauthorized"])
+def test_audit_deadline_and_auth_failure_do_not_start_a_second_review(tmp_path, failure):
+    class Interrupted(PreciseReader):
+        audits = 0
+
+        async def generate(self, **kwargs):
+            if "不参考之前的识别结果" in kwargs["prompt"]:
+                self.audits += 1
+                if failure == "timeout":
+                    await asyncio.sleep(5)
+                raise CodexError("HTTP 401")
+            return await super().generate(**kwargs)
+
+    ai = Interrupted()
+    settings = replace(Settings(), data_dir=tmp_path, review_timeout=0.3)
+    with TestClient(create_app(settings, client=ai, model_builder=fake_builder)) as client:
+        job = wait_job(client, upload(client, recognition_mode="precise"))
+        assert job["status"] == "succeeded", job
+        assert job["result"]["ai_review"]["status"] == "incomplete"
+        assert ai.audits == 1
+        assert client.get(job["result"]["model_url"]).status_code == 200
+
+
 @pytest.mark.parametrize("recovers", [True, False])
 def test_default_upload_retries_only_interrupted_audit(tmp_path, recovers):
     class LimitedAudit(PreciseReader):
@@ -326,6 +351,22 @@ def test_default_upload_retries_only_interrupted_audit(tmp_path, recovers):
         assert client.get(job["result"]["model_url"]).status_code == 200
 
 
+def test_local_review_only_covers_exact_issues_on_the_same_revision():
+    layout = layout_data()
+    target = {"code": "opening_mismatch", "blocking": True, "box": [2, 3, 9, 15], "expected_kind": "door"}
+    repair = {"attempted": True, "targets": [target], "revision": structure_hash(layout)}
+    alignment = {"local_repair": repair, "findings": [target]}
+    state = {"layout": layout, "source_alignment": alignment}
+    assert covered_by_local_review(state)
+    assert not covered_by_local_review({**state, "recognition_review": {"can_continue": True}})
+    for other in [{"expected_kind": "passage"}, {"box": [30, 12, 50, 20]}, {"code": "weak_image_wall"}]:
+        alignment["findings"] = [target, {**target, **other}]
+        assert not covered_by_local_review(state)
+    alignment["findings"] = [target]
+    layout["openings"] = []
+    assert not covered_by_local_review(state)
+
+
 @pytest.mark.parametrize("unrelated", [False, True])
 def test_precise_local_repair_applies_audited_window_and_preserves_other_geometry(tmp_path, unrelated):
     class LocalReader(PreciseReader):
@@ -355,7 +396,7 @@ def test_precise_local_repair_applies_audited_window_and_preserves_other_geometr
         job = wait_for(client, job_id, lambda item: item["status"] in {"awaiting_review", "failed"})
         assert job["status"] == "awaiting_review", job
         assert ai.reads == 2
-        assert sum(call["schema"]["title"] == "LayoutReviewPatch" for call in ai.calls) == (2 if unrelated else 1)
+        assert sum(call["schema"]["title"] == "LayoutReviewPatch" for call in ai.calls) == 1
         findings = client.get(job["result"]["source_alignment_url"]).json()
         assert findings["local_repair"]["status"] == ("needs_review" if unrelated else "applied")
         layout = client.get(job["result"]["layout_url"]).json()
@@ -475,7 +516,11 @@ def test_wall_repair_only_reads_disputed_region_and_retains_safe_candidate(tmp_p
         job = wait_for(client, job_id, lambda j: j["status"] in {"succeeded", "failed", "awaiting_review"})
         fixed = repair == "fix"
         assert job["status"] == "succeeded", job
-        assert sum(c["schema"]["title"] == "LayoutReviewPatch" for c in ai.calls) == (1 if fixed else 2)
+        assert sum(c["schema"]["title"] == "LayoutReviewPatch" for c in ai.calls) == 1
+        if not fixed:
+            assert job["result"]["ai_review"]["status"] == (
+                "estimated" if repair == "uncertain" else "incomplete"
+            )
         layout = client.get(job["result"]["layout_url"]).json()
         assert ("partition" in {w["id"] for w in layout["walls"]}) == fixed
         assert all(w["id"] != "extra" for w in layout["walls"])

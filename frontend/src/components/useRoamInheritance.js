@@ -47,6 +47,8 @@ export function useRoamInheritance(
     let results = cache.current.get(model);
     if (!results) cache.current.set(model, (results = new Map()));
     async function compare() {
+      // Group historical styles by viewpoint. Drop rendered pixels after each view.
+      const groups = new Map();
       for (const record of candidates) {
         if (results.has(record.id)) continue;
         const room = rooms.find((r) =>
@@ -55,21 +57,29 @@ export function useRoamInheritance(
             : r.name === record.context.roomName,
         );
         if (!room) continue;
-        // Let room switching and the current white view paint first.
-        await new Promise((resolve) => setTimeout(resolve, 0));
-        controller.signal.throwIfAborted();
-        try {
-          const compatible = await matchesSavedView(
-            model,
-            room.id,
-            record,
-            controller.signal,
-          );
+        const key = JSON.stringify([room.id, record.context.rotation]);
+        if (!groups.has(key)) groups.set(key, { room, versions: [] });
+        groups.get(key).versions.push(record);
+      }
+      for (const { room, versions } of groups.values()) {
+        const rendered = new Map();
+        for (const record of versions) {
+          await new Promise((resolve) => setTimeout(resolve, 0));
           controller.signal.throwIfAborted();
-          results.set(record.id, compatible);
-        } catch (e) {
-          if (controller.signal.aborted) throw e;
-          // Keep the original in its history when the reference cannot be verified.
+          try {
+            const compatible = await matchesSavedView(
+              model,
+              room.id,
+              record,
+              controller.signal,
+              rendered,
+            );
+            controller.signal.throwIfAborted();
+            results.set(record.id, compatible);
+          } catch (e) {
+            if (controller.signal.aborted) throw e;
+            // Leave unverifiable panoramas in the original history.
+          }
         }
       }
       setChecked({ model, key, results });

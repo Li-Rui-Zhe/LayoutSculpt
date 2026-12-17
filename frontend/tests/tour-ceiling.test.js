@@ -133,6 +133,10 @@ test("真实示例六个室内区域和开放空间的两厘米接缝有顶，�
     ceiling.root.children.filter((o) => o.userData.room_id).length,
     6,
   );
+  for (const mesh of ceiling.root.children) {
+    const top = new THREE.Box3().setFromObject(mesh).max.y;
+    assert.ok(Math.abs(top - 2.795) < 0.001, mesh.name);
+  }
   assert.ok(hit(ceiling.root, 1.09, 0).length, "相邻房间地板之间的缝");
   assert.ok(
     ceiling.root.children.every((o) => o.userData.room_id !== "terrace"),

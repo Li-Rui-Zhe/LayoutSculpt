@@ -425,20 +425,28 @@ export default function InteriorImageWorkspace({
                     </figure>
                   )}
                 </div>
-                <ImageCompare title="放大对照" sources={[current?.view_url]} sourceLabel="生成时的三维底图" result={imageUrl} resultLabel="生成的效果图" />
-                <p className="interior-stage-note">
-                  效果图用于比较光线与氛围，尺寸和布局请以三维方案为准。
-                </p>
-                {imageUrl && (
-                  <button
-                    className="secondary-button"
-                    disabled={!!action}
-                    onClick={() => download(current)}
-                  >
-                    <Download size={15} />
-                    {action ? "正在准备…" : "下载高清图片"}
-                  </button>
-                )}
+                <div className="interior-stage-actions">
+                  <ImageCompare
+                    title="放大对照"
+                    sources={[current?.view_url]}
+                    sourceLabel="生成时的三维底图"
+                    result={imageUrl}
+                    resultLabel="生成的效果图"
+                  />
+                  <p className="interior-stage-note">
+                    效果图用于比较光线与氛围，尺寸和布局请以三维方案为准。
+                  </p>
+                  {imageUrl && (
+                    <button
+                      className="secondary-button"
+                      disabled={!!action}
+                      onClick={() => download(current)}
+                    >
+                      <Download size={15} />
+                      {action ? "正在准备…" : "下载高清图片"}
+                    </button>
+                  )}
+                </div>
               </>
             ) : (
               <div className="interior-image-empty">
@@ -546,6 +554,21 @@ export default function InteriorImageWorkspace({
                   <small>底图和描述仍在，调整后可以再次生成。</small>
                 </div>
               )}
+              {history.queue_pause && (
+                <div className="interior-form-error" role="status">
+                  全景队列已暂停。{history.queue_pause}
+                  <button
+                    type="button"
+                    className="text-button"
+                    disabled={!!action || sending}
+                    onClick={() => perform("resume", (signal) =>
+                      api("/interior-images/queue/resume", { method: "POST", signal }),
+                    )}
+                  >
+                    继续生成排队的全景
+                  </button>
+                </div>
+              )}
               <button
                 type="submit"
                 className="primary-button interior-generate"
@@ -554,17 +577,19 @@ export default function InteriorImageWorkspace({
                 <Sparkles size={17} />
                 {sending
                   ? "正在提交…"
-                  : history.panoramaBusy
-                    ? "全景生成中，请稍候"
-                    : history.loading
-                      ? "正在同步生成状态…"
-                      : running
-                        ? "正在生成，请稍候"
-                        : current?.error
-                          ? "用当前描述重新生成"
-                          : imageUrl
-                            ? "再生成一张"
-                            : "生成效果图"}
+                  : history.queue_pause
+                    ? "等待全景队列恢复"
+                    : history.panoramaBusy
+                      ? "全景生成中，请稍候"
+                      : history.loading
+                        ? "正在同步生成状态…"
+                        : running
+                          ? "正在生成，请稍候"
+                          : current?.error
+                            ? "用当前描述重新生成"
+                            : imageUrl
+                              ? "再生成一张"
+                              : "生成效果图"}
               </button>
               <div className="interior-connection">
                 <span

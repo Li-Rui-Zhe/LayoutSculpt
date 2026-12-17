@@ -6,7 +6,6 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-import pycolmap
 from PIL import Image
 from scipy import ndimage
 from scipy.spatial import Delaunay, QhullError
@@ -94,6 +93,8 @@ def prepare_views(root):
 
 
 def solve_cameras(root, views):
+    import pycolmap
+
     database = str(root / "features.db")
     images, models = str(root / "images"), root / "cameras"
     models.mkdir()
@@ -414,6 +415,8 @@ def reconstruct(root, strategy):
     photos = prepare_views(root)
     reuse = root / "poses"
     if reuse.exists():
+        import pycolmap
+
         model = pycolmap.Reconstruction(str(reuse))
     else:
         model = solve_cameras(root, photos)

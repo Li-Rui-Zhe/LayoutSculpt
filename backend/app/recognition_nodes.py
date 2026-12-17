@@ -12,7 +12,11 @@ from .ai_contracts import (
 )
 from .ai_requests import layout_input
 from .architecture import structure_issues, validate_generated_structure
-from .automatic_review import apply_evidence_patch, merged_findings
+from .automatic_review import (
+    apply_evidence_patch,
+    covered_by_local_review,
+    merged_findings,
+)
 from .codex import CodexError
 from .consistency import source_hash, structure_hash
 from .floorplan_evidence import (
@@ -26,6 +30,7 @@ from .local_structure_repair import (
     needs_fresh_read,
     outline_regions,
     same_place,
+    validate_access,
 )
 from .opening_review import (
     cloud_opening_context,
@@ -66,6 +71,10 @@ from .source_evidence import (
 )
 from .timeouts import timeout_scope
 from .wall_evidence import apply_wall_detail, combine_wall_observations
+
+
+def keeps_original(patch):
+    return not (patch.walls or patch.openings or patch.rooms or patch.outline or patch.scale_note)
 
 
 def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_evidence, outline_pixel_context):
@@ -254,11 +263,13 @@ def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_eviden
             )
             if state["options"].get("collaboration"):
                 await store.update(state["job_id"], message="正在细读房间，同时独立核对原图；两次读取互不参考结果")
-                pixel_result, audit_result = await independent_reads(pixel_read, read_source_audit(state, size, audit_views, audit_images))
+                pixel_result, audit_result = await independent_reads(
+                    pixel_read, prepare_audit(state, size, audit_views, audit_images)
+                )
                 if isinstance(audit_result, SourceImageRejected):
                     raise audit_result
-                prepared_audit = ({"status": "incomplete"} if isinstance(audit_result, BaseException)
-                                  else {"status": "completed", "data": audit_result[0], "trace": audit_result[1]})
+                prepared_audit = ({"status": "incomplete", "exhausted": True}
+                                  if isinstance(audit_result, BaseException) else audit_result)
                 if isinstance(pixel_result, BaseException):
                     raise pixel_result
                 pixels, trace = pixel_result
@@ -301,6 +312,8 @@ def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_eviden
             "anchors": [], "inconsistent": alignment["scale_uncertain"],
         }
         detail_agents = []
+        image_findings = None
+        local_findings = None
         comparison = await asyncio.to_thread(compare_source, layout, evidence, alignment, source=source)
         if not checkpoint:
             audit = None
@@ -313,6 +326,7 @@ def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_eviden
             if prepared_audit and prepared_audit["status"] == "completed":
                 audit = SourceEvidence.model_validate(prepared_audit["data"])
                 audit_result = await asyncio.to_thread(compare_source, layout, audit, alignment, source=source)
+                prepared_audit.update(comparison=audit_result, revision=structure_hash(layout))
                 audit_walls = audit_result["findings"]
                 broad_disagreement = needs_fresh_read(audit_result)
                 mixed_disagreement = local_findings is not None and needs_manual_structure_review(
@@ -322,6 +336,7 @@ def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_eviden
                     pixel_checks = await asyncio.to_thread(image_wall_findings, source, layout, alignment, mask=mask)
                     outlines = outline_regions(layout, audit, alignment) if audit_result["outline_overlap"] < .9 else []
                     recess_checks = layout_recess_findings(layout, alignment)
+                    image_findings = pixel_checks + recess_checks
                     before_checks = [comparison["findings"], audit_walls, pixel_checks, recess_checks]
                     targeted = choose_repair_regions(
                         comparison["findings"], audit_walls, pixel_checks, recess_checks + outlines
@@ -342,7 +357,6 @@ def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_eviden
                         for target in targeted
                     ]
                 repaired = await repair_structure_regions(state, Layout.model_validate(layout), targeted, before_checks, evidence, audit, alignment, source, mask)
-                alignment["local_repair"] = {"status": "applied" if repaired else "needs_review", "targets": targeted}
             elif disputed:
                 if local is not None:
                     disputed, manual = await asyncio.to_thread(
@@ -359,15 +373,25 @@ def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_eviden
             if repaired:
                 layout, detail_trace = repaired
                 detail_agents.append(detail_trace)
-                comparison = await asyncio.to_thread(compare_source, layout, evidence, alignment, source=source)
+                repair = alignment["local_repair"]
+                if structure_hash(layout) == repair["revision"]:
+                    repair["status"] = "retained"
+                else:
+                    repair["status"] = "applied"
+                    image_findings = local_findings = None
+                    comparison = await asyncio.to_thread(compare_source, layout, evidence, alignment, source=source)
         alignment = update_comparison(alignment, comparison)
-        alignment["image_findings"] = await asyncio.to_thread(image_wall_findings, source, layout, alignment, mask=mask)
-        alignment["image_findings"].extend(layout_recess_findings(layout, alignment))
+        if image_findings is None:
+            image_findings = await asyncio.to_thread(image_wall_findings, source, layout, alignment, mask=mask)
+            image_findings.extend(layout_recess_findings(layout, alignment))
+        alignment["image_findings"] = image_findings
         alignment["findings"].extend(alignment["image_findings"])
         (workspace / "recognition.json").write_text(json.dumps(layout, ensure_ascii=False), encoding="utf-8")
         (workspace / "recognition-meta.json").write_text(json.dumps({"source_sha256": source_hash(source), "structure_hash": structure_hash(layout)}), encoding="utf-8")
         if local is not None:
-            alignment["local_segmentation"]["findings"] = compare_floorplan_mask(mask, layout, alignment)
+            if local_findings is None:
+                local_findings = compare_floorplan_mask(mask, layout, alignment)
+            alignment["local_segmentation"]["findings"] = local_findings
         layout["warnings"] = list(dict.fromkeys(layout["warnings"] + alignment["warnings"]))[:30]
         (workspace / "source-alignment.json").write_text(json.dumps(alignment, ensure_ascii=False), encoding="utf-8")
         result = {"layout": layout, "source_alignment": alignment, "source_evidence": evidence_data,
@@ -415,7 +439,13 @@ def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_eviden
             message="对照门窗、墙线和外轮廓的局部原图；其余结构保留",
         )
 
+        validated = None
+
         def validate_detail(patch):
+            nonlocal validated
+            if keeps_original(patch):
+                validated = apply_review_patch(candidate, patch).model_dump()
+                return
             layout = apply_local_structure(
                 candidate, patch, views, alignment
             ).model_dump()
@@ -440,10 +470,15 @@ def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_eviden
                 )
             if not improved:
                 raise ValueError("局部修正后没有证据表明疑点减少")
+            validated = layout
 
+        alignment["local_repair"] = {
+            "status": "needs_review", "attempted": True,
+            "targets": targets, "revision": structure_hash(candidate),
+        }
         try:
             async with timeout_scope(settings.review_timeout, settings.codex_timeout):
-                patch, trace = await run_agent(
+                _, trace = await run_agent(
                     state,
                     "structure_detail",
                     "floorplan-review",
@@ -463,9 +498,7 @@ def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_eviden
                     artifact="structure-detail-patch",
                     reference_images=images,
                 )
-            return apply_local_structure(
-                candidate, LayoutReviewPatch.model_validate(patch), views, alignment
-            ).model_dump(), trace
+            return validated, trace
         except (ValueError, TimeoutError, CodexError, ConnectionError):
             return None
 
@@ -482,7 +515,7 @@ def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_eviden
             evidence.model_copy(update={"regions": regions}), prefix="wall-detail")
         if not images:
             return None
-        await store.update(state["job_id"], stage="核对疑似漏墙", progress=18, agent="墙段复核",
+        await store.update(state["job_id"], stage="核对疑似漏墙", progress=32, agent="墙段复核",
                            message="正在对照疑似缺墙的位置及两端交点，检查墙段、门洞和家具边线")
 
         observations = [evidence, audit] if audit else [evidence]
@@ -495,9 +528,15 @@ def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_eviden
             ]
 
         baseline = await asyncio.to_thread(compare, candidate.model_dump())
+        validated = None
 
         def validate_detail(patch):
+            nonlocal validated
+            if keeps_original(patch):
+                validated = apply_review_patch(candidate, patch).model_dump()
+                return
             data = apply_wall_detail(candidate, patch, findings, views, alignment).model_dump()
+            validate_access(candidate.model_dump(), data)
             checks = compare(data)
             remaining = combine_wall_observations(checks[0], checks[1] if audit else [])
             for target in findings:
@@ -507,16 +546,21 @@ def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_eviden
             for old, new in zip(baseline, checks):
                 if any(f["blocking"] and f["code"] != "missing_wall" and f not in old for f in new):
                     raise ValueError("修正引入了新的原图分歧，请核对候选结构")
+            validated = data
 
+        alignment["local_repair"] = {
+            "status": "needs_review", "attempted": True,
+            "targets": findings, "revision": structure_hash(candidate),
+        }
         try:
             async with timeout_scope(settings.review_timeout, settings.codex_timeout):
-                patch, trace = await run_agent(state, "wall_detail", "floorplan-review", LayoutReviewPatch,
-                    {"task": "仅复核所列墙段。第一张是整图，其后局部图按 image_views 对应。只提交有图像依据的局部增量补丁；保留洞口、开放空间和无关结构，拿不准时在 warnings 说明。",
+                _, trace = await run_agent(state, "wall_detail", "floorplan-review", LayoutReviewPatch,
+                    {"task": "仅复核所列墙段。第一张是整图，其后局部图按 image_views 对应。只补有图像依据的实墙，保留门窗、无门通道和无关结构。能确认时只新增墙段或延长原墙，warnings 留空。拿不准时保留原结构并在 warnings 说明。",
                      "layout": layout_input(candidate), "base_revision": structure_hash(candidate),
                      "local_findings": findings, "image_views": views, "origin_px": alignment["origin_px"],
                      "meters_per_pixel": alignment["meters_per_pixel"]},
                     validate_detail, artifact="wall-detail-patch", reference_images=images)
-            return apply_review_patch(candidate, patch).model_dump(), trace
+            return validated, trace
         except (ValueError, TimeoutError, CodexError, ConnectionError):
             return None
 
@@ -580,13 +624,24 @@ def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_eviden
             },
         }
 
-    async def read_source_audit(state, size, views, images):
-        async with timeout_scope(settings.review_timeout, settings.codex_timeout):
+    async def prepare_audit(state, size, views, images):
+        async def read():
             return await run_agent(
                 state, "source_audit", "floorplan-source-evidence", SourceEvidence,
                 {"image_size": list(size), "image_views": views, "task": "独立读取原图像素证据；不参考之前的识别结果或结论。第一张是整图，局部图按 image_views 对应裁切矩形，局部点需加左上角回到整图。所有输出仍用整图像素坐标。"},
                 lambda output: validate_evidence(output, size), reference_images=images,
             )
+
+        # Both attempts share one deadline, even if the pixel read finishes first.
+        async with timeout_scope(settings.review_timeout, settings.codex_timeout):
+            try:
+                data, trace = await read()
+            except (ConnectionError, CodexError) as exc:
+                if not transient_ai_error(exc):
+                    raise
+                await store.update(state["job_id"], message="原图复核连接中断，正在单独重试")
+                data, trace = await read()
+        return {"status": "completed", "data": data, "trace": trace}
 
     async def independent_review(state):
         workspace = settings.workspace(state["job_id"])
@@ -603,17 +658,17 @@ def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_eviden
                 views, images = [], []
             if saved_alignment.get("source_sha256") != source_hash(workspace / "source.png"):
                 raise CodexError("原图已变化，不能复用独立复核")
-            if prepared and prepared["status"] == "completed":
-                audit_data, trace = prepared["data"], prepared["trace"]
-                validate_evidence(SourceEvidence.model_validate(audit_data), size)
-            else:
-                if prepared:
-                    await store.update(state["job_id"], message="已保留户型结构，正在单独补跑原图复核")
-                audit_data, trace = await read_source_audit(state, size, views, images)
-                prepared = {"status": "completed", "data": audit_data, "trace": trace}
-            audit = SourceEvidence.model_validate(audit_data)
+            if prepared and prepared.get("exhausted"):
+                raise CodexError("本次原图复核已结束")
+            if not prepared or prepared["status"] != "completed":
+                prepared = await prepare_audit(state, size, views, images)
+            audit = SourceEvidence.model_validate(prepared["data"])
+            validate_evidence(audit, size)
             previous = state["source_alignment"]
-            comparison = await asyncio.to_thread(compare_source, state["layout"], audit, previous, source=workspace / "source.png")
+            if prepared.get("comparison") and prepared.get("revision") == structure_hash(state["layout"]):
+                comparison = prepared["comparison"].copy()
+            else:
+                comparison = await asyncio.to_thread(compare_source, state["layout"], audit, previous, source=workspace / "source.png")
             comparison["findings"] = merged_findings(previous["findings"], comparison["findings"])
             alignment = update_comparison(previous, comparison, independent=True)
             audit_scale = alignment_from_evidence(audit, size)
@@ -624,7 +679,7 @@ def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_eviden
             needs_resolution = any(f["blocking"] for f in alignment["findings"])
             report = {"status": "needs_review" if needs_resolution else "completed", "method": "independent_source_comparison",
                       "summary": "；".join(issues) if issues else "已完成独立读图对照，未发现达到提示阈值的结构差异；仍建议查看原图叠加结果。"}
-            agents = [trace]
+            agents = [prepared["trace"]]
         except (TimeoutError, ValueError, CodexError, ConnectionError):
             alignment = state["source_alignment"]
             report = {"status": "incomplete", "method": "independent_source_comparison", "message": "独立读图复核未完成，已保留通过几何校验的识别结构。"}
@@ -644,6 +699,22 @@ def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_eviden
                            message="正在综合原图和已完成的校验，确定本次建模结构")
         alignment = state.get("source_alignment")
         findings = (alignment or {}).get("findings", [])
+        if covered_by_local_review(state):
+            retained = alignment["local_repair"]["status"] == "retained"
+            incomplete = not retained or previous.get("status") == "incomplete"
+            notes = [f["message"] for f in findings if f["blocking"]]
+            if previous.get("message"):
+                notes.insert(0, previous["message"])
+            return {
+                "ai_review": {
+                    "status": "incomplete" if incomplete else "estimated",
+                    "method": "automatic_resolution",
+                    "summary": "局部复核未能确认修正，已保留原结构并标注疑点。",
+                    "notes": list(dict.fromkeys(notes)),
+                },
+                "recognition_review": {},
+                "agents": [],
+            }
         agents = []
         status = previous.get("status")
         selected, selected_alignment = candidate, alignment

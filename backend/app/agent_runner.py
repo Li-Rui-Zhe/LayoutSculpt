@@ -63,14 +63,25 @@ def create_agent_runner(settings, store, client, registry):
             response_schema = RecognitionContract.model_json_schema()
         elif role in {"furnishing", "furnishing_completion"}:
             use_library = state["options"].get("furniture_mode", "library") == "library"
+            needed = {
+                kind for gap in payload.get("missing_functions", []) for kind in gap["kinds"]
+            }
+            if needed:
+                payload = {
+                    **payload,
+                    "furniture_assets": [
+                        item for item in payload["furniture_assets"] if item["kind"] in needed
+                    ],
+                }
             response_schema = furnishing_schema(
                 output_type,
                 library=use_library,
                 creation_mode=state["options"].get("creation_mode"),
                 surface_catalog=payload.get("surface_catalog"),
+                needed=needed,
             )
             if "white_template" in response_schema["$defs"]["Furniture"]["properties"]:
-                payload = {**payload, "white_templates": white_template_input()}
+                payload = {**payload, "white_templates": white_template_input(needed)}
         elif role == "review" or local_review:
             response_schema = review_schema()
         else:

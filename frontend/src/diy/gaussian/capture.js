@@ -1,4 +1,52 @@
 import { guardedFetch } from "../../connectionGuard.js";
+import { maxSplats } from "./asset.js";
+
+export async function reconstructPhoto(photo, signal, progressId) {
+  if (!photo.size || photo.size > 20 * 1024 * 1024)
+    throw Error("请选择 20 MB 以内的家具照片。");
+  const form = new FormData();
+  form.append("photo", photo);
+  if (progressId) form.append("progress_id", progressId);
+  let response;
+  try {
+    response = await guardedFetch("/api/diy/gaussian/single", {
+      method: "POST",
+      body: form,
+      signal: AbortSignal.any([signal, AbortSignal.timeout(510000)]),
+    });
+  } catch (error) {
+    if (signal.aborted && progressId) {
+      guardedFetch(`/api/diy/gaussian/single/cancel/${progressId}`, {
+        method: "POST",
+        keepalive: true,
+        signal: AbortSignal.timeout(5000),
+      }).catch(() => {});
+    }
+    throw error;
+  }
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    throw Error(body.detail || "单图生成未完成，请重试。");
+  }
+  const data = await response.arrayBuffer();
+  const count = Number(response.headers.get("X-Splat-Count"));
+  const offset = count * 32;
+  if (
+    !Number.isSafeInteger(count) ||
+    count < 1 ||
+    count > maxSplats ||
+    offset >= data.byteLength ||
+    (data.byteLength - offset) % 12
+  )
+    throw Error("模型数据不完整，请重新生成。");
+  const faces = new Uint32Array(data.slice(offset));
+  if (faces.some((index) => index >= count))
+    throw Error("家具网格无效，请重新生成。");
+  return {
+    buffer: data.slice(0, offset),
+    capture: { kind: "single", photos: [photo], faces },
+  };
+}
 
 // Downsampling can merge a narrow background margin into the silhouette.
 // Verify every pixel of the original perimeter before restoring that margin.
@@ -51,7 +99,7 @@ function drawFrame(source, width, height, limit, border) {
   canvas.height = Math.max(1, Math.round(height * scale));
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
   ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
-  if (scale < 1 && border && Math.min(canvas.width, canvas.height) > 2) {
+  if (border && Math.min(canvas.width, canvas.height) > 2) {
     const { width: w, height: h } = canvas;
     ctx.fillStyle = border;
     for (const rect of [
@@ -66,14 +114,31 @@ function drawFrame(source, width, height, limit, border) {
   }
   return canvas;
 }
-async function frame(source, width, height, details, inputType, limit) {
-  const border =
-    Math.max(width, height) > limit
-      ? uniformBorder(source, width, height)
-      : null;
+async function frame(
+  source,
+  width,
+  height,
+  details,
+  inputType,
+  limit,
+  savedBorder,
+) {
+  // JPEG/WebP compression can turn a narrow background margin into foreground.
+  // Reuse the perimeter verified on the original, including a failed check (null).
+  const longest = Math.max(width, height);
+  let border = savedBorder;
+  if (border === undefined)
+    border = longest > limit ? uniformBorder(source, width, height) : null;
   if (details) {
-    if (Math.max(width, height) <= 320) details.highResolution = false;
-    const large = drawFrame(source, width, height, 1280, border);
+    details.borders?.push(border);
+    if (longest <= 320) details.highResolution = false;
+    const large = drawFrame(
+      source,
+      width,
+      height,
+      1280,
+      longest > 1280 ? border : null,
+    );
     const blob = await new Promise((resolve) =>
       large.toBlob(
         resolve,
@@ -134,6 +199,7 @@ export async function captureFrames(
   onProgress,
   details = null,
   limit = 240,
+  savedBorders = null,
 ) {
   const frames = [];
   const isVideo = (f) =>
@@ -192,6 +258,7 @@ export async function captureFrames(
             details,
             file.type,
             limit,
+            savedBorders?.[frames.length],
           ),
         );
       } catch {
@@ -250,18 +317,20 @@ export async function reconstructCapture(
 ) {
   // The same normalized frames are used for review, local camera caching and saved versions.
   const photos = previous?.photos || [];
-  const detail = { photos, highResolution: true };
+  const detail = { photos, borders: [], highResolution: true };
   const frames = await captureFrames(
     previous ? photos : files,
     signal,
     (n, total) => onStatus(`正在读取视角 ${n} / ${total}`),
     previous ? null : detail,
     strategy === "default" ? 240 : 420,
+    previous?.borders,
   );
   signal.throwIfAborted();
   const highResolution = previous?.highResolution ?? detail.highResolution;
   const capture = {
     photos,
+    borders: previous?.borders ?? detail.borders,
     options,
     highResolution,
     registered: 0,

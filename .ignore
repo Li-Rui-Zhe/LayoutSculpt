@@ -2,6 +2,18 @@
 *.glb
 *.splat
 *.ply
+*.bin
+*.onnx_data
+*.npy
+*.npz
+*.frame
+/data/
+/dist/
+/node_modules/
+/.venv/
+/furniture-model/
+/floorplan-model/
+/floorplan-runtime/
 /assets/furniture/thumbnails/
 /assets/white-model/thumbnails/
 /public/materials/**/*.webp
@@ -10,3 +22,4 @@
 /docs/images/*.webp
 /docs/images/*.png
 /docs/images/*.jpg
+/docs/images/*.jpeg

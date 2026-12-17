@@ -27,7 +27,7 @@ export function pollInteriorHistory({
           ["queued", "generating"].includes(item.status),
         )
       )
-        timer = schedule(poll, 2000);
+        timer = schedule(poll, value.queue_pause ? 10000 : 2000);
     } catch (error) {
       if (stopped) return;
       failures++;

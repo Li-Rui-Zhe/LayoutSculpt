@@ -547,6 +547,35 @@
 .roam-history-batch .roam-history-list {
   margin-top: 10px;
 }
+@media (width > 900px) {
+  .real-roam {
+    display: flex;
+    flex-direction: column;
+  }
+  .roam-layout:not(.roam-preparation) {
+    flex: 1 0 auto;
+    align-items: stretch;
+  }
+  .roam-layout:not(.roam-preparation) > .roam-stage {
+    display: flex;
+    flex-direction: column;
+  }
+  .roam-preview-pair {
+    flex: 1 0 auto;
+  }
+  .roam-layout:not(.roam-preparation) :is(.roam-panorama, .roam-placeholder) {
+    height: auto;
+  }
+  .roam-layout:not(.roam-preparation) .roam-panorama {
+    /* 画布缓冲区跟随容器缩放，避免反向撑高预览区。 */
+    contain: size;
+  }
+  .roam-sidebar {
+    contain: size;
+    align-content: start;
+    overflow: auto;
+  }
+}
 @media (max-width: 900px) {
   .roam-layout {
     grid-template-columns: minmax(0, 1fr);

@@ -14,9 +14,21 @@
 /furniture-model/
 *.onnx
 *.onnx.data
+*.onnx_data
 *.pt
 *.pth
 *.safetensors
+
+# Local reconstruction intermediates and user exports. Ship only curated examples.
+*.splat
+*.ply
+!/public/gaussian/lounge-chair.splat
+!/public/gaussian/pine-chest.splat
+!/public/gaussian/teal-armchair.splat
+*.npy
+*.npz
+*.frame
+*.part
 
 # Dependencies and build output
 node_modules/

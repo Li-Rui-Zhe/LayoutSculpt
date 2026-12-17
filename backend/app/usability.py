@@ -50,6 +50,33 @@ def zone(item, x0, y0, x1, y1):
     return Polygon([(item.x+c*x-s*y, item.y+s*x+c*y) for x,y in [(x0,y0),(x1,y0),(x1,y1),(x0,y1)]])
 
 
+def bedside_zones(item):
+    w, d = item.width / 2, item.depth / 2
+    return (
+        zone(item, -w-.55, -d+.35, -w-.03, d-.1),
+        zone(item, w+.03, -d+.35, w+.55, d-.1),
+    )
+
+
+def chair_pullout(item):
+    # 椅面朝局部 +Y，拉椅空间在椅背后方。
+    w, d = item.width / 2, item.depth / 2
+    return zone(item, -w+.04, -d-.5, w-.04, -d-.03)
+
+
+def plant_clearances(accepted, room_id):
+    """已有一侧能上下床时，也避免新增盆栽占用另一侧或床尾转角。"""
+    for item, _ in accepted:
+        if item.room_id != room_id or item.edit_hidden or item.elevation > .05:
+            continue
+        if item.kind == "bed":
+            yield from bedside_zones(item)
+            w, d = item.width / 2, item.depth / 2
+            yield zone(item, -w-.55, d-.1, w+.55, d+.55)
+        elif item.kind == "chair":
+            yield chair_pullout(item)
+
+
 def access_items(plan):
     return [(i, item, footprint(item)) for i, item in enumerate(plan.items)
             if not item.edit_hidden and item.kind != "rug"]
@@ -123,20 +150,15 @@ def access_issues(plan, layout, *, sweeps=None, wall_spans=None, only_index=None
             elif not wall_mounted:
                 destinations.append((index, label, [area]))
         if item.kind == "bed":
-            left = zone(item, -w-.55, -d+.35, -w-.03, d-.1)
-            right = zone(item, w+.03, -d+.35, w+.55, d-.1)
             # 只放行完全位于床头 60 cm 内的床头柜，床中段仍需留足上下床空间。
             head = zone(item, -w-.85, -d-.2, w+.85, -d+min(.6, item.depth * .35))
-            clear = [side for side in (left, right) if not obstructed(side, index, head=head)]
+            clear = [side for side in bedside_zones(item) if not obstructed(side, index, head=head)]
             if not clear:
                 warn("bed_access", f"{label}两侧的上下床空间都比较紧，建议至少留出一侧约 55 cm", "furniture", index)
             else:
                 destinations.append((index, label, clear))
-        if item.kind == "chair":
-            # Chair fronts face +Y; the pull-out zone is behind the backrest.
-            area = zone(item, -w+.04, -d-.5, w-.04, -d-.03)
-            if obstructed(area, index):
-                warn("chair_access", f"{label}后方拉椅空间可能不足，建议留出约 50 cm", "furniture", index)
+        if item.kind == "chair" and obstructed(chair_pullout(item), index):
+            warn("chair_access", f"{label}后方拉椅空间可能不足，建议留出约 50 cm", "furniture", index)
     if only_index is None and items:
         for issue in walking_issues(layout, items, walls(.05, 1.8), destinations):
             warn(*issue)

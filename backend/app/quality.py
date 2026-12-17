@@ -192,6 +192,7 @@ def prepare_generated_furnishing(plan, layout, *, assets=None, fixed_items=(), p
         mounted_on_wall,
         normalize_catalog_sizes,
     )
+    from .usability import plant_clearances
 
     assets = assets or {}
     result = normalize_catalog_sizes(plan, assets)
@@ -210,10 +211,18 @@ def prepare_generated_furnishing(plan, layout, *, assets=None, fixed_items=(), p
     fitted = {}
     notes = []
     wall_cache = {}
+    plant_zones = {}
 
     def usable(item):
         shape = footprint(item)
         surface = item.placement_surface
+        if item.kind == "plant" and surface in {None, "floor"} and item.elevation <= .05:
+            # 床和椅子已优先落位，按最终朝向检查每个候选盆栽位置。
+            if item.room_id not in plant_zones:
+                plant_zones[item.room_id] = tuple(plant_clearances(accepted, item.room_id))
+            if any(shape.intersects(area) and shape.intersection(area).area > .0001
+                   for area in plant_zones[item.room_id]):
+                return False
         if surface == "wall" and not mounted_on_wall(item, layout):
             return False
         if surface == "countertop":

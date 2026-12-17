@@ -6,9 +6,10 @@ const base = process.env.REVIEW_URL;
 if (!base) throw Error("请通过独立验收服务运行高斯工作台测试。");
 const browser = await launchReviewBrowser();
 try {
-  const page = await browser.newPage({
+  const context = await browser.newContext({
     viewport: { width: 1366, height: 850 },
   });
+  const page = await context.newPage();
   const errors = [],
     loaded = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -19,7 +20,9 @@ try {
   ).toBeVisible();
   expect(
     loaded.some((url) =>
-      /gaussian-renderer|pine-chest\.splat|three\.(core|module)|MountedViewport|DiyPreview/.test(url),
+      /gaussian-renderer|\/gaussian\/.*\.splat|three\.(core|module)|MountedViewport|DiyPreview/.test(
+        url,
+      ),
     ),
   ).toBe(false);
   await page.goto(base + "/?diyMode=furniture#diy");
@@ -31,7 +34,49 @@ try {
     { timeout: 45000 },
   );
   const name = page.getByLabel("作品名称", { exact: true });
+  const historyButton = page.getByRole("button", { name: "历史记录" });
+  const history = page.getByRole("dialog", { name: "历史记录" });
+  const entries = history.locator(".gs-item");
+  async function checkHistory(count) {
+    await historyButton.click();
+    await expect(history).toBeVisible();
+    if (count) {
+      await expect(entries).toHaveCount(count);
+      await expect(entries.first()).toHaveAttribute("aria-current", "true");
+      await expect(entries.first().locator("img")).toHaveCount(1);
+    } else {
+      await expect(history.getByText(/暂无作品/)).toBeVisible();
+    }
+    await page.keyboard.press("Escape");
+    await expect(history).toHaveCount(0);
+  }
+  await checkHistory(0);
+  await expect(
+    page.getByRole("button", { name: "上传一张照片并生成" }),
+  ).toBeVisible();
+  await expect(name).toHaveValue("青绿扶手椅示例");
+  await historyButton.click();
+  await history.getByRole("button", { name: "打开松木斗柜示例" }).click();
   await expect(name).toHaveValue("松木斗柜示例");
+  await expect(page.getByLabel("环拍照片或视频")).toHaveCount(1);
+
+  // A tab that was already open must pick up another tab's saved work.
+  const secondTab = await context.newPage();
+  secondTab.on("pageerror", (error) => errors.push(error.message));
+  await secondTab.goto(base + "/?diyMode=gaussian#diy");
+  const secondName = secondTab.getByLabel("作品名称", { exact: true });
+  await expect(secondName).toHaveValue("青绿扶手椅示例");
+  await secondName.fill("跨页验收作品");
+  await secondTab.getByRole("button", { name: "保存作品" }).click();
+  await expect(secondTab.getByText(/已保存到此浏览器的历史记录/)).toBeVisible();
+  await secondTab.close();
+  await historyButton.click();
+  await expect(entries).toHaveAccessibleName("跨页验收作品");
+  await history.getByRole("button", { name: "移除 跨页验收作品" }).click();
+  await history.getByRole("button", { name: "确认移除" }).click();
+  await expect(history.getByText(/暂无作品/)).toBeVisible();
+  await history.getByRole("button", { name: "关闭" }).click();
+
   await name.fill("验收高斯斗柜");
   await page.getByLabel("模型高度（米）").fill("1.12");
   await page.getByRole("button", { name: "水平转向 90°" }).click();
@@ -62,20 +107,20 @@ try {
   expect(template.ok()).toBe(true);
   expect((await template.json()).height).toBeCloseTo(1.12, 3);
   await page.goto(base + "/?diyMode=gaussian#diy");
+  await historyButton.click();
   await page.getByRole("button", { name: "验收高斯斗柜", exact: true }).click();
+  await expect(history).toHaveCount(0);
   await expect(name).toHaveValue("验收高斯斗柜");
   await expect(page.getByLabel("模型高度（米）")).toHaveValue("1.12");
   const downloaded = page.waitForEvent("download");
   await page.getByRole("button", { name: "导出 SPLAT" }).click();
   const download = await downloaded;
   expect(download.suggestedFilename()).toBe("验收高斯斗柜.splat");
-  await page
-    .getByLabel("导入高斯文件")
-    .setInputFiles({
-      name: "bad.splat",
-      mimeType: "application/octet-stream",
-      buffer: Buffer.alloc(31),
-    });
+  await page.getByLabel("导入高斯文件").setInputFiles({
+    name: "bad.splat",
+    mimeType: "application/octet-stream",
+    buffer: Buffer.alloc(31),
+  });
   await expect(
     page.getByRole("alert").filter({ hasText: "文件长度无效" }),
   ).toBeVisible();
@@ -106,14 +151,106 @@ try {
         buffer: Buffer.from(data, "base64"),
       })),
     );
-    if (margin)
+    if (margin) {
       await expect(page.getByText(/已根据 12 个视角生成/)).toBeVisible({
         timeout: 30000,
       });
-    else
+      await checkHistory(2);
+    } else {
       await expect(
         page.getByRole("alert").filter({ hasText: "主体碰到画面边缘" }),
       ).toBeVisible();
+      await checkHistory(2);
+    }
+  }
+  await page.reload();
+  await expect(name).toHaveValue("环拍家具");
+  await checkHistory(2);
+  await expect(
+    page.getByRole("button", { name: "环拍照片与重建对照" }),
+  ).toBeVisible();
+  const height = page.getByLabel("模型高度（米）");
+  await height.fill("1.06");
+  await historyButton.click();
+  await entries.first().click();
+  await expect(history).toHaveCount(0);
+  await expect(height).toHaveValue("1.06");
+  await page.route("**/api/diy/gaussian/refinement", (route) =>
+    route.fulfill({
+      json: { strategy: "texture", model: "验收模型", reason: "细化纹理" },
+    }),
+  );
+  const refine = page.getByRole("button", { name: "AI 再优化" });
+  await height.fill("0");
+  await expect(refine).toBeDisabled();
+  await height.fill("1.06");
+  await refine.click();
+  await expect(page.getByText("验收模型 · 细化纹理")).toBeVisible({
+    timeout: 60000,
+  });
+  await height.fill("0.91");
+  await page.getByRole("button", { name: "水平转向 90°" }).click();
+  await page.getByRole("button", { name: "对比原版" }).click();
+  await expect(height).toHaveValue("1.06");
+  await page.getByRole("button", { name: "查看优化版" }).click();
+  await expect(height).toHaveValue("0.91");
+  await checkHistory(3);
+  if (process.env.REVIEW_GAUSSIAN_PHOTO) {
+    const photo = page.getByLabel("单张家具照片");
+    const progress = page.getByRole("progressbar", { name: "单图生成进度" });
+    await page
+      .getByLabel("环拍照片或视频")
+      .setInputFiles(process.env.REVIEW_GAUSSIAN_PHOTO);
+    await expect(
+      page.getByRole("button", { name: "单图生成" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect(progress).toBeVisible();
+    await expect(progress).toHaveAttribute("aria-valuenow", /[2-5]/, {
+      timeout: 30000,
+    });
+    await page.getByRole("button", { name: "取消", exact: true }).click();
+    await expect(progress).toHaveCount(0);
+    // Retry immediately, while the first CPU process may still be exiting.
+    const generated = page.waitForResponse(
+      (r) => r.url().endsWith("/api/diy/gaussian/single"),
+      { timeout: 510000 },
+    );
+    await photo.setInputFiles(process.env.REVIEW_GAUSSIAN_PHOTO);
+    await expect(progress).toBeVisible();
+    const result = await generated;
+    expect(result.status()).toBe(200);
+    await expect(progress).toHaveCount(0);
+    const count = Number(result.headers()["x-splat-count"]);
+    expect(count).toBeGreaterThan(500);
+    await expect(page.getByText(/单图生成 · TripoSR/)).toBeVisible();
+    await expect(page.getByText(/已自动保存到历史记录/)).toBeVisible();
+    await checkHistory(4);
+    await page.reload();
+    await expect(page.getByText(/单图生成 · TripoSR/)).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "原图与模型对照" }),
+    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "AI 再优化" })).toHaveCount(
+      0,
+    );
+    await name.fill("单图验收家具");
+    await page.getByLabel("模型高度（米）").fill("0.97");
+    await page.getByRole("button", { name: "保存修改" }).click();
+    await expect(page.getByText(/已保存到此浏览器的历史记录/)).toBeVisible();
+    await historyButton.click();
+    await expect(entries.first()).toHaveAccessibleName("单图验收家具");
+    await expect(entries).toHaveCount(4);
+    await history.getByRole("button", { name: "关闭" }).click();
+    const imported = page.waitForResponse(
+      (r) =>
+        r.url().endsWith("/api/library/import") &&
+        r.request().method() === "POST",
+    );
+    await page.getByRole("button", { name: "保存并加入家具素材库" }).click();
+    const saved = await imported;
+    expect(saved.status(), await saved.text()).toBe(201);
+    expect((await saved.json()).dimensions[2]).toBeCloseTo(0.97, 3);
+    console.log("单图生成与原始网格入库通过，高斯数量", count);
   }
   expect(errors).toEqual([]);
   console.log(
