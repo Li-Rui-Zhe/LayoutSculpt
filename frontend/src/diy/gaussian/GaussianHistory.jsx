@@ -12,7 +12,7 @@ const savedAt = new Intl.DateTimeFormat("zh-CN", {
 });
 
 export default function GaussianHistory({
-  samples,
+  sample,
   currentId,
   busy,
   error,
@@ -122,17 +122,9 @@ export default function GaussianHistory({
         </p>
       )}
       <div className="gs-demo">
-        {samples.map((sample) => (
-          <button
-            key={sample.file}
-            type="button"
-            disabled={working}
-            aria-label={`打开${sample.name}`}
-            onClick={() => select(sample)}
-          >
-            {sample.name}
-          </button>
-        ))}
+        <button type="button" disabled={working} onClick={() => select(sample)}>
+          打开{sample.name}
+        </button>
       </div>
     </Modal>
   );

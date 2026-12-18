@@ -11,6 +11,7 @@ import {
   usesSoftwareRenderer,
 } from "./interiorRendering.js";
 import ContextRecovery from "./ContextRecovery.jsx";
+import WhiteModelCaption from "../components/WhiteModelCaption.jsx";
 
 export default function WhiteModelOverview({ project, onRoomChange }) {
   const host = useRef(null);
@@ -218,6 +219,7 @@ export default function WhiteModelOverview({ project, onRoomChange }) {
         </p>
       ) : (
         <>
+          <WhiteModelCaption />
           <div
             ref={angles}
             className="roam-overview-angles"

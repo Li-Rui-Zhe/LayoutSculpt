@@ -385,16 +385,17 @@ async function record(name) {
       await expect(page.getByLabel("作品名称", { exact: true })).toHaveValue("青绿扶手椅示例");
       await shot("单张照片生成的扶手椅", 1500);
       await orbit("拖动查看扶手与椅背", 16, 115, 18);
-      await page.getByRole("button", { name: "复位家具视角" }).click();
+      await shot("从侧面查看扶手轮廓", 1000);
+      await orbit("转回正面", 16, -115, -18);
+      await page.getByLabel("摆放高度（厘米）").fill("85");
+      await page.getByLabel("作品名称", { exact: true }).fill("客厅扶手椅");
+      await page.getByRole("button", { name: "保存作品" }).click();
+      await expect(page.getByText(/已保存到此浏览器的历史记录/)).toBeVisible();
+      await shot("按实物调整高度并保存", 1400);
       await page.getByRole("button", { name: "历史记录" }).click();
       const dialog = page.getByRole("dialog", { name: "历史记录" });
-      await expect(dialog.getByText(/暂无作品/)).toBeVisible();
-      await shot("从历史记录切换内置示例", 1250);
-      await dialog.getByRole("button", { name: "打开松木斗柜示例" }).click();
-      await expect(page.getByLabel("作品名称", { exact: true })).toHaveValue("松木斗柜示例");
-      await expect(stage).toHaveAttribute("data-rendered", "true");
-      await shot("多角度环拍重建的松木斗柜", 1400);
-      await orbit("旋转查看柜体深度", 12, 74);
+      await expect(dialog.getByRole("button", { name: "客厅扶手椅", exact: true })).toBeVisible();
+      await shot("从历史记录找回作品", 1500);
     }
     if (name === "ai-connections") {
       await page.goto(`${base}/#ai`);

@@ -26,7 +26,7 @@ import Modal from "./Modal.jsx";
 import { useStudio } from "../hooks/useStudio.js";
 import { showcase } from "../catalog.js";
 import { terminal } from "../api.js";
-import { projectParent } from "../projects.js";
+import { projectParent, usesWhiteModel } from "../projects.js";
 import { StatusBadge } from "./TaskRail.jsx";
 import WorkspaceSidebar from "./WorkspaceSidebar.jsx";
 import StructureReview from "./StructureReview.jsx";
@@ -300,6 +300,7 @@ export default function TaskWorkspace({
     imported?.url ||
     `${showcase.model_url}?v=${showcase.revision || showcase.id}`;
   const currentResult = job?.result;
+  const whiteModel = usesWhiteModel(job);
   const canViewOverlay =
     job?.status === "succeeded" &&
     currentResult?.source_alignment_url &&
@@ -613,7 +614,9 @@ export default function TaskWorkspace({
                 }
                 detail={
                   hasModel || initialModel
-                    ? "加载精细模型与材质，为你还原空间细节。"
+                    ? whiteModel
+                      ? "正在载入白模，方便核对房间布局和家具位置。"
+                      : "加载精细模型与材质，为你还原空间细节。"
                     : job?.stage
                 }
                 progress={
@@ -630,6 +633,7 @@ export default function TaskWorkspace({
                     ref={viewer}
                     url={url}
                     layoutUrl={currentResult?.layout_url}
+                    whiteModel={whiteModel && !tour && !loading && !modelError}
                     active={active && tab === "design"}
                     state={state}
                     settings={settings}

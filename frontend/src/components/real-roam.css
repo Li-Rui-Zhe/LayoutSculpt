@@ -17,7 +17,6 @@
   gap: 5px;
   max-height: clamp(175px, 39vh, 355px);
   overflow-y: auto;
-  scrollbar-width: thin;
   padding: 3px;
   margin: -3px;
 }

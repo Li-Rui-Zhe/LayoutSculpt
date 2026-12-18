@@ -83,9 +83,14 @@ def prepare_image(path):
     canvas = np.full((size, size, 3), 128, np.uint8)
     left, top = (size - w) // 2, (size - h) // 2
     rgb[~mask] = 128
-    canvas[top : top + h, left : left + w] = rgb[y : y + h, x : x + w]
+    crop = np.s_[y : y + h, x : x + w]
+    target = np.s_[top : top + h, left : left + w]
+    canvas[target] = rgb[crop]
+    silhouette = np.zeros((size, size), np.uint8)
+    silhouette[target] = mask[crop]
     image = cv2.resize(canvas, (512, 512), interpolation=cv2.INTER_AREA)
-    return np.ascontiguousarray(image.transpose(2, 0, 1)[None], np.float32) / 255
+    foreground = cv2.resize(silhouette, (512, 512), interpolation=cv2.INTER_NEAREST)
+    return image, foreground
 
 
 def load_graph(name):
@@ -148,6 +153,48 @@ def extract_surface(query):
     )
 
 
+def restore_photo_detail(points, normals, colors, image, foreground, step):
+    """Blend aligned photo detail into the visible surface before levelling."""
+    # Approximate the input view in the decoder's coordinates, then fit the
+    # silhouette. A large scale mismatch makes texture transfer unreliable.
+    camera_z = 1.92
+    xy = points[:, :2] / (camera_z - points[:, 2:])
+    xy[:, 1] *= -1
+    x, y, width, height = cv2.boundingRect(foreground)
+    span = np.ptp(xy, axis=0)
+    if min(width, height) < 2 or span.min() <= 0:
+        return colors
+    scale = np.array([width - 1, height - 1]) / span
+    if scale.max() > 1.15 * scale.min():
+        return colors
+    pixels = (xy - xy.min(axis=0)) * scale + [x, y]
+    u, v = np.rint(pixels).astype(np.int32).T
+    if foreground[v, u].mean() < 0.85:
+        return colors
+
+    # A small depth neighbourhood closes gaps between sampled vertices.
+    depth = np.full(foreground.shape, -np.inf, np.float32)
+    np.maximum.at(depth, (v, u), points[:, 2])
+    nearest = cv2.dilate(depth, np.ones((5, 5), np.uint8))[v, u]
+    view = np.array([0, 0, camera_z], np.float32) - points
+    facing = (normals * view).sum(axis=1) / np.linalg.norm(view, axis=1)
+    weight = np.clip((facing - 0.12) * 2, 0, 1)
+    weight *= np.clip(1 - (nearest - points[:, 2]) / (5 * step), 0, 1)
+
+    # Keep the grey canvas out of the texture and fade out where the model
+    # and photo disagree, e.g. an offset handle or a gap between chair legs.
+    coverage = cv2.GaussianBlur(foreground.astype(np.float32), (0, 0), 4)[v, u]
+    weight *= np.clip((coverage - 0.92) / 0.08, 0, 1)
+    photo = image.astype(np.float32)
+    sampled = cv2.GaussianBlur(photo, (0, 0), 1.25)[v, u]
+    local_mean = cv2.GaussianBlur(photo, (0, 0), 4)[v, u]
+    delta = sampled - colors
+    weight *= np.clip((85 - np.abs(delta).max(axis=1)) / 60, 0, 1)
+    detail = np.clip(sampled - local_mean, -26, 26)
+    result = colors + 0.85 * weight[:, None] * np.clip(delta + detail, -48, 48)
+    return np.rint(result).clip(0, 255).astype(np.uint8)
+
+
 def level_furniture(points, normals):
     """Use broad supporting planes, favouring ones parallel to seats and tops."""
     try:
@@ -175,11 +222,12 @@ def level_furniture(points, normals):
 
 def reconstruct(root):
     cv2.setNumThreads(1)
-    image = prepare_image(root / "input.frame")
+    image, foreground = prepare_image(root / "input.frame")
+    tensor = np.ascontiguousarray(image.transpose(2, 0, 1)[None], np.float32) / 255
     report("load")
     encoder = load_graph("triplane.onnx")
     report("shape")
-    planes = encoder.run(None, {"image": image})[0]
+    planes = encoder.run(None, {"image": tensor})[0]
     del encoder
     decoder = load_graph("nerf.onnx")
 
@@ -195,6 +243,7 @@ def reconstruct(root):
         return result
 
     points, normals, colors, faces, step = extract_surface(query)
+    colors = restore_photo_detail(points, normals, colors, image, foreground, step)
     report("finish")
     points, normals = level_furniture(points, normals)
     (root / "result.splat").write_bytes(encode(points, normals, colors, 1 / step))

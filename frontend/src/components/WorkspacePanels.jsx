@@ -18,6 +18,7 @@ import { initialStudio } from "../hooks/useStudio.js";
 import { effortLabel } from "../hooks/useModels.js";
 import { showcase } from "../catalog.js";
 import { terminal } from "../api.js";
+import { usesWhiteModel } from "../projects.js";
 import { StatusBadge } from "./TaskRail.jsx";
 import { Pipeline } from "./TaskActivity.jsx";
 
@@ -494,14 +495,11 @@ export function TaskPanel({
               <dd>{job.options.collaboration ? "已启用" : "未启用"}</dd>
               <dt>家具方案</dt>
               <dd>
-                {{
-                  basic:
-                    job.options.creation_mode === "roam"
-                      ? "白模模板"
-                      : "基础几何",
-                  library: "家具库",
-                }[job.result?.furniture?.mode || job.options.furniture_mode] ||
-                  "历史任务未记录"}
+                {usesWhiteModel(job)
+                  ? "白模预览"
+                  : { basic: "基础几何", library: "家具库" }[
+                      job.result?.furniture?.mode || job.options.furniture_mode
+                    ] || "历史任务未记录"}
               </dd>
             </dl>
             {job.options.notes && (

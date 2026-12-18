@@ -5,7 +5,7 @@ export function previewProgress(phase) {
 
 export const previewStages = {
   pending: "准备同步",
-  building: "生成精细模型",
+  building: "生成三维模型",
   downloading: "接收模型",
   loading: "载入材质与场景",
   ready: "三维已同步",

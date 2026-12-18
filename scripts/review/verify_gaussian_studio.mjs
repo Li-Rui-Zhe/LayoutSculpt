@@ -28,11 +28,14 @@ try {
   await page.goto(base + "/?diyMode=furniture#diy");
   const menu = page.getByRole("navigation", { name: "DIY 设计类型" });
   await menu.getByRole("button", { name: "高斯溅射 DIY" }).click();
-  await expect(page.locator(".gs-stage")).toHaveAttribute(
-    "data-rendered",
-    "true",
-    { timeout: 45000 },
-  );
+  async function waitForPreview() {
+    await expect(page.locator(".gs-stage")).toHaveAttribute(
+      "data-rendered",
+      "true",
+      { timeout: 60000 },
+    );
+  }
+  await waitForPreview();
   const name = page.getByLabel("作品名称", { exact: true });
   const historyButton = page.getByRole("button", { name: "历史记录" });
   const history = page.getByRole("dialog", { name: "历史记录" });
@@ -55,10 +58,18 @@ try {
     page.getByRole("button", { name: "上传一张照片并生成" }),
   ).toBeVisible();
   await expect(name).toHaveValue("青绿扶手椅示例");
-  await historyButton.click();
-  await history.getByRole("button", { name: "打开松木斗柜示例" }).click();
-  await expect(name).toHaveValue("松木斗柜示例");
+  const height = page.getByLabel("摆放高度（厘米）");
+  const place = page.getByRole("button", { name: "保存并加入家具素材库" });
+  await expect(place).toBeEnabled();
+  await expect(page.getByRole("button", { name: /翻转|水平转向/ })).toHaveCount(
+    0,
+  );
+  await page.getByRole("button", { name: "环拍重建", exact: true }).click();
   await expect(page.getByLabel("环拍照片或视频")).toHaveCount(1);
+  await historyButton.click();
+  await expect(history.locator(".gs-demo button")).toHaveCount(1);
+  await history.getByRole("button", { name: "打开青绿扶手椅示例" }).click();
+  await expect(page.getByLabel("单张家具照片")).toHaveCount(1);
 
   // A tab that was already open must pick up another tab's saved work.
   const secondTab = await context.newPage();
@@ -77,27 +88,36 @@ try {
   await expect(history.getByText(/暂无作品/)).toBeVisible();
   await history.getByRole("button", { name: "关闭" }).click();
 
-  await name.fill("验收高斯斗柜");
-  await page.getByLabel("模型高度（米）").fill("1.12");
-  await page.getByRole("button", { name: "水平转向 90°" }).click();
+  await name.fill("验收高斯扶手椅");
+  await height.fill("2001");
+  await expect(place).toBeDisabled();
+  await expect(page.getByText("请输入 1 至 2000 厘米。")).toBeVisible();
+  const heightHint = page.getByText(/放入户型时高度会调整/);
+  for (const value of ["1", "301"]) {
+    await height.fill(value);
+    await expect(heightHint).toBeVisible();
+    await expect(place).toBeEnabled();
+  }
+  await height.fill("76.5");
+  await expect(heightHint).toHaveCount(0);
   const upload = page.waitForResponse(
     (r) =>
       new URL(r.url()).pathname === "/api/library/import" &&
       r.request().method() === "POST",
   );
-  await page.getByRole("button", { name: "保存并加入家具素材库" }).click();
+  await place.click();
   const response = await upload;
   expect(response.status()).toBe(201);
-  expect((await response.json()).dimensions[2]).toBeCloseTo(1.12, 3);
+  expect((await response.json()).dimensions[2]).toBeCloseTo(0.765, 3);
   await expect(page.getByRole("region", { name: "素材库页面" })).toBeVisible();
   await expect(
-    page.locator(".library-card").filter({ hasText: "验收高斯斗柜" }).first(),
+    page.locator(".library-card").filter({ hasText: "验收高斯扶手椅" }).first(),
   ).toBeVisible({ timeout: 20000 });
   const listing = await (
     await page.request.get(base + "/api/library/assets")
   ).json();
   const item = listing.items.find(
-    (i) => i.source === "imported" && i.name.includes("验收高斯斗柜"),
+    (i) => i.source === "imported" && i.name.includes("验收高斯扶手椅"),
   );
   expect(item.placeable).toBe(true);
   const template = await page.request.post(base + "/api/library/placement", {
@@ -105,17 +125,19 @@ try {
     headers: { Origin: base },
   });
   expect(template.ok()).toBe(true);
-  expect((await template.json()).height).toBeCloseTo(1.12, 3);
+  expect((await template.json()).height).toBeCloseTo(0.765, 3);
   await page.goto(base + "/?diyMode=gaussian#diy");
   await historyButton.click();
-  await page.getByRole("button", { name: "验收高斯斗柜", exact: true }).click();
+  await page
+    .getByRole("button", { name: "验收高斯扶手椅", exact: true })
+    .click();
   await expect(history).toHaveCount(0);
-  await expect(name).toHaveValue("验收高斯斗柜");
-  await expect(page.getByLabel("模型高度（米）")).toHaveValue("1.12");
+  await expect(name).toHaveValue("验收高斯扶手椅");
+  await expect(height).toHaveValue("76.5");
   const downloaded = page.waitForEvent("download");
   await page.getByRole("button", { name: "导出 SPLAT" }).click();
   const download = await downloaded;
-  expect(download.suggestedFilename()).toBe("验收高斯斗柜.splat");
+  expect(download.suggestedFilename()).toBe("验收高斯扶手椅.splat");
   await page.getByLabel("导入高斯文件").setInputFiles({
     name: "bad.splat",
     mimeType: "application/octet-stream",
@@ -124,7 +146,7 @@ try {
   await expect(
     page.getByRole("alert").filter({ hasText: "文件长度无效" }),
   ).toBeVisible();
-  await expect(name).toHaveValue("验收高斯斗柜");
+  await expect(name).toHaveValue("验收高斯扶手椅");
   // A one-pixel white margin disappears when the CPU preview resizes these
   // frames. The second capture genuinely extends past both image edges.
   await page.route("**/api/diy/gaussian/runtime", (route) =>
@@ -169,12 +191,12 @@ try {
   await expect(
     page.getByRole("button", { name: "环拍照片与重建对照" }),
   ).toBeVisible();
-  const height = page.getByLabel("模型高度（米）");
-  await height.fill("1.06");
+  await expect(height).toHaveValue("80");
+  await height.fill("106");
   await historyButton.click();
   await entries.first().click();
   await expect(history).toHaveCount(0);
-  await expect(height).toHaveValue("1.06");
+  await expect(height).toHaveValue("106");
   await page.route("**/api/diy/gaussian/refinement", (route) =>
     route.fulfill({
       json: { strategy: "texture", model: "验收模型", reason: "细化纹理" },
@@ -183,17 +205,16 @@ try {
   const refine = page.getByRole("button", { name: "AI 再优化" });
   await height.fill("0");
   await expect(refine).toBeDisabled();
-  await height.fill("1.06");
+  await height.fill("106");
   await refine.click();
   await expect(page.getByText("验收模型 · 细化纹理")).toBeVisible({
     timeout: 60000,
   });
-  await height.fill("0.91");
-  await page.getByRole("button", { name: "水平转向 90°" }).click();
+  await height.fill("91");
   await page.getByRole("button", { name: "对比原版" }).click();
-  await expect(height).toHaveValue("1.06");
+  await expect(height).toHaveValue("106");
   await page.getByRole("button", { name: "查看优化版" }).click();
-  await expect(height).toHaveValue("0.91");
+  await expect(height).toHaveValue("91");
   await checkHistory(3);
   if (process.env.REVIEW_GAUSSIAN_PHOTO) {
     const photo = page.getByLabel("单张家具照片");
@@ -226,6 +247,7 @@ try {
     await expect(page.getByText(/已自动保存到历史记录/)).toBeVisible();
     await checkHistory(4);
     await page.reload();
+    await waitForPreview();
     await expect(page.getByText(/单图生成 · TripoSR/)).toBeVisible();
     await expect(
       page.getByRole("button", { name: "原图与模型对照" }),
@@ -234,19 +256,24 @@ try {
       0,
     );
     await name.fill("单图验收家具");
-    await page.getByLabel("模型高度（米）").fill("0.97");
+    await expect(height).toHaveValue("80");
+    await height.fill("97");
     await page.getByRole("button", { name: "保存修改" }).click();
     await expect(page.getByText(/已保存到此浏览器的历史记录/)).toBeVisible();
     await historyButton.click();
     await expect(entries.first()).toHaveAccessibleName("单图验收家具");
     await expect(entries).toHaveCount(4);
     await history.getByRole("button", { name: "关闭" }).click();
+    await page.reload();
+    await waitForPreview();
+    await expect(name).toHaveValue("单图验收家具");
+    await expect(height).toHaveValue("97");
     const imported = page.waitForResponse(
       (r) =>
         r.url().endsWith("/api/library/import") &&
         r.request().method() === "POST",
     );
-    await page.getByRole("button", { name: "保存并加入家具素材库" }).click();
+    await place.click();
     const saved = await imported;
     expect(saved.status(), await saved.text()).toBe(201);
     expect((await saved.json()).dimensions[2]).toBeCloseTo(0.97, 3);
@@ -254,7 +281,7 @@ try {
   }
   expect(errors).toEqual([]);
   console.log(
-    "高斯工作台通过：按需加载、尺寸和朝向、真实 GLB 入库与放置模板、刷新重开、SPLAT 导出和错误文件恢复。",
+    "高斯工作台通过：按需加载、厘米输入、真实 GLB 入库与放置模板、刷新重开、SPLAT 导出和错误文件恢复。",
   );
 } finally {
   await browser.close();

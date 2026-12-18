@@ -1,49 +1,83 @@
-/* One native scrollbar treatment for panels, dialogs, textareas and both axes.
-   Keep native scrolling, keyboard navigation and platform momentum intact. */
-:root {
-  --scrollbar-thumb: #a4b4aa;
-  --scrollbar-thumb-hover: #7c9485;
-  --scrollbar-thumb-active: #466d58;
-  --scrollbar-track-hover: #edf1ec;
-}
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--scrollbar-thumb) transparent;
-}
-
-/* Chromium's standard scrollbar properties override its pseudo-elements.
-   Reset them here so Windows arrows can be removed and thumbs rounded. */
-@supports selector(::-webkit-scrollbar) {
+/* 触屏和高对比度模式沿用系统滚动条。 */
+@media (hover: hover) and (pointer: fine) and (forced-colors: none) {
+  /* 每个滚动容器独立取色，避免弹窗和文本框继承外层的隐藏状态。 */
   * {
-    scrollbar-width: auto;
-    scrollbar-color: auto;
+    --scrollbar-thumb: #315a493e;
+    --scrollbar-hover: #577968;
+    --scrollbar-active: #305c4b;
   }
+
+  .navigation-strip {
+    --scrollbar-thumb: #ffffff70;
+    --scrollbar-hover: #ccdfd4;
+    --scrollbar-active: #fff;
+  }
+
+  /* 长页面和弹窗保留位置提示，多栏面板按鼠标和键盘焦点显示。 */
+  :is(
+    .workspace-sidebar,
+    .task-rail,
+    .task-list,
+    .inspector-content,
+    .library-browser,
+    .library-inspector,
+    .lighting-library,
+    .roam-rooms,
+    .edit-object-list,
+    .edit-properties,
+    .edit-library fieldset,
+    .diy-library,
+    .diy-properties,
+    .diy-parts-list,
+    .diy-finish-grid,
+    .surface-base-grid,
+    .gs-history-list
+  ) {
+    --scrollbar-thumb: transparent;
+
+    &:is(:hover, :focus-visible, :has(:focus-visible)) {
+      --scrollbar-thumb: #819b8e;
+    }
+
+    /* 操作嵌套列表时，只提示内层滚动位置。 */
+    &:has(:is(.roam-rooms, .edit-object-list, .diy-parts-list, .diy-finish-grid):hover),
+    &:not(:hover):has(:is(.roam-rooms, .edit-object-list, .diy-parts-list, .diy-finish-grid):focus-within) {
+      --scrollbar-thumb: transparent;
+    }
+  }
+
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: var(--scrollbar-thumb) transparent;
+    }
+  }
+
+  /* 横纵滚动条共用 10px 的拖拽区，用透明边框调节可见宽度。 */
   *::-webkit-scrollbar {
     width: 10px;
     height: 10px;
   }
   *::-webkit-scrollbar-track {
+    margin: 4px;
     background: transparent;
     border-radius: 999px;
-    margin-block: 4px;
-    margin-inline: 4px;
   }
   *::-webkit-scrollbar-thumb {
     min-height: 36px;
     min-width: 36px;
-    border: 2px solid transparent;
+    border: 3px solid transparent;
     border-radius: 999px;
-    background: var(--scrollbar-thumb);
+    background-color: var(--scrollbar-thumb);
     background-clip: padding-box;
   }
   *::-webkit-scrollbar-thumb:hover {
-    background-color: var(--scrollbar-thumb-hover);
+    border-width: 2px;
+    background-color: var(--scrollbar-hover);
   }
   *::-webkit-scrollbar-thumb:active {
-    background-color: var(--scrollbar-thumb-active);
-  }
-  *::-webkit-scrollbar-track:hover {
-    background: var(--scrollbar-track-hover);
+    border-width: 1px;
+    background-color: var(--scrollbar-active);
   }
   *::-webkit-scrollbar-button {
     display: none;
@@ -53,19 +87,4 @@
   *::-webkit-scrollbar-corner {
     background: transparent;
   }
-  @media (pointer: coarse) {
-    *::-webkit-scrollbar { width: 14px; height: 14px; }
-    *::-webkit-scrollbar-thumb { border-width: 3px; }
-  }
-}
-
-/* Respect Windows high contrast instead of imposing decorative colors. */
-@media (forced-colors: active) {
-  :root {
-    --scrollbar-thumb: ButtonText;
-    --scrollbar-thumb-hover: Highlight;
-    --scrollbar-thumb-active: Highlight;
-    --scrollbar-track-hover: Canvas;
-  }
-  * { scrollbar-color: auto; }
 }

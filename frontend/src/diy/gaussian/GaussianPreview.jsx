@@ -41,7 +41,6 @@ function studioBackdrop() {
 }
 
 // Project the lower splats into a small texture once per orientation.
-// Height changes and orbiting only move the shadow plane.
 function updateShadow(shadow, asset, pose, extent, settings) {
   shadow.scale.setScalar(extent * 2);
   const angle = settings.tilt * 4 + settings.turn;
@@ -94,8 +93,8 @@ export default function GaussianPreview({
   frontView,
 }) {
   const host = useRef(null),
-    runtime = useRef(null),
-    current = useRef(settings);
+    runtime = useRef(null);
+  const { tilt, turn } = settings;
   useImperativeHandle(
     snapshotRef,
     () => () => {
@@ -106,7 +105,6 @@ export default function GaussianPreview({
     },
     [],
   );
-  current.current = settings;
   const [message, setMessage] = useState("正在打开三维预览…");
   const [fullscreen, setFullscreen] = useState(false);
   const [fullscreenError, setFullscreenError] = useState(false);
@@ -117,40 +115,35 @@ export default function GaussianPreview({
     return () => document.removeEventListener("fullscreenchange", sync);
   }, []);
   const [retry, setRetry] = useState(0);
-  const apply = useCallback(
-    (reset) => {
-      const rt = runtime.current;
-      if (!rt) return;
-      const s = current.current;
-      const pose = assetPose(asset, s);
-      const { scale, rotation, offset } = pose;
-      rt.model.position.copy(offset);
-      rt.model.quaternion.copy(rotation);
-      rt.model.scale.setScalar(scale);
-      const extent =
-        Math.max(...asset.max.map((v, i) => v - asset.min[i])) * scale;
-      updateShadow(rt.shadow, asset, pose, extent, s);
-      rt.camera.near = Math.max(0.0001, extent / 1000);
-      rt.camera.far = extent * 100;
-      rt.controls.minDistance = extent * 0.08;
-      rt.controls.maxDistance = extent * 12;
-      if (reset) {
-        rt.controls.target.set(0, s.height * (frontView ? 0.435 : 0.48), 0);
-        const distance =
-          (extent * 2.15) / Math.min(1, rt.camera.aspect);
-        const view = frontView
-          ? new Vector3(0, 0.19, 1)
-          : new Vector3(1, 0.48, 1.45);
-        rt.camera.position
-          .copy(rt.controls.target)
-          .addScaledVector(view.normalize(), distance);
-      }
-      rt.camera.updateProjectionMatrix();
-      rt.controls.update();
-      rt.frames.request();
-    },
-    [asset, frontView],
-  );
+  const resetView = useCallback(() => {
+    const rt = runtime.current;
+    if (!rt) return;
+    // Normalize the isolated preview so editing placement height keeps the user's view.
+    const s = { height: 1, tilt, turn };
+    const pose = assetPose(asset, s);
+    const { scale, rotation, offset } = pose;
+    rt.model.position.copy(offset);
+    rt.model.quaternion.copy(rotation);
+    rt.model.scale.setScalar(scale);
+    const extent =
+      Math.max(...asset.max.map((v, i) => v - asset.min[i])) * scale;
+    updateShadow(rt.shadow, asset, pose, extent, s);
+    rt.camera.near = Math.max(0.0001, extent / 1000);
+    rt.camera.far = extent * 100;
+    rt.controls.minDistance = extent * 0.08;
+    rt.controls.maxDistance = extent * 12;
+    rt.controls.target.set(0, frontView ? 0.435 : 0.48, 0);
+    const distance = (extent * 2.15) / Math.min(1, rt.camera.aspect);
+    const view = frontView
+      ? new Vector3(0, 0.19, 1)
+      : new Vector3(1, 0.48, 1.45);
+    rt.camera.position
+      .copy(rt.controls.target)
+      .addScaledVector(view.normalize(), distance);
+    rt.camera.updateProjectionMatrix();
+    rt.controls.update();
+    rt.frames.request();
+  }, [asset, frontView, tilt, turn]);
   useEffect(() => {
     let dead = false,
       cleanup = () => {};
@@ -237,7 +230,7 @@ export default function GaussianPreview({
         height = h;
         camera.aspect = w / h;
         renderer.setSize(w, h, false);
-        apply(true);
+        resetView();
       };
       controls.addEventListener("change", frames.request);
       resize();
@@ -253,10 +246,7 @@ export default function GaussianPreview({
       dead = true;
       cleanup();
     };
-  }, [asset, apply, retry]);
-  useEffect(() => {
-    apply(true);
-  }, [apply, settings.tilt, settings.turn, settings.height]);
+  }, [asset, resetView, retry]);
   return (
     <div className="gs-stage" data-rendered={!message}>
       <div className="gs-canvas" ref={host} />
@@ -274,7 +264,7 @@ export default function GaussianPreview({
           <div className="gs-view-actions">
             <button
               type="button"
-              onClick={() => apply(true)}
+              onClick={resetView}
               aria-label="复位家具视角"
               title="复位视角"
             >

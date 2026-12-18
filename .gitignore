@@ -23,7 +23,6 @@
 *.splat
 *.ply
 !/public/gaussian/lounge-chair.splat
-!/public/gaussian/pine-chest.splat
 !/public/gaussian/teal-armchair.splat
 *.npy
 *.npz
