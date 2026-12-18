@@ -313,7 +313,7 @@ def test_batch_pauses_and_resumes_only_unfinished_rooms(
         assert post_panorama_batch(client, "office").status_code == 409
         assert "private-diagnostic" not in client.get("/api/interior-images").text
         assert all(
-            "private-diagnostic" not in path.read_text()
+            "private-diagnostic" not in path.read_text(encoding="utf-8")
             for path in tmp_path.rglob("record.json")
         )
 

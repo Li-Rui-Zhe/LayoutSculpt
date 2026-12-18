@@ -159,20 +159,35 @@ try {
   checks.push("主场景与素材预览均可恢复 WebGL 上下文，无需整页刷新");
 
   const original = await (await page.request.get(base)).text();
-  await page.route(`${base}/`, (route) =>
-    route.fulfill({
-      contentType: "text/html",
-      body: original.replace(
-        /\/assets\/index-[^"\s]+\.js/,
-        "/assets/index-new-review.js",
-      ),
-    }),
+  const updated = original.replace(
+    /\/assets\/index-[^"\s]+\.js/,
+    "/assets/index-new-review.js",
   );
-  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(page.getByRole("status", { name: "工作台更新" })).toBeVisible();
+  expect(updated).not.toBe(original);
+  // 暂扣首次检查的旧版本响应，确保切回页面时检查仍在进行。
+  let firstCheck;
+  let requests = 0;
+  await page.route(`${base}/`, (route) => {
+    requests++;
+    if (requests === 1) {
+      firstCheck = route;
+      return;
+    }
+    return route.fulfill({ contentType: "text/html", body: updated });
+  });
+  await page.goto(`${base}/?project=sample#new-model`, { waitUntil: "domcontentloaded" });
+  await expect.poll(() => requests, { timeout: 15000 }).toBe(1);
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("focus"));
+    window.dispatchEvent(new Event("focus"));
+  });
+  await firstCheck.fulfill({ contentType: "text/html", body: original });
+  const notice = page.getByRole("status", { name: "工作台更新" });
+  await expect(notice).toBeVisible();
+  expect(requests).toBe(2);
   await page.getByRole("button", { name: "稍后更新" }).click();
-  await expect(page.getByRole("status", { name: "工作台更新" })).toHaveCount(0);
-  checks.push("新版提示不强制刷新，可关闭并继续设计");
+  await expect(notice).toHaveCount(0);
+  checks.push("版本检查期间多次切回只补查一次，新版提示可关闭并继续设计");
   expect(errors).toEqual([]);
   console.log(JSON.stringify({ checks, errors }, null, 2));
 } finally {

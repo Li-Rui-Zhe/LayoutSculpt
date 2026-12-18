@@ -15,12 +15,16 @@ export default function BuildNotice() {
       .querySelector('script[type="module"][src*="/assets/index-"]')
       ?.getAttribute("src");
     if (!current) return; // 开发环境由 Vite 更新。
-    let running = false,
-      alive = true,
-      controller;
+    let alive = true;
+    let controller = null;
+    let pending = false;
     const check = async () => {
-      if (running || document.hidden) return;
-      running = true;
+      if (!alive || document.hidden) return;
+      if (controller) {
+        // 检查期间的多次切回只需补查一次。
+        pending = true;
+        return;
+      }
       controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 8000);
       try {
@@ -41,7 +45,11 @@ export default function BuildNotice() {
         /* 连接异常由统一连接提示处理。 */
       } finally {
         clearTimeout(timer);
-        running = false;
+        controller = null;
+        if (pending) {
+          pending = false;
+          void check();
+        }
       }
     };
     void check();
