@@ -33,10 +33,19 @@ try {
   await page.route(`**/api/jobs/${completed.id}/events*`, (route) =>
     route.fulfill({ contentType: "text/event-stream", body: ": waiting\n\n" }),
   );
-  await page.goto(`${base}/?project=${completed.id}&tab=assets`);
+  // Edge 冷启动时页面外壳会先出现。等目标方案返回，再检查交付区内容。
+  const [detail] = await Promise.all([
+    page.waitForResponse(`${base}/api/jobs/${completed.id}`),
+    page.goto(`${base}/?project=${completed.id}&tab=assets`),
+  ]);
+  expect(detail.ok()).toBe(true);
+  expect(await detail.json()).toMatchObject({
+    id: completed.id,
+    status: "running",
+  });
   await expect(
     page.getByRole("heading", { name: "成果将在这里汇集" }),
-  ).toBeVisible();
+  ).toBeVisible({ timeout: 15000 });
   current = { ...completed, updated_at: new Date().toISOString() };
   await page.evaluate(() =>
     window.dispatchEvent(new Event("habitat:runtime-changed")),
