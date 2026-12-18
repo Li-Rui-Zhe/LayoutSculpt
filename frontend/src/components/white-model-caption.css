@@ -1,0 +1,39 @@
+.white-model-caption {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 9px;
+  border: 1px solid #2246311c;
+  border-radius: 8px;
+  background: #ffffffed;
+  color: #204f40;
+  font-size: 12px;
+  line-height: 1.4;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.white-model-caption > span {
+  padding-left: 8px;
+  margin-left: 2px;
+  border-left: 1px solid #cedbd4;
+  font-weight: 400;
+  color: #486157;
+}
+#viewport .white-model-caption {
+  top: auto;
+  bottom: 12px;
+}
+@container roam-preview (max-width: 410px) {
+  .roam-panorama .white-model-caption > span {
+    display: none;
+  }
+}
+@container roam-preview (max-width: 830px) {
+  .roam-preview-pair[data-compare="true"] .white-model-caption > span {
+    display: none;
+  }
+}

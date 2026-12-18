@@ -733,7 +733,7 @@ export default function RealRoam({
                   label={showingResult ? "写实全景" : "白模全景"}
                   smoothSeam={showingResult}
                   linkedViews={showingResult ? linkedPanoramas : undefined}
-                  caption={comparePanorama ? "写实全景" : undefined}
+                  caption={comparePanorama ? "写实全景" : showingResult ? undefined : "室内白模 · 查看空间布局"}
                   doors={doors}
                   onRoomChange={selectRoom}
                 />

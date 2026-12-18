@@ -13,6 +13,7 @@ import { isWallAirConditioner } from "../viewer/cutaway.js";
 import CutawayHint from "../components/CutawayHint.jsx";
 
 export default function LivePreview({
+  whiteModel,
   showOverheadLights,
   movementFeedback,
   document,
@@ -211,14 +212,14 @@ export default function LivePreview({
   );
   const status =
     state.phase === "error"
-      ? `精细模型更新失败：${state.message}。${hasVisibleModel ? "当前模型已保留，可继续修改或重试。" : "请重试加载；设计草稿已保留。"}`
+      ? `模型更新失败：${state.message}。${hasVisibleModel ? "当前模型已保留，可继续修改或重试。" : "请重试加载；设计草稿已保留。"}`
       : dragging
         ? "正在直接修改三维 · 松手完成，Esc 取消"
         : state.phase === "ready"
           ? "三维已同步 · 直接拖动物体摆放，右侧参数精调"
           : !hasVisibleModel
-            ? "正在加载精细三维模型…"
-            : "正在后台同步精细模型 · 可继续编辑";
+            ? "正在加载三维模型…"
+            : "正在后台同步模型 · 可继续编辑";
   return (
     <section
       className="scene-editor-canvas"
@@ -276,10 +277,17 @@ export default function LivePreview({
         <div className="scene-rendering-note" id={renderingNoteId} role="note">
           <Info size={15} aria-hidden="true" />
           <p>
-            为让拖动、旋转和调整更流畅，三维设计页适当简化了光影渲染，画面会比方案预览更简洁，感谢理解。
-            <span>
-              这不会降低模型几何或设计数据的精度；点击“生成最新三维效果”后，可返回预览查看完整效果。
-            </span>
+            {whiteModel ? (
+              <>
+                白模用简化的家具和材质展示空间比例，方便核对门窗位置、家具尺寸和通道宽度。
+                <span>确认布局后，到「真实漫游」选择装修风格，生成写实全景查看材质与光影。</span>
+              </>
+            ) : (
+              <>
+                编辑时会简化光影，让拖动和旋转更流畅。
+                <span>点击「生成最新三维效果」后，回到设计预览查看完整效果。</span>
+              </>
+            )}
           </p>
           <button
             type="button"
@@ -349,6 +357,7 @@ export default function LivePreview({
         )}
       {model ? (
         <DiyPreview
+          whiteModel={whiteModel}
           frontDirection={1}
           movementFeedback={movementFeedback}
           managedLoading
@@ -402,9 +411,9 @@ export default function LivePreview({
       ) : (
         <div className="live-preview-wait">
           {state.phase === "error" ? (
-            "精细模型加载失败，请点击重新同步。"
+            "模型加载失败，请点击重新同步。"
           ) : (
-            <span>正在准备精细三维空间</span>
+            <span>{whiteModel ? "正在准备布局白模" : "正在准备三维空间"}</span>
           )}
         </div>
       )}

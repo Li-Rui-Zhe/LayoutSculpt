@@ -18,6 +18,14 @@ export function mergeJobs(previous, items) {
   return changed ? [...map.values()] : previous;
 }
 
+export function usesWhiteModel(job) {
+  const creation = job?.options?.creation_mode;
+  const mode = job?.result?.furniture?.mode || job?.options?.furniture_mode;
+  // 自主 3D 在家具库不可用时也会用基础几何，旧版白模则可能只记录了 basic。
+  if (mode === "basic") return creation !== "model";
+  return !mode && creation === "roam";
+}
+
 export function projectParent(job) {
   return (
     job.edited_of ||

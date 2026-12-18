@@ -1,4 +1,5 @@
 import OperationStatus from "../components/OperationStatus.jsx";
+import WhiteModelCaption from "../components/WhiteModelCaption.jsx";
 import ContextRecovery from "../viewer/ContextRecovery.jsx";
 import { useEffect, useImperativeHandle, useRef, useState } from "react";
 import * as THREE from "three";
@@ -154,6 +155,7 @@ export default function DiyPreview({
   showOverheadLights = false,
   frontDirection = -1,
   modelDocument,
+  whiteModel = false,
   liveDocument,
   liveSelection,
   focusRequest,
@@ -1177,6 +1179,7 @@ export default function DiyPreview({
               : "DIY 素材三维预览"
         }
       />
+      {whiteModel && !loading && !error && <WhiteModelCaption />}
       <div className="diy-view-toolbar" aria-label="模型查看工具" hidden={!modelDocument && !design && !modelUrl}>
         {modelDocument ? (
           <>

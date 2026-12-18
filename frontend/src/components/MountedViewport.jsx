@@ -8,11 +8,13 @@ import { useCustomTextures } from "../materials/customTextures.js";
 import { StudioScene } from "../viewer/StudioScene.js";
 import { useViewportRuntime } from "../viewer/ViewportRuntime.jsx";
 import ContextRecovery from "../viewer/ContextRecovery.jsx";
+import WhiteModelCaption from "./WhiteModelCaption.jsx";
 
 export default forwardRef(function MountedViewport(
   {
     url,
     layoutUrl,
+    whiteModel,
     state,
     settings,
     active = true,
@@ -127,7 +129,9 @@ export default forwardRef(function MountedViewport(
   );
   return (
     <>
-      <div ref={host} id="viewport" aria-label="可旋转的三维户型模型" />
+      <div ref={host} id="viewport" aria-label="可旋转的三维户型模型">
+        {whiteModel && <WhiteModelCaption />}
+      </div>
       <ContextRecovery
         target={() => engine.current?.renderer.domElement}
         onRestored={() => engine.current?.recoverContext()}

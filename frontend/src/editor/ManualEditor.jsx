@@ -17,6 +17,7 @@ import { lazy, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import { batchFurniture } from "./batch.js";
 import LivePreview from "./LivePreview.jsx";
+import { usesWhiteModel } from "../projects.js";
 import { objectFocusBounds } from "./objectFocus.js";
 import { planOrigin } from "./liveModel.js";
 import { applySceneEdit } from "./sceneEdits.js";
@@ -1600,6 +1601,7 @@ function ManualEditorContent({
   );
   const sceneCanvas = (
     <LivePreview
+      whiteModel={usesWhiteModel(job)}
       showOverheadLights={showOverheadLights}
       movementFeedback={movementFeedback}
       document={document}

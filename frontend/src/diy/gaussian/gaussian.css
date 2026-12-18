@@ -146,7 +146,6 @@
 }
 .gs-inputs,
 .gs-outputs,
-.gs-controls,
 .gs-capture-fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -271,17 +270,46 @@
   height: 38px;
   font-size: 14px;
 }
-.gs-controls {
-  align-content: start;
-  row-gap: 14px;
-}
-.gs-controls label {
-  grid-column: 1 / -1;
-  grid-template-columns: 1fr minmax(75px, 42%) auto;
+.gs-studio .gs-panel .gs-size label {
+  grid-template-columns: 1fr auto;
   align-items: center;
-}
-.gs-controls label span {
   color: var(--studio-muted);
+  cursor: pointer;
+}
+.gs-size label span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--studio-green);
+}
+.gs-size label:hover span {
+  background: #eef6f1;
+}
+.gs-size label span:focus-within {
+  border-color: var(--studio-green);
+  background: white;
+}
+.gs-studio .gs-panel .gs-size label input[type="number"] {
+  appearance: textfield;
+  width: 7ch;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+  color: inherit;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.gs-size input::-webkit-inner-spin-button,
+.gs-size input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
 }
 .gs-studio .gs-notice {
   font-size: 12px;
@@ -515,9 +543,6 @@
   .gs-save {
     padding-top: 12px;
   }
-  .gs-controls {
-    row-gap: 10px;
-  }
   .gs-studio .gs-source .gs-upload {
     min-height: 104px;
     padding: 12px 8px;
@@ -616,7 +641,7 @@
   .gs-actions button {
     flex: 1;
   }
-  .gs-studio .gs-panel :is(.gs-controls, .gs-outputs, .gs-inputs) button {
+  .gs-studio .gs-panel :is(.gs-outputs, .gs-inputs) button {
     padding-inline: 4px;
     gap: 3px;
   }

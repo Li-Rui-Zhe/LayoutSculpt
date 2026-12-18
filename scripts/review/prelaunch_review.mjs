@@ -58,8 +58,9 @@ try {
   });
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(base);
+  // 软件渲染首次编译材质较慢，等示例模型真正出帧。
   await expect(page.locator("#viewport canvas")).toBeVisible({
-    timeout: 30000,
+    timeout: 60000,
   });
   await page
     .getByRole("button", { name: "新建方案", exact: true })
@@ -215,6 +216,7 @@ try {
   });
   await expect(latestButton).toBeVisible();
   const latestId = new URL((await bundleReady).url()).pathname.split("/")[3];
+  const latestModel = new RegExp(`/api/jobs/${latestId}/artifacts/model\\.glb`);
   const updatedLayout = await (
     await page.request.get(`${base}/api/jobs/${latestId}/artifacts/layout.json`)
   ).json();
@@ -222,6 +224,19 @@ try {
     updatedLayout.furniture.some((item) => item.name === "验收家具 · 新名称"),
   ).toBe(true);
   checks.push("人工修改家具后更新并导出，新模型包含最新草稿且自动下载成功");
+  const repeatDownload = page.waitForEvent("download", { timeout: 90000 });
+  await latestButton.click();
+  const repeated = await repeatDownload;
+  expect(repeated.suggestedFilename()).toBe(updatedDownload.suggestedFilename());
+  expect(await repeated.failure()).toBeNull();
+  await expect(page.getByRole("button", { name: "导出原版本效果图" })).toBeVisible();
+  await page.getByRole("button", { name: "打开新版本", exact: true }).click();
+  await expect(page.locator("#viewport canvas")).toHaveAttribute(
+    "data-model-url",
+    latestModel,
+    { timeout: 60000 },
+  );
+  await page.getByRole("button", { name: "交付成果", exact: true }).click();
   await page.getByRole("button", { name: /前往设计预览/ }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
   const image = page.getByAltText("当前任务的三维效果图");
@@ -243,9 +258,13 @@ try {
   });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();
-  await expect(page.locator("#viewport canvas")).toBeVisible({
-    timeout: 30000,
-  });
+  await expect(page.locator("#viewport canvas")).toHaveAttribute(
+    "data-model-url",
+    latestModel,
+    { timeout: 60000 },
+  );
+  await expect(page.locator("#viewport canvas")).toBeVisible();
+  await expect(page.locator(".design-panel > .canvas-loading")).toBeHidden();
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
@@ -262,7 +281,7 @@ try {
     path: `${output}/workspace-mobile.png`,
     fullPage: true,
   });
-  checks.push("390 像素移动端不横向溢出，任务栏可打开并收起");
+  checks.push("打开新版本后预览和手机刷新均对应导出的模型，390 像素宽无横向溢出，任务栏可正常开关");
 
   await page.getByRole("button", { name: "更多导航", exact: true }).click();
   await page.getByRole("button", { name: "使用帮助", exact: true }).click();
@@ -296,7 +315,7 @@ try {
   await blocked.goto(`${base}/?project=${latestId}`);
   await expect(blocked.locator("#viewport canvas")).toHaveAttribute(
     "data-model-url",
-    new RegExp(`/api/jobs/${latestId}/artifacts/model\\.glb`),
+    latestModel,
     { timeout: 30000 },
   );
   await expect(blocked.getByText(/浏览器存储不可用/)).toBeVisible();

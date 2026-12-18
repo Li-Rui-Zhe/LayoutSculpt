@@ -131,18 +131,19 @@
 }
 .library-workspace.asset-library-page .asset-filter-sidebar .library-type-tabs {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 4px;
 }
 .library-workspace.asset-library-page
   .asset-filter-sidebar
   .library-type-tabs
   button {
-  justify-content: flex-start;
+  justify-content: center;
   width: 100%;
-  min-height: 40px;
-  font-size: 13px;
-  gap: 9px;
+  min-height: 36px;
+  padding: 6px 2px;
+  font-size: 12px;
+  gap: 5px;
 }
 .library-workspace.asset-library-page
   .asset-filter-sidebar
@@ -199,10 +200,16 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
-@media (max-width: 900px) {
+@media (max-width: 900px), (width > 1100px) and (max-height: 760px) {
   .library-workspace.asset-library-page .asset-filter-sidebar .library-filter-main {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .library-workspace.asset-library-page .asset-filter-sidebar .library-filter-main select {
+    min-width: 0;
+    padding-inline: 4px;
+  }
+}
+@media (max-width: 900px) {
   .diy-workspace-layout:not([hidden]),
   .asset-sidebar-layout {
     grid-template-columns: minmax(0, 1fr);

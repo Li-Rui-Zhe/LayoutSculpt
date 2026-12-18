@@ -141,6 +141,7 @@ export default function Deliverables({
       </div>
     );
   const result = job.result;
+  const updated = pending?.status === "succeeded";
   return (
     <section className="deliverables-page">
       <div className="delivery-hero">
@@ -162,9 +163,21 @@ export default function Deliverables({
             ? "暂时无法核对最新草稿，下载前会再次检查。"
             : draftState.conflict
               ? "草稿存在版本冲突，请先进入人工设计处理。"
-              : draftState.changed
-                ? "人工设计草稿有新修改，导出时将生成新的模型版本。"
-                : "草稿与当前模型一致，可以直接导出。"}
+              : updated
+                ? "新版本已生成。本页的预览和单项文件仍对应原版本。"
+                : draftState.changed
+                  ? "人工设计草稿有新修改，导出时将生成新的模型版本。"
+                  : "草稿与当前模型一致，可以直接导出。"}
+        {updated && (
+          <button
+            type="button"
+            className="text-button"
+            disabled={downloading}
+            onClick={() => projects.select(pending)}
+          >
+            打开新版本
+          </button>
+        )}
         <button className="text-button" onClick={onEdit}>
           进入人工设计
         </button>
@@ -200,19 +213,6 @@ export default function Deliverables({
         }
         detail="完成后下载成果包；离开此页也可在任务列表找到新版本。"
       />
-      {pending?.status === "succeeded" && (
-        <p className="workspace-note">
-          新版本已完成。
-          <button
-            type="button"
-            className="text-button"
-            disabled={downloading}
-            onClick={() => download(pending.id)}
-          >
-            重新下载最新成果包
-          </button>
-        </p>
-      )}
       {["failed", "cancelled"].includes(pending?.status) && (
         <p className="form-error">
           新版本未完成，原设计仍保留。
@@ -266,9 +266,11 @@ export default function Deliverables({
         >
           {busy || waiting || downloading
             ? "正在准备成果…"
-            : draftState.changed
-              ? "更新并导出成果包"
-              : "下载最新成果包"}
+            : updated
+              ? "重新下载最新成果包"
+              : draftState.changed
+                ? "更新并导出成果包"
+                : "下载最新成果包"}
         </button>
         <a
           className="secondary-button"
@@ -358,7 +360,8 @@ export default function Deliverables({
           模型与工程保留生成时的材质。工作区的光照、配色调整可通过「导出效果图」保存为图片。
         </p>
         <button className="text-button" onClick={onCapture}>
-          前往设计预览 <ArrowRight size={14} />
+          {updated ? "导出原版本效果图" : "前往设计预览"}{" "}
+          <ArrowRight size={14} />
         </button>
       </div>
     </section>

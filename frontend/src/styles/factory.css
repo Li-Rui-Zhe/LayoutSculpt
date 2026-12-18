@@ -1310,11 +1310,7 @@ input[type="checkbox"] {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  scrollbar-width: none;
   padding-bottom: 25px;
-}
-.creation-shell::-webkit-scrollbar {
-  display: none;
 }
 .creation-modes {
   display: grid;

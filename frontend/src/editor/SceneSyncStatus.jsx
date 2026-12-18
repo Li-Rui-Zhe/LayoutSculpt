@@ -94,7 +94,7 @@ export default function SceneSyncStatus({
             ? fallback
               ? "可查看空间，最新修改仍在后台同步。"
               : "空间已显示，可以开始调整。"
-            : "正在准备你的精细三维空间"
+            : "正在准备三维编辑画布"
         }
       />
     </div>

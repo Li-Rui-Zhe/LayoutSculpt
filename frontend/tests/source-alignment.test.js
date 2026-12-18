@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mergeJobs, projectGroups } from "../src/projects.js";
+import { mergeJobs, projectGroups, usesWhiteModel } from "../src/projects.js";
 import {
   generationDraftContent,
   hasGenerationDraft,
@@ -57,6 +57,24 @@ test("旧识别档位不再单独产生草稿，重新识别仍保留在原方�
   assert.deepEqual(
     groups[0].versions.map((job) => job.projectId),
     ["a", "a", "a"],
+  );
+});
+
+test("兼容旧白模，区分自主 3D 的基础几何和实际生成的家具库模型", () => {
+  const basic = { furniture_mode: "basic" };
+  const roam = { creation_mode: "roam" };
+  assert.equal(usesWhiteModel({ options: basic }), true);
+  assert.equal(usesWhiteModel({ options: roam }), true);
+  assert.equal(
+    usesWhiteModel({ options: { ...basic, creation_mode: "model" } }),
+    false,
+  );
+  assert.equal(
+    usesWhiteModel({
+      options: { ...roam, ...basic },
+      result: { furniture: { mode: "library" } },
+    }),
+    false,
   );
 });
 

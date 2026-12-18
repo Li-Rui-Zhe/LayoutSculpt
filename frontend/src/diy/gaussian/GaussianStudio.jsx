@@ -11,9 +11,8 @@ import {
   CloudUpload,
   Box,
   Library,
-  Axis3D,
+  Pencil,
   Save,
-  RotateCw,
 } from "lucide-react";
 import GaussianHistory from "./GaussianHistory.jsx";
 import GaussianPreview from "./GaussianPreview.jsx";
@@ -28,26 +27,26 @@ import { getFile, listAssets, removeAsset, saveAsset } from "./storage.js";
 import { api } from "../../api.js";
 import "./gaussian.css";
 
-const samples = [
-  {
-    name: "青绿扶手椅示例",
-    file: "teal-armchair.splat",
-    source: "单图生成示例",
-    mode: "single",
-  },
-  {
-    name: "松木斗柜示例",
-    file: "pine-chest.splat",
-    source: "环拍重建示例",
-    mode: "capture",
-  },
-];
+const sample = {
+  name: "青绿扶手椅示例",
+  file: "teal-armchair.splat",
+  source: "单图生成示例",
+};
 const loadingSample = "正在读取示例…";
 const defaults = { height: 0.8, turn: 0, tilt: 0 };
+
+function centimeters(meters) {
+  return String(Number((meters * 100).toFixed(10)));
+}
+
+function validCentimeters(value) {
+  return Number(value) >= 1 && Number(value) <= 2000;
+}
+
 export default function GaussianStudio({ onLibrary }) {
   const [asset, setAsset] = useState(null),
     [settings, setSettings] = useState(defaults);
-  const [height, setHeight] = useState("0.8"),
+  const [heightCm, setHeightCm] = useState(centimeters(defaults.height)),
     [name, setName] = useState(""),
     [savedItem, setSavedItem] = useState(null);
   const [dragging, setDragging] = useState(false);
@@ -71,7 +70,7 @@ export default function GaussianStudio({ onLibrary }) {
     photo = useRef(null),
     photos = useRef(null),
     active = useRef(null);
-  const validHeight = Number(height) >= 0.01 && Number(height) <= 20;
+  const validHeight = validCentimeters(heightCm);
   const canSave = asset && name.trim() && validHeight && !busy;
   function install(
     next,
@@ -94,7 +93,7 @@ export default function GaussianStudio({ onLibrary }) {
     setSource(origin);
     setSavedItem(item);
     setSettings(transform);
-    setHeight(String(transform.height));
+    setHeightCm(centimeters(transform.height));
   }
   async function run(label, operation) {
     active.current?.abort();
@@ -116,7 +115,7 @@ export default function GaussianStudio({ onLibrary }) {
       }
     }
   }
-  async function loadSample(signal, sample = samples[0]) {
+  async function loadSample(signal) {
     const r = await fetch(`/gaussian/${sample.file}`, { signal });
     if (!r.ok) throw Error(`${sample.name}读取失败，请重试。`);
     const value = readAsset(await r.arrayBuffer(), sample.file);
@@ -189,7 +188,7 @@ export default function GaussianStudio({ onLibrary }) {
         "单图生成 · TripoSR",
         signal,
       );
-      setNotice("已自动保存到历史记录，可按实物调整高度。");
+      setNotice("已自动保存到历史记录。");
     });
   }
   function fromCapture(files) {
@@ -206,13 +205,11 @@ export default function GaussianStudio({ onLibrary }) {
         },
       );
       await installGenerated(result, "环拍家具", result.source, signal);
-      setNotice(
-        `已根据 ${result.views} 个视角生成并自动保存，请按实物填写高度。`,
-      );
+      setNotice(`已根据 ${result.views} 个视角生成并自动保存。`);
     });
   }
   function snapshot() {
-    return { asset, source, savedItem, capture, name, settings, height };
+    return { asset, source, savedItem, capture, name, settings, heightCm };
   }
   function switchVersion() {
     if (!otherVersion || busy) return;
@@ -223,7 +220,7 @@ export default function GaussianStudio({ onLibrary }) {
     setCapture(otherVersion.capture);
     setSavedItem(otherVersion.savedItem);
     setSettings(otherVersion.settings);
-    setHeight(otherVersion.height);
+    setHeightCm(otherVersion.heightCm);
     setShowingNew(!showingNew);
     setNotice("");
     setError("");
@@ -331,10 +328,8 @@ export default function GaussianStudio({ onLibrary }) {
     );
     if (record.capture)
       setMode(record.capture.kind === "single" ? "single" : "capture");
-    else {
-      const sample = samples.find((entry) => entry.source === item.source);
-      if (sample) setMode(sample.mode);
-    }
+    else if (item.source === sample.source) setMode("single");
+    else if (item.source === "环拍重建示例") setMode("capture");
   }
   function open(item) {
     if (
@@ -348,8 +343,8 @@ export default function GaussianStudio({ onLibrary }) {
     return run("正在打开作品…", async (signal) => {
       if (item.id) await restore(item, signal);
       else {
-        await loadSample(signal, item);
-        setMode(item.mode);
+        await loadSample(signal);
+        setMode("single");
       }
       setHistoryOpen(false);
       workbench.current?.scrollIntoView({ block: "nearest" });
@@ -445,7 +440,7 @@ export default function GaussianStudio({ onLibrary }) {
               asset={asset}
               settings={settings}
               snapshotRef={snapshotRef}
-              frontView={single || source === samples[0].source}
+              frontView={single || source === sample.source}
             />
           ) : (
             <div className="gs-stage gs-empty">
@@ -665,54 +660,46 @@ export default function GaussianStudio({ onLibrary }) {
                 onChange={(e) => setName(e.target.value)}
               />
             </label>
-            <div
-              className="gs-controls"
-              role="group"
-              aria-label="家具尺寸与朝向"
-            >
+            <div className="gs-size">
               <label>
-                模型高度
-                <input
-                  type="number"
-                  aria-label="模型高度（米）"
-                  min=".01"
-                  max="20"
-                  step=".01"
-                  value={height}
-                  disabled={!asset || !!busy}
-                  onChange={(e) => {
-                    const v = e.target.value;
-                    setHeight(v);
-                    if (Number(v) >= 0.01 && Number(v) <= 20)
-                      setSettings((s) => ({ ...s, height: Number(v) }));
-                  }}
-                />
-                <span>米</span>
+                摆放高度
+                <span>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    aria-label="摆放高度（厘米）"
+                    aria-invalid={!validHeight}
+                    min="1"
+                    max="2000"
+                    step="any"
+                    value={heightCm}
+                    disabled={!asset || !!busy}
+                    onFocus={(e) => e.target.select()}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      setHeightCm(value);
+                      if (validCentimeters(value))
+                        setSettings((s) => ({
+                          ...s,
+                          height: Number(value) / 100,
+                        }));
+                    }}
+                  />
+                  厘米
+                  <Pencil size={13} aria-hidden="true" />
+                </span>
               </label>
-              <button
-                type="button"
-                disabled={!asset || !!busy}
-                onClick={() =>
-                  setSettings((s) => ({ ...s, tilt: (s.tilt + 1) % 4 }))
-                }
-              >
-                <Axis3D size={15} />
-                翻转 90°
-              </button>
-              <button
-                type="button"
-                disabled={!asset || !!busy}
-                onClick={() =>
-                  setSettings((s) => ({ ...s, turn: (s.turn + 1) % 4 }))
-                }
-              >
-                <RotateCw size={15} />
-                水平转向 90°
-              </button>
+              {!validHeight && (
+                <small className="gs-error" role="alert">
+                  请输入 1 至 2000 厘米。
+                </small>
+              )}
+              {validHeight && (Number(heightCm) < 2 || Number(heightCm) > 300) && (
+                <p className="gs-notice" role="status">
+                  放入户型时高度会调整到 2–300 厘米范围内，导出 SPLAT 时保留输入高度。
+                </p>
+              )}
             </div>
-            {!validHeight && (
-              <small role="alert">高度范围为 0.01 至 20 米。</small>
-            )}
             <div className="gs-outputs">
               <button type="button" disabled={!canSave} onClick={save}>
                 <Save size={15} />
@@ -742,7 +729,7 @@ export default function GaussianStudio({ onLibrary }) {
       </div>
       {historyOpen && (
         <GaussianHistory
-          samples={samples}
+          sample={sample}
           currentId={savedItem?.id}
           busy={busy}
           error={error}
