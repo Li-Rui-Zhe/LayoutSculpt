@@ -183,6 +183,17 @@ def _material(role, style, finish=None):
     return trimesh.visual.material.PBRMaterial(**kwargs)
 
 
+def _wall_solids(mesh):
+    # At a mixed-finish T-junction, two solids can share an edge but no face.
+    # Export them separately so GLB vertex welding cannot join their four faces.
+    if not mesh.is_volume:
+        parts = mesh.split(only_watertight=False, repair=False)
+        if (len(parts) > 1 and sum(len(part.faces) for part in parts) == len(mesh.faces)
+                and all(part.is_volume for part in parts)):
+            return parts
+    return [mesh]
+
+
 def _union_wall_mesh(parts):
     mesh = trimesh.boolean.union(parts, engine="manifold")
     # GLB stores float32 positions. Distinct boolean vertices can coincide at
@@ -681,32 +692,35 @@ class Builder:
             mesh = _union_wall_mesh(lower + upper)
             preview_parts = lower + retained.get(finish, [])
             preview = _union_wall_mesh(preview_parts) if preview_parts else None
-            self.add(
-                "墙体_连续结构",
-                mesh,
-                "wall",
-                material=material,
-                metadata={
-                    "cutaway_full": True,
-                    "architecture_network": True,
-                    "boundary_glass": finish == BOUNDARY_GLASS,
-                    "wall_ids": [
-                        w["id"]
-                        for w in self.document["walls"]
-                        if finish in {section_finish(w, 0), section_finish(w, w["height"] - 1e-6)}
-                    ],
-                    "wall_material": finish.removeprefix("material:")
-                    if finish.startswith("material:")
-                    else None,
-                    "cut_height": CUT_HEIGHT,
-                    "cutaway_geometry": {
-                        "positions": preview.vertices.reshape(-1).tolist(),
-                        "indices": preview.faces.reshape(-1).tolist(),
+            # The preview covers this entire finish. Install it once and hide
+            # the remaining full-height pieces in the same cutaway pass.
+            metadata = {
+                "architecture_network": True,
+                "boundary_glass": finish == BOUNDARY_GLASS,
+                "wall_ids": [
+                    w["id"]
+                    for w in self.document["walls"]
+                    if finish in {section_finish(w, 0), section_finish(w, w["height"] - 1e-6)}
+                ],
+                "wall_material": finish.removeprefix("material:")
+                if finish.startswith("material:") else None,
+                "cut_height": CUT_HEIGHT,
+            }
+            for index, part in enumerate(_wall_solids(mesh)):
+                if index == 0:
+                    cutaway = {
+                        "cutaway_full": True,
+                        "cutaway_geometry": {
+                            "positions": preview.vertices.reshape(-1).tolist(),
+                            "indices": preview.faces.reshape(-1).tolist(),
+                        } if preview is not None else None,
                     }
-                    if preview is not None
-                    else None,
-                },
-            )
+                else:
+                    cutaway = {"cutaway_upper": preview is not None}
+                self.add(
+                    "墙体_连续结构", part, "wall", material=material,
+                    metadata={**metadata, **cutaway},
+                )
 
     def build(self, output):
         doc = self.document

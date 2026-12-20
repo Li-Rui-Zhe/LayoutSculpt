@@ -162,6 +162,22 @@ try {
   await sourcePage.getByRole("button", { name: "只看原图" }).click();
   await expect(sourcePage.locator(".source-image img")).toBeVisible();
   checks.push("自动交付后可随时切换原图与成品结构叠加");
+  const incomplete = structuredClone(delivered);
+  incomplete.result.ai_review.status = "incomplete";
+  incomplete.updated_at = "2099-01-01T00:00:00Z";
+  await automatic.route(`**/api/jobs/${direct.id}`, (route) =>
+    route.fulfill({ json: incomplete }),
+  );
+  await automatic.reload();
+  await automatic.getByRole("button", { name: "设计预览", exact: true }).click();
+  const checkSource = automatic.getByRole("button", { name: "核对原图", exact: true });
+  await expect(checkSource).toBeVisible();
+  await automatic.setViewportSize({ width: 390, height: 844 });
+  await expect(checkSource).toBeInViewport();
+  await checkSource.click();
+  await expect(sourcePage.getByRole("slider")).toBeVisible();
+  await expect(checkSource).toHaveCount(0);
+  checks.push("自动交付但复核未完成时，手机端可从提示直接打开原图叠加");
   expect(automaticConfirmations).toBe(0);
   await automatic.close();
   checks.push("同一处门窗分歧，手动核对只确认一次，默认零次确认交付真实模型");

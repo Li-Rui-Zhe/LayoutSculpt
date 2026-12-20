@@ -142,3 +142,21 @@ def test_numeric_serialization_does_not_change_confirmation_but_real_changes_do(
     modified = copy.deepcopy(original)
     modified["walls"][0]["thickness"] += 0.001
     assert not matches_confirmation(loaded, confirmation, snapshot=modified)
+
+
+def test_corner_contact_between_mixed_finishes_exports_separate_closed_solids(tmp_path):
+    data = document()
+    data["walls"].extend([
+        {**partition("west", (1, 3), (4, 3)), "finish": "white"},
+        {**partition("south", (4, 3), (4, 5)), "finish": "white"},
+        {**partition("east", (4, 3), (7, 3)), "finish": "cream"},
+    ])
+    Builder(data, Settings().furniture_catalog).build(tmp_path)
+    path = tmp_path / "model.glb"
+    assert verify_export(data, path)["geometry_verified"]
+    scene = trimesh.load(path, force="scene")
+    pieces = [edge["metadata"] for edge in scene.graph.transforms.edge_data.values()
+              if "west" in edge.get("metadata", {}).get("wall_ids", [])]
+    assert len(pieces) == 2
+    assert sum(bool(piece.get("cutaway_geometry")) for piece in pieces) == 1
+    assert sum(bool(piece.get("cutaway_upper")) for piece in pieces) == 1

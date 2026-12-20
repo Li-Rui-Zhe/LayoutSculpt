@@ -305,6 +305,10 @@ export default function TaskWorkspace({
     job?.status === "succeeded" &&
     currentResult?.source_alignment_url &&
     currentResult?.layout_url;
+  const reviewIncomplete =
+    canViewOverlay &&
+    !currentResult.consistency?.source_reviewed &&
+    ["timed_out", "incomplete"].includes(currentResult.ai_review?.status);
   const initialModel = !hasModel && currentResult?.preview?.model_url;
   useEffect(() => {
     if (initialModel)
@@ -515,6 +519,22 @@ export default function TaskWorkspace({
           {job?.status === "succeeded" && actionError && !improving && (
             <div className="form-error" role="alert">
               {actionError}
+            </div>
+          )}
+          {tab === "design" && reviewIncomplete && (
+            <div className="delivery-notice" role="status">
+              <TriangleAlert size={17} />
+              <p>AI 复核未完成，请对照原图检查墙线和门窗。</p>
+              <button
+                type="button"
+                className="text-button"
+                onClick={() => {
+                  setShowOverlay(true);
+                  setTab("source");
+                }}
+              >
+                核对原图 <ArrowRight size={13} />
+              </button>
             </div>
           )}
           {currentResult?.delivery_notice && (
