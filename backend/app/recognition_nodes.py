@@ -10,6 +10,7 @@ from .ai_contracts import (
     LayoutReviewPatch,
     apply_review_patch,
 )
+from .ai_providers import model_provider
 from .ai_requests import layout_input
 from .architecture import structure_issues, validate_generated_structure
 from .automatic_review import (
@@ -24,6 +25,12 @@ from .floorplan_evidence import (
     select_wall_repair_targets,
 )
 from .input_quality import SourceImageRejected
+from .local_geometry import (
+    align_pixels,
+    extract_axes,
+    geometry_context,
+    sparse_evidence,
+)
 from .local_structure_repair import (
     apply_local_structure,
     choose_repair_regions,
@@ -224,6 +231,22 @@ def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_eviden
                     "local_opening_hints": cloud_opening_context(decision),
                     "local_opening_rule": "局部候选只用于定位复核。分割可能混淆墙、窗和门。以局部原图中的洞口端点、双线、门扇和墙端为准；外轮廓和其他房间照常读取。",
                 })
+        axes = []
+        if model_provider(state["options"].get("model")) == "deepseek":
+            if mask is not None:
+                axes = await asyncio.to_thread(extract_axes, source, mask)
+            if axes:
+                skeleton = geometry_context(axes, mask, size)
+                local_context.pop("local_aperture_candidates", None)
+                local_context["local_geometry"] = skeleton
+                alignment["local_geometry"] = {"status": "guided", **skeleton}
+                await store.update(state["job_id"], message=f"已提取 {len(axes)} 段本地墙线，结合原图核对房间和门窗")
+            else:
+                reason = "本地户型模型不可用" if mask is None else "本地实墙线索不足"
+                warning = f"{reason}，已使用原有识别流程，建议核对墙体和门窗。"
+                alignment["local_geometry"] = {"status": "fallback", "reason": reason}
+                alignment["warnings"].append(warning)
+                await store.update(state["job_id"], message=warning)
         images, views = await asyncio.to_thread(
             detail_views, source, workspace, primary_evidence, contrast_regions=contrast_regions
         )
@@ -293,6 +316,23 @@ def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_eviden
                 )
                 layout = meters(PixelLayoutExtraction.model_validate(pixels)).model_dump()
                 checkpoint = None
+        if axes and not checkpoint:
+            original = PixelLayoutExtraction.model_validate(pixels)
+            if sparse_evidence(original, axes):
+                warning = "本地墙线覆盖不足，已跳过自动校准，请对照原图检查墙体和门窗。"
+                alignment["local_geometry"]["status"] = "sparse"
+                alignment["warnings"].append(warning)
+                await store.update(state["job_id"], message=warning)
+            else:
+                calibrated, moves = await asyncio.to_thread(
+                    align_pixels, original, axes,
+                    alignment["meters_per_pixel"], meters, skeleton["openings_px"],
+                )
+                if moves:
+                    pixels = calibrated.model_dump()
+                    layout = meters(calibrated).model_dump()
+                    alignment["local_geometry"].update(status="aligned", moves=moves)
+                    await store.update(state["job_id"], message=f"已根据原图校准 {len(moves)} 处墙线或门窗")
         if not checkpoint and not evidence.dimensions and not (prepared_audit or {}).get("data", {}).get("dimensions"):
             detailed = PixelLayoutExtraction.model_validate(pixels)
             refined = refine_estimated_scale(detailed, alignment)
