@@ -4,12 +4,36 @@ import numpy as np
 from PIL import Image
 
 from .ai_contracts import apply_review_patch
-from .consistency import structure_hash
+from .consistency import source_hash, structure_hash
 from .floorplan_evidence import MASK_FILE, compare_floorplan_mask
 from .local_structure_repair import same_place, validate_access, validate_repair_extent
 from .outline_recesses import layout_recess_findings
 from .source_evidence import SourceEvidence, compare_source, image_wall_findings
 from .wall_evidence import combine_wall_observations
+
+
+def combined_review_context(alignment, workspace, candidate):
+    """Attach deferred local crops only to a review of the same input and layout."""
+    repair = (alignment or {}).get("local_repair") or {}
+    if (
+        repair.get("status") != "combined"
+        or repair.get("revision") != structure_hash(candidate)
+        or alignment.get("source_sha256") != source_hash(workspace / "source.png")
+    ):
+        return [], {}
+    views = repair["views"]
+    paths = [workspace / f"structure-detail-{i + 1}.png" for i in range(len(views))]
+    if not all(path.is_file() for path in paths):
+        return [], {}
+    return paths, {
+        "image_views": views,
+        "detail_targets": repair["targets"],
+        "detail_rule": (
+            "第一张为整图，后续裁图按 image_views 对应。结合整图一次核对墙线、房间和局部疑点。"
+            "疑点框只标出分歧，可能仅覆盖推拉门的一扇。沿轨道复核完整门洞和独立窗框，"
+            "不要按中间扇框拆门。无门扇或轨道依据时保留开放通道。证据不足时保留原结构。"
+        ),
+    }
 
 
 def covered_by_local_review(state):

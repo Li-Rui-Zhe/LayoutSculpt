@@ -10,10 +10,13 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image, ImageDraw
 
-from backend.app.automatic_review import covered_by_local_review
+from backend.app.automatic_review import (
+    combined_review_context,
+    covered_by_local_review,
+)
 from backend.app.codex import CodexClient, CodexError
 from backend.app.config import Settings
-from backend.app.consistency import structure_hash
+from backend.app.consistency import source_hash, structure_hash
 from backend.app.local_structure_repair import needs_fresh_read
 from backend.app.main import create_app
 from backend.app.source_evidence import (
@@ -401,6 +404,50 @@ def test_precise_local_repair_applies_audited_window_and_preserves_other_geometr
         assert findings["local_repair"]["status"] == ("needs_review" if unrelated else "applied")
         layout = client.get(job["result"]["layout_url"]).json()
         assert [opening["kind"] for opening in layout["openings"]] == (["door"] if unrelated else ["door", "window"])
+
+
+def test_combined_review_drops_stale_or_incomplete_crops(tmp_path):
+    layout = layout_data()
+    source = tmp_path / "source.png"
+    source.write_bytes(b"original")
+    repair = {"status": "combined", "revision": structure_hash(layout), "targets": [], "views": [{}, {}]}
+    alignment = {"source_sha256": source_hash(source), "local_repair": repair}
+    (tmp_path / "structure-detail-1.png").touch()
+    assert combined_review_context(alignment, tmp_path, layout) == ([], {})
+    (tmp_path / "structure-detail-2.png").touch()
+    assert combined_review_context(alignment, tmp_path, {**layout, "openings": []}) == ([], {})
+    source.write_bytes(b"new image")
+    assert combined_review_context(alignment, tmp_path, layout) == ([], {})
+
+
+def test_room_and_window_conflicts_share_one_review_with_original_crop(tmp_path):
+    class CombinedReader(PreciseReader):
+        async def generate(self, **kwargs):
+            data = json.loads(await super().generate(**kwargs))
+            title = kwargs["schema"]["title"]
+            if title == "SourceEvidence" and "不参考之前的识别结果" in kwargs["prompt"]:
+                data["labels"][0].update(name="厨房", kind="kitchen")
+                data["openings_px"].append({"kind": "window", "a": [66, 9], "b": [78, 9], "certainty": "clear"})
+            if title == "LayoutReviewPatch":
+                assert "room_position" in kwargs["prompt"] and "opening_mismatch" in kwargs["prompt"]
+                assert "image_views" in kwargs["prompt"]
+                assert [p.name for p in kwargs["reference_images"]] == ["structure-detail-1.png"]
+                window = {"wall_id": "w0", "kind": "window", "offset": 4.5, "width": 1, "height": 1.4, "bottom": .9}
+                data["openings"] = [{"wall_id": "w0", "values": [*layout_data()["openings"], window], "evidence": "裁图有连续窗线"}]
+            return json.dumps(data)
+
+    ai = CombinedReader()
+    with TestClient(app_for(tmp_path, ai)) as client:
+        job_id = upload(client, recognition_mode="precise", review_mode="manual")
+        job = wait_for(client, job_id, lambda item: item["status"] in {"awaiting_review", "failed"})
+        assert job["status"] == "awaiting_review", job
+        assert sum(c["schema"]["title"] == "LayoutReviewPatch" for c in ai.calls) == 1
+        alignment = client.get(job["result"]["source_alignment_url"]).json()
+        assert alignment["local_repair"]["status"] == "combined"
+        assert [f["code"] for f in alignment["findings"] if f["blocking"]] == ["room_position"]
+        assert job["result"]["ai_review"]["status"] == "estimated"
+        layout = client.get(job["result"]["layout_url"]).json()
+        assert [o["kind"] for o in layout["openings"]] == ["door", "window"]
 
 
 @pytest.mark.parametrize("repairs_door", [True, False])

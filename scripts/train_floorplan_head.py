@@ -23,6 +23,7 @@ from backend.app.floorplan_inference import (
     cpu_session,
     image_tensor,
     opening_components,
+    read_image,
     refined_mask,
     segmentation_mask,
 )
@@ -47,12 +48,7 @@ def unique_pairs(folder, split):
 
 def read_pair(pair, size):
     image_path, label_path = pair
-    with Image.open(image_path) as source:
-        rgba = source.convert("RGBA")
-        canvas = Image.new("RGBA", rgba.size, "white")
-        canvas.alpha_composite(rgba)
-        image = canvas.convert("RGB")
-    image.thumbnail((4096, 4096))
+    image = read_image(image_path)
     mask = Image.new("L", image.size)
     draw = ImageDraw.Draw(mask)
     openings = {"door": [], "window": []}
@@ -300,6 +296,7 @@ def validate(model, validation, fitted):
                     forward[0] * 1.5 + bias[:, None, None],
                     flipped[0, :, :, ::-1] * 1.5 + bias[:, None, None],
                     reference,
+                    tensor=tensor,
                 )
             )
         baseline = metrics(confusion(truth, reference))["mean_iou"]
