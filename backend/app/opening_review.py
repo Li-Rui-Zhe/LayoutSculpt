@@ -84,6 +84,41 @@ def _supported_span(observed, mask, image_size):
     }
 
 
+def _mixed_opening(segment, blobs, mask, image_size):
+    """Look for adjacent door and window runs inside one uncertain opening."""
+    min_length = 0.25 * segment.length
+    parts = []
+    for _, kind, bounds in blobs:
+        portion = segment.intersection(bounds)
+        if portion.length < min_length:
+            continue
+        if classify_span(mask, *portion.coords, image_size) != kind:
+            continue
+        parts.append((kind, bounds))
+    if len(parts) != 2 or parts[0][0] == parts[1][0]:
+        return []
+    first, second = (bounds for _, bounds in parts)
+    if segment.difference(first.union(second)).length > 0.1 * segment.length:
+        return []
+    return [
+        {"kind": kind, "box": [round(x, 1) for x in bounds.bounds]}
+        for kind, bounds in parts
+    ]
+
+
+def opening_review_bounds(target, alignment):
+    """Keep both frames visible when the disputed span covers only one leaf."""
+    if target["code"] != "opening_mismatch" or target.get("expected_kind") not in {"door", "window"}:
+        return target["box"]
+    bounds = box(*target["box"])
+    local = alignment.get("local_segmentation") or {}
+    for pair in local.get("opening_review", {}).get("mixed_openings", []):
+        first, second = (box(*part["box"]) for part in pair)
+        if bounds.covers(first.centroid) or bounds.covers(second.centroid):
+            return bounds.union(first).union(second).bounds
+    return target["box"]
+
+
 def plan_opening_review(evidence, mask, image_size):
     """Keep the primary read. Crops are only for type conflicts; missing openings stay hints."""
     matches = 0
@@ -92,12 +127,18 @@ def plan_opening_review(evidence, mask, image_size):
     supported_spans = []
     cloud_spans = []
     disputed_types = set()
+    blobs = opening_blobs(mask, image_size)
+    mixed = []
     for index, observed in enumerate(evidence.openings_px):
         segment = LineString([observed.a, observed.b])
         cloud_spans.append(segment)
         signal = classify_span(mask, observed.a, observed.b, image_size)
         if signal is None:
             uncertain += 1
+            if observed.certainty == "uncertain" and observed.kind != "passage":
+                parts = _mixed_opening(segment, blobs, mask, image_size)
+                if parts and parts not in mixed:
+                    mixed.append(parts)
         elif signal == observed.kind:
             matches += 1
             span = _supported_span(observed, mask, image_size)
@@ -120,7 +161,7 @@ def plan_opening_review(evidence, mask, image_size):
     outline = Polygon(evidence.outline_px).buffer(6)
     walls = [LineString([wall.a, wall.b]) for wall in evidence.walls_px]
     if walls:
-        for _, kind, bounds in opening_blobs(mask, image_size):
+        for _, kind, bounds in blobs:
             a, b, c, d = bounds.bounds
             gap = max(6, min(18, min(c - a, d - b) * 0.6))
             center = bounds.centroid
@@ -196,6 +237,7 @@ def plan_opening_review(evidence, mask, image_size):
         "selected_count": len(hinted),
         "new_crop_count": new_crops,
         "candidates": hinted,
+        "mixed_openings": mixed[:3],
     }
     return regions, summaries, disputed_types
 

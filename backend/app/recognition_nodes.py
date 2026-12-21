@@ -15,6 +15,7 @@ from .ai_requests import layout_input
 from .architecture import structure_issues, validate_generated_structure
 from .automatic_review import (
     apply_evidence_patch,
+    combined_review_context,
     covered_by_local_review,
     merged_findings,
 )
@@ -43,6 +44,7 @@ from .opening_review import (
     cloud_opening_context,
     mask_aperture_context,
     needs_manual_structure_review,
+    opening_review_bounds,
     plan_opening_review,
 )
 from .outline_recesses import (
@@ -162,6 +164,7 @@ def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_eviden
         structural_prior = evidence_data
         retry_evidence = evidence
         local_context = {}
+        provider = model_provider(state["options"].get("model"))
         recesses = []
         contrast_regions = []
         if isinstance(local, BaseException):
@@ -231,8 +234,15 @@ def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_eviden
                     "local_opening_hints": cloud_opening_context(decision),
                     "local_opening_rule": "局部候选只用于定位复核。分割可能混淆墙、窗和门。以局部原图中的洞口端点、双线、门扇和墙端为准；外轮廓和其他房间照常读取。",
                 })
+            if provider == "codex" and decision["mixed_openings"] and len(outline_context) != 2:
+                local_context["mixed_openings"] = decision["mixed_openings"]
+                local_context["mixed_opening_rule"] = (
+                    "初读的一个不确定洞口跨越了两类像素。每组框是整图像素 [左,上,右,下]。"
+                    "沿原图核对推拉轨道的完整跨度、重叠扇和相邻独立窗框，"
+                    "不要把推拉门的固定扇拆成窗。分割框仅供定位，以原图为准。"
+                )
         axes = []
-        if model_provider(state["options"].get("model")) == "deepseek":
+        if provider == "deepseek":
             if mask is not None:
                 axes = await asyncio.to_thread(extract_axes, source, mask)
             if axes:
@@ -447,9 +457,22 @@ def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_eviden
     async def repair_structure_regions(
         state, candidate, targets, before_checks, evidence, audit, alignment, source, mask
     ):
+        # A local patch cannot settle a separate room or wall alignment issue.
+        # Give GPT the same crops during final review instead of asking twice.
+        combine = (
+            model_provider(state["options"].get("model")) == "codex"
+            and all(t["code"] in {"opening_mismatch", "weak_image_wall"} for t in targets)
+            and any(
+                f["blocking"] and f["code"] in {"room_position", "wall_position"}
+                for checks in before_checks[:2]
+                for f in checks
+            )
+        )
         pad = max(18, 0.6 / alignment["meters_per_pixel"])
-        regions = [
-            DetailRegion(
+        regions = []
+        for finding in targets:
+            x0, y0, x1, y1 = opening_review_bounds(finding, alignment) if combine else finding["box"]
+            regions.append(DetailRegion(
                 box=[
                     max(0, x0 - pad),
                     max(0, y0 - pad),
@@ -457,10 +480,7 @@ def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_eviden
                     min(alignment["image_height"], y1 + pad),
                 ],
                 reason=finding["message"],
-            )
-            for finding in targets
-            for x0, y0, x1, y1 in [finding["box"]]
-        ]
+            ))
         workspace = settings.workspace(state["job_id"])
         images, views = await asyncio.to_thread(
             detail_views,
@@ -470,6 +490,12 @@ def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_eviden
             prefix="structure-detail",
         )
         if not images:
+            return None
+        if combine:
+            alignment["local_repair"] = {
+                "status": "combined", "revision": structure_hash(candidate),
+                "targets": targets, "views": views,
+            }
             return None
         await store.update(
             state["job_id"],
@@ -758,6 +784,7 @@ def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_eviden
         agents = []
         status = previous.get("status")
         selected, selected_alignment = candidate, alignment
+        images, detail_context = combined_review_context(alignment, workspace, candidate)
 
         def validate_decision(patch):
             nonlocal selected, selected_alignment
@@ -771,8 +798,9 @@ def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_eviden
                      "layout": layout_input(candidate), "base_revision": structure_hash(candidate),
                      "local_findings": findings, "geometry_checks": structure_issues(candidate),
                      "prior_attempts": checkpoint.get("attempts", []), "adjustments": checkpoint.get("adjustments", []),
-                     "origin_px": (alignment or {}).get("origin_px"), "meters_per_pixel": (alignment or {}).get("meters_per_pixel")},
-                    validate_decision,
+                     "origin_px": (alignment or {}).get("origin_px"), "meters_per_pixel": (alignment or {}).get("meters_per_pixel"),
+                     **detail_context},
+                    validate_decision, reference_images=images,
                 )
             candidate, alignment = selected, selected_alignment
             agents.append(trace)

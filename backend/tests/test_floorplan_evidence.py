@@ -16,8 +16,10 @@ from backend.app.floorplan_evidence import (
 )
 from backend.app.floorplan_inference import (
     REFERENCE_OUTPUT,
+    image_tensor,
     opening_components,
     predict,
+    recover_windows,
     refined_mask,
     supported_fragment,
 )
@@ -198,6 +200,96 @@ def test_refinement_keeps_door_position_when_one_jamb_moves_a_pixel(vertical):
     assert np.array_equal(refined_mask(logits, logits, reference), reference)
 
 
+@pytest.fixture
+def window_plan():
+    pixels = np.full((128, 128), 255, dtype=np.uint8)
+    mask = np.zeros_like(pixels)
+    for top in (10, 50, 90):
+        pixels[top : top + 8, 8:19] = 0
+        pixels[top : top + 8, 53:63] = 0
+        pixels[top : top + 2, 22:50] = 0
+        pixels[top + 6 : top + 8, 22:50] = 0
+        if top != 90:
+            mask[top : top + 8, 22:50] = 2
+    return pixels, mask
+
+
+@pytest.mark.parametrize("vertical", [False, True])
+def test_only_dual_output_recovers_matching_window(window_plan, vertical):
+    pixels, mask = window_plan
+    expected = mask.copy()
+    expected[90:98, 22:50] = 2
+    if vertical:
+        pixels, mask, expected = pixels.T, mask.T, expected.T
+    image = Image.fromarray(pixels).convert("RGB")
+    runtime = Mock()
+    session = runtime.InferenceSession.return_value
+    session.get_providers.return_value = ["CPUExecutionProvider"]
+    session.get_inputs.return_value = [
+        SimpleNamespace(type="tensor(float)", shape=[1, 3, 128, 128], name="image")
+    ]
+    session.get_outputs.return_value = [
+        SimpleNamespace(name="logits"),
+        SimpleNamespace(name=REFERENCE_OUTPUT),
+    ]
+    logits = np.zeros((1, 4, 128, 128), dtype=np.float32)
+    logits[0, 2, mask == 2] = 10
+    session.run.side_effect = [[logits], [logits, logits], [logits[:, :, :, ::-1]]]
+    assert np.array_equal(predict(runtime, "structure.onnx", image), mask)
+    assert np.array_equal(predict(runtime, "LayoutLens.onnx", image), expected)
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "no_anchor",
+        "one_wall",
+        "single_line",
+        "window",
+        "crossing",
+        "two_doors",
+        "small",
+    ],
+)
+def test_window_recovery_skips_ambiguous_symbols(window_plan, case):
+    pixels, mask = window_plan
+    if case == "no_anchor":
+        mask.fill(0)
+    elif case == "one_wall":
+        pixels[90:98, 53:63] = 255
+    elif case == "single_line":
+        pixels[90:92, 22:50] = 255
+    elif case == "window":
+        mask[90:98, 50:62] = 2
+    elif case == "crossing":
+        mask[90:98, 22:60] = 3
+    elif case == "two_doors":
+        mask[90:98, 22:34] = 3
+        mask[90:98, 36:50] = 3
+    elif case == "small":
+        mask[90:98, 22:30] = 3
+    mask.flags.writeable = False
+    tensor = image_tensor(Image.fromarray(pixels).convert("RGB"), 128, 128)
+    assert np.array_equal(recover_windows(mask, tensor), mask)
+
+
+@pytest.mark.parametrize("second_anchor", [False, True])
+def test_recovered_window_cannot_itself_justify_replacing_door(
+    window_plan, second_anchor
+):
+    pixels, mask = window_plan
+    if not second_anchor:
+        mask[50:58] = 0
+    mask[90:98, 23:49] = 3
+    mask.flags.writeable = False
+    tensor = image_tensor(Image.fromarray(pixels).convert("RGB"), 128, 128)
+    expected = mask.copy()
+    expected[50:58, 22:50] = 2
+    if second_anchor:
+        expected[90:98, 22:50] = 2
+    assert np.array_equal(recover_windows(mask, tensor), expected)
+
+
 def test_refined_worker_reverses_the_mirror_before_combining_views():
     runtime = Mock()
     session = runtime.InferenceSession.return_value
@@ -233,7 +325,7 @@ def test_worker_only_uses_cpu_with_legacy_options(
     device_args, tmp_path, monkeypatch, capsys
 ):
     source, output = tmp_path / "source.png", tmp_path / "mask.png"
-    Image.new("RGB", (128, 128), "white").save(source)
+    Image.new("RGBA", (128, 128), (0, 0, 0, 0)).save(source)
     runtime = Mock()
     session = runtime.InferenceSession.return_value
     session.get_providers.return_value = ["CPUExecutionProvider"]
@@ -251,6 +343,7 @@ def test_worker_only_uses_cpu_with_legacy_options(
 
     run_worker()
 
+    assert np.all(session.run.call_args.args[1]["image"] > 0)
     runtime.InferenceSession.assert_called_once_with(
         "model.onnx",
         sess_options=runtime.SessionOptions.return_value,
@@ -417,6 +510,49 @@ def test_crop_budget_keeps_cloud_context_and_flags_strong_disagreements():
         "门",
         "此处未定位洞口",
     ]
+
+
+@pytest.mark.parametrize("vertical", [False, True])
+def test_uncertain_span_keeps_door_window_boundary_as_hint_only(vertical):
+    from backend.app.opening_review import opening_review_bounds, plan_opening_review
+    from backend.app.source_evidence import ImageOpening
+    from backend.tests.test_source_evidence import evidence
+
+    original = evidence()
+    mask = np.zeros((100, 100), dtype=np.uint8)
+    mask[18:23, 10:55] = 3
+    mask[18:23, 56:81] = 2
+    start, end = [60, 40], [160, 40]
+    if vertical:
+        mask = mask.T
+        start, end = end[::-1], start[::-1]
+    opening = ImageOpening(kind="window", a=start, b=end, certainty="uncertain")
+    original.openings_px = [opening]
+    regions, report, deferred = plan_opening_review(original, mask, (200, 200))
+    assert regions == original.regions
+    assert not deferred
+    door, window = report["mixed_openings"][0]
+    assert door["kind"] == "door" and window["kind"] == "window"
+    assert door["box"] == ([36, 20, 46, 110] if vertical else [20, 36, 110, 46])
+    assert window["box"] == ([36, 112, 46, 162] if vertical else [112, 36, 162, 46])
+    alignment = {"local_segmentation": {"opening_review": report}}
+    target = {"code": "opening_mismatch", "expected_kind": "door", "box": door["box"]}
+    assert opening_review_bounds(target, alignment) == (
+        (36, 20, 46, 162) if vertical else (20, 36, 162, 46)
+    )
+    target["expected_kind"] = "passage"
+    assert opening_review_bounds(target, alignment) == door["box"]
+
+    for kind, certainty in [("passage", "uncertain"), ("window", "clear")]:
+        original.openings_px = [opening.model_copy(update={"kind": kind, "certainty": certainty})]
+        assert not plan_opening_review(original, mask, (200, 200))[1]["mixed_openings"]
+
+    original.openings_px = [opening]
+    if vertical:
+        mask[50:61] = 1
+    else:
+        mask[:, 50:61] = 1
+    assert not plan_opening_review(original, mask, (200, 200))[1]["mixed_openings"]
 
 
 def test_outer_edge_hints_are_independent_in_each_axis():
