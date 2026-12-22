@@ -98,7 +98,7 @@ flowchart LR
 | 并行生成初稿、建模和最终交付检查 | [delivery.py](../backend/app/workflows/delivery.py) |
 | 模型接入与结构化响应校验 | [ai_providers.py](../backend/app/ai_providers.py) 和 [structured_ai.py](../backend/app/structured_ai.py) |
 | 户型阶段的缓存、修正与重试 | [agent_runner.py](../backend/app/workflows/agent_runner.py) |
-| 本地 CPU 分割与模型回退 | [floorplan_evidence.py](../backend/app/floorplan_evidence.py) 和 [LayoutLens 固定版本](../backend/vendor/layoutlens/README.md) |
+| LayoutLens 本地分割与设备选择 | [floorplan_evidence.py](../backend/app/floorplan_evidence.py) 和 [LayoutLens 固定版本](../backend/vendor/layoutlens/README.md) |
 | 共享家具约束与材质定义 | [spatial/constraints.py](../backend/app/spatial/constraints.py) 和 [spatial/surface_catalog.py](../backend/app/spatial/surface_catalog.py) |
 | 快速与精细识别、原图证据 | [recognition_nodes.py](../backend/app/workflows/recognition_nodes.py) |
 | 局部结构修复、墙段校验、独立复核与自动定稿 | [structure_repair.py](../backend/app/workflows/structure_repair.py) 和 [structure_review.py](../backend/app/workflows/structure_review.py) |
