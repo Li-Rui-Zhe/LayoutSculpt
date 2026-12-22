@@ -1,9 +1,12 @@
 # Adapted from LayoutSculpt for standalone use in LayoutLens.
-"""Segment a floor plan into walls, windows and doors on CPU."""
+"""Segment a floor plan into walls, windows and doors with ONNX Runtime."""
 
 import argparse
 import json
+import sys
+import warnings
 from collections import deque
+from contextlib import contextmanager, redirect_stdout
 from itertools import pairwise
 from pathlib import Path
 
@@ -13,7 +16,9 @@ from PIL import Image
 CLASSES = ("background", "wall", "window", "door")
 PALETTE = [(0, 0, 0), (21, 144, 104), (27, 118, 209), (177, 62, 182)]
 CPU = "CPUExecutionProvider"
-REFERENCE_OUTPUT = "layoutsculpt_reference_logits"
+CUDA = "CUDAExecutionProvider"
+COREML = "CoreMLExecutionProvider"
+GPU_PROVIDERS = {"cuda": CUDA, "coreml": COREML}
 
 
 def classify_span(mask, a, b, image_size):
@@ -44,15 +49,83 @@ def classify_points(mask, centers, image_size):
     return kind if coverage >= 0.8 and second <= 0.2 else None
 
 
-def cpu_session(ort, model):
+class DeviceError(RuntimeError):
+    """The requested execution provider could not load or run the model."""
+
+
+def add_device_argument(parser, default="auto"):
+    parser.add_argument(
+        "--device",
+        choices=["auto", *GPU_PROVIDERS, "cpu"],
+        default=default,
+        help="Auto tries CUDA, Core ML, then CPU (default: %(default)s).",
+    )
+
+
+@contextmanager
+def device_diagnostics(parser):
+    # Keep ONNX Runtime's driver messages out of the CLI's JSON output.
+    with redirect_stdout(sys.stderr):
+        try:
+            yield
+        except DeviceError as exc:
+            parser.error(str(exc))
+
+
+def _open_session(ort, model, provider):
     options = ort.SessionOptions()
     options.intra_op_num_threads = 2
-    session = ort.InferenceSession(model, sess_options=options, providers=[CPU])
+    providers = [CPU]
+    if provider == CUDA:
+        ort.preload_dlls()
+        providers.insert(0, CUDA)
+    elif provider == COREML:
+        settings = {"ModelFormat": "MLProgram", "MLComputeUnits": "CPUAndGPU"}
+        providers.insert(0, (COREML, settings))
+
+    session = ort.InferenceSession(
+        model, sess_options=options, providers=providers, enable_fallback=False
+    )
     session.disable_fallback()
-    if session.get_providers() != [CPU]:
-        raise RuntimeError(
-            "LayoutLens requires the ONNX Runtime CPU execution provider"
-        )
+    # A runtime can advertise CUDA but register only CPU if driver loading fails.
+    active = session.get_providers()
+    expected = [CPU] if provider == CPU else [provider, CPU]
+    if active != expected:
+        raise DeviceError(f"Failed to activate {provider}. Got {active}")
+    return session
+
+
+def _select_session(ort, model, device):
+    if device == "cpu":
+        return _open_session(ort, model, CPU)
+    if device != "auto" and device not in GPU_PROVIDERS:
+        raise ValueError(f"Unknown inference device: {device}")
+    available = ort.get_available_providers()
+    if device != "auto":
+        provider = GPU_PROVIDERS[device]
+        if provider not in available:
+            hint = (
+                "Install onnxruntime-gpu with compatible NVIDIA drivers."
+                if provider == CUDA
+                else "Use a Core ML build of onnxruntime on macOS."
+            )
+            raise DeviceError(f"{provider} is unavailable. {hint}")
+        try:
+            return _open_session(ort, model, provider)
+        except Exception as exc:
+            raise DeviceError(f"Could not start {provider}: {exc}") from exc
+
+    for provider in GPU_PROVIDERS.values():
+        if provider not in available:
+            continue
+        try:
+            return _open_session(ort, model, provider)
+        except Exception as exc:  # noqa: BLE001 - provider-specific driver errors
+            warnings.warn(f"Skipping {provider}: {exc}", RuntimeWarning)
+    return _open_session(ort, model, CPU)
+
+
+def _input_size(session):
     inputs = session.get_inputs()
     if len(inputs) != 1 or inputs[0].type != "tensor(float)":
         raise ValueError("The model must accept one float32 RGB input")
@@ -64,6 +137,12 @@ def cpu_session(ort, model):
         raise ValueError(
             "Input height and width must be fixed at 128 to 1024 pixels each"
         )
+    return width, height
+
+
+def cpu_session(ort, model):
+    session = _open_session(ort, model, CPU)
+    _input_size(session)
     return session
 
 
@@ -131,164 +210,6 @@ def opening_components(mask):
         bounds = (left - 1, top - 1, right, bottom)
         blobs.append((area, CLASSES[kind], bounds))
     return sorted(blobs, key=lambda item: -item[0])
-
-
-def opening_key(kind, box):
-    # Store twice the centre to preserve half-pixel shifts without rounding.
-    left, top, right, bottom = box
-    return kind, left + right, top + bottom
-
-
-def unmatched_openings(previous, current):
-    """Match openings once by class and exact centre, regardless of area order."""
-    by_center = {}
-    for index, (_, kind, box) in enumerate(current):
-        by_center.setdefault(opening_key(kind, box), []).append(index)
-    matched = set()
-    lost = []
-    for _, kind, box in previous:
-        matches = by_center.get(opening_key(kind, box), ())
-        if len(matches) == 1 and matches[0] not in matched:
-            matched.add(matches[0])
-        else:
-            lost.append(box)
-    remaining = [
-        (kind, box)
-        for index, (_, kind, box) in enumerate(current)
-        if index not in matched
-    ]
-    return lost, remaining
-
-
-def supported_fragment(box, baseline, reference, refined):
-    """Recover a faint door only where the original mask also saw part of it."""
-    left, top, right, bottom = box
-    width, height = right - left, bottom - top
-    # Compact blobs near a wall junction can be the end of a window.
-    # Require a clear span only when proposing a new door.
-    if max(width, height) < 2 * min(width, height):
-        return False
-    # A broken line can resemble a miniature door. Compare both dimensions
-    # to avoid rejecting a narrow door or a normal door in a thin wall.
-    sizes = [
-        sorted((x2 - x1, y2 - y1))
-        for _, kind, (x1, y1, x2, y2) in baseline
-        if kind == "door"
-    ]
-    if len(sizes) >= 3:
-        typical = np.median(sizes, axis=0)
-        if np.all(np.array(sorted((width, height))) * 2 < typical):
-            return False
-        # A fragment against a single wall can be a symbol in open space.
-        # Look for wall pixels beyond both ends within one door span.
-        reach = max(width, height, int(typical[1]))
-        if width >= height:
-            before = refined[top:bottom, max(0, left - reach) : left]
-            after = refined[top:bottom, right : right + reach]
-        else:
-            before = refined[max(0, top - reach) : top, left:right]
-            after = refined[bottom : bottom + reach, left:right]
-        if not (np.any(before == 1) and np.any(after == 1)):
-            return False
-    if any(
-        left < x2 and right > x1 and top < y2 and bottom > y1
-        for _, _, (x1, y1, x2, y2) in baseline
-    ):
-        return False
-    region = np.s_[top:bottom, left:right]
-    detected = refined[region] == 3
-    shared = detected & (reference[region] == 3)
-    return np.count_nonzero(shared) >= 0.2 * np.count_nonzero(detected)
-
-
-def confirmed_doors(additions, views):
-    """Each view must support the same door with at most two pixels of edge drift."""
-    supported = set(additions)
-    for view in views:
-        doors = [
-            box
-            for _, kind, box in opening_components(segmentation_mask(view))
-            if kind == "door"
-        ]
-        for box in additions:
-            matches = [
-                other
-                for other in doors
-                if all(abs(a - b) <= 2 for a, b in zip(box, other, strict=True))
-            ]
-            if len(matches) == 1:
-                doors.remove(matches[0])
-            else:
-                supported.discard(box)
-    return supported
-
-
-def refine_opening_interiors(reference, merged, repaired, baseline):
-    """Use the new contour inside an existing frame without moving the jambs."""
-    for _, kind, (left, top, right, bottom) in baseline:
-        region = np.s_[top:bottom, left:right]
-        label = CLASSES.index(kind)
-        old = reference[region] == label
-        patch = merged[region] == label
-        if np.count_nonzero(old & patch) < 0.7 * np.count_nonzero(old):
-            continue
-        # Anchor all four bounds, even for a diagonal or one-pixel jamb.
-        for edge in (0, -1):
-            if not patch[edge].any():
-                patch[edge] = old[edge]
-            if not patch[:, edge].any():
-                patch[:, edge] = old[:, edge]
-        target = repaired[region]
-        target[(target == label) & ~patch] = 0
-        target[patch & (target < 2)] = label
-
-
-def _guard_openings(original, mirrored, reference):
-    """Keep each existing opening. New doors require both views at the same place."""
-    merged = segmentation_mask(0.7 * original + 0.3 * mirrored)
-    refined = merged.copy()
-    baseline = opening_components(reference)
-    candidate = opening_components(refined)
-    restore, extra = unmatched_openings(baseline, candidate)
-    # A shift, split or merge is ambiguous. Restore the affected regions
-    # while keeping unrelated improvements, including wall refinements.
-    additions = [
-        box
-        for kind, box in extra
-        if kind == "door" and supported_fragment(box, baseline, reference, refined)
-    ]
-    supported = confirmed_doors(additions, (original, mirrored)) if additions else set()
-    restore.extend(box for kind, box in extra if kind != "door" or box not in supported)
-
-    for left, top, right, bottom in restore:
-        region = np.s_[max(0, top - 1) : bottom + 1, max(0, left - 1) : right + 1]
-        refined[region] = reference[region]
-    # A repair can join neighbouring components. Check all openings again.
-    if restore:
-        adjusted = refined.copy()
-        refine_opening_interiors(reference, merged, adjusted, baseline)
-        if valid_refinement(reference, adjusted, baseline, supported):
-            return adjusted
-    if valid_refinement(reference, refined, baseline, supported):
-        return refined
-    return reference
-
-
-def valid_refinement(reference, refined, baseline, supported):
-    lost, extra = unmatched_openings(baseline, opening_components(refined))
-    if lost or any(kind != "door" or box not in supported for kind, box in extra):
-        return False
-
-    # A large change in even one class can hide a lost entrance in a good
-    # overall mask. Keep the complete reference in that case.
-    for kind in (1, 2, 3):
-        before = reference == kind
-        after = refined == kind
-        if before.any() and np.count_nonzero(before & after) < 0.8 * np.count_nonzero(
-            before | after
-        ):
-            return False
-    return True
 
 
 def _window_spans(ink):
@@ -372,9 +293,9 @@ def recover_windows(mask, tensor):
     return result
 
 
-def refined_mask(original, mirrored, reference, *, tensor=None):
-    guarded = _guard_openings(original, mirrored, reference)
-    return recover_windows(guarded, tensor) if tensor is not None else guarded
+def refined_mask(original, mirrored, *, tensor=None):
+    merged = segmentation_mask(0.7 * original + 0.3 * mirrored)
+    return recover_windows(merged, tensor) if tensor is not None else merged
 
 
 def checked_logits(result, height, width):
@@ -388,32 +309,60 @@ def checked_logits(result, height, width):
     return result[0]
 
 
-def predict(ort, model, image):
-    session = cpu_session(ort, model)
-    height, width = session.get_inputs()[0].shape[2:]
-    return predict_tensor(session, image_tensor(image, width, height))
+class Predictor:
+    """Reuse a model session across floor plans."""
+
+    def __init__(self, ort, model, device="auto"):
+        self._ort = ort
+        self._model = model
+        self._auto = device == "auto"
+        self.session = _select_session(ort, model, device)
+        self.size = _input_size(self.session)
+
+    @property
+    def provider(self):
+        return self.session.get_providers()[0]
+
+    def predict(self, image):
+        return self.predict_tensor(image_tensor(image, *self.size))
+
+    def predict_tensor(self, tensor, *, recover=True):
+        try:
+            return predict_tensor(self.session, tensor, recover=recover)
+        except DeviceError as exc:
+            if not self._auto:
+                raise
+            # Retry both views together so they use the same execution provider.
+            warnings.warn(f"{exc}. Retrying on CPU.", RuntimeWarning)
+            self.session = cpu_session(self._ort, self._model)
+            return predict_tensor(self.session, tensor, recover=recover)
+
+
+def predict(ort, model, image, device="auto"):
+    return Predictor(ort, model, device).predict(image)
+
+
+def _run(session, outputs, feed):
+    try:
+        return session.run(outputs, feed)
+    except Exception as exc:
+        provider = session.get_providers()[0]
+        if provider == CPU:
+            raise
+        raise DeviceError(f"{provider} inference failed: {exc}") from exc
 
 
 def predict_tensor(session, tensor, *, recover=True):
-    """Reuse an existing CPU session when scoring multiple plans."""
+    """Segment a normalized tensor with an existing ONNX Runtime session."""
     input_info = session.get_inputs()[0]
     height, width = input_info.shape[2:]
-    outputs = session.run(None, {input_info.name: tensor})
-    original = checked_logits(outputs[0], height, width)
-    if len(outputs) != 2 or session.get_outputs()[1].name != REFERENCE_OUTPUT:
-        return segmentation_mask(original)
-    reference = checked_logits(outputs[1], height, width)
-
-    flipped = session.run(
-        [session.get_outputs()[0].name], {input_info.name: tensor[:, :, :, ::-1]}
-    )
+    # v0.1.0 also exposes a reference head. Only request the fitted logits.
+    outputs = [session.get_outputs()[0].name]
+    forward = _run(session, outputs, {input_info.name: tensor})
+    original = checked_logits(forward[0], height, width)
+    flipped = _run(session, outputs, {input_info.name: tensor[:, :, :, ::-1]})
     mirrored = checked_logits(flipped[0], height, width)[:, :, ::-1]
-    return refined_mask(
-        original,
-        mirrored,
-        segmentation_mask(reference),
-        tensor=tensor if recover else None,
-    )
+    return refined_mask(original, mirrored, tensor=tensor if recover else None)
 
 
 def main():
@@ -423,28 +372,27 @@ def main():
     parser.add_argument("model", help="Path to structure.onnx or LayoutLens.onnx")
     parser.add_argument("source", help="Floor plan image to segment")
     parser.add_argument("output", help="Destination for the transparent PNG mask")
-    parser.add_argument(
-        "--device",
-        choices=["auto", "cpu"],
-        help="Legacy option. Both choices use the CPU.",
-    )
+    add_device_argument(parser)
     args = parser.parse_args()
     if not Path(args.model).is_file():
         parser.error(
-            f"Model not found: {args.model}. Supply an ONNX file or follow the "
-            "base model export instructions in the README."
+            f"Model not found: {args.model}. Download LayoutLens.onnx using the "
+            "quick start in README.md or export the base model using TRAINING.md."
         )
     if not Path(args.source).is_file():
         parser.error(f"Floor plan image not found: {args.source}")
     output = Path(args.output)
     if output.resolve() in {Path(args.source).resolve(), Path(args.model).resolve()}:
         parser.error("Choose a PNG output path distinct from the model and input image")
-    classes = predict(ort, args.model, read_image(args.source))
+    image = read_image(args.source)
+    with device_diagnostics(parser):
+        predictor = Predictor(ort, args.model, args.device)
+        classes = predictor.predict(image)
     output.parent.mkdir(parents=True, exist_ok=True)
     mask = Image.fromarray(classes).convert("P")
     mask.putpalette([channel for color in PALETTE for channel in color])
     mask.save(output, format="PNG", transparency=0)
-    print(json.dumps({"provider": CPU}))
+    print(json.dumps({"provider": predictor.provider}))
 
 
 if __name__ == "__main__":

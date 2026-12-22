@@ -1,21 +1,46 @@
 # Adapted from LayoutSculpt for standalone use in LayoutLens.
-"""Export an OpenBIM-FloorPlan-AI M2-DA checkpoint to ONNX for CPU inference."""
+"""Export a single-output ONNX model from M2-DA or LayoutLens v0.1.0."""
 
 import argparse
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 
+def convert_legacy(source, output):
+    import onnx
+
+    if source.resolve() == output.resolve():
+        raise ValueError("Choose a separate ONNX output path")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=output.parent) as temporary:
+        exported = Path(temporary) / "LayoutLens.onnx"
+        onnx.utils.extract_model(
+            str(source), str(exported), ["image"], ["logits"], infer_shapes=False
+        )
+        exported.replace(output)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("checkpoint", type=Path, help="Path to M2_DA_FT_v2_best.pt")
+    parser.add_argument(
+        "checkpoint", type=Path, help="M2_DA_FT_v2_best.pt or a v0.1.0 ONNX file"
+    )
     parser.add_argument(
         "output", type=Path, help="Destination for the exported ONNX model"
+    )
+    parser.add_argument(
+        "--single-output",
+        action="store_true",
+        help="Extract fitted logits from v0.1.0 ONNX",
     )
     args = parser.parse_args()
 
     if args.output.resolve() == args.checkpoint.resolve():
         parser.error("Choose a separate ONNX output path")
+
+    if args.single_output:
+        convert_legacy(args.checkpoint, args.output)
+        return
 
     import numpy as np
     import segmentation_models_pytorch as smp
