@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { frameBounds } from "../viewer/viewFraming.js";
-import { whiteFurnitureGeometry } from "../viewer/whiteModelFurniture.js";
+import { whiteFurnitureGeometry } from "../../../shared/white-model/geometry.js";
 
 export default function WhiteFurniturePreview({ item }) {
   const host = useRef(null);

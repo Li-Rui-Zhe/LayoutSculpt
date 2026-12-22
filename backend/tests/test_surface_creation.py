@@ -124,6 +124,9 @@ def test_ai_success_history_and_save(tmp_path, monkeypatch):
         task = wait_surface(client, result.json()["id"])
         assert task["status"] == "succeeded"
         assert task["result"]["origin"] == "ai"
+        stopped = client.post(f"/api/materials/generations/{task['id']}/cancel")
+        assert stopped.json()["status"] == "succeeded"
+        assert stopped.json()["result"] == task["result"]
         assert client.get(task["result"]["url"]).status_code == 200
         saved = client.post(
             "/api/materials/design",
@@ -159,6 +162,10 @@ def test_ai_cancel_conflict_failure_and_shutdown(tmp_path, monkeypatch):
         )
         cancelled = client.post(f"/api/materials/generations/{first['id']}/cancel")
         assert cancelled.json()["status"] == "cancelled"
+        assert not client.portal.call(
+            app.state.surface_generations.update, first["id"], "succeeded", {"late": True}
+        )
+        assert wait_surface(client, first["id"])["status"] == "cancelled"
         assert (
             client.post("/api/materials/generations/missing/cancel").status_code == 404
         )

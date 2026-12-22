@@ -12,16 +12,15 @@ from collections import deque
 from collections.abc import Callable
 from copy import deepcopy
 from pathlib import Path
-from typing import Any
 
-from langchain_core.language_models.chat_models import BaseChatModel
-from langchain_core.messages import AIMessage, BaseMessage
-from langchain_core.outputs import ChatGeneration, ChatResult
-from pydantic import ConfigDict, Field
-
+from .codex_environment import (
+    child_environment,
+    environment_mode,
+    isolated_args,
+    isolated_home,
+)
 from .config import ROOT, Settings
 from .timeouts import timeout_scope
-from .codex_environment import child_environment, environment_mode, isolated_args, isolated_home
 from .toolchain_paths import selected_tool
 
 
@@ -267,7 +266,7 @@ class CodexClient:
             self.process.stdin.close()
             try:
                 await asyncio.wait_for(self.process.wait(), 8)
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 if os.name == "nt":
                     killer = await asyncio.create_subprocess_exec(
                         "taskkill",
@@ -696,44 +695,3 @@ class CodexClient:
         finally:
             self.threads.pop(tid, None)
             self.thread_models.pop(tid, None)
-
-
-class CodexChatModel(BaseChatModel):
-    """把本地 app-server 包装为 LangChain ChatModel，可参与标准 Runnable 管道。"""
-
-    model_config = ConfigDict(arbitrary_types_allowed=True)
-    client: Any = Field(exclude=True)
-    workspace: Path
-    image: Path | None = None
-    reference_images: list[Path] = Field(default_factory=list)
-    instructions: str
-    response_schema: dict
-    model_name: str | None = None
-    reasoning_effort: str | None = None
-    event_callback: Any = Field(default=None, exclude=True)
-
-    @property
-    def _llm_type(self):
-        return "local-codex-app-server"
-
-    def _generate(self, *args, **kwargs):
-        raise NotImplementedError("本地 Codex 使用异步接口，请调用 ainvoke")
-
-    async def _agenerate(
-        self, messages: list[BaseMessage], stop=None, run_manager=None, **kwargs
-    ):
-        prompt = "\n\n".join(str(message.content) for message in messages)
-        result = await self.client.generate(
-            workspace=self.workspace,
-            image=self.image,
-            **({"reference_images": self.reference_images} if self.reference_images else {}),
-            prompt=prompt,
-            instructions=self.instructions,
-            schema=self.response_schema,
-            model=self.model_name,
-            reasoning_effort=self.reasoning_effort,
-            on_event=self.event_callback,
-        )
-        return ChatResult(
-            generations=[ChatGeneration(message=AIMessage(content=result))]
-        )

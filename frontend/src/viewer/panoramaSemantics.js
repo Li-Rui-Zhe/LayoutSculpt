@@ -4,7 +4,7 @@ import {
   isClothesCabinet,
   whiteFurnitureCatalog,
   whiteFurnitureKey,
-} from "../library/furnitureTemplates.js";
+} from "../../../shared/white-model/templates.js";
 
 export function panoramaFurnitureInfo(data, item, roomName = "") {
   const { furniture_name, furniture_kind, room_id, asset_id } = data;

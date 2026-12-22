@@ -1,6 +1,6 @@
 import { Box3, MeshStandardMaterial, Vector3 } from "three";
-import { basin, cooktop, kitchenSink } from "./whiteFurnitureFixtures.js";
-import { furnitureShapes } from "./whiteFurnitureShapes.js";
+import { basin, cooktop, kitchenSink } from "../../../shared/white-model/fixtures.js";
+import { furnitureShapes } from "../../../shared/white-model/shapes.js";
 
 // 使用白模的台面开孔、灶眼和水龙头坐标。柜门按实际宽度分段，五金按米计。
 export function designFixture(item) {

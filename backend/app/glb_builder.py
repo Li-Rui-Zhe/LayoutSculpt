@@ -1,11 +1,9 @@
 """Build validated apartment layouts directly as GLB, without a Blender runtime."""
 
 import argparse
-import base64
 import hashlib
 import json
 import math
-import subprocess
 from functools import lru_cache
 from pathlib import Path
 
@@ -33,6 +31,7 @@ from .diy_schema import DiyDesign
 from .furniture_details import construct, construct_basic, kitchen_details
 from .library_models import snapshot_file
 from .opening_visuals import add_opening_variant
+from .spatial.white_meshes import white_meshes
 from .wall_surfaces import add_wall_surfaces
 from .white_furniture import WHITE_FURNITURE
 
@@ -204,49 +203,6 @@ def _union_wall_mesh(parts):
     mesh.update_faces((a != b) & (b != c) & (c != a))
     mesh.remove_unreferenced_vertices()
     return mesh
-
-
-def white_meshes(items):
-    """同款同尺寸只建一次，与俯视图、全景和家具区域图使用同一份几何。"""
-    requests = {}
-    for index, item in enumerate(items):
-        key = item.get("white_template")
-        if (
-            not key
-            or item.get("asset_id")
-            or item.get("diy")
-            or WHITE_FURNITURE.get(key, {}).get("kind") != item["kind"]
-        ):
-            continue
-        spec = (key, item["width"], item["depth"], item["height"])
-        requests.setdefault(spec, []).append(index)
-    if not requests:
-        return {}
-    try:
-        output = subprocess.run(
-            ["node", str(ROOT / "scripts/white_furniture_meshes.mjs")],
-            input=json.dumps(list(requests)).encode(),
-            stdout=subprocess.PIPE,
-            check=True,
-            timeout=15,
-        )
-    except (OSError, subprocess.SubprocessError) as exc:
-        # 独立 Python 环境仍可交付基础模型，网页按布局中的模板重新取景。
-        print(f"白模网格导出不可用，使用基础几何：{exc}")
-        return {}
-    result = {}
-    for indices, data in zip(requests.values(), json.loads(output.stdout), strict=True):
-        vertices = np.frombuffer(base64.b64decode(data["positions"]), dtype=np.float32)
-        normals = np.frombuffer(base64.b64decode(data["normals"]), dtype=np.float32)
-        mesh = trimesh.Trimesh(
-            vertices=vertices.reshape(-1, 3),
-            faces=np.arange(vertices.size // 3).reshape(-1, 3),
-            vertex_normals=normals.reshape(-1, 3),
-            process=False,
-        )
-        for index in indices:
-            result[index] = (f"white_{indices[0]}", mesh)
-    return result
 
 
 class Builder:

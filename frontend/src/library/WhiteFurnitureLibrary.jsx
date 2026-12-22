@@ -3,7 +3,7 @@ import { Search } from "lucide-react";
 import {
   furnitureUseLabels,
   whiteFurnitureCatalog as catalog,
-} from "./furnitureTemplates.js";
+} from "../../../shared/white-model/templates.js";
 import Modal from "../components/Modal.jsx";
 import { dimensionLabel } from "./catalogFilters.js";
 import WhiteFurniturePreview from "./WhiteFurniturePreview.jsx";

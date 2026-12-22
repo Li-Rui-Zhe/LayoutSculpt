@@ -5,7 +5,7 @@ import { editAncestors, matchesSavedView } from "./panoramaReuse.js";
 export function useRoamInheritance(
   parent,
   model,
-  rooms,
+  findRoom,
   records,
   historyLoaded,
 ) {
@@ -51,11 +51,7 @@ export function useRoamInheritance(
       const groups = new Map();
       for (const record of candidates) {
         if (results.has(record.id)) continue;
-        const room = rooms.find((r) =>
-          record.context.roomId
-            ? r.id === record.context.roomId
-            : r.name === record.context.roomName,
-        );
+        const room = findRoom(record);
         if (!room) continue;
         const key = JSON.stringify([room.id, record.context.rotation]);
         if (!groups.has(key)) groups.set(key, { room, versions: [] });
@@ -86,12 +82,17 @@ export function useRoamInheritance(
     }
     compare().catch(() => {});
     return () => controller.abort();
-  }, [model, rooms, key]);
+  }, [model, findRoom, key]);
   const done = checked?.model === model && checked?.key === key;
+  const inherited = useMemo(
+    () =>
+      done ? candidates.filter((record) => checked.results.get(record.id)) : [],
+    [done, candidates, checked],
+  );
   return {
     pending:
       !!parent && (!historyLoaded || !ids || (!!candidates.length && !done)),
     candidates,
-    inherited: done ? candidates.filter((r) => checked.results.get(r.id)) : [],
+    inherited,
   };
 }

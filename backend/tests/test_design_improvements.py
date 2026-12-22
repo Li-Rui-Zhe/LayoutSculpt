@@ -20,7 +20,7 @@ from backend.app.schemas import ManualEditRequest
 from backend.app.skills import SkillRegistry
 from backend.app.store import Store
 from backend.app.workspace import initialize_workspace
-from backend.tests.test_workflow import layout_data, furniture_data
+from backend.tests.test_workflow import furniture_data, layout_data
 
 
 def document():
@@ -183,7 +183,7 @@ def test_personal_furniture_limit_is_transactional(tmp_path):
         assert len(client.get("/api/furniture-presets").json()["items"]) == 200
 
 
-def test_langgraph_proposal_endpoint_checks_catalog_and_never_writes_job(tmp_path):
+def test_furniture_proposal_endpoint_checks_catalog_and_never_writes_job(tmp_path):
     store = setup_store(tmp_path)
     job_id = "a" * 32
     asyncio.run(store.create(job_id, "原设计", {}))

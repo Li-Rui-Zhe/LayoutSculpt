@@ -2,7 +2,7 @@
 
 from .ai_contracts import LayoutExtraction, LayoutReviewPatch, pack_layout
 from .recognition_contract import RecognitionRoom
-from .white_furniture import WHITE_FURNITURE
+from .white_furniture import WHITE_FURNITURE, uses_white_templates
 
 
 def review_schema():
@@ -30,7 +30,7 @@ def furnishing_schema(output_type, *, library, surface_catalog=None, creation_mo
         furniture["properties"]["kind"]["enum"].remove("custom")
         schema["$defs"].pop("DiyDesign", None)
         schema["$defs"].pop("DiyPart", None)
-    elif creation_mode == "model":
+    elif not uses_white_templates(library=library, creation_mode=creation_mode):
         # 自主设计也能选择基础几何，此时保留其原有的风格模型。
         omitted.update({"white_template", "asset_id"})
         furniture["properties"]["kind"]["enum"].remove("model")

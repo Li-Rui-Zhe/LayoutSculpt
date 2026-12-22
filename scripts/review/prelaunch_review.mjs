@@ -50,8 +50,27 @@ try {
   await roam.getByRole("button", { name: "室内白模", exact: true }).click();
   await expect(resetView).toBeVisible();
   expect(modelRequests).toHaveLength(1);
-  await roam.close();
   checks.push("直达新建页不加载 GLB，进入漫游和切换房间共请求一次示例模型");
+
+  await rooms.nth(1).click();
+  const room = new URL(roam.url()).searchParams.get("roamRoom");
+  expect(room).toBeTruthy();
+  await roam.getByRole("button", { name: "装修与窗景" }).click();
+  await roam.locator("#roam-prompt").fill("暖色木地板，浅灰色沙发");
+  await roam.locator("#roam-exterior").selectOption("custom");
+  await roam.getByLabel("自定义窗外景色").fill("远处的河岸");
+  await roam.getByRole("button", { name: "调整布局" }).click();
+  const back = roam.locator(".edit-save-bar").getByRole("button", { name: "返回漫游" });
+  await expect(back).toBeVisible({ timeout: 60000 });
+  await roam.reload();
+  await back.click({ timeout: 60000 });
+  await expect(resetView).toBeVisible({ timeout: 60000 });
+  await expect(rooms.nth(1)).toHaveAttribute("aria-pressed", "true");
+  expect(new URL(roam.url()).searchParams.get("roamRoom")).toBe(room);
+  await expect(roam.locator("#roam-prompt")).toHaveValue("暖色木地板，浅灰色沙发");
+  await expect(roam.getByLabel("自定义窗外景色")).toHaveValue("远处的河岸");
+  await roam.close();
+  checks.push("从漫游进入布局编辑，刷新编辑页再返回，保留房间、装修想法和窗景");
 
   const page = await browser.newPage({
     viewport: { width: 1600, height: 1050 },
@@ -177,7 +196,33 @@ try {
   await expect(
     page.getByLabel("设计对象列表").getByRole("button").first(),
   ).toBeVisible({ timeout: 30000 });
-  await page.getByLabel("设计对象列表").getByRole("button").first().click();
+  const objectList = page.getByLabel("设计对象列表").getByRole("button");
+  const originalCount = await objectList.count();
+  await page.getByLabel("对象面板").getByRole("button", { name: "添加" }).click();
+  await page.getByLabel("新增家具类型").selectOption("chair");
+  const startPlacement = page.getByRole("button", { name: "选择位置", exact: true });
+  const placement = page.getByRole("region", { name: "家具放置" });
+  await startPlacement.click();
+  const angle = placement.locator("span");
+  await expect(angle).toHaveText(/°/);
+  const initialAngle = Number((await angle.innerText()).match(/(\d+)°/)[1]);
+  await page.keyboard.press("r");
+  await expect(angle).toContainText(((initialAngle + 90) % 360) + "°");
+  await page.keyboard.press("Escape");
+  await expect(placement).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "撤销设计" })).toBeDisabled();
+  await startPlacement.click();
+  await placement.getByRole("button", { name: "自动找空位" }).click();
+  await placement.getByRole("button", { name: "确认放置" }).click();
+  await expect(objectList).toHaveCount(originalCount + 1);
+  await page.keyboard.press("Control+z");
+  await expect(objectList).toHaveCount(originalCount);
+  await page.keyboard.press("Control+Shift+z");
+  await expect(objectList).toHaveCount(originalCount + 1);
+  await page.getByRole("button", { name: "撤销设计" }).click();
+  await expect(objectList).toHaveCount(originalCount);
+  checks.push("家具预览旋转和取消不写草稿，确认后可一步撤销和重做");
+  await objectList.first().click();
   await page.getByText("名称、类型与所属空间", { exact: true }).click();
   await page
     .getByRole("textbox", { name: "家具名称", exact: true })
@@ -283,7 +328,15 @@ try {
   });
   checks.push("打开新版本后预览和手机刷新均对应导出的模型，390 像素宽无横向溢出，任务栏可正常开关");
 
-  await page.getByRole("button", { name: "更多导航", exact: true }).click();
+  await page.getByRole("button", { name: "我的方案" }).click();
+  const more = page.getByRole("button", { name: "更多导航", exact: true });
+  await more.click();
+  await expect(page.locator("#task-drawer")).toBeHidden();
+  await expect(more).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Escape");
+  await expect(more).toHaveAttribute("aria-expanded", "false");
+  await expect(more).toBeFocused();
+  await more.click();
   await page.getByRole("button", { name: "使用帮助", exact: true }).click();
   await page.getByText("本机数据与备份", { exact: true }).click();
   await expect(

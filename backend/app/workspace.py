@@ -8,11 +8,11 @@ from fastapi import HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from .architecture import structure_issues
-from .job_pages import parent_id, read_origin
-from .quality import furnishing_issues
-from .usability import access_issues
 from .schemas import ManualEditRequest
+from .source_provenance import parent_id, read_origin
+from .spatial.constraints import furnishing_issues
 from .store import now
+from .usability import access_issues
 
 
 class DraftWrite(BaseModel):
@@ -59,6 +59,7 @@ def install_workspace_routes(app, store, settings=None, library=None):
     import asyncio
     import hashlib
     from time import perf_counter
+
     from .preview_cache import PreviewCache
     if library is not None:
         from .furniture_presets import install_furniture_presets
@@ -81,8 +82,8 @@ def install_workspace_routes(app, store, settings=None, library=None):
 
         from fastapi.responses import Response
 
-        from .modeling import build_model
         from .disconnect import while_connected
+        from .modeling import build_model
 
         started = perf_counter()
         timings = {"queue": 0.0, "build": 0.0}

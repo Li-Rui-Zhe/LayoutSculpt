@@ -82,7 +82,14 @@ try {
   }
   if (!ready) throw new Error(`验收服务启动超时：${serverLog}`);
   process.env.REVIEW_URL = base;
-  if (process.argv.includes("--hover")) {
+  if (process.argv.includes("--placement")) {
+    process.env.STUDIO_BASE_URL = base;
+    await import("./review/verify_architecture_library.mjs");
+  } else if (process.argv.includes("--panorama")) {
+    await import("./review/verify_panorama_templates.mjs");
+  } else if (process.argv.includes("--roam")) {
+    await import("./review/verify_creation_and_roam_history.mjs");
+  } else if (process.argv.includes("--hover")) {
     await import("./review/verify_hover_contrast.mjs");
   } else if (process.argv.includes("--diy")) {
     await import("./review/verify_diy_studio.mjs");

@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { Box3, BoxGeometry, Group, Mesh } from "three";
 import catalog from "../../assets/furniture/catalog.json" with { type: "json" };
 import templates from "../../assets/white-model/furniture.json" with { type: "json" };
-import { whiteFurnitureGeometry } from "../src/viewer/whiteModelFurniture.js";
+import { whiteFurnitureGeometry } from "../../shared/white-model/geometry.js";
 import { replacementCandidates } from "../src/library/replacement.js";
 import {
   applyDesignFurniture,

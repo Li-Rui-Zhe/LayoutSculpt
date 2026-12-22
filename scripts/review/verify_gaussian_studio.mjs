@@ -28,8 +28,8 @@ try {
   await page.goto(base + "/?diyMode=furniture#diy");
   const menu = page.getByRole("navigation", { name: "DIY 设计类型" });
   await menu.getByRole("button", { name: "高斯溅射 DIY" }).click();
-  async function waitForPreview() {
-    await expect(page.locator(".gs-stage")).toHaveAttribute(
+  async function waitForPreview(tab = page) {
+    await expect(tab.locator(".gs-stage")).toHaveAttribute(
       "data-rendered",
       "true",
       { timeout: 60000 },
@@ -75,6 +75,7 @@ try {
   const secondTab = await context.newPage();
   secondTab.on("pageerror", (error) => errors.push(error.message));
   await secondTab.goto(base + "/?diyMode=gaussian#diy");
+  await waitForPreview(secondTab);
   const secondName = secondTab.getByLabel("作品名称", { exact: true });
   await expect(secondName).toHaveValue("青绿扶手椅示例");
   await secondName.fill("跨页验收作品");
@@ -186,6 +187,7 @@ try {
     }
   }
   await page.reload();
+  await waitForPreview();
   await expect(name).toHaveValue("环拍家具");
   await checkHistory(2);
   await expect(

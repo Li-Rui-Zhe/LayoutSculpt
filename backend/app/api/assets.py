@@ -8,8 +8,8 @@ import time
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
-from .texture_assets import available_textures
-from .ai_cache import StageCache
+from ..ai_cache import StageCache
+from ..texture_assets import available_textures
 
 
 class AssetChange(BaseModel):

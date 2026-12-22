@@ -2,16 +2,13 @@
 
 import asyncio
 import io
-from typing import Literal, TypedDict
+from typing import Literal
 
 import numpy as np
-from langchain_core.output_parsers import PydanticOutputParser
-from langchain_core.prompts import ChatPromptTemplate
-from langgraph.graph import END, START, StateGraph
 from PIL import Image, ImageDraw
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from .codex import CodexChatModel
+from .structured_ai import generate_structured
 from .surface_optics import SurfaceOptics
 from .surface_patterns import TextureLayer, composite_layers
 
@@ -184,64 +181,34 @@ def render_parameters(spec: MaterialParameters) -> bytes:
     return output.getvalue()
 
 
-class MaterialState(TypedDict, total=False):
-    parameters: MaterialParameters
-    content: bytes
-
-
 async def generate_material(service, identifier, request):
     workspace = service.settings.data_dir / "material_jobs" / identifier
     workspace.mkdir(parents=True, exist_ok=True)
     instructions, _ = service.registry.compose("surface-material")
     (workspace / "skills.md").write_text(instructions, encoding="utf-8")
 
-    async def design_node(state):
-        llm = CodexChatModel(
-            client=service.client,
-            workspace=workspace,
-            image=None,
-            instructions=instructions,
-            response_schema=MaterialParameters.model_json_schema(),
-            model_name=request.model,
-            reasoning_effort=request.reasoning_effort,
-        )
-        chain = (
-            ChatPromptTemplate.from_messages(
-                [("human", "用途：{category}\n材质要求：{prompt}\n{repair}")]
+    prompt = f"用途：{request.category}\n材质要求：{request.prompt}\n"
+    repair = ""
+    for attempt in range(2):
+        try:
+            spec = await generate_structured(
+                service.client,
+                MaterialParameters,
+                workspace=workspace,
+                instructions=instructions,
+                prompt=prompt + repair,
+                model=request.model,
+                reasoning_effort=request.reasoning_effort,
             )
-            | llm
-            | PydanticOutputParser(pydantic_object=MaterialParameters)
-        )
-        variables = {
-            "category": request.category,
-            "prompt": request.prompt,
-            "repair": "",
-        }
-        for attempt in range(2):
-            try:
-                spec = await chain.ainvoke(variables)
-                return {"parameters": spec}
-            except ValueError as exc:
-                if attempt:
-                    raise MaterialDesignError(
-                        "材质配方未完成，请重试；现有设计已保留。"
-                    ) from exc
-                variables["repair"] = (
-                    "上次配方未通过校验，请重新返回完整合法 JSON。材质名称不限类别；"
-                    "新材质必须提供有效 layers，不能只写 unsupported 或返回空图层。"
-                    "每层参数遵守 schema 范围；人字拼样板用 wood，错缝用 wood/tiles，其他用 straight。"
-                )
-
-    async def render_node(state):
-        return {
-            "content": await asyncio.to_thread(render_parameters, state["parameters"])
-        }
-
-    graph = StateGraph(MaterialState)
-    graph.add_node("design", design_node)
-    graph.add_node("render", render_node)
-    graph.add_edge(START, "design")
-    graph.add_edge("design", "render")
-    graph.add_edge("render", END)
-    result = await graph.compile().ainvoke({})
-    return result["content"], result["parameters"]
+            break
+        except ValueError as exc:
+            if attempt:
+                raise MaterialDesignError(
+                    "材质配方未完成，请重试；现有设计已保留。"
+                ) from exc
+            repair = (
+                "上次配方未通过校验，请重新返回完整合法 JSON。材质名称不限类别；"
+                "新材质必须提供有效 layers，不能只写 unsupported 或返回空图层。"
+                "每层参数遵守 schema 范围；人字拼样板用 wood，错缝用 wood/tiles，其他用 straight。"
+            )
+    return await asyncio.to_thread(render_parameters, spec), spec

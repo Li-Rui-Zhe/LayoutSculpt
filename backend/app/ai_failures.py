@@ -2,8 +2,14 @@
 
 import re
 
+from pydantic import ValidationError
+
+from .structured_ai import InvalidAIResult
+
 
 def classify_ai_error(error):
+    if isinstance(error, (InvalidAIResult, ValidationError)):
+        return {"code": "invalid_result", "retryable": False}
     raw = getattr(error, "detail", error)
     info = raw.get("codexErrorInfo") if isinstance(raw, dict) else None
     status = None
@@ -127,12 +133,7 @@ MESSAGES = {
 
 
 def ai_failure_message(error, stage):
-    from langchain_core.exceptions import OutputParserException
-    from pydantic import ValidationError
-
     code = classify_ai_error(error)["code"]
-    if isinstance(error, (OutputParserException, ValidationError)):
-        code = "invalid_result"
     message = MESSAGES.get(code)
     if message:
         outcome = "超时" if code == "timeout" else "未完成"

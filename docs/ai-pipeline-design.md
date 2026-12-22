@@ -8,6 +8,7 @@
 <summary>本页导航</summary>
 
 - [职责分工](#职责分工)
+- [代码入口](#代码入口)
 - [结构识别](#结构识别)
 - [增量复核](#增量复核)
 - [确认与一致性](#确认与一致性)
@@ -60,15 +61,53 @@ flowchart TD
     L --> M[完整预览 / 人工设计 / 下载]
 ```
 
-### 代码入口
+## 代码入口
+
+户型生成跨越多次请求，可能在看图、用户核对或构建模型时中断。主流程使用 LangGraph 管理七个节点，SQLite 保存检查点。下图中的节点名与代码和检查点一致。
+
+```mermaid
+flowchart LR
+    recognize[recognize 识别] -->|开启复核| review[review 复核]
+    recognize -->|有分歧| auto[automatic_review 自动定稿]
+    recognize -->|直接通过| ready[prepare_review 生成前检查]
+    review -->|有分歧| auto
+    review -->|通过| ready
+    auto --> ready
+    ready -->|默认| preview[preview 初稿与家具并行]
+    ready -->|用户勾选并确认| furnish[furnish 家具规划]
+    replan[重新规划家具] --> furnish
+    preview --> build[build 建模与校验]
+    furnish --> build
+    edit[保存人工编辑] --> build
+```
+
+家具 DIY、材质生成、单件家具建议和局部结构复核通过 `asyncio` 直接执行。户型、家具 DIY、材质各有独立的并发限制，三者共用任务注册、去重、取消和关闭逻辑。服务重启后，户型任务可以从检查点恢复，家具 DIY 和材质仅自动启动仍在排队的请求。单件建议与局部复核随请求断开而取消，用户应用建议后才更新草稿。
+
+所有结构化设计请求共用 `generate_structured`。接入层选择模型并处理连接和响应状态，Pydantic 校验完整的单个 JSON 对象，业务模块再检查门窗位置、家具约束或材质参数。截断的 JSON 进入对应阶段的错误处理，可修正的阶段最多再请求一次。结构化解析错误只反馈字段位置和错误类型。LangGraph 仍间接依赖 `langchain-core`，安装时以锁文件为准。
 
 | 要排查的问题 | 入口 |
 | --- | --- |
-| 任务从哪里继续、何时暂停核对、初稿何时交付 | [workflow.py](../backend/app/workflow.py) |
-| 模型调用、重试、响应校验与缓存 | [agent_runner.py](../backend/app/agent_runner.py) |
-| 整图与局部识别、原图证据、结构复核 | [recognition_nodes.py](../backend/app/recognition_nodes.py) |
-| 家具候选、缺项补放、局部继续与交付状态 | [furnishing_node.py](../backend/app/furnishing_node.py) |
+| 服务启动、恢复和关闭 | [main.py](../backend/app/main.py) |
+| 运行状态、模型选择与家具资源检查 | [api/runtime.py](../backend/app/api/runtime.py) |
+| AI 连接配置、素材管理与数据维护 | [api/ai.py](../backend/app/api/ai.py)、[api/assets.py](../backend/app/api/assets.py) 和 [api/maintenance.py](../backend/app/api/maintenance.py) |
+| 上传、确认、取消、继续、进度与成果 | [api/jobs.py](../backend/app/api/jobs.py) |
+| 历史分页、增量同步与版本来源 | [api/history.py](../backend/app/api/history.py) 和 [source_provenance.py](../backend/app/source_provenance.py) |
+| 创建重试、重建和人工编辑版本 | [api/revisions.py](../backend/app/api/revisions.py) |
+| 主流程分支和人工核对时机 | [workflow.py](../backend/app/workflow.py) |
+| 任务去重、关闭、断点恢复和文件校验 | [tasks.py](../backend/app/workflows/tasks.py) 和 [runner.py](../backend/app/workflows/runner.py) |
+| 并行生成初稿、建模和最终交付检查 | [delivery.py](../backend/app/workflows/delivery.py) |
+| 模型接入与结构化响应校验 | [ai_providers.py](../backend/app/ai_providers.py) 和 [structured_ai.py](../backend/app/structured_ai.py) |
+| 户型阶段的缓存、修正与重试 | [agent_runner.py](../backend/app/workflows/agent_runner.py) |
+| 本地 CPU 分割与模型回退 | [floorplan_evidence.py](../backend/app/floorplan_evidence.py) 和 [LayoutLens 固定版本](../backend/vendor/layoutlens/README.md) |
+| 共享家具约束与材质定义 | [spatial/constraints.py](../backend/app/spatial/constraints.py) 和 [spatial/surface_catalog.py](../backend/app/spatial/surface_catalog.py) |
+| 快速与精细识别、原图证据 | [recognition_nodes.py](../backend/app/workflows/recognition_nodes.py) |
+| 局部结构修复、墙段校验、独立复核与自动定稿 | [structure_repair.py](../backend/app/workflows/structure_repair.py) 和 [structure_review.py](../backend/app/workflows/structure_review.py) |
+| 家具候选、缺项补放、局部继续与交付状态 | [furnishing_node.py](../backend/app/workflows/furnishing_node.py) |
 | 过道连通、开门与家具让位 | [walking_routes.py](../backend/app/walking_routes.py) 和 [usability.py](../backend/app/usability.py) |
+| 工作台导航与任务更新 | [WorkspaceNavigation.jsx](../frontend/src/components/WorkspaceNavigation.jsx) 和 [useJobActivity.js](../frontend/src/hooks/useJobActivity.js) |
+| 编辑保存、人工确认与返回漫游 | [useEditorSave.js](../frontend/src/editor/useEditorSave.js) 和 [useRoamLayout.js](../frontend/src/hooks/useRoamLayout.js) |
+| 平面与三维放置、移动旋转和快捷键 | [useEditorPlacement.js](../frontend/src/editor/useEditorPlacement.js)、[useEditorTransforms.js](../frontend/src/editor/useEditorTransforms.js) 和 [useEditorShortcuts.js](../frontend/src/editor/useEditorShortcuts.js) |
+| 漫游历史、房间匹配与跨版本核对 | [useRoamHistory.js](../frontend/src/components/useRoamHistory.js)、[roamRooms.js](../frontend/src/components/roamRooms.js) 和 [useRoamInheritance.js](../frontend/src/components/useRoamInheritance.js) |
 
 ## 结构识别
 
@@ -110,6 +149,8 @@ flowchart TD
 
 真实漫游的家具规划读取 [通用白模目录](../assets/white-model/furniture.json)，按用途提供模板、尺寸与安装高度。自主 3D 模型选择素材库模式时，规划器从[筛选后的家具候选](furniture-selection-and-replacement.md#ai-如何选择)中选具体款式。继续生成时沿用原任务的家具模式。
 
+素材预览、漫游取景和 GLB 导出共用[白模几何](../shared/white-model/geometry.js)与[模板映射](../shared/white-model/templates.js)。导出时，[Python 网格转换模块](../backend/app/spatial/white_meshes.py)按模板和尺寸去重，再通过 [Node.js 脚本](../scripts/white_furniture_meshes.mjs)批量生成顶点和法线。某一规格生成失败时，仅该规格改用基础造型。若本机缺少 Node.js 或整批超时，整批使用基础造型。可在任务的 `furniture-report.json` 中查看 `fallback` 列表。
+
 默认布置若缺床或洗手盆，程序会先沿可用墙边试放。独立餐厅或书房有桌无座时，按桌面方向试放配套座椅，检查椅背后约 50 厘米的拉椅空间、开门和通行。用户填写了具体要求，或本地试放后仍有缺项时，由规划模型针对缺项补充。若这一步只补回桌子，默认方案可在本地配椅。
 
 自动方案先检查房间归属、占地、实体墙碰撞与家具重叠，暂缓无法放置的单件并记录原因。随后按家具组检查开门、取物、上下床和连续通道。小幅平移仍有冲突且没有用户备注时，程序会试转桌椅、将椅子适度收进桌下，或让卧室的独立床和柜沿附近实墙重新摆放。这个阶段保留家具尺寸，要求消除原有冲突且通过全屋复查。手动方案只检查。
@@ -133,7 +174,7 @@ flowchart TD
 
 临时 AI 连接错误最多重连一次，使用原模型并计入阶段预算；不支持的模型和授权错误不盲目重复。文件处理与进程清理可能产生额外开销，这些配置不是远端响应保证。
 
-LangGraph 保存图状态，SQLite 保存任务及事件。服务重启时将运行中或排队的任务重新排队，验证任务 ID、原图、参数与确认记录后从待执行节点继续。处于 `awaiting_review` 的任务继续等待用户；已取消或其他终态任务不自动执行。
+LangGraph 保存图状态，SQLite 保存任务及事件。服务重启时将运行中或排队的任务重新排队，验证任务 ID、原图、参数与确认记录后从待执行节点继续。任务列表允许修改分类 `creation_mode`，恢复时使用检查点中的原始生成选项，保留用户选择的列表分类。处于 `awaiting_review` 的任务继续等待用户。失败或已取消的任务可手动继续或重试。
 
 失败或取消后，默认操作是同任务“继续生成”，不重新选模型。SQLite 事务比较用户看到的任务更新时间，只重开该次终态；重复点击不会启动两个 worker，旧请求不能再次重开下一轮失败。恢复前等待上一轮 worker 退出，前端重新订阅进度，不被历史失败事件提前关闭。
 
@@ -144,7 +185,11 @@ LangGraph 保存图状态，SQLite 保存任务及事件。服务重启时将运
 | `POST /api/jobs`，`review_mode=preview\|manual` | 创建任务并选择默认预览或先人工核对 |
 | `POST /api/jobs/{id}/continue`，JSON `revision` | 沿用原参数继续失败/取消的任务，revision 为任务的 updated_at |
 | `POST /api/jobs/{id}/retry` | 以原图和所选参数创建独立重试版本 |
+| `GET /api/jobs/{id}/timeline?recent=true` | 按时间正序返回最近 100 条进度，省略每条事件中的生成结果 |
+| `GET /api/jobs/{id}/events?compact=true&after=…` | 按批推送 `items`，追上最新事件后在 `job` 中附上当前任务。重连优先采用 `Last-Event-ID` |
 | `GET /api/jobs/{id}/preview/model.glb` | 读取已发布的生成初稿，仅供查看 |
+
+进度面板由 [useJobActivity.js](../frontend/src/hooks/useJobActivity.js) 管理。事件与终态在同一个数据库快照中读取。新写入的纯进度事件引用同一任务最近一次完整结果，原有历史记录继续可读。省略上述查询选项时，历史接口按游标正序分页，实时接口逐条发送事件，两者都还原当时的完整结果。
 
 人工设计的 `POST /api/jobs/{id}/preview` 为另一条热更新接口，不与生成初稿混用。
 
@@ -152,7 +197,7 @@ LangGraph 保存图状态，SQLite 保存任务及事件。服务重启时将运
 
 缓存键包含原图 SHA-256、任务输入、项目技能、输出 schema、流程版本、模型、强度和本地环境指纹。环境指纹包含服务商、账号指纹及 CLI 版本信息，不保存登录凭据。
 
-仅缓存完整且通过校验的结果。读取时验证内容摘要并执行当前规则，损坏缓存按未命中处理。缓存不继承人工确认；主动重新规划或复核绕过相应缓存。
+计算缓存键时沿用旧版的 `Human: ` 前缀，实际请求直接发送提示词正文。仅缓存完整且通过校验的结果。读取时验证内容摘要并执行当前规则，损坏缓存按未命中处理。缓存不继承人工确认；主动重新规划或复核绕过相应缓存。
 
 ## 指标与验证
 

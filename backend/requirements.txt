@@ -4,7 +4,6 @@ python-multipart>=0.0.20,<1
 pydantic>=2.10,<3
 python-dotenv>=1,<2
 Pillow>=13,<14
-langchain>=1.0,<2
 langgraph>=1.2.14,<2
 langgraph-checkpoint-sqlite>=3.1.2,<4
 aiosqlite>=0.21,<1

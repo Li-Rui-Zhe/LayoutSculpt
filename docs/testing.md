@@ -46,6 +46,9 @@ pnpm test:prelaunch
 
 | 运行命令 | 检查内容 |
 | --- | --- |
+| `node scripts/prelaunch.mjs --roam` | 创建草稿跨模式恢复、漫游历史按方案隔离、白模与写实切换、风格与窗景匹配，以及全景队列结束后效果图入口恢复。使用固定历史记录。 |
+| `node scripts/prelaunch.mjs --panorama` | 验证单房间与整屋全景提交时使用的白模底图和家具区域图、切换风格及暂停恢复。拦截生图请求。 |
+| `node scripts/prelaunch.mjs --placement` | 在隔离户型中验证墙体、门窗和灯具的平面与三维放置、取消、撤销重做和 GLB 预览。 |
 | `node scripts/prelaunch.mjs --diy` | 模板编辑、撤销重做、版本保存、移出和恢复、锁定部件后切换模板、真实 GLB 下载和导入。用固定响应检查旧任务晚到、后台刷新、取消和重试入口。 |
 | `node scripts/prelaunch.mjs --gaussian` | 从历史记录打开扶手椅示例、跨标签页同步、删除确认、摆放高度校验及厘米换算、GLB 入库与放置、SPLAT 导出、损坏文件恢复。用合成环拍图检查贴边提示、优化前后尺寸独立和当前作品编辑保留。 |
 | `node scripts/prelaunch.mjs --progressive` | 验证真实建筑初稿切换到完整家具模型，以及失败后继续同一任务。验收服务等待浏览器读到初稿再释放模拟家具响应。 |

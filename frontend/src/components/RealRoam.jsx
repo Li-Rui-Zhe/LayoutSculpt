@@ -9,7 +9,6 @@ import {
   FileImage,
   History,
   Check,
-  SlidersHorizontal,
   PencilRuler,
   Layers,
   Sparkles,
@@ -22,10 +21,6 @@ import {
   writeContext,
 } from "../hooks/urlContext.js";
 import {
-  exteriorDescriptionLimit,
-  interiorExteriors,
-} from "../hooks/interiorDraft.js";
-import {
   loadPanoramaProject,
   panoramaDoors,
 } from "../viewer/panoramaCapture.js";
@@ -35,8 +30,8 @@ import RoamHistory, { historyDate } from "./RoamHistory.jsx";
 import LoadingProgress from "./LoadingProgress.jsx";
 import WorkspaceSidebar from "./WorkspaceSidebar.jsx";
 import StructureReview from "./StructureReview.jsx";
-import { useRoamInheritance } from "./useRoamInheritance.js";
-import { pollInteriorHistory } from "./interiorImageState.js";
+import { useRoamHistory } from "./useRoamHistory.js";
+import RoamStyleFields from "./RoamStyleFields.jsx";
 import "./real-roam.css";
 
 const sample = {
@@ -46,25 +41,6 @@ const sample = {
 };
 const panoramaBatchLimit = 16;
 const modelSteps = ["识别户型", "布置白模", "生成模型"];
-const homeStyles = {
-  原木奶油: "全屋使用暖白哑光墙、浅橡木地板和木作。沙发用沙色织物，床品用暖白亚麻。自然日光，保留门洞和通道，湿区使用协调的防滑砖。",
-  现代胡桃木: "全屋使用浅灰米色墙、烟熏橡木地板和深胡桃木家具。沙发用深青色织物，床品用炭灰和米白，搭配哑黑五金。自然日光，保留门洞和通道，湿区使用协调的防滑砖。",
-};
-
-function belongsToRoom(record, room) {
-  return record.context.roomId ? record.context.roomId === room.id : record.context.roomName === room.name;
-}
-
-function roomRecord(item, room, projectId) {
-  const context = item.context;
-  return (
-    !item.archived &&
-    context?.framing === "panorama" &&
-    context.projectId === projectId &&
-    belongsToRoom(item, room)
-  );
-}
-
 export default function RealRoam({
   projectId,
   headingHost,
@@ -85,89 +61,55 @@ export default function RealRoam({
           url: job?.result?.model_url,
         };
   const [previews, setPreviews] = useState(() => new Map());
-  const [records, setRecords] = useState([]);
-  const [queuePause, setQueuePause] = useState("");
   const [rooms, setRooms] = useState([]);
   const [roomId, setRoomId] = useState("");
   const [versionId, setVersionId] = useUrlContext("roamVersion", "");
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [roomListOpen, setRoomListOpen] = useState(false);
   const roomListToggle = useRef(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [reviewActionsHost, setReviewActionsHost] = useState(null);
   const [roomError, setRoomError] = useState("");
   const [roamView, setRoamView] = useUrlContext("roamView", "room");
-  const [prompt, setPrompt] = useState(initialBrief?.prompt ?? homeStyles.原木奶油);
-  const customPrompt = useRef("");
-  const selectedStyle = Object.keys(homeStyles).find((name) => homeStyles[name] === prompt) || "custom";
-  const [exterior, setExterior] = useState(initialBrief?.exterior ?? "auto");
-  const [exteriorDescription, setExteriorDescription] = useState(initialBrief?.exteriorDescription ?? "");
   const [busy, setBusy] = useState("");
   const [prepared, setPrepared] = useState(0);
-  const [historyLoaded, setHistoryLoaded] = useState(false);
   const [error, setError] = useState("");
-  const [historyError, setHistoryError] = useState(false);
-  const [revision, refresh] = useState(0);
   const panoramaProject = useRef(null);
   const [comparison, setComparison] = useState("");
   const linkedPanoramas = useMemo(() => new Set(), []);
   const live = useRef(false);
   const request = useRef(null);
   const lastAutoCapture = useRef(null);
-  const briefSet = useRef(!!initialBrief);
   const room = rooms.find((item) => item.id === roomId);
   const pendingEdit = !project.url && ["queued", "running"].includes(job?.status) ? layoutPreview : null;
   const previewUrl = job?.status === "running" ? job.result?.preview?.model_url : null;
   const browseUrl = project.url || pendingEdit?.url || previewUrl;
   const layoutUrl = project.id === "sample" ? showcase.layout_url : project.url ? job?.result?.layout_url : job?.result?.preview?.layout_url;
   const [loadedUrl, setLoadedUrl] = useState(null);
-  const inheritance = useRoamInheritance(job?.edited_of || job?.refine_of, loadedUrl === project.url ? panoramaProject.current : null, rooms, records, historyLoaded);
-  const versions = records.filter(
-    (item) =>
-      !item.archived &&
-      item.context?.framing === "panorama" &&
-      (item.context.projectId === project.id || inheritance.inherited.includes(item)),
-  );
+  const {
+    brief, updateBrief, restoreBrief, findRoom, roomStates, versions,
+    queuePause, historyLoaded, historyError, refresh, trackSubmission,
+    checkingHistory, running,
+  } = useRoamHistory({
+    projectId: project.id,
+    parent: job?.edited_of || job?.refine_of,
+    model: loadedUrl === project.url ? panoramaProject.current : null,
+    rooms,
+    initialBrief,
+  });
+  const { prompt, exterior, exteriorDescription } = brief;
   const historical = versions.find(
     ({ id, status }) =>
       id === versionId && (status === "ready" || status === "failed"),
   );
   const viewRoom = historical
-    ? rooms.find((item) => belongsToRoom(historical, item))
+    ? findRoom(historical)
     : room;
   const viewName = viewRoom?.name || historical?.context.roomName || room?.name;
   const canGenerateRoom = !!project.url && room && (!historical || viewRoom?.id === room.id);
-  const roomStates = useMemo(
-    () =>
-      rooms.map((item) => {
-        const matches = records.filter((record) =>
-          roomRecord(record, item, project.id),
-        );
-        const inherited = inheritance.inherited.filter(record => belongsToRoom(record, item));
-        matches.push(...inherited);
-        const outdated = !inherited.length && inheritance.candidates.some(record => belongsToRoom(record, item));
-        const active = matches.find((record) =>
-          ["queued", "generating"].includes(record.status),
-        );
-        const sameStyle = matches.filter((record) =>
-          record.prompt === prompt.trim() &&
-          (record.context.exterior || "auto") === exterior &&
-          (exterior !== "custom" || record.context.exteriorDescription === exteriorDescription.trim()),
-        );
-        const matching = sameStyle.find((record) => record.status === "ready");
-        const ready = matching || matches.find((record) => record.status === "ready");
-        const needsStyle = !sameStyle.some((record) =>
-          ["ready", "queued", "generating"].includes(record.status),
-        );
-        return { room: item, outdated, inherited: inherited.includes(ready), latest: matches[0], active, ready, matching, needsStyle };
-      }),
-    [project.id, records, rooms, prompt, exterior, exteriorDescription, inheritance.inherited, inheritance.candidates],
-  );
   const { latest, ready, matching, outdated } =
     roomStates.find((item) => item.room.id === roomId) || {};
   const roomErrorMessage = error || (historical || latest)?.error;
   const source = previews.get(roomId);
-  const running = records.find((item) => item.status === "generating");
   const waiting = roomStates.filter(
     ({ active }) => active?.status === "queued",
   );
@@ -261,47 +203,6 @@ export default function RealRoam({
     };
   }, [browseUrl, pendingEdit, layoutUrl]);
   useEffect(() => {
-    const controller = new AbortController();
-    const stop = pollInteriorHistory({
-      load: () => api("/interior-images", { signal: controller.signal }),
-      onData: (value) => {
-        if (!briefSet.current) {
-          const saved = value.items.find(
-            (item) =>
-              !item.archived &&
-              item.context?.framing === "panorama" &&
-              item.context.projectId === project.id,
-          );
-          if (saved) {
-            briefSet.current = true;
-            setPrompt(saved.prompt);
-            setExterior(saved.context.exterior || "auto");
-            setExteriorDescription(saved.context.exteriorDescription || "");
-          }
-        }
-        setRecords(value.items);
-        setQueuePause(value.queue_pause || "");
-        setHistoryLoaded(true);
-        setHistoryError(false);
-      },
-      onError: () => setHistoryError(true),
-    });
-    return () => {
-      stop();
-      controller.abort();
-    };
-  }, [project.id, revision]);
-
-  const priorBrief = inheritance.candidates[0];
-  useEffect(() => {
-    if (briefSet.current || !priorBrief) return;
-    briefSet.current = true;
-    setPrompt(priorBrief.prompt);
-    setExterior(priorBrief.context.exterior || "auto");
-    setExteriorDescription(priorBrief.context.exteriorDescription || "");
-  }, [priorBrief]);
-
-  useEffect(() => {
     if (historical && viewRoom?.id && viewRoom.id !== roomId) {
       setRoomId(viewRoom.id);
       writeContext({ roamRoom: viewRoom.id });
@@ -324,7 +225,7 @@ export default function RealRoam({
     } catch (err) {
       if (live.current && !controller.signal.aborted) {
         setError(err.message);
-        refresh((n) => n + 1);
+        refresh();
       }
     } finally {
       request.current = null;
@@ -378,7 +279,7 @@ export default function RealRoam({
   function openVersion(item) {
     setRoomListOpen(false);
     setComparison("");
-    const target = rooms.find((room) => belongsToRoom(item, room));
+    const target = findRoom(item);
     if (target) {
       setRoomId(target.id);
       writeContext({ roamRoom: target.id });
@@ -386,13 +287,6 @@ export default function RealRoam({
     setVersionId(item.id);
     setRoamView(item.image_url ? "room" : "white");
     setHistoryOpen(false);
-  }
-
-  function useHistoricalBrief() {
-    briefSet.current = true;
-    setPrompt(historical.prompt);
-    setExterior(historical.context.exterior || "auto");
-    setExteriorDescription(historical.context.exteriorDescription || "");
   }
 
   async function addReference(form, view, signal) {
@@ -419,15 +313,6 @@ export default function RealRoam({
           exterior === "custom" ? exteriorDescription.trim() : undefined,
       }),
     );
-  }
-
-  function trackSubmission(items) {
-    const ids = new Set(items.map(({ id }) => id));
-    setRecords((previous) => [
-      ...items,
-      ...previous.filter(({ id }) => !ids.has(id)),
-    ]);
-    refresh((n) => n + 1);
   }
 
   function generate(event) {
@@ -463,7 +348,7 @@ export default function RealRoam({
   }
 
   function generateRemaining() {
-    if (!project.url || inheritance.pending || busy || queuePause || !remaining.length || !hasBrief || !historyLoaded) return;
+    if (!project.url || checkingHistory || busy || queuePause || !remaining.length || !hasBrief || !historyLoaded) return;
     setRoamView("room");
     setPrepared(0);
     return perform("batch", async (signal) => {
@@ -498,7 +383,7 @@ export default function RealRoam({
   function resumeQueue() {
     return perform("resume", async (signal) => {
       await api("/interior-images/queue/resume", { method: "POST", signal });
-      if (!signal.aborted) refresh((n) => n + 1);
+      if (!signal.aborted) refresh();
     });
   }
 
@@ -510,7 +395,7 @@ export default function RealRoam({
           method: "POST",
           signal,
         });
-      if (!signal.aborted) refresh((n) => n + 1);
+      if (!signal.aborted) refresh();
     });
   }
 
@@ -798,7 +683,7 @@ export default function RealRoam({
                   {historyDate.format(new Date(historical.created_at))}
                 </span>
                 <div>
-                  <button type="button" onClick={useHistoricalBrief}>
+                  <button type="button" onClick={() => restoreBrief(historical)}>
                     沿用设置
                   </button>
                   <button
@@ -847,7 +732,7 @@ export default function RealRoam({
                               ? "可重试"
                               : complete
                                 ? (inherited ? "已沿用" : "已生成")
-                                : outdated && !inheritance.pending ? "布局已变，待更新" : "白模";
+                                : outdated && !checkingHistory ? "布局已变，待更新" : "白模";
                       const needsFurniture = structureOnly && missingRooms.has(item.id) && !active;
                       return (
                         <button
@@ -899,97 +784,22 @@ export default function RealRoam({
                 </section>
               )}
               <form className="roam-form" onSubmit={generate}>
-                <div className="roam-style-heading">
-                  <label htmlFor="roam-style">全屋风格</label>
-                  <button type="button" className="text-button" aria-expanded={settingsOpen}
-                    aria-controls="roam-settings" onClick={() => setSettingsOpen(!settingsOpen)}>
-                    <SlidersHorizontal size={14} /> {settingsOpen ? "收起设置" : "装修与窗景"}
-                  </button>
-                </div>
-                <select id="roam-style"
-                  value={selectedStyle}
-                  disabled={!!busy}
-                  onChange={(event) => {
-                    briefSet.current = true;
-                    const next = homeStyles[event.target.value];
-                    if (next) {
-                      if (selectedStyle === "custom") customPrompt.current = prompt;
-                      setPrompt(next);
-                    } else {
-                      setPrompt(customPrompt.current);
-                      setSettingsOpen(true);
-                      requestAnimationFrame(() => document.getElementById("roam-prompt")?.focus());
-                    }
-                  }}
-                >
-                  {Object.keys(homeStyles).map((name) => <option key={name}>{name}</option>)}
-                  <option value="custom">自定义装修描述</option>
-                </select>
-                {showingResult && !historical && !matching && (
-                  <p>当前显示上一版全景，生成后可查看新风格。</p>
-                )}
-                <div className="roam-brief" id="roam-settings" hidden={!settingsOpen}>
-                  <label htmlFor="roam-prompt">装修想法</label>
-                  <textarea
-                    id="roam-prompt"
-                    value={prompt}
-                    onChange={(e) => {
-                      briefSet.current = true;
-                      setPrompt(e.target.value);
-                    }}
-                    maxLength={1200}
-                    rows={5}
-                    disabled={busy === "batch" || busy === "submit"}
-                  />
-                  <label htmlFor="roam-exterior">窗外景色</label>
-                  <select
-                    id="roam-exterior"
-                    value={exterior}
-                    onChange={(e) => {
-                      briefSet.current = true;
-                      setExterior(e.target.value);
-                    }}
-                    disabled={busy === "batch" || busy === "submit"}
-                  >
-                    {Object.entries(interiorExteriors).map(([value, label]) => (
-                      <option key={value} value={value}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                  {exterior === "custom" && (
-                    <input
-                      id="roam-exterior-description"
-                      type="text"
-                      aria-label="自定义窗外景色"
-                      value={exteriorDescription}
-                      maxLength={exteriorDescriptionLimit}
-                      onChange={(e) => {
-                        briefSet.current = true;
-                        setExteriorDescription(e.target.value);
-                      }}
-                      placeholder="例如：远处是河岸和树冠"
-                      disabled={busy === "batch" || busy === "submit"}
-                    />
-                  )}
-                </div>
-                {!hasBrief && !settingsOpen && (
-                  <button type="button" className="text-button" onClick={() => {
-                    setSettingsOpen(true);
-                    requestAnimationFrame(() => document.getElementById(!prompt.trim() ? "roam-prompt" : "roam-exterior-description")?.focus());
-                  }}>
-                    {!prompt.trim() ? "填写装修想法或选择预设风格" : "填写窗外景色或选择自动匹配"}
-                  </button>
-                )}
+                <RoamStyleFields
+                  brief={brief}
+                  updateBrief={updateBrief}
+                  busy={busy}
+                  hasBrief={hasBrief}
+                  styleChanged={showingResult && !historical && !matching}
+                />
                 {remaining.length > 0 && !queuePause && (
                   <button
                     className="primary-button"
                     type="button"
-                    disabled={!project.url || inheritance.pending || !!busy || !hasBrief || !historyLoaded}
+                    disabled={!project.url || checkingHistory || !!busy || !hasBrief || !historyLoaded}
                     onClick={generateRemaining}
                   >
                     <Layers size={16} />{" "}
-                    {inheritance.pending ? "正在核对已有全景" : changedRooms.length ? "更新受影响的全景" : matchingCount ? "生成剩余房间" : completed ? "按当前风格生成整屋" : "生成整屋全景"}（
+                    {checkingHistory ? "正在核对已有全景" : changedRooms.length ? "更新受影响的全景" : matchingCount ? "生成剩余房间" : completed ? "按当前风格生成整屋" : "生成整屋全景"}（
                     {batchRooms.length}）
                   </button>
                 )}
@@ -1022,7 +832,7 @@ export default function RealRoam({
                   <button
                     type="button"
                     className="text-button"
-                    onClick={() => refresh((n) => n + 1)}
+                    onClick={refresh}
                   >
                     重试读取全景记录
                   </button>
@@ -1040,7 +850,7 @@ export default function RealRoam({
           projectTitle={project.title}
           loading={!historyLoaded && !historyError}
           error={historyError}
-          onRetry={() => refresh((n) => n + 1)}
+          onRetry={refresh}
           onClose={() => setHistoryOpen(false)}
           onOpen={openVersion}
         />

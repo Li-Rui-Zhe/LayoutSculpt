@@ -6,7 +6,7 @@ import re
 from typing import Annotated, Literal
 from uuid import uuid4
 
-from fastapi import File, Form, HTTPException, UploadFile, Query
+from fastapi import File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import (
     BaseModel,
@@ -18,6 +18,7 @@ from pydantic import (
 from .store import now
 from .surface_parametric import MaterialDesignError, generate_material
 from .surface_sources import save_source
+from .workflows.tasks import TaskRegistry
 
 
 class SurfaceGenerate(BaseModel):
@@ -40,12 +41,12 @@ class SurfaceGenerationService:
     def __init__(self, settings, store, *, client=None, registry=None):
         self.settings, self.store = settings, store
         self.client, self.registry = client, registry
-        self.tasks = {}
-        self.closing = False
+        self.scheduler = TaskRegistry()
         self.lock = asyncio.Lock()
         self.gate = asyncio.Semaphore(1)
 
     async def initialize(self):
+        self.scheduler.closing = False
         db = await self.store.connect()
         try:
             await db.execute(
@@ -67,11 +68,7 @@ class SurfaceGenerationService:
             await db.close()
 
     def schedule(self, identifier, request):
-        if identifier in self.tasks:
-            return
-        task = asyncio.create_task(self.run(identifier, request))
-        self.tasks[identifier] = task
-        task.add_done_callback(lambda _: self.tasks.pop(identifier, None))
+        self.scheduler.start(identifier, self.run, request)
 
     async def resume_queued(self):
         for item in await self.rows(limit=None, active_only=True):
@@ -126,8 +123,9 @@ class SurfaceGenerationService:
     async def update(self, identifier, status, result=None, error=None):
         db = await self.store.connect()
         try:
-            await db.execute(
-                "UPDATE surface_generations SET status=?, result=?, error=?, updated_at=? WHERE id=?",
+            cursor = await db.execute(
+                "UPDATE surface_generations SET status=?, result=?, error=?, updated_at=? "
+                "WHERE id=? AND status IN ('queued','running')",
                 (
                     status,
                     json.dumps(result, ensure_ascii=False) if result else None,
@@ -137,6 +135,7 @@ class SurfaceGenerationService:
                 ),
             )
             await db.commit()
+            return bool(cursor.rowcount)
         finally:
             await db.close()
 
@@ -178,7 +177,8 @@ class SurfaceGenerationService:
     async def run(self, identifier, request):
         try:
             async with self.gate:
-                await self.update(identifier, "running")
+                if not await self.update(identifier, "running"):
+                    return
                 content, parameters = await generate_material(self, identifier, request)
                 result = await asyncio.to_thread(
                     save_source, self.settings.data_dir, content, request.category, "ai",
@@ -194,7 +194,7 @@ class SurfaceGenerationService:
                     )
                 await self.update(identifier, "succeeded", result=result)
         except asyncio.CancelledError:
-            if self.closing and (await self.rows(identifier=identifier))[0]["status"] == "queued":
+            if self.scheduler.closing and (await self.rows(identifier=identifier))[0]["status"] == "queued":
                 raise
             await self.update(identifier, "cancelled", error="生成已中断，可按原参数重新生成")
             raise
@@ -208,11 +208,7 @@ class SurfaceGenerationService:
             await self.update(identifier, "failed", error=message)
 
     async def close(self):
-        self.closing = True
-        tasks = list(self.tasks.values())
-        for task in tasks:
-            task.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
+        await self.scheduler.close()
 
 
 def install_surface_creation_routes(app, settings, service, resolve_model=None):
@@ -285,12 +281,6 @@ def install_surface_creation_routes(app, settings, service, resolve_model=None):
         rows = await service.rows(identifier=identifier)
         if not rows:
             raise HTTPException(404, "生成任务不存在")
-        task = service.tasks.get(identifier)
-        if task:
-            task.cancel()
-            await asyncio.gather(task, return_exceptions=True)
-            # 尚未运行的 queued task 也需要持久化取消状态。
-            current = (await service.rows(identifier=identifier))[0]
-            if current["status"] in {"queued", "running"}:
-                await service.update(identifier, "cancelled")
+        if await service.update(identifier, "cancelled", error="用户取消生成"):
+            await service.scheduler.cancel(identifier)
         return (await service.rows(identifier=identifier))[0]

@@ -4,7 +4,7 @@ import {
   whiteFurnitureCatalog,
   whiteFurnitureGeometry,
   whiteFurnitureKey,
-} from "./whiteModelFurniture.js";
+} from "../../../shared/white-model/geometry.js";
 
 /**
  * 家具编号对应同次导出的布局。只替换已找齐且身份吻合的实例。

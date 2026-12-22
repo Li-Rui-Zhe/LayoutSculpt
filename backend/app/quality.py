@@ -3,178 +3,31 @@
 import math
 
 from shapely.geometry import LineString, Point, Polygon
-from shapely.ops import unary_union
 
 from .architecture import structure_issues
 from .furnishing_quality import functional_gaps, supports_device
-from .placement_geometry import walls_at_height
+from .placement_geometry import (
+    door_clearances,
+    excessive_overlap,
+    footprint,
+    solid_walls,
+    walls_at_height,
+)
 from .schemas import LightFixture, validate_furnishing
 from .shower_layout import SHOWER_KINDS, entrance
 from .shower_layout import placement_issues as shower_issues
-
-
-def footprint(item):
-    angle = math.radians(item.rotation)
-    c, s = math.cos(angle), math.sin(angle)
-    return Polygon(
-        [
-            (item.x + x * c - y * s, item.y + x * s + y * c)
-            for x, y in [
-                (-item.width / 2, -item.depth / 2),
-                (item.width / 2, -item.depth / 2),
-                (item.width / 2, item.depth / 2),
-                (-item.width / 2, item.depth / 2),
-            ]
-        ]
-    )
-
-
-def solid_walls(layout):
-    parts = []
-    for wall in layout.walls:
-        if wall.edit_hidden:
-            continue
-        line = LineString([(wall.start.x, wall.start.y), (wall.end.x, wall.end.y)])
-        openings = sorted(
-            [
-                o
-                for o in layout.openings
-                if o.wall_id == wall.id and not o.edit_hidden and o.kind in {"door", "passage"}
-            ],
-            key=lambda o: o.offset,
-        )
-        cursor = 0
-        for start, end in [(o.offset, o.offset + o.width) for o in openings] + [
-            (line.length, line.length)
-        ]:
-            # 门洞端点换算到米后可能与墙端相差一个浮点尾数，避免生成零长墙段。
-            if start - cursor > 1e-9:
-                segment = LineString(
-                    [line.interpolate(cursor), line.interpolate(start)]
-                )
-                parts.append(segment.buffer(wall.thickness / 2, cap_style=2))
-            cursor = max(cursor, end)
-    return unary_union(parts)
-
-
-def door_clearances(layout, *, with_height=False):
-    walls = {w.id: w for w in layout.walls}
-    result = []
-    for opening in layout.openings:
-        if opening.edit_hidden or opening.kind not in {"door", "passage"}:
-            continue
-        wall = walls[opening.wall_id]
-        if wall.edit_hidden:
-            continue
-        line = LineString([(wall.start.x, wall.start.y), (wall.end.x, wall.end.y)])
-        a = line.interpolate(opening.offset + 0.06)
-        b = line.interpolate(opening.offset + opening.width - 0.06)
-        if a.distance(b) > 0.05:
-            entry = (wall.id, LineString([a, b]).buffer(0.45, cap_style=2))
-            result.append(
-                (*entry, opening.bottom, opening.bottom + opening.height)
-                if with_height
-                else entry
-            )
-    return result
-
-
-def excessive_overlap(item, shape, other, other_shape):
-    if not shape.intersects(other_shape):
-        return False
-    # 只允许椅子部分收进桌下，两张桌子之间仍按普通家具处理。
-    pair = {item.kind, other.kind}
-    tucked = "chair" in pair and bool(pair & {"table", "desk"})
-    allowed = min(shape.area, other_shape.area) * (.35 if tucked else .06)
-    return shape.intersection(other_shape).area > max(.012, allowed)
-
-
-def furnishing_issues(plan, layout, *, check_sizes=True):
-    """Return specific repair feedback, allowing intentional rugs and tucked chairs."""
-    plan = plan.model_copy(
-        update={"items": [i for i in plan.items if not i.edit_hidden]}
-    )
-    layout = layout.model_copy(
-        update={
-            "walls": [w for w in layout.walls if not w.edit_hidden],
-            "openings": [
-                o
-                for o in layout.openings
-                if not o.edit_hidden
-                and any(w.id == o.wall_id and not w.edit_hidden for w in layout.walls)
-            ],
-        }
-    )
-    issues = []
-    solids, doors = solid_walls(layout), door_clearances(layout, with_height=True)
-    footprints = [footprint(item) for item in plan.items]
-    wall_spans = {}
-    for i, (item, shape) in enumerate(zip(plan.items, footprints)):
-        label = item.name or f"{item.room_id}/{item.kind}"
-        if item.placement_surface == "countertop" and not any(
-            abs(other.elevation + other.height - item.elevation) < 0.02
-            and supports_device(other, item, footprints[j], shape)
-            for j, other in enumerate(plan.items)
-            if j != i
-        ):
-            issues.append(f"{label} 缺少可用台面支撑，请检查位置和离地高度")
-        issues.extend(shower_issues(item, layout))
-        if item.kind in SHOWER_KINDS:
-            access = entrance(item)
-            if access.intersection(solids).area > 0.012 or any(
-                j != i
-                and other.kind != "rug"
-                and other.elevation < 1.8
-                and access.intersection(other_shape).area > 0.025
-                for j, (other, other_shape) in enumerate(zip(plan.items, footprints))
-            ):
-                issues.append(f"{label} 入口受阻，请在正面留出至少 0.55 米通行空间")
-        if item.kind != "rug":
-            span = (item.elevation, item.elevation + item.height)
-            if span not in wall_spans:
-                wall_spans[span] = walls_at_height(layout, *span)
-            if shape.intersection(wall_spans[span]).area > 1e-6:
-                issues.append(f"{label} 与实体墙体相交，请移动到室内净空区域")
-            for wall_id, door, bottom, top in doors:
-                if (
-                    min(item.elevation + item.height, top)
-                    > max(item.elevation, bottom) + 1e-6
-                    and shape.intersection(door).area > 0.035
-                ):
-                    issues.append(
-                        f"{label} 阻挡 {wall_id} 门口，请留出至少 0.45 米通行区"
-                    )
-        for other, other_shape in zip(plan.items[:i], footprints[:i]):
-            if (
-                min(item.elevation + item.height, other.elevation + other.height)
-                <= max(item.elevation, other.elevation) + 1e-6
-            ):
-                continue
-            if "rug" in {item.kind, other.kind}:
-                continue
-            if excessive_overlap(item, shape, other, other_shape):
-                issues.append(f"{label} 与 {other.name or other.kind} 重叠，请调整位置")
-        # 局部调整保留既有尺寸。旧方案中的短床提示仍写入交付报告，避免阻塞其他房间的摆放。
-        if not check_sizes:
-            continue
-        if item.kind == "bed":
-            # 明确标注的儿童短床和带护栏的婴儿床按各自尺度检查。
-            if item.white_template == "crib" or "婴儿床" in item.name:
-                if item.width < 0.55 or item.depth < 0.9:
-                    issues.append(f"{label} 婴儿床尺寸偏小，请核对原图比例")
-            elif "儿童短床" in item.name or "儿童床" in item.name:
-                if item.width < 0.7 or item.depth < 1.4:
-                    issues.append(f"{label} 儿童床尺寸偏小，请核对原图比例")
-            elif item.width < 0.85 or item.depth < 1.8:
-                issues.append(f"{label} 尺寸不符合床的基本使用要求（宽 ≥ 0.85、长 ≥ 1.8 米）")
-        if item.kind == "chair" and not 0.65 <= item.height <= 1.2:
-            issues.append(f"{label} 高度不合理，请使用正常座椅尺寸")
-    return list(dict.fromkeys(issues))
+from .spatial.constraints import furnishing_issues
+from .usability import (
+    access_issues,
+    door_sweeps,
+    fixed_indices,
+    improve_access,
+    nearby_table,
+    plant_clearances,
+)
 
 
 def validate_generated_furnishing(plan, layout):
-    from .schemas import validate_furnishing
-
     validate_furnishing(plan, layout)
     issues = furnishing_issues(plan, layout)
     if issues:
@@ -192,7 +45,6 @@ def prepare_generated_furnishing(plan, layout, *, assets=None, fixed_items=(), p
         mounted_on_wall,
         normalize_catalog_sizes,
     )
-    from .usability import plant_clearances
 
     assets = assets or {}
     result = normalize_catalog_sizes(plan, assets)
@@ -375,14 +227,6 @@ def prepare_generated_furnishing(plan, layout, *, assets=None, fixed_items=(), p
 
 def finish_design(layout, plan, *, automatic=True, requirements=""):
     """Add editable lighting and face chairs toward nearby tables; preserve manual work."""
-    from .usability import (
-        access_issues,
-        door_sweeps,
-        fixed_indices,
-        improve_access,
-        nearby_table,
-    )
-
     layout, plan = layout.model_copy(deep=True), plan.model_copy(deep=True)
     changes = []
     if automatic:

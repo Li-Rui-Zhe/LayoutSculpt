@@ -13,6 +13,10 @@ export async function reviewProgressive(releasePlanning) {
   const page = await browser.newPage({
     viewport: { width: 1440, height: 960 },
   });
+  const requests = [];
+  page.on("request", (request) => {
+    if (request.method() === "GET") requests.push(new URL(request.url()));
+  });
   page.on("pageerror", (e) => errors.push(e.message));
   try {
     await page.goto(base);
@@ -50,6 +54,22 @@ export async function reviewProgressive(releasePlanning) {
       "data-model-url",
       /\/artifacts\/model.glb/,
       { timeout: 120000 },
+    );
+    const path = "/api/jobs/" + created.id;
+    const details = requests.filter((url) => url.pathname === path);
+    const history = requests.filter(
+      (url) => url.pathname === path + "/timeline",
+    );
+    const streams = requests.filter((url) => url.pathname === path + "/events");
+    expect(details.length).toBeLessThanOrEqual(1);
+    expect(history).toHaveLength(1);
+    expect(history[0].searchParams.get("recent")).toBe("true");
+    expect(streams.length).toBeGreaterThan(0);
+    expect(
+      streams.every((url) => url.searchParams.get("compact") === "true"),
+    ).toBe(true);
+    checks.push(
+      "进度历史只读一次，生成期间任务详情请求 " + details.length + " 次",
     );
     const completed = await (
       await page.request.get(`${base}/api/jobs/${created.id}`)

@@ -337,15 +337,17 @@ def test_worker_only_uses_cpu_with_legacy_options(
     session.run.return_value = [logits]
     monkeypatch.setitem(sys.modules, "onnxruntime", runtime)
     monkeypatch.setenv("STUDIO_FLOORPLAN_DEVICE", "auto")
+    model = tmp_path / "model.onnx"
+    model.touch()
     monkeypatch.setattr(
-        sys, "argv", ["worker", "model.onnx", str(source), str(output), *device_args]
+        sys, "argv", ["worker", str(model), str(source), str(output), *device_args]
     )
 
     run_worker()
 
     assert np.all(session.run.call_args.args[1]["image"] > 0)
     runtime.InferenceSession.assert_called_once_with(
-        "model.onnx",
+        str(model),
         sess_options=runtime.SessionOptions.return_value,
         providers=["CPUExecutionProvider"],
     )

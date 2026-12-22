@@ -285,15 +285,14 @@ class DeepSeekClient:
         )
         try:
             choice = result["choices"][0]
-            if choice.get("finish_reason") != "stop":
+            if choice["finish_reason"] != "stop":
                 raise CodexError(
                     "DeepSeek 输出未完整结束，请简化设计要求或降低推理强度后重试。"
                 )
             text = choice["message"]["content"]
-            parsed = json.loads(text)
-            if not isinstance(parsed, dict):
+            if not isinstance(text, str):
                 raise TypeError()
-        except (KeyError, IndexError, TypeError, ValueError):
+        except (KeyError, IndexError, TypeError):
             raise CodexError(
                 "DeepSeek 未返回完整设计数据，请重试；现有设计已保留。"
             ) from None

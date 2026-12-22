@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { furnitureRoom } from "../library/furnitureTemplates.js";
+import { furnitureRoom } from "../../../shared/white-model/templates.js";
 import { panoramaFurnitureInfo } from "./panoramaSemantics.js";
 
 const anchorKinds = new Set(["table", "sofa", "bed", "counter", "armchair"]);

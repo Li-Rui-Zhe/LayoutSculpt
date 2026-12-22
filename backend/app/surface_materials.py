@@ -1,30 +1,37 @@
-"""Material definitions shared with the React material library."""
+"""Turn surface catalog entries and saved designs into render materials."""
 
-import json
 import re
 from pathlib import Path
-from typing import Annotated
-from pydantic import Field
+
 from PIL import Image
 from trimesh.visual.material import PBRMaterial
 
-ROOT = Path(__file__).resolve().parents[2]
-CATALOG = json.loads(
-    (ROOT / "assets/materials/catalog.json").read_text(encoding="utf-8")
+from .spatial.surface_catalog import (
+    CATALOG,
+    CUSTOM_COLOR_PATTERN,
+    FLOOR_MATERIALS,
+    MATERIALS,
+    ROOT,
+    TEXTURE_PATTERN,
+    WALL_MATERIALS,
+    TextureReference,
 )
-FLOOR_MATERIALS = tuple(
-    dict.fromkeys(
-        CATALOG["categories"]["floor"]
-        + CATALOG.get("legacy_categories", {}).get("floor", [])
-    )
-)
-WALL_MATERIALS = tuple(CATALOG["categories"]["walls"])
-MATERIALS = {item["id"]: item for item in CATALOG["items"]}
-TEXTURE_PATTERN = r"^texture:[a-f0-9]{64}$"
-TextureReference = Annotated[
-    str, Field(pattern=TEXTURE_PATTERN, min_length=72, max_length=72)
+from .surface_design import embedded_design
+
+__all__ = [
+    "CATALOG",
+    "CUSTOM_COLOR_PATTERN",
+    "FLOOR_MATERIALS",
+    "MATERIALS",
+    "ROOT",
+    "TEXTURE_PATTERN",
+    "WALL_MATERIALS",
+    "TextureReference",
+    "apply_surface_optics",
+    "floor_material",
+    "surface_material",
+    "wall_material",
 ]
-CUSTOM_COLOR_PATTERN = r"^color:#[0-9a-fA-F]{6}$"
 
 
 def surface_material(identifier, category="floor", texture_root=None):
@@ -33,7 +40,6 @@ def surface_material(identifier, category="floor", texture_root=None):
         path = root / f"{identifier.split(':')[1]}.png"
         if not path.is_file():
             raise ValueError("此自定义贴图缺失，请重新导入素材或恢复项目包")
-        from .surface_design import embedded_design
         design = embedded_design(path)
         with Image.open(path) as image:
             return PBRMaterial(
@@ -58,15 +64,15 @@ def surface_material(identifier, category="floor", texture_root=None):
         "linen": "linen",
     }.get(item["texture"])
     prefix = "地板" if category == "floor" else "墙面"
-    kwargs = dict(
-        name=f"{prefix}_素材_{identifier}",
-        baseColorFactor=[*linear, 1.0],
-        metallicFactor=0,
-        roughnessFactor=item.get(
+    kwargs = {
+        "name": f"{prefix}_素材_{identifier}",
+        "baseColorFactor": [*linear, 1.0],
+        "metallicFactor": 0,
+        "roughnessFactor": item.get(
             "roughness",
             {"planks": 0.44, "stone": 0.62, "linen": 0.94}.get(surface, 0.8),
         ),
-    )
+    }
     if surface:
         for field, channel in [
             ("baseColorTexture", "color"),
@@ -93,7 +99,6 @@ def wall_material(identifier, texture_root=None):
 
 def apply_surface_optics(tree, texture_root):
     """trimesh 不写透射扩展，在最终 glTF 材质表中补齐，并保留金属度。"""
-    from .surface_design import embedded_design
     from .surface_optics import gltf_optics
 
     cache = {}

@@ -291,7 +291,7 @@ pnpm start
 | 了解实现、校验与恢复机制 | [流程设计](docs/ai-pipeline-design.md) / [测试说明](docs/testing.md) |
 | 参与开发、维护资产和文档 | [贡献说明](CONTRIBUTING.md) / [源码与资产](docs/repository.md) |
 
-完整目录见 **[文档中心](docs/README.md)**。项目基于 React、Three.js、FastAPI、LangChain、LangGraph 与 SQLite。
+前端使用 React 和 Three.js，后端使用 FastAPI 和 Pydantic。户型生成通过 LangGraph 与 SQLite 保存进度，家具、材质和局部复核使用 Python 异步任务。详见 [生成流程与代码入口](docs/ai-pipeline-design.md) · [文档中心](docs/README.md)。
 
 ## 反馈与许可
 

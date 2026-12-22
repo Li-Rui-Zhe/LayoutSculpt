@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from .surface_materials import MATERIALS, ROOT
+from .spatial.surface_catalog import MATERIALS, ROOT
 
 FURNITURE_MATERIALS = {
     m["id"]: m

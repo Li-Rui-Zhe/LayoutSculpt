@@ -3,19 +3,20 @@
 import asyncio
 import json
 
-from .ai_requests import asset_input, layout_input
-from .asset_selection import select_candidates
-from .codex import CodexError
-from .furnishing_quality import functional_gaps
-from .quality import prepare_generated_furnishing
-from .resilience import transient_ai_error
-from .schemas import (
+from ..ai_requests import asset_input, layout_input
+from ..asset_selection import select_candidates
+from ..codex import CodexError
+from ..furnishing_quality import functional_gaps
+from ..quality import prepare_generated_furnishing
+from ..resilience import transient_ai_error
+from ..schemas import (
     CustomStyleFurnishing,
     Furnishing,
     Layout,
     validate_furnishing,
 )
-from .usability import complete_missing_furniture
+from ..usability import complete_missing_furniture
+from ..white_furniture import uses_white_templates
 
 
 def create_furnishing_node(settings, store, run_agent, library):
@@ -30,7 +31,11 @@ def create_furnishing_node(settings, store, run_agent, library):
         layout = Layout.model_validate(state["layout"])
         asset_items = []
         candidates = []
-        if state["options"].get("furniture_mode", "library") == "library":
+        basic = state["options"].get("furniture_mode") == "basic"
+        white = uses_white_templates(
+            library=not basic, creation_mode=state["options"].get("creation_mode")
+        )
+        if not basic:
             if library:
                 asset_items = await library.catalog(for_ai=True)
             else:
@@ -53,8 +58,12 @@ def create_furnishing_node(settings, store, run_agent, library):
         custom_style = state["options"].get("style") == "custom"
         style_context = {}
         if custom_style:
-            from .surface_materials import FLOOR_MATERIALS, MATERIALS, WALL_MATERIALS
-            from .texture_assets import available_textures
+            from ..spatial.surface_catalog import (
+                FLOOR_MATERIALS,
+                MATERIALS,
+                WALL_MATERIALS,
+            )
+            from ..texture_assets import available_textures
 
             textures = (await asyncio.to_thread(available_textures, settings))["items"]
             surface_catalog = {
@@ -82,10 +91,7 @@ def create_furnishing_node(settings, store, run_agent, library):
 
         def validate_asset_references(plan):
             for item in plan.items:
-                if item.white_template and (
-                    state["options"].get("furniture_mode") != "basic"
-                    or state["options"].get("creation_mode") == "model"
-                ):
+                if item.white_template and not white:
                     raise ValueError("自主设计请使用本次提供的家具类型或素材")
                 if item.asset_id and (
                     item.asset_id not in allowed_assets
@@ -176,7 +182,6 @@ def create_furnishing_node(settings, store, run_agent, library):
         gaps = functional_gaps(layout, retained, requirements)
         # 仅补明确用途的必需项；用户明确不要的项目已由检查器排除。
         unresolved = gaps
-        basic = state["options"].get("furniture_mode") == "basic"
         if continuing:
             targets = set(state.get("furnishing_targets", []))
             recover = [gap for gap in gaps if gap["room_id"] in targets]
@@ -189,7 +194,6 @@ def create_furnishing_node(settings, store, run_agent, library):
                 if any(kind in available or (gap["room_id"], kind) in planned_rooms for kind in gap["kinds"])
             ]
         # 用户指定用途或规格时，由规划模型处理；默认规划先在本地尝试补放。
-        white = basic and state["options"].get("creation_mode") != "model"
         if recover and not requirements.strip():
             await asyncio.to_thread(
                 complete_missing_furniture, retained, layout, recover, allowed_assets,

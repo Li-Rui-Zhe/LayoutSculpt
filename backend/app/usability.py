@@ -7,9 +7,15 @@ from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
 
 from .opening_visuals import opening_parts
-from .placement_geometry import walls_at_height
-from .quality import excessive_overlap, footprint
+from .placement_geometry import (
+    door_clearances,
+    excessive_overlap,
+    footprint,
+    solid_walls,
+    walls_at_height,
+)
 from .schemas import Furniture
+from .spatial.constraints import furnishing_issues
 from .walking_routes import walking_issues
 from .white_furniture import TEMPLATE_BY_ASSET, WHITE_FURNITURE
 
@@ -251,7 +257,6 @@ def bathroom_options(item, room, free, layout, children):
 def complete_bathroom(plan, room, layout, free, obstacles, sweeps, baseline, wall_spans):
     """先找空位，再尝试调整同室盆、花洒。只接受整组净空和全屋检查都通过的方案。"""
     from .furnishing_quality import mounted_on_wall
-    from .quality import furnishing_issues
     from .shower_layout import SHOWER_KINDS, entrance
 
     fixtures = [(i, item) for i, item in enumerate(plan.items)
@@ -350,7 +355,6 @@ def seat_sizes(room, assets, white):
 
 def complete_seating(plan, layout, room, free, assets, white, sweeps, baseline, wall_spans):
     """从桌子的局部坐标生成对坐和单座方案，桌面和已有家具保持原位。"""
-    from .quality import furnishing_issues
 
     tables = [item for item in plan.items if item.room_id == room.id and not item.edit_hidden
               and item.kind in {"table", "desk"} and .65 <= item.height <= .85 and item.elevation < .05]
@@ -397,7 +401,6 @@ def complete_seating(plan, layout, room, free, assets, white, sweeps, baseline, 
 
 def complete_missing_furniture(plan, layout, gaps, assets, *, white, allow_relayout=True):
     """局部补放核心家具，只有自动白模的紧凑卫浴允许调整盆和花洒。"""
-    from .quality import door_clearances, furnishing_issues, solid_walls
 
     targets = {gap["room_id"]: gap["kinds"][0] for gap in gaps
                if gap["kinds"] in (["bed"], ["sink"])}
@@ -570,7 +573,6 @@ def group_options(plan, group, room, layout, allow_relayout):
         return
     # 微调仍无法开门或通行时，仅为独立落地家具尝试相邻实墙，保留型号与尺寸。
     from .furnishing_quality import mounted_on_wall
-    from .quality import solid_walls
 
     free = Polygon([(p.x, p.y) for p in room.polygon]).difference(solid_walls(layout))
     sizes = [(item.name, (item.width, item.depth, item.height), {})]
@@ -632,7 +634,6 @@ def follow_centered_rug(plan, proposal, group, fixed, room, layout):
 
 def improve_access(plan, layout, *, allow_relayout=True, sweeps=None):
     """只接受消除当前提示、未引入其他问题的局部调整。"""
-    from .quality import furnishing_issues
 
     if sweeps is None:
         sweeps = list(door_sweeps(layout))

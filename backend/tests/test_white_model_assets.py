@@ -70,6 +70,15 @@ def test_planner_can_select_and_export_every_template():
         piece("chaiseLeft", kind="model")
 
 
+def test_invalid_mesh_only_falls_back_for_affected_dimensions():
+    chair = piece("chair").model_dump()
+    table = piece("roundTable").model_dump()
+    meshes = white_meshes([chair, {**chair, "width": 0}, table, chair])
+    assert set(meshes) == {0, 2, 3}
+    assert meshes[0][1] is meshes[3][1]
+    assert meshes[2][1].extents[0] == pytest.approx(table["width"])
+
+
 def test_mounts_worktops_and_passage_use_final_geometry():
     data = layout_data()
     data["openings"][0]["kind"] = "passage"

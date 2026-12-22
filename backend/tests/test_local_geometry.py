@@ -10,12 +10,12 @@ from PIL import Image
 from backend.app.config import Settings
 from backend.app.local_geometry import Axis, align_pixels, extract_axes
 from backend.app.recognition_contract import RecognitionExtraction, validate_recognition
-from backend.app.recognition_nodes import create_recognition_nodes
 from backend.app.source_evidence import (
     PixelLayoutExtraction,
     alignment_from_evidence,
     pixel_wire,
 )
+from backend.app.workflows.recognition_nodes import create_recognition_nodes
 from backend.tests.test_source_evidence import evidence
 
 

@@ -13,6 +13,7 @@ import {
   FolderOpen,
 } from "lucide-react";
 import { terminal } from "../api.js";
+import { taskMode } from "../projects.js";
 
 export const statusNames = {
   queued: "排队中",
@@ -40,9 +41,6 @@ export function StatusBadge({ status }) {
   );
 }
 const modeLabels = { model: "自主 3D", roam: "漫游白模", unknown: "待归类" };
-function taskMode(job) {
-  return job.options?.creation_mode || "unknown";
-}
 
 export default function TaskRail({
   projects,
@@ -222,11 +220,11 @@ export default function TaskRail({
                 </span>
                 <span
                   className="task-type"
-                  data-mode={job.options?.creation_mode}
+                  data-mode={taskMode(job)}
                   title={
                     job.options?.creation_mode
                       ? "任务类型"
-                      : "旧任务可在版本操作中归类"
+                      : "旧任务按家具类型显示，可在版本操作中修改"
                   }
                 >
                   {modeLabels[taskMode(job)]}
@@ -271,7 +269,7 @@ export default function TaskRail({
                   任务类型
                   <select
                     aria-label={`${job.name}的任务类型`}
-                    value={taskMode(job)}
+                    value={job.options?.creation_mode || "unknown"}
                     disabled={busy}
                     onChange={async (event) => {
                       const creation_mode = event.target.value;
@@ -288,9 +286,11 @@ export default function TaskRail({
                       }
                     }}
                   >
-                    {taskMode(job) === "unknown" && (
+                    {!job.options?.creation_mode && (
                       <option value="unknown" disabled>
-                        待归类
+                        {taskMode(job) === "unknown"
+                          ? "待归类"
+                          : "自动识别为" + modeLabels[taskMode(job)]}
                       </option>
                     )}
                     <option value="model">自主 3D</option>

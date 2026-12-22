@@ -7,7 +7,7 @@ import trimesh
 from PIL import Image
 
 from .diy_schema import DIY_MATERIALS, DiyDesign, design_bounds
-from .surface_materials import ROOT
+from .spatial.surface_catalog import ROOT
 
 
 def design_meshes(design: DiyDesign, dimensions=None):
