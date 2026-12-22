@@ -54,6 +54,10 @@ const child = spawn(
     env: {
       ...process.env,
       PYTHONUTF8: "1",
+      // Disposable browser fixtures must not download a model or install Python packages.
+      STUDIO_FLOORPLAN_AUTO_INSTALL: "0",
+      STUDIO_FLOORPLAN_MODEL: "",
+      STUDIO_FLOORPLAN_PYTHON: "",
       STUDIO_TEST_PORT: String(port),
       STUDIO_TEST_DATA: testData,
     },

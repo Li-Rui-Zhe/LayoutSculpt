@@ -20,15 +20,16 @@ from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from PIL import Image, ImageDraw, ImageFont
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
-from shapely.geometry import LineString, Polygon, Point
+from PIL import Image, ImageDraw, ImageFont
+from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import unary_union
-from backend.app.architecture import opening_footprint, wall_footprint
+
 from backend.app.ai_cache import read_metrics
+from backend.app.architecture import opening_footprint, wall_footprint
 from backend.app.codex import CodexClient
 from backend.app.config import Settings
-from backend.app.floorplan_evidence import configuration
+from backend.app.layoutlens_install import prepare
 from backend.app.schemas import JobOptions
 from backend.app.skills import SkillRegistry
 from backend.app.store import Store
@@ -150,8 +151,10 @@ async def main(args):
     if len(cases) != len(set(cases)) or set(cases) - expected.keys():
         raise ValueError("案例选择重复或不在清单内")
     # Isolate job artifacts while using the same installed segmenter as the workbench.
-    model, python = configuration(base.data_dir)
-    if model.is_file():
+    prepared = await asyncio.to_thread(prepare, base.data_dir)
+    os.environ["STUDIO_FLOORPLAN_AUTO_INSTALL"] = "0"
+    if prepared:
+        model, python = prepared
         os.environ.setdefault("STUDIO_FLOORPLAN_MODEL", str(model.resolve()))
         os.environ.setdefault("STUDIO_FLOORPLAN_PYTHON", python)
     settings = replace(base, data_dir=directory)

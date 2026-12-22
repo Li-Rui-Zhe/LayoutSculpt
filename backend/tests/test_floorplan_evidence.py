@@ -321,7 +321,7 @@ def test_explicit_device_propagates_execution_failure(runtime):
 def test_missing_model_or_runtime_leaves_existing_recognition_usable(
     tmp_path, monkeypatch
 ):
-    model = tmp_path / "structure.onnx"
+    model = tmp_path / "custom.onnx"
     monkeypatch.setenv("STUDIO_FLOORPLAN_MODEL", str(model))
     monkeypatch.setenv("STUDIO_FLOORPLAN_PYTHON", str(tmp_path / "missing-python"))
     source = tmp_path / "source.png"
@@ -332,13 +332,15 @@ def test_missing_model_or_runtime_leaves_existing_recognition_usable(
 
 
 @pytest.mark.parametrize("invalid", [False, True])
-def test_default_model_selection_and_invalid_mask_fallback(
-    tmp_path, monkeypatch, invalid
-):
+def test_invalid_mask_never_uses_old_model(tmp_path, monkeypatch, invalid):
     folder = tmp_path / "floorplan-model"
     folder.mkdir()
     preferred = folder / "LayoutLens.onnx"
     original = folder / "structure.onnx"
+    monkeypatch.setattr(
+        "backend.app.layoutlens_install.verified", lambda path: path == preferred
+    )
+    monkeypatch.setattr("backend.app.layoutlens_install._ready", lambda _: True)
     preferred.touch()
     original.touch()
     monkeypatch.delenv("STUDIO_FLOORPLAN_MODEL", raising=False)
@@ -356,16 +358,16 @@ def test_default_model_selection_and_invalid_mask_fallback(
 
     monkeypatch.setattr("backend.app.floorplan_evidence.subprocess.run", run)
     source = tmp_path / "source.png"
-    _, metadata = run_floorplan_evidence(tmp_path, source)
-    assert calls == ([preferred, original] if invalid else [preferred])
-    assert metadata["model"] == calls[-1].name
-    assert metadata["fallback"] is invalid
+    result = run_floorplan_evidence(tmp_path, source)
+    assert calls == [preferred]
+    if invalid:
+        assert result is None
+    else:
+        assert result[1]["model"] == "LayoutLens.onnx"
+        assert result[1]["version"] == "v0.2.0"
     monkeypatch.setenv("STUDIO_FLOORPLAN_MODEL", str(original))
-    _, metadata = run_floorplan_evidence(tmp_path, source)
-    assert calls[-1] == original
-    assert metadata["model"] == "custom" and not metadata["fallback"]
-    monkeypatch.setenv("STUDIO_FLOORPLAN_MODEL", str(tmp_path / "missing.onnx"))
     assert run_floorplan_evidence(tmp_path, source) is None
+    assert calls == [preferred]
 
 
 def test_opening_requires_positive_disagreement_and_cannot_block():
@@ -508,7 +510,9 @@ def test_uncertain_span_keeps_door_window_boundary_as_hint_only(vertical):
     assert opening_review_bounds(target, alignment) == door["box"]
 
     for kind, certainty in [("passage", "uncertain"), ("window", "clear")]:
-        original.openings_px = [opening.model_copy(update={"kind": kind, "certainty": certainty})]
+        original.openings_px = [
+            opening.model_copy(update={"kind": kind, "certainty": certainty})
+        ]
         assert not plan_opening_review(original, mask, (200, 200))[1]["mixed_openings"]
 
     original.openings_px = [opening]

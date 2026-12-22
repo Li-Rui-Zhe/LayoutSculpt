@@ -4,10 +4,8 @@ import json
 import logging
 import os
 import subprocess
-import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from time import monotonic
 
 import numpy as np
 from PIL import Image
@@ -15,6 +13,7 @@ from shapely.geometry import LineString
 
 from .architecture import wall_line
 from .floorplan_inference import classify_span
+from .layoutlens_install import VERSION, prepare
 from .opening_review import NAMES
 
 MASK_FILE = "local-floorplan-mask.png"
@@ -22,34 +21,13 @@ WORKER = Path(__file__).with_name("floorplan_inference.py")
 LOGGER = logging.getLogger(__name__)
 
 
-def configuration(data_dir):
-    folder = data_dir / "floorplan-model"
-    preferred = folder / "LayoutLens.onnx"
-    default = preferred if preferred.is_file() else folder / "structure.onnx"
-    model = Path(os.getenv("STUDIO_FLOORPLAN_MODEL") or default)
-    executable = (
-        data_dir
-        / "floorplan-runtime"
-        / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-    )
-    python = os.getenv("STUDIO_FLOORPLAN_PYTHON") or (
-        str(executable) if executable.is_file() else sys.executable
-    )
-    return model, python
-
-
 def run_floorplan_evidence(data_dir, source):
-    model, python = configuration(data_dir)
-    if not model.is_file():
+    prepared = prepare(data_dir)
+    if prepared is None:
         return None
+    model, python = prepared
     custom = bool(os.getenv("STUDIO_FLOORPLAN_MODEL"))
-    fallback = model.with_name("structure.onnx")
-    can_retry = not custom and model != fallback and fallback.is_file()
-    deadline = monotonic() + 45
-    result = _run_model(model, python, source, 30 if can_retry else 45)
-    if result is None and can_retry and monotonic() < deadline:
-        result = _run_model(fallback, python, source, deadline - monotonic())
-        model = fallback
+    result = _run_model(model, python, source, 45)
     if result is None:
         return None
     mask, provider = result
@@ -57,7 +35,7 @@ def run_floorplan_evidence(data_dir, source):
         "provider": provider,
         "artifact": MASK_FILE,
         "model": "custom" if custom else model.name,
-        "fallback": can_retry and model == fallback,
+        "version": None if custom else VERSION,
     }
 
 
@@ -71,6 +49,8 @@ def _run_model(model, python, source, timeout):
                 str(model.resolve()),
                 str(source),
                 str(file),
+                "--device",
+                os.getenv("STUDIO_FLOORPLAN_DEVICE") or "auto",
             ]
             result = subprocess.run(
                 command,
