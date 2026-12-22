@@ -2,7 +2,7 @@
 """Fine-tune the 3x3 M2-DA output convolution on wall, door and window polygons.
 
 Run with python -m layoutlens.train. Training additionally needs
-onnx and scipy. The exported network uses the original CPU inference path.
+onnx and scipy. Training and model selection run on CPU.
 """
 
 import argparse
@@ -20,7 +20,6 @@ from scipy.optimize import linear_sum_assignment, minimize
 from scipy.spatial.distance import cdist
 
 from .inference import (
-    REFERENCE_OUTPUT,
     cpu_session,
     image_tensor,
     opening_components,
@@ -204,12 +203,12 @@ def metrics(matrix):
 
 
 def add_reference_head(model):
-    """Share decoder activations with the original head for opening checks."""
+    """Compute the pre-training baseline in the validation session only."""
     head = model.graph.node[-1]
     branch = onnx.NodeProto()
     branch.CopyFrom(head)
-    branch.name = REFERENCE_OUTPUT
-    branch.output[0] = REFERENCE_OUTPUT
+    branch.name = "layoutsculpt_reference_logits"
+    branch.output[0] = branch.name
     for index, tensor in enumerate(head_parameters(model), 1):
         copy = onnx.TensorProto()
         copy.CopyFrom(tensor)
@@ -274,9 +273,12 @@ def calibration_bias(offset):
 
 def validate(model, validation, fitted):
     """Evaluate the deployed two-view path, including instance counts and drift."""
-    add_reference_head(model)
-    set_head(model, fitted)
-    session = cpu_session(ort, model.SerializeToString())
+    validation_model = onnx.ModelProto()
+    validation_model.CopyFrom(model)
+    add_reference_head(validation_model)
+    set_head(validation_model, fitted)
+    session = cpu_session(ort, validation_model.SerializeToString())
+    del validation_model
     input_info = session.get_inputs()[0]
     size = tuple(reversed(input_info.shape[2:]))
     offsets = (0.08, 0.15, 0.20)
@@ -290,7 +292,7 @@ def validate(model, validation, fitted):
         forward, raw = session.run(None, {input_info.name: tensor})
         flipped, raw_flip = session.run(None, {input_info.name: tensor[:, :, :, ::-1]})
         reference = segmentation_mask(raw[0])
-        mirrored = segmentation_mask(0.7 * raw[0] + 0.3 * raw_flip[0, :, :, ::-1])
+        mirrored = refined_mask(raw[0], raw_flip[0, :, :, ::-1])
         masks = [reference, mirrored]
         for offset in offsets:
             bias = calibration_bias(offset)
@@ -298,7 +300,6 @@ def validate(model, validation, fitted):
                 refined_mask(
                     forward[0] * 1.5 + bias[:, None, None],
                     flipped[0, :, :, ::-1] * 1.5 + bias[:, None, None],
-                    reference,
                     tensor=tensor,
                 )
             )

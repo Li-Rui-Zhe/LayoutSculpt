@@ -1,4 +1,4 @@
-"""Legacy command and imports for the pinned offline LayoutLens worker."""
+"""Standalone LayoutLens worker for the isolated inference environment."""
 
 import sys
 from pathlib import Path
@@ -8,53 +8,13 @@ if not __package__:
 
 from backend.vendor.layoutlens.inference import (
     CLASSES,
-    CPU,
-    PALETTE,
-    REFERENCE_OUTPUT,
-    checked_logits,
     classify_points,
     classify_span,
-    confirmed_doors,
-    cpu_session,
-    image_tensor,
     main,
     opening_components,
-    opening_key,
-    predict,
-    read_image,
-    recover_windows,
-    refine_opening_interiors,
-    refined_mask,
-    segmentation_mask,
-    supported_fragment,
-    unmatched_openings,
-    valid_refinement,
 )
 
-__all__ = [
-    "CLASSES",
-    "CPU",
-    "PALETTE",
-    "REFERENCE_OUTPUT",
-    "checked_logits",
-    "classify_points",
-    "classify_span",
-    "confirmed_doors",
-    "cpu_session",
-    "image_tensor",
-    "main",
-    "opening_components",
-    "opening_key",
-    "predict",
-    "read_image",
-    "recover_windows",
-    "refine_opening_interiors",
-    "refined_mask",
-    "segmentation_mask",
-    "supported_fragment",
-    "unmatched_openings",
-    "valid_refinement",
-]
+__all__ = ["CLASSES", "classify_points", "classify_span", "main", "opening_components"]
 
 if __name__ == "__main__":
     main()

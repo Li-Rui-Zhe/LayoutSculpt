@@ -14,16 +14,39 @@ from backend.app.floorplan_evidence import (
     run_floorplan_evidence,
     select_wall_repair_targets,
 )
-from backend.app.floorplan_inference import (
-    REFERENCE_OUTPUT,
+from backend.vendor.layoutlens.inference import (
+    COREML,
+    CPU,
+    CUDA,
+    DeviceError,
+    Predictor,
     image_tensor,
     opening_components,
     predict,
     recover_windows,
     refined_mask,
-    supported_fragment,
 )
-from backend.app.floorplan_inference import main as run_worker
+from backend.vendor.layoutlens.inference import main as run_worker
+
+
+def model_session(provider=CPU):
+    session = Mock()
+    session.get_providers.return_value = [CPU] if provider == CPU else [provider, CPU]
+    session.get_inputs.return_value = [
+        SimpleNamespace(type="tensor(float)", shape=[1, 3, 128, 128], name="image")
+    ]
+    session.get_outputs.return_value = [
+        SimpleNamespace(name="logits"),
+    ]
+    return session
+
+
+@pytest.fixture
+def runtime():
+    ort = Mock()
+    ort.get_available_providers.return_value = [CPU]
+    ort.InferenceSession.return_value = model_session()
+    return ort
 
 
 def test_opening_components_preserve_edges_and_separate_rows():
@@ -39,165 +62,34 @@ def test_opening_components_preserve_edges_and_separate_rows():
     ]
 
 
-def test_refinement_preserves_small_openings_beyond_the_first_forty():
+def test_components_include_small_openings_beyond_the_first_forty():
     reference = np.zeros((128, 128), dtype=np.uint8)
     for index in range(40):
         row, col = divmod(index, 8)
         top, left = row * 12, col * 14
         reference[top : top + 4, left : left + 10] = 2 + index % 2
-    logits = np.zeros((4, 128, 128), dtype=np.float32)
-    logits[2, reference == 2] = 10
-    logits[3, reference == 3] = 10
     reference[90:93, 10:19] = 3
     reference[100:103, 20:29] = 2
     assert len(opening_components(reference)) == 42
-    assert np.array_equal(refined_mask(logits, logits, reference), reference)
 
 
-@pytest.mark.parametrize("label", [2, 3])
-def test_jamb_drift_keeps_frame_and_repairs_inner_gap(label):
-    reference = np.zeros((128, 128), dtype=np.uint8)
-    reference[20:26, 10:40] = label
-    reference[21:25, 20:23] = 0
-    logits = np.zeros((4, 128, 128), dtype=np.float32)
-    logits[label, 20:26, 11:41] = 10
-    result = refined_mask(logits, logits, reference)
-    assert (result[20:26, 10:40] == label).all()
-    assert np.count_nonzero(result) == 180
-    assert not reference[22, 21]
+def test_blend_weights_apply_before_confidence_threshold():
+    original = np.zeros((4, 1, 4), dtype=np.float32)
+    mirrored = np.zeros_like(original)
+    # With three tied alternatives, 80% confidence requires a logit above ln(12).
+    original[3, 0, :2] = [3.5, 3.6]
+    mirrored[2, 0, 2:] = [8.2, 8.4]
+    assert refined_mask(original, mirrored).tolist() == [[0, 3, 0, 2]]
 
 
-def test_compact_fragment_cannot_create_a_door_at_a_wall_junction():
-    reference = np.zeros((128, 128), dtype=np.uint8)
-    reference[10:15, 12:16] = 3
-    reference[60:70, 10:100] = 3
-    logits = np.zeros((4, 128, 128), dtype=np.float32)
-    logits[3, 10:22, 10:17] = 10
-    logits[3, 60:70, 10:100] = 10
-    assert np.array_equal(refined_mask(logits, logits, reference), reference)
-
-
-def test_door_scale_rejects_only_fragments_small_in_both_dimensions():
-    reference = np.zeros((128, 128), dtype=np.uint8)
-    for top in (10, 30, 50):
-        reference[top : top + 10, 10:58] = 3
-    baseline = opening_components(reference)
-    reference[80:82, 10:30] = 3
-    refined = reference.copy()
-    refined[80:90, :10] = 1
-    refined[80:90, 50:] = 1
-    refined[80:84, 10:50] = 3
-    assert not supported_fragment((10, 80, 30, 84), baseline, reference, refined)
-    assert supported_fragment((10, 80, 50, 84), baseline, reference, refined)
-    assert supported_fragment((10, 80, 30, 90), baseline, reference, refined)
-
-
-@pytest.mark.parametrize("vertical", [False, True])
-def test_door_fragment_requires_support_at_both_ends_when_scale_is_known(vertical):
-    reference = np.zeros((128, 128), dtype=np.uint8)
-    for top in (10, 30, 50):
-        reference[top : top + 4, 10:30] = 3
-    reference[80:82, 45:53] = 3
-    refined = reference.copy()
-    refined[80:84, 40:60] = 3
-    refined[80:84, 62:90] = 1
-    refined[80:84, :15] = 1
-    box = (40, 80, 60, 84)
-    if vertical:
-        reference, refined = reference.T, refined.T
-        box = (80, 40, 84, 60)
-    baseline = opening_components(reference)
-    assert not supported_fragment(box, baseline, reference, refined)
-    wall = refined.T if vertical else refined
-    wall[80:84, 30:38] = 1
-    assert supported_fragment(box, baseline, reference, refined)
-
-
-def test_refinement_keeps_adjacent_windows_separate():
-    reference = np.zeros((128, 128), dtype=np.uint8)
-    reference[10:16, 20:42] = 2
-    reference[10:16, 43:65] = 2
-    reference[60:66, 30:54] = 3
-    reference[60:66, 36:54:7] = 0
-    logits = np.zeros((4, 128, 128), dtype=np.float32)
-    logits[2, 10:16, 20:65] = 10
-    logits[3, 60:66, 30:54] = 10
-    result = refined_mask(logits, logits, reference)
-    assert np.array_equal(result == 2, reference == 2)
-    assert (result[60:66, 30:54] == 3).all()
-
-
-def test_refinement_reverts_large_door_shift_despite_matching_walls():
-    reference = np.zeros((128, 128), dtype=np.uint8)
-    reference[20:30] = 1
-    reference[20:30, 45:63] = 3
-    logits = np.zeros((4, 128, 128), dtype=np.float32)
-    logits[1, 20:30] = 10
-    logits[3, 20:30, 50:68] = 20
-    assert np.array_equal(refined_mask(logits, logits, reference), reference)
-
-
-def test_refinement_requires_both_views_to_add_a_door():
-    reference = np.zeros((128, 128), dtype=np.uint8)
-    reference[20:24, 40:60] = 3
-    reference[20:24, 46:60:7] = 0
-    logits = np.zeros((4, 128, 128), dtype=np.float32)
-    logits[3, 20:24, 40:60] = 10
-    result = refined_mask(logits, np.zeros_like(logits), reference)
-    assert np.array_equal(result, reference)
-
-
-def test_equal_door_counts_at_different_locations_do_not_confirm_an_addition():
-    reference = np.zeros((128, 128), dtype=np.uint8)
-    reference[20:24, 40:60] = 3
-    reference[20:24, 46:60:7] = 0
-    forward = np.zeros((4, 128, 128), dtype=np.float32)
-    mirrored = np.zeros_like(forward)
-    forward[3, 20:24, 40:60] = 10
-    mirrored[3, 64:68, 40:60] = 5
-    assert np.array_equal(refined_mask(forward, mirrored, reference), reference)
-
-
-def test_two_views_do_not_create_a_door_in_an_empty_passage():
-    reference = np.zeros((128, 128), dtype=np.uint8)
-    logits = np.zeros((4, 128, 128), dtype=np.float32)
-    logits[3, 20:24, 40:60] = 10
-    assert np.array_equal(refined_mask(logits, logits, reference), reference)
-
-
-def test_window_centre_drift_is_restored_locally():
-    reference = np.zeros((128, 128), dtype=np.uint8)
-    reference[20:24, 40:60] = 2
-    logits = np.zeros((4, 128, 128), dtype=np.float32)
-    logits[2, 20:24, 41:61] = 10
-    logits[1, 80:84, 40:60] = 10
-    result = refined_mask(logits, logits, reference)
-    assert np.array_equal(result == 2, reference == 2)
-    assert (result[80:84, 40:60] == 1).all()
-
-
-def test_refinement_preserves_small_door_and_keeps_unrelated_wall_improvement():
-    reference = np.zeros((128, 128), dtype=np.uint8)
-    reference[20:24, 30:38] = 3
-    reference[60:70, 10:100] = 3
-    logits = np.zeros((4, 128, 128), dtype=np.float32)
-    logits[3, 60:70, 10:100] = 10
-    logits[1, 90:94, 40:60] = 10
-    result = refined_mask(logits, logits, reference)
-    assert np.array_equal(result == 3, reference == 3)
-    assert (result[90:94, 40:60] == 1).all()
-
-
-@pytest.mark.parametrize("vertical", [False, True])
-def test_refinement_keeps_door_position_when_one_jamb_moves_a_pixel(vertical):
-    reference = np.zeros((128, 128), dtype=np.uint8)
-    reference[20:29, 20:57] = 3
-    logits = np.zeros((4, 128, 128), dtype=np.float32)
-    logits[3, 20:29, 21:57] = 10
-    if vertical:
-        reference = reference.T
-        logits = logits.transpose(0, 2, 1)
-    assert np.array_equal(refined_mask(logits, logits, reference), reference)
+@pytest.mark.parametrize("view", [0, 1])
+def test_invalid_logits_rejected_in_either_view(runtime, view):
+    session = runtime.InferenceSession.return_value
+    views = [np.zeros((1, 4, 128, 128), dtype=np.float32) for _ in range(2)]
+    views[view][0, 0, 0, 0] = np.nan
+    session.run.side_effect = [[v] for v in views]
+    with pytest.raises(ValueError, match="finite segmentation logits"):
+        predict(runtime, "model.onnx", Image.new("RGB", (128, 128)))
 
 
 @pytest.fixture
@@ -215,28 +107,27 @@ def window_plan():
 
 
 @pytest.mark.parametrize("vertical", [False, True])
-def test_only_dual_output_recovers_matching_window(window_plan, vertical):
+@pytest.mark.parametrize("legacy", [False, True])
+def test_window_recovery_is_optional(runtime, window_plan, vertical, legacy):
     pixels, mask = window_plan
     expected = mask.copy()
     expected[90:98, 22:50] = 2
     if vertical:
         pixels, mask, expected = pixels.T, mask.T, expected.T
     image = Image.fromarray(pixels).convert("RGB")
-    runtime = Mock()
     session = runtime.InferenceSession.return_value
-    session.get_providers.return_value = ["CPUExecutionProvider"]
-    session.get_inputs.return_value = [
-        SimpleNamespace(type="tensor(float)", shape=[1, 3, 128, 128], name="image")
-    ]
-    session.get_outputs.return_value = [
-        SimpleNamespace(name="logits"),
-        SimpleNamespace(name=REFERENCE_OUTPUT),
-    ]
     logits = np.zeros((1, 4, 128, 128), dtype=np.float32)
     logits[0, 2, mask == 2] = 10
-    session.run.side_effect = [[logits], [logits, logits], [logits[:, :, :, ::-1]]]
-    assert np.array_equal(predict(runtime, "structure.onnx", image), mask)
-    assert np.array_equal(predict(runtime, "LayoutLens.onnx", image), expected)
+    if legacy:
+        session.get_outputs.return_value.append(
+            SimpleNamespace(name="layoutsculpt_reference_logits")
+        )
+    session.run.side_effect = [[logits], [logits[:, :, :, ::-1]]] * 2
+    predictor = Predictor(runtime, "LayoutLens.onnx")
+    tensor = image_tensor(image, *predictor.size)
+    assert np.array_equal(predictor.predict_tensor(tensor, recover=False), mask)
+    assert np.array_equal(predictor.predict(image), expected)
+    assert [call.args[0] for call in session.run.call_args_list] == [["logits"]] * 4
 
 
 @pytest.mark.parametrize(
@@ -290,25 +181,13 @@ def test_recovered_window_cannot_itself_justify_replacing_door(
     assert np.array_equal(recover_windows(mask, tensor), expected)
 
 
-def test_refined_worker_reverses_the_mirror_before_combining_views():
-    runtime = Mock()
+def test_refined_worker_reverses_the_mirror_before_combining_views(runtime):
     session = runtime.InferenceSession.return_value
-    session.get_providers.return_value = ["CPUExecutionProvider"]
-    session.get_inputs.return_value = [
-        SimpleNamespace(type="tensor(float)", shape=[1, 3, 128, 128], name="image")
-    ]
-    session.get_outputs.return_value = [
-        SimpleNamespace(name="logits"),
-        SimpleNamespace(name=REFERENCE_OUTPUT),
-    ]
-    raw = np.zeros((1, 4, 128, 128), dtype=np.float32)
-    raw[:, 3, 20:24, 16:28] = 10
-    raw[:, 3, 20:24, 22] = 0
-    mirrored = np.zeros_like(raw)
-    mirrored[:, 3, 20:24, 100:112] = 12
-    forward_logits = raw.copy()
+    forward_logits = np.zeros((1, 4, 128, 128), dtype=np.float32)
+    mirrored = np.zeros_like(forward_logits)
+    mirrored[:, 3, 20:24, 100:112] = 4
     forward_logits[:, 3, 20:24, 16:28] = 3
-    session.run.side_effect = [[forward_logits, raw], [mirrored]]
+    session.run.side_effect = [[forward_logits], [mirrored]]
     image = Image.new("RGB", (128, 128), "white")
     image.putpixel((0, 0), (0, 0, 0))
     result = predict(runtime, "LayoutLens.onnx", image)
@@ -320,40 +199,123 @@ def test_refined_worker_reverses_the_mirror_before_combining_views():
     )
 
 
-@pytest.mark.parametrize("device_args", [[], ["--device", "auto"], ["--device", "cpu"]])
-def test_worker_only_uses_cpu_with_legacy_options(
-    device_args, tmp_path, monkeypatch, capsys
+def test_worker_explains_missing_files(tmp_path, monkeypatch, capsys):
+    monkeypatch.setitem(sys.modules, "onnxruntime", Mock())
+    model = tmp_path / "absent.onnx"
+    monkeypatch.setattr(
+        sys, "argv", ["worker", str(model), str(tmp_path / "plan.png"), "mask.png"]
+    )
+    with pytest.raises(SystemExit, match="2"):
+        run_worker()
+    error = capsys.readouterr().err
+    assert f"Model not found: {model}" in error
+    assert "README.md" in error and "TRAINING.md" in error
+    model.touch()
+    with pytest.raises(SystemExit, match="2"):
+        run_worker()
+    assert (
+        f"Floor plan image not found: {tmp_path / 'plan.png'}"
+        in capsys.readouterr().err
+    )
+
+
+@pytest.mark.parametrize(
+    "device_args, available, expected",
+    [
+        ([], [CPU], CPU),
+        ([], [COREML, CPU], COREML),
+        (["--device", "auto"], [COREML, CUDA, CPU], CUDA),
+        (["--device", "cpu"], [CUDA, CPU], CPU),
+        (["--device", "cuda"], [CUDA, CPU], CUDA),
+        (["--device", "coreml"], [CUDA, COREML, CPU], COREML),
+    ],
+)
+def test_worker_selects_and_reports_provider(
+    runtime, device_args, available, expected, tmp_path, monkeypatch, capsys
 ):
     source, output = tmp_path / "source.png", tmp_path / "mask.png"
-    Image.new("RGBA", (128, 128), (0, 0, 0, 0)).save(source)
-    runtime = Mock()
-    session = runtime.InferenceSession.return_value
-    session.get_providers.return_value = ["CPUExecutionProvider"]
-    session.get_inputs.return_value = [
-        SimpleNamespace(type="tensor(float)", shape=[1, 3, 128, 128], name="image")
-    ]
+    model = tmp_path / "model.onnx"
+    model.touch()
+    Image.new("RGB", (128, 128), "white").save(source)
+    runtime.get_available_providers.return_value = available
+    runtime.preload_dlls.side_effect = lambda: print("Loading CUDA")
+    session = model_session(expected)
+    runtime.InferenceSession.return_value = session
     logits = np.zeros((1, 4, 128, 128), dtype=np.float32)
     logits[:, 1] = 10
     session.run.return_value = [logits]
     monkeypatch.setitem(sys.modules, "onnxruntime", runtime)
-    monkeypatch.setenv("STUDIO_FLOORPLAN_DEVICE", "auto")
-    model = tmp_path / "model.onnx"
-    model.touch()
     monkeypatch.setattr(
         sys, "argv", ["worker", str(model), str(source), str(output), *device_args]
     )
 
     run_worker()
 
-    assert np.all(session.run.call_args.args[1]["image"] > 0)
-    runtime.InferenceSession.assert_called_once_with(
-        str(model),
-        sess_options=runtime.SessionOptions.return_value,
-        providers=["CPUExecutionProvider"],
-    )
-    assert json.loads(capsys.readouterr().out)["provider"] == "CPUExecutionProvider"
+    runtime.InferenceSession.assert_called_once()
+    providers = runtime.InferenceSession.call_args.kwargs["providers"]
+    if expected == COREML:
+        assert providers == [
+            (COREML, {"ModelFormat": "MLProgram", "MLComputeUnits": "CPUAndGPU"}),
+            CPU,
+        ]
+    elif expected == CUDA:
+        assert providers == [CUDA, CPU]
+    else:
+        assert providers == [CPU]
+    assert runtime.preload_dlls.called == (expected == CUDA)
+    session.disable_fallback.assert_called_once()
+    assert json.loads(capsys.readouterr().out)["provider"] == expected
     with Image.open(output) as mask:
         assert mask.mode == "P" and np.all(np.asarray(mask) == 1)
+
+
+@pytest.mark.parametrize("device", ["cuda", "coreml"])
+def test_explicit_device_rejects_unavailable_and_silent_cpu_fallback(runtime, device):
+    with pytest.raises(DeviceError, match="unavailable"):
+        Predictor(runtime, "model.onnx", device)
+    runtime.InferenceSession.assert_not_called()
+    runtime.get_available_providers.return_value = [CUDA, COREML, CPU]
+    with pytest.raises(DeviceError, match="Failed to activate"):
+        Predictor(runtime, "model.onnx", device)
+
+
+def test_auto_skips_unusable_providers(runtime):
+    runtime.get_available_providers.return_value = [CUDA, COREML, CPU]
+    runtime.InferenceSession.side_effect = [
+        RuntimeError("missing driver"),
+        model_session(COREML),
+    ]
+    with pytest.warns(RuntimeWarning, match="missing driver"):
+        predictor = Predictor(runtime, "model.onnx")
+    assert predictor.provider == COREML
+
+
+def test_auto_retries_both_views_and_keeps_cpu_for_subsequent_plans(runtime):
+    gpu, cpu = model_session(CUDA), model_session()
+    runtime.get_available_providers.return_value = [CUDA, CPU]
+    runtime.InferenceSession.side_effect = [gpu, cpu]
+    logits = np.zeros((1, 4, 128, 128), dtype=np.float32)
+    logits[:, 1] = 10
+    gpu.run.side_effect = [[logits], RuntimeError("out of memory")]
+    cpu.run.side_effect = [[logits]] * 4
+    predictor = Predictor(runtime, "model.onnx")
+    image = Image.new("RGB", (128, 128))
+    with pytest.warns(RuntimeWarning, match="out of memory"):
+        first = predictor.predict(image)
+    assert predictor.provider == CPU
+    assert np.array_equal(first, predictor.predict(image))
+    assert cpu.run.call_count == 4
+    assert runtime.InferenceSession.call_count == 2
+
+
+def test_explicit_device_propagates_execution_failure(runtime):
+    runtime.get_available_providers.return_value = [CUDA, CPU]
+    gpu = model_session(CUDA)
+    runtime.InferenceSession.return_value = gpu
+    gpu.run.side_effect = RuntimeError("out of memory")
+    with pytest.raises(DeviceError, match="out of memory"):
+        predict(runtime, "model.onnx", Image.new("RGB", (128, 128)), device="cuda")
+    runtime.InferenceSession.assert_called_once()
 
 
 def test_missing_model_or_runtime_leaves_existing_recognition_usable(
