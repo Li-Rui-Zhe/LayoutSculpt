@@ -144,13 +144,23 @@ AI 缓存每 6 小时检查，最多保留 30 天及 512 MB；清理不会删除
 
 ### 本地墙体、门窗识别（可选）
 
-精细识别可以使用本机 ONNX 模型生成墙、窗、门的像素分割。生成完成后打开「原始户型 → 原图叠加」，勾选「本地墙、门、窗分割」即可查看；玫红色短虚线标出最终平面中的无门通道。本地分割会与首次读图并行运行。程序优先用已有的原图裁切区域核对门窗，整图之外最多附带三张局部图。外轮廓在横纵两向都出现明显分歧时，详细读图会重看原图，结合本地候选坐标重新判断。AI 会对照原图复核并自动定稿。只有选择「先核对平面图」时，工作台才会在平面转三维前请你确认一次。模型或运行环境不可用时，工作台继续使用已有的识别流程。
+精细识别可以使用本机 ONNX 模型生成墙、窗、门的像素分割。生成完成后打开「原始户型 → 原图叠加」，勾选「本地墙、门、窗分割」即可查看；玫红色短虚线标出最终平面中的无门通道。本地分割会与首次读图并行运行。程序优先用已有的原图裁切区域核对门窗，整图之外最多附带三张局部图。外轮廓在横纵两向都出现明显分歧时，详细读图会重看原图，结合本地候选坐标重新判断。DeepSeek 初读仅在一个方向出现轮廓分歧时，若门窗没有一处吻合、至少三处冲突且至少三处疑似漏检，也会撤下初读的轮廓、墙线和门窗坐标，保留原始记录供复核。AI 会对照原图复核并自动定稿。只有选择「先核对平面图」时，工作台才会在平面转三维前请你确认一次。模型或运行环境不可用时，工作台继续使用已有的识别流程。
 
-项目内置 [LayoutLens 的固定版本代码](../backend/vendor/layoutlens/README.md)，推理、训练与导出共用该版本。日常运行只需安装推理依赖并准备 ONNX 权重。已有权重可直接放入 `data/floorplan-model/`，无需重新导出或下载另一个仓库。
+工作台内置 [LayoutLens 推理代码](../backend/vendor/layoutlens/README.md)。首次精细识别自动下载 [LayoutLens.onnx v0.2.0](https://github.com/Li-Rui-Zhe/LayoutLens/releases/download/v0.2.0/LayoutLens.onnx)（93.2 MiB）到数据目录下的 `floorplan-model/`。首次安装还可能需要从 PyPI 安装推理依赖，推荐 Python 3.13。日常识别复用已有环境。也可在项目根目录提前安装或重试。
 
-使用自定义数据目录时，将权重放到该目录的 `floorplan-model/` 下。程序默认优先使用 `LayoutLens.onnx`。如果文件缺失、推理失败或分割图未通过校验，程序会尝试同目录的 `structure.onnx`。两次推理共用 45 秒等待上限。设置 `STUDIO_FLOORPLAN_MODEL` 后只使用指定文件。任务的 `source-alignment.json` 中，`local_segmentation.model` 记录使用的模型，`fallback` 标明是否在推理失败后切换了模型。自定义模型统一标为 `custom`。
+```sh
+python -m backend.app.layoutlens_install
+```
 
-模型输入是固定尺寸的 RGB float32 张量 `[1, 3, H, W]`，使用 ImageNet 归一化，输出是同尺寸的四通道 logits，顺序为背景、墙、窗、门。LayoutLens 还提供原版参考输出，用于检查镜像融合前后的门窗位置。可以在独立的 Python 3.13 环境安装运行依赖。
+每次使用前核对默认权重的 SHA-256（`377f3bbbb1006da8682826688d0b569e9f1fbcaab422a961282faf4c54486884`）。校验失败会重新下载，校验成功后将原文件备份为同目录下的 `LayoutLens.*.bak`，再替换权重。下载失败保留原文件。工作台不加载或删除旧的 `structure.onnx`。如果以前在 `.env` 中指定了该文件，请移除这一行。
+
+- 禁止自动下载和安装可设置 `STUDIO_FLOORPLAN_AUTO_INSTALL=0`。离线使用时请预先放好上述文件并准备好运行环境。自定义数据目录下也使用相同的子目录结构。
+- 自行微调的权重请放在默认位置之外，用 `STUDIO_FLOORPLAN_MODEL` 指定可信的绝对路径。该路径不会被自动替换，也不会使用官方摘要校验。
+- `STUDIO_FLOORPLAN_PYTHON` 可以指定已有推理环境的 Python 绝对路径，程序不会向该环境安装依赖。
+- `STUDIO_FLOORPLAN_DEVICE=auto` 默认依次尝试可用的 CUDA、Core ML、CPU。自动模式下 GPU 推理失败会重试 CPU。可固定为 `cpu`、`coreml` 或 `cuda`。CUDA 需自行准备兼容环境，见 [LayoutLens 安装说明](https://github.com/Li-Rui-Zhe/LayoutLens/blob/v0.2.0/README.zh-CN.md)。
+- 任务的 `source-alignment.json` 在 `local_segmentation` 中记录权重名、版本和实际推理设备。安装或推理失败、分割图无效时，任务继续 AI 识别。重新发起精细识别即可重试。
+
+手动安装推理依赖时，可在项目根目录执行以下命令。
 
 Windows PowerShell：
 
@@ -159,38 +169,30 @@ py -3.13 -m venv data\floorplan-runtime
 .\data\floorplan-runtime\Scripts\python.exe -m pip install -r backend/requirements-floorplan.txt
 ```
 
-macOS：
+macOS 和 Linux：
 
 ```sh
 python3.13 -m venv data/floorplan-runtime
 data/floorplan-runtime/bin/python -m pip install -r backend/requirements-floorplan.txt
 ```
 
-本地户型分割在所有平台统一使用 ONNX Runtime 的 CPU 后端，无需配置显卡。旧配置中的 `STUDIO_FLOORPLAN_DEVICE=auto` 也会使用 CPU。使用自定义数据目录时，模型和识别环境也跟随数据目录，可分别用 `STUDIO_FLOORPLAN_MODEL` 和 `STUDIO_FLOORPLAN_PYTHON` 指定绝对路径。
+### 在 CPU 上微调 M2-DA 分割层
+
+以下步骤仅供训练使用。请按权重和训练数据的许可核对使用范围。
 
 如果使用 OpenBIM FloorPlan AI M2-DA，可以从官方 v1.0.0 发布页下载 `M2_DA_FT_v2_best.pt`。该文件的 SHA-256 为 `cd7f41460ca1d3cc99bca9c61db8ac83d0381ddec385d55257e3ccb99967ffd7`。请按权重和训练数据的许可核对使用范围。[官方权重](https://github.com/Chunling1/OpenBIM-FloorPlan-AI/releases/tag/v1.0.0)
 
-在单独的导出环境安装 `torch`、`torchvision`、`onnx` 与 `segmentation-models-pytorch`，然后运行 `python scripts/export_floorplan_model.py M2_DA_FT_v2_best.pt data/floorplan-model/structure.onnx`。之后在新建页上传户型即可自动启用。核对浅色隔墙时，程序会跳过门窗位置，对照原图中连续线迹的宽度、两侧底色和模型分割结果。墙线过细、错位或缺失时仍会保留疑点。
-
-### 在 CPU 上微调 M2-DA 分割层
+在单独的导出环境安装 `torch`、`torchvision`、`onnx` 与 `segmentation-models-pytorch`，然后运行 `python scripts/export_floorplan_model.py M2_DA_FT_v2_best.pt data/training/structure.onnx`。
 
 在独立训练环境中，从项目根目录运行以下命令。示例使用 `data/training` 下的 `images/train`、`images/val` 存放 PNG，`labels/train`、`labels/val` 存放同名 TXT。每行是 YOLO 多边形标注，先写类别编号，再写取值在 `[0, 1]` 范围内的顶点坐标对。训练脚本会拒绝越界标注。0 代表墙，1 代表门，2 代表窗。同一户型的不同画法应放在同一组，另留一批图做最终测试。
 
 ```sh
 python -m pip install -r backend/requirements-floorplan.txt onnx scipy
-python -m scripts.train_floorplan_head data/floorplan-model/structure.onnx data/training data/runs/m2da-01
+python -m scripts.train_floorplan_head data/training/structure.onnx data/training data/runs/m2da-01
 ```
 
 每轮从原始单输出模型开始，使用新的输出目录。脚本冻结特征提取层，训练最后一层的 580 个参数。训练时单独采样原模型漏识别、误报或分错类别的门窗像素，再按各区域真实占比加权。`validation.json` 记录墙、窗、门的交并比、精确率和召回率，以及逐扇匹配的命中、误报和单图退步清单。
 
 候选模型的平均交并比须同时高于原模型与原模型加镜像复核的结果。各类像素指标须达到原版水平。脚本按原图长边的 1.5% 作为中心匹配容差，逐扇一对一匹配。任何一张验证图的门或窗命中数减少、误报增加，都会分别记入 `lost_hits`、`added_false_positives` 并淘汰该组合。通过筛选的组合中优先导出平均交并比退步图最少的一组。
 
-候选模型保留原始分割层作为第二个输出。CPU 推理时，原图与水平镜像的输出按 7 比 3 对齐合并。程序按类别和中心坐标逐一核对门窗，遇到消失、偏移或粘连时，先在对应区域恢复原版结果。若新轮廓覆盖原框内至少 70% 的同类像素，则尝试保留原框四边并修复框内轮廓。修复后重新核对门窗位置和各类像素交并比。若仍有冲突或某个已有类别的交并比低于 80%，依次尝试局部恢复版和整张原版。
-
-补全一扇门需要原版门像素覆盖候选门像素的至少 20%，且两个视角均有同一位置的门，边框各边偏差最多 2 个分割像素。新增门的长边至少为短边的两倍。原版已识别至少三扇门时，若候选长边和短边都小于同图门对应边长中位数的一半，则跳过该碎片。
-
-原版识别出至少三扇门时，程序还会沿候选门的长边方向检查两端是否都有墙体。搜索距离取候选门跨度与全图门跨度中位数中的较大值。验证报告的 `plan_openings` 记录整图门窗全对率、漏检图数和误报图数，统计全部符合尺寸条件的门窗。
-
-双输出模型完成上述检查后，会用原图里的水平或垂直双线符号补窗。候选两端须有实墙，同图中须有厚度相近的已识别窗。若与门冲突，须有两处参照，且门独立、覆盖候选区域至少一半。补回的窗不能继续充当参照。训练验证与网站推理都先将透明背景合成白底。
-
-将 `STUDIO_FLOORPLAN_MODEL` 指向 `LayoutLens.onnx` 的绝对路径，通过项目入口用独立样本复测。已有模型可直接使用原文件名加载。单独读取 ONNX 第一个输出会跳过上述保护。无门通道仍由原图结构识别和几何检查处理，评测时还要检查预标通行线与最终三维成品。
+通过筛选后导出单输出 LayoutLens.onnx。推理时，原图与水平镜像的结果按 7 比 3 对齐融合，再根据原图中的双线符号补窗。将 `STUDIO_FLOORPLAN_MODEL` 指向生成的权重，通过项目入口用独立样本复测。无门通道仍由原图结构识别和几何检查处理，评测时还要检查预标通行线与最终三维成品。
