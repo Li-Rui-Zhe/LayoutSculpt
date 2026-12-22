@@ -15,7 +15,10 @@ from backend.app.source_evidence import (
     alignment_from_evidence,
     pixel_wire,
 )
-from backend.app.workflows.recognition_nodes import create_recognition_nodes
+from backend.app.workflows.recognition_nodes import (
+    create_recognition_nodes,
+    discard_geometry_prior,
+)
 from backend.tests.test_source_evidence import evidence
 
 
@@ -217,3 +220,28 @@ def test_reversed_window_keeps_world_position_after_perpendicular_snap():
     changed, moves = align_pixels(original, [Axis(0, 174, 10, 130, 4)], 0.05, meters)
     assert moves
     assert changed.walls[0].a[0] - changed.openings[0].offset == 150
+
+
+@pytest.mark.parametrize(
+    "provider,axes,agreements,conflicts,missing,discard",
+    [
+        ("deepseek", 1, 0, 4, 6, True),
+        ("deepseek", 1, 0, 3, 3, True),
+        ("deepseek", 1, 1, 4, 6, False),
+        ("deepseek", 1, 0, 2, 6, False),
+        ("deepseek", 1, 0, 4, 2, False),
+        ("deepseek", 0, 0, 4, 6, False),
+        ("codex", 1, 0, 4, 6, False),
+        ("codex", 2, 6, 0, 1, True),
+    ],
+)
+def test_geometry_prior_requires_corroboration(
+    provider, axes, agreements, conflicts, missing, discard
+):
+    checks = {axis: [{}] for axis in ("vertical", "horizontal")[:axes]}
+    review = {
+        "agreement_count": agreements,
+        "conflict_count": conflicts,
+        "possible_missing_count": missing,
+    }
+    assert discard_geometry_prior(provider, checks, review) is discard

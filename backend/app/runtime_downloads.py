@@ -23,11 +23,11 @@ class InstallError(RuntimeError):
     """An already-curated message safe for the local UI."""
 
 
-def trusted_url(url):
+def trusted_url(url, hosts=HOSTS):
     parsed = urlparse(url)
     if (
         parsed.scheme != "https"
-        or parsed.hostname not in HOSTS
+        or parsed.hostname not in hosts
         or parsed.username
         or parsed.password
         or parsed.port not in (None, 443)
@@ -37,7 +37,8 @@ def trusted_url(url):
 
 
 class Downloads:
-    def __init__(self, root):
+    def __init__(self, root, *, hosts=HOSTS):
+        self.hosts = hosts
         self.root = Path(root)
         self.transport = None
 
@@ -62,13 +63,13 @@ class Downloads:
 
     async def _response(self, client, url):
         for _ in range(6):
-            trusted_url(url)
+            trusted_url(url, self.hosts)
             response = await client.send(client.build_request("GET", url), stream=True)
             if response.status_code in (301, 302, 303, 307, 308):
                 target = response.headers.get("location", "")
                 await response.aclose()
                 # Only fully qualified HTTPS redirects to allowlisted hosts.
-                url = trusted_url(target)
+                url = trusted_url(target, self.hosts)
                 continue
             if response.status_code != 200:
                 await response.aclose()

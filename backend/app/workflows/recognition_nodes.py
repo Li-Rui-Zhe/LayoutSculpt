@@ -13,6 +13,7 @@ from ..floorplan_evidence import (
     select_wall_repair_targets,
 )
 from ..input_quality import SourceImageRejected
+from ..layoutlens_install import needs_download
 from ..local_geometry import (
     align_pixels,
     extract_axes,
@@ -62,6 +63,17 @@ from ..source_evidence import (
 from ..wall_evidence import combine_wall_observations
 from .structure_repair import create_repair_steps
 from .structure_review import create_review_steps
+
+
+def discard_geometry_prior(provider, outline_checks, review):
+    """Require independent opening evidence before acting on a single disputed axis."""
+    return len(outline_checks) == 2 or (
+        provider == "deepseek"
+        and len(outline_checks) == 1
+        and review["agreement_count"] == 0
+        and review["conflict_count"] >= 3
+        and review["possible_missing_count"] >= 3
+    )
 
 
 def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_evidence, outline_pixel_context):
@@ -125,8 +137,11 @@ def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_eviden
         source = workspace / "source.png"
         with Image.open(source) as image:
             size = image.size
+        message = "先沿真实墙线读取外轮廓、凹口与尺寸，不根据房间名称补墙"
+        if needs_download(settings.data_dir):
+            message = "正在读图并准备 LayoutLens，首次使用需下载约 93 MiB 模型和推理依赖"
         await store.update(state["job_id"], stage="定位原图轮廓与墙线", progress=8,
-                           message="先沿真实墙线读取外轮廓、凹口与尺寸，不根据房间名称补墙", agent="原图定位")
+                           message=message, agent="原图定位")
         evidence_result, local = await independent_reads(
             run_agent(
                 state, "source_evidence", "floorplan-source-evidence", SourceEvidence,
@@ -193,13 +208,12 @@ def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_eviden
                                 if index not in disputed_types],
             })
             outline_context = outline_pixel_context(evidence, mask, size)
-            if len(outline_context) == 2:
+            if discard_geometry_prior(provider, outline_context, decision):
                 local_report = alignment["local_segmentation"]
                 local_report["outline_checks"] = outline_context
                 local_report["aperture_candidates"] = mask_aperture_context(mask, size)
-                # Both axes have independent pixel disagreement. A weak first
-                # geometry read is retained for audit, but is no longer the
-                # geometry prior used by the detailed reader and its retries.
+                # Keep the independent first read for audit, not as a coordinate
+                # constraint for the detailed reader and its retries.
                 structural_prior = {
                     **evidence_data, "outline_px": [], "walls_px": [], "openings_px": [],
                 }
@@ -222,6 +236,9 @@ def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_eviden
                     "沿原图核对推拉轨道的完整跨度、重叠扇和相邻独立窗框，"
                     "不要把推拉门的固定扇拆成窗。分割框仅供定位，以原图为准。"
                 )
+        if mask is None:
+            notice = "LayoutLens 未生成有效分割，已继续 AI 识别。可手动安装权重和依赖后重试精细识别。"
+            await store.update(state["job_id"], message=notice)
         axes = []
         if provider == "deepseek":
             if mask is not None:
