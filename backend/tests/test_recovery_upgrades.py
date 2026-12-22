@@ -10,13 +10,17 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from backend.app.api.maintenance import install_maintenance_routes
 from backend.app.config import Settings
 from backend.app.data_maintenance import create_snapshot
 from backend.app.diy import DiyService
 from backend.app.diy_schema import DiyGenerate
-from backend.app.maintenance_routes import install_maintenance_routes
 from backend.app.store import Store
-from backend.app.surface_ai import SurfaceGenerate, SurfaceGenerationService, install_surface_creation_routes
+from backend.app.surface_ai import (
+    SurfaceGenerate,
+    SurfaceGenerationService,
+    install_surface_creation_routes,
+)
 from backend.tests.test_data_maintenance import seed
 
 

@@ -143,6 +143,25 @@ def test_preview_then_continue_same_job_without_repeating_completed_ai(tmp_path)
         assert client.post(f"/api/jobs/{job_id}/continue", json={"revision": failed["updated_at"]}).status_code == 409
 
 
+def test_reclassifying_failed_job_keeps_original_checkpoint(tmp_path):
+    codex = FurnitureGate()
+    settings = replace(Settings(), data_dir=tmp_path, ai_cache_enabled=False)
+    with TestClient(create_app(settings, client=codex, model_builder=fake_builder)) as client:
+        job_id = upload(client, creation_mode="model")
+        url = f"/api/jobs/{job_id}"
+        wait_for(client, job_id, lambda job: job["status"] == "failed")
+        calls = len(codex.calls)
+        assert client.post(f"{url}/metadata", json={"creation_mode": "roam"}).status_code == 200
+        revision = client.get(url).json()["updated_at"]
+        codex.blocked = False
+        codex.released = True
+        assert client.post(f"{url}/continue", json={"revision": revision}).status_code == 200
+        final = wait_job(client, job_id)
+        assert final["status"] == "succeeded", final.get("error")
+        assert final["options"]["creation_mode"] == "roam"
+        assert [call["schema"]["title"] for call in codex.calls[calls:]] == ["Furnishing"]
+
+
 def test_real_preview_is_readable_before_furniture_finishes(tmp_path):
     codex = FurnitureGate()
     codex.blocked = False

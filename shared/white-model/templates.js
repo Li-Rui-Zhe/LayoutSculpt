@@ -1,4 +1,4 @@
-import catalog from "../../../assets/white-model/furniture.json" with { type: "json" };
+import catalog from "../../assets/white-model/furniture.json" with { type: "json" };
 
 export const whiteFurnitureCatalog = catalog;
 const byAsset = new Map(

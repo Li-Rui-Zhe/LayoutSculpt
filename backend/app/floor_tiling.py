@@ -1,9 +1,11 @@
 """Dimensioned tile joints baked into the exported PBR colour texture."""
 
 from copy import deepcopy
+
 import numpy as np
 from PIL import Image, ImageColor
-from .surface_materials import MATERIALS, ROOT
+
+from .spatial.surface_catalog import MATERIALS, ROOT
 
 
 def tiled_material(material, room):

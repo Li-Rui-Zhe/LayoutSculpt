@@ -32,3 +32,36 @@ def source_kind(settings, job):
         except (OSError, ValueError, TypeError, AttributeError):
             break
     return "uploaded_plan"
+
+
+PARENT_FIELDS = (
+    "edited_of",
+    "refine_of",
+    "restructure_of",
+    "reidentify_of",
+    "recovered_structure_of",
+    "rebuild_of",
+)
+
+
+def read_origin(folder):
+    """无关联的原始任务返回空字典，损坏的关联记录返回 None。"""
+    path = folder / "rebuild-seed.json"
+    try:
+        seed = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError):
+        return None
+    if not isinstance(seed, dict):
+        return None
+    if any(
+        seed.get(key) is not None and not isinstance(seed[key], str)
+        for key in PARENT_FIELDS
+    ):
+        return None
+    return seed
+
+
+def parent_id(origin):
+    return next((origin[key] for key in PARENT_FIELDS if origin.get(key)), None)

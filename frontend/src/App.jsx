@@ -2,24 +2,11 @@ import ApplySurfaceDialog from "./diy/ApplySurfaceDialog.jsx";
 import ProjectTargetSelect from "./library/ProjectTargetSelect.jsx";
 import ProgressBoundary from "./components/ProgressBoundary.jsx";
 import { lazy, useEffect, useRef, useState } from "react";
-import {
-  Boxes,
-  Plus,
-  FolderOpen,
-  Ellipsis,
-  Box,
-  PencilRuler,
-  Images,
-  Armchair,
-  Layers,
-  Grid2X2,
-  Scan,
-  Cable,
-  Compass,
-  CircleHelp,
-} from "lucide-react";
+import { Armchair, Boxes, Grid2X2, Layers, Scan } from "lucide-react";
+import { taskMode } from "./projects.js";
+import { useRoamLayout } from "./hooks/useRoamLayout.js";
 import { useProjects } from "./hooks/useProjects.js";
-import TaskRail from "./components/TaskRail.jsx";
+import WorkspaceNavigation from "./components/WorkspaceNavigation.jsx";
 import WorkspaceSidebar from "./components/WorkspaceSidebar.jsx";
 import TaskWorkspace from "./components/TaskWorkspace.jsx";
 import InteriorImageWorkspace from "./components/InteriorImageWorkspace.jsx";
@@ -103,35 +90,16 @@ export default function App() {
   const [materialRequest, setMaterialRequest] = useState(null);
   const [surfaceToApply, setSurfaceToApply] = useState(null);
   const [materialContext, setMaterialContext] = useState({ id: "", rooms: [] });
-  const [roamBrief, setRoamBrief] = useState(() => {
-    try {
-      const saved = JSON.parse(sessionStorage.getItem("roam-layout-brief"));
-      return saved?.projectId === readContext("roamEdit") ? saved : null;
-    } catch {
-      return null;
-    }
-  });
-  useEffect(() => {
-    try {
-      if (roamBrief)
-        sessionStorage.setItem("roam-layout-brief", JSON.stringify(roamBrief));
-      else sessionStorage.removeItem("roam-layout-brief");
-    } catch {
-      // 同一页面往返仍可使用内存中的风格与窗景。
-    }
-  }, [roamBrief]);
   const navigate = (next, { reviewId = null, layoutId = null } = {}) => {
     // 先创建目标页的历史记录，避免改写上一页的漫游编辑入口。
     location.hash = next;
     writeContext({ roamReview: reviewId, roamEdit: layoutId });
-    if (surface === "roam") setRoamBrief(null);
     setSurface(next);
     setRailOpen(false);
   };
   useEffect(() => {
     const change = () => {
       const next = surfaceFromHash();
-      setMoreOpen(false);
       setSurface(next);
       setRailOpen(false);
     };
@@ -163,84 +131,19 @@ export default function App() {
   // The newly mounted form reads this file once during draft restoration.
   useEffect(() => setModeSwitchFile(null), [surface]);
   const [railOpen, setRailOpen] = useState(false);
-  const [moreOpen, setMoreOpen] = useState(false);
-  const navigation = useRef(null);
-  const moreToggle = useRef(null);
-  const extraLinks = useRef(null);
-  useEffect(() => {
-    if (!moreOpen) return;
-    function dismiss(event) {
-      if (extraLinks.current?.contains(event.target) || moreToggle.current?.contains(event.target)) return;
-      setMoreOpen(false);
-    }
-    function escape(event) {
-      if (event.key === "Escape" && !document.querySelector("dialog[open]")) {
-        event.preventDefault();
-        setMoreOpen(false);
-        moreToggle.current?.focus();
-      }
-    }
-    document.addEventListener("pointerdown", dismiss);
-    document.addEventListener("focusin", dismiss);
-    document.addEventListener("keydown", escape, true);
-    return () => {
-      document.removeEventListener("pointerdown", dismiss);
-      document.removeEventListener("focusin", dismiss);
-      document.removeEventListener("keydown", escape, true);
-    };
-  }, [moreOpen]);
   const [headingHost, setHeadingHost] = useState(null);
   const creationHost = useRef(null);
   const taskMenu = useRef(null);
 
   const modelPicker = useRef(null);
   useEffect(() => {
-    if (!railOpen) return;
-    const close = (event) => {
-      if (event.key === "Escape" && !document.querySelector("dialog[open]")) {
-        event.preventDefault();
-        setRailOpen(false);
-        taskMenu.current?.focus();
-      }
-    };
-    document.addEventListener("keydown", close, true);
-    return () => document.removeEventListener("keydown", close, true);
-  }, [railOpen]);
-  useEffect(() => {
     if (creating) creationHost.current?.scrollTo({ top: 0 });
   }, [creating]);
   const select = (job, destination = "workspace") => {
     navigate(destination);
     projects.select(job);
-    setRailOpen(false);
   };
-  const editingRoamLayout = surface === "workspace" && !!projects.job &&
-    readContext("roamEdit") === projects.job.id && projects.job.status === "succeeded";
-
-  function openRoamLayout(target, roomId, brief) {
-    navigate("workspace", { layoutId: target.id });
-    if (target.id !== projects.selectedId) projects.select(target);
-    writeContext({ tab: "edit", editorView: "scene", roamRoom: roomId, roamVersion: null });
-    setRoamBrief({ projectId: target.id, ...brief });
-  }
-
-  const [roamLayoutPreview, setRoamLayoutPreview] = useState(null);
-
-  useEffect(() => {
-    if (roamLayoutPreview && (roamLayoutPreview.projectId !== projects.selectedId ||
-        ["succeeded", "failed", "cancelled"].includes(projects.job?.status)))
-      setRoamLayoutPreview(null);
-  }, [roamLayoutPreview, projects.selectedId, projects.job?.status]);
-
-  function returnFromRoamLayout(result, edit) {
-    setRoamLayoutPreview(result && edit ? { projectId: result.id, ...edit } : null);
-    const room = readContext("roamRoom");
-    navigate("roam");
-    if (result) projects.select(result);
-    writeContext({ roamRoom: room, roamView: readContext("roamView") === "overview" ? "overview" : "white", roamVersion: null, tab: "design" });
-    if (roamBrief?.projectId === projects.selectedId)
-      setRoamBrief({ ...roamBrief, projectId: result?.id || projects.selectedId });
-  }
+  const roam = useRoamLayout(projects, surface, navigate);
 
   const sampleSelected = projects.selectedId === "sample";
   const projectAvailable = sampleSelected || !!projects.job;
@@ -252,48 +155,6 @@ export default function App() {
     : importedModel
       ? "模型预览"
       : "示例空间";
-  const mainLinks = [
-    ["workspace", Box, workspaceLabel],
-    ["roam", Compass, "真实漫游"],
-    ["effects", Images, "效果图"],
-  ];
-  const moreLinks = [
-    ["diy", PencilRuler, "DIY 创作"],
-    ["library", Boxes, "素材库"],
-    ["ai", Cable, "AI 接入"],
-  ];
-  const selectedNav = railOpen || (moreOpen && !moreLinks.some(([id]) => id === surface))
-    ? null
-    : surface;
-  useEffect(() => {
-    const nav = navigation.current;
-    const revealSelection = () => {
-      if (moreToggle.current.offsetWidth) return;
-      if (moreOpen) setMoreOpen(false);
-      if (nav.scrollHeight > nav.clientHeight) {
-        nav.querySelector("button.active")?.scrollIntoView({ block: "nearest" });
-      }
-    };
-    revealSelection();
-    window.addEventListener("resize", revealSelection);
-    return () => window.removeEventListener("resize", revealSelection);
-  }, [selectedNav, moreOpen]);
-  const renderLink = ([id, Icon, label]) => (
-    <button
-      key={id}
-      data-surface={id}
-      aria-label={`打开${label}`}
-      className={selectedNav === id ? "active" : ""}
-      aria-current={surface === id ? "page" : undefined}
-      onClick={() => {
-        setMoreOpen(false);
-        navigate(id);
-      }}
-    >
-      <Icon size={21} aria-hidden="true" />
-      <span>{label}</span>
-    </button>
-  );
   const aiReady = projects.health?.ai?.provider === "deepseek"
     ? projects.health.ai.deepseek_configured
     : projects.health?.codex?.connected;
@@ -480,94 +341,19 @@ export default function App() {
         />
       )}
       <div className="factory-body">
-        <nav ref={navigation} className="navigation-strip" aria-label="项目导航">
-          <button
-            className={railOpen ? "active" : ""}
-            ref={taskMenu}
-            aria-label="我的方案"
-            aria-expanded={railOpen}
-            aria-controls="task-drawer"
-            onClick={() => setRailOpen(!railOpen)}
-          >
-            <FolderOpen size={21} aria-hidden="true" />
-            <span>我的方案</span>
-          </button>
-          <button
-            aria-label="新建方案"
-            className={creating && selectedNav ? "new-project active" : "new-project"}
-            aria-current={creating ? "page" : undefined}
-            onClick={() =>
-              newFloorPlan(
-                surface === "roam" || creationMode === "roam"
-                  ? "roam"
-                  : "model",
-              )
-            }
-          >
-            <Plus size={22} aria-hidden="true" />
-            <span>新建方案</span>
-          </button>
-          <span className="nav-divider" aria-hidden="true" />
-          {mainLinks.map(renderLink)}
-          <button
-            ref={moreToggle}
-            className="nav-more"
-            aria-label="更多导航"
-            aria-expanded={moreOpen}
-            aria-controls="extra-navigation"
-            onClick={() => {
-              setRailOpen(false);
-              setMoreOpen(!moreOpen);
-            }}
-          >
-            <Ellipsis size={21} aria-hidden="true" />
-            <span>更多</span>
-          </button>
-          <div
-            id="extra-navigation"
-            className="nav-extra"
-            ref={extraLinks}
-            data-open={moreOpen}
-          >
-            {moreLinks.map(renderLink)}
-            <button
-              aria-label="使用帮助"
-              onClick={() => {
-                setMoreOpen(false);
-                setHelpOpen(true);
-              }}
-            >
-              <CircleHelp size={21} aria-hidden="true" />
-              <span>帮助</span>
-            </button>
-          </div>
-        </nav>
-        {railOpen && (
-          <button
-            className="rail-backdrop"
-            aria-label="收起任务栏"
-            tabIndex={-1}
-            onClick={() => {
-              setRailOpen(false);
-              taskMenu.current?.focus();
-            }}
-          />
-        )}
-        <TaskRail
+        <WorkspaceNavigation
           projects={projects}
+          surface={surface}
+          workspaceLabel={workspaceLabel}
           creating={creating}
-          open={railOpen}
-          onClose={() => {
-            setRailOpen(false);
-            taskMenu.current?.focus();
-          }}
-          onSelect={(job) => {
-            const mode = job.options?.creation_mode;
-            const openRoam = mode
-              ? mode === "roam"
-              : surface === "roam" || creationMode === "roam";
-            select(job, openRoam ? "roam" : "workspace");
-          }}
+          creationMode={creationMode}
+          railOpen={railOpen}
+          setRailOpen={setRailOpen}
+          taskMenu={taskMenu}
+          navigate={navigate}
+          select={select}
+          newFloorPlan={newFloorPlan}
+          onHelp={() => setHelpOpen(true)}
           sampleActive={sampleActive}
           onOpenSample={openSample}
         />
@@ -597,9 +383,9 @@ export default function App() {
                 job={projects.job}
                 projects={projects}
                 onProject={() => navigate("workspace")}
-                onEditLayout={openRoamLayout}
-                layoutPreview={roamLayoutPreview?.projectId === projects.selectedId ? roamLayoutPreview : null}
-                initialBrief={roamBrief?.projectId === projects.selectedId ? roamBrief : null}
+                onEditLayout={roam.open}
+                layoutPreview={roam.preview}
+                initialBrief={roam.brief}
                 onEditStructure={() => {
                   setRoamEditorRequest({ id: projects.selectedId });
                   navigate("workspace", { reviewId: projects.selectedId });
@@ -866,7 +652,7 @@ export default function App() {
                   ? roamEditorRequest
                   : null
               }
-              onReturnFromLayout={editingRoamLayout ? returnFromRoamLayout : null}
+              onReturnFromLayout={roam.onReturn}
               onReturnToRoamReview={
                 projects.job?.id &&
                 readContext("roamReview") === projects.job.id
@@ -918,7 +704,7 @@ export default function App() {
                 const rejected =
                   source?.result?.failure?.code === "input_image_rejected";
                 newFloorPlan(
-                  rejected && source.options?.creation_mode === "roam"
+                  rejected && taskMode(source) === "roam"
                     ? "roam"
                     : "model",
                   rejected ? source : null,

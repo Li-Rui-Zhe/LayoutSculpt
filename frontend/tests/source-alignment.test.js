@@ -1,6 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mergeJobs, projectGroups, usesWhiteModel } from "../src/projects.js";
+import {
+  mergeJobs,
+  projectGroups,
+  taskMode,
+  usesWhiteModel,
+} from "../src/projects.js";
 import {
   generationDraftContent,
   hasGenerationDraft,
@@ -57,6 +62,27 @@ test("旧识别档位不再单独产生草稿，重新识别仍保留在原方�
   assert.deepEqual(
     groups[0].versions.map((job) => job.projectId),
     ["a", "a", "a"],
+  );
+});
+
+test("任务入口优先使用已选类型，旧任务根据实际家具结果推断", () => {
+  const job = {
+    options: { furniture_mode: "library" },
+    result: { furniture: { mode: "basic" } },
+  };
+  assert.equal(taskMode(job), "roam");
+  assert.equal(taskMode({ options: job.options }), "model");
+  assert.equal(taskMode({}), "unknown");
+  assert.equal(taskMode({ options: { furniture_mode: "other" } }), "unknown");
+  assert.equal(
+    taskMode({ ...job, options: { creation_mode: "model" } }),
+    "model",
+  );
+  assert.equal(
+    usesWhiteModel({
+      options: { creation_mode: "roam", furniture_mode: "other" },
+    }),
+    false,
   );
 });
 

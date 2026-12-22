@@ -4,7 +4,7 @@ import { furnitureNames } from "./geometry.js";
 import FurnitureReplacement from "./FurnitureReplacement.jsx";
 import RotationControl from "./RotationControl.jsx";
 import FurnitureExtras from "./FurnitureExtras.jsx";
-import { whiteFurnitureCatalog } from "../library/furnitureTemplates.js";
+import { whiteFurnitureCatalog } from "../../../shared/white-model/templates.js";
 
 export default function FurnitureFields({
   item,

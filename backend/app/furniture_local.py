@@ -4,20 +4,19 @@ import asyncio
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import TypedDict
 from uuid import UUID
+
 from fastapi import HTTPException, Request
 from pydantic import Field
-from langchain_core.prompts import ChatPromptTemplate
-from langchain_core.output_parsers import PydanticOutputParser
-from langgraph.graph import StateGraph, START, END
-from .schemas import StrictModel, ManualEditRequest, JobOptions
-from .codex import CodexChatModel, CodexError
-from .timeouts import timeout_scope
-from .disconnect import while_connected
+
 from .ai_requests import asset_input, layout_input
+from .codex import CodexError
+from .disconnect import while_connected
 from .public_errors import public_message
-from .quality import furnishing_issues
+from .schemas import JobOptions, ManualEditRequest, StrictModel
+from .spatial.constraints import furnishing_issues
+from .structured_ai import generate_structured
+from .timeouts import timeout_scope
 
 
 class FurnitureLocalRequest(ManualEditRequest):
@@ -78,11 +77,6 @@ def apply_furniture_proposal(body, proposal, template=None):
     }
 
 
-class ProposalState(TypedDict, total=False):
-    proposal: dict
-    result: dict
-
-
 def install_furniture_local(
     app, store, settings, client, registry, resolve_model, library
 ):
@@ -124,81 +118,48 @@ def install_furniture_local(
                 with TemporaryDirectory(
                     prefix="furniture-proposal-", dir=settings.data_dir
                 ) as directory:
-                    llm = CodexChatModel(
-                        client=client,
-                        workspace=Path(directory),
-                        instructions=instructions,
-                        response_schema=FurnitureProposal.model_json_schema(),
-                        model_name=options.model,
-                        reasoning_effort=options.reasoning_effort,
-                    )
-                    chain = (
-                        ChatPromptTemplate.from_messages(
-                            [
-                                (
-                                    "human",
-                                    "用户要求：{notes}\n所选家具：{selected}\n房屋结构：{layout}\n其他家具：{others}\n同类可用款式：{catalog}",
-                                )
-                            ]
-                        )
-                        | llm
-                        | PydanticOutputParser(pydantic_object=FurnitureProposal)
-                    )
 
-                    async def generate(state):
-                        value = await chain.ainvoke(
-                            {
-                                "notes": body.notes,
-                                "selected": selected.model_dump_json(),
-                                "layout": json.dumps(
-                                    layout_input(body.layout), ensure_ascii=False
-                                ),
-                                "others": json.dumps(
-                                    [
-                                        f.model_dump(
-                                            include={
-                                                "name",
-                                                "kind",
-                                                "x",
-                                                "y",
-                                                "width",
-                                                "depth",
-                                                "height",
-                                                "rotation",
-                                                "elevation",
-                                            }
-                                        )
-                                        for f in body.furniture.items
-                                        if f.edit_id != body.target_id
-                                    ],
-                                    ensure_ascii=False,
-                                ),
-                                "catalog": json.dumps(
-                                    asset_input(catalog), ensure_ascii=False
-                                ),
-                            }
+                    async def generate():
+                        others = [
+                            item.model_dump(
+                                include={
+                                    "name",
+                                    "kind",
+                                    "x",
+                                    "y",
+                                    "width",
+                                    "depth",
+                                    "height",
+                                    "rotation",
+                                    "elevation",
+                                }
+                            )
+                            for item in body.furniture.items
+                            if item.edit_id != body.target_id
+                        ]
+                        value = await generate_structured(
+                            client,
+                            FurnitureProposal,
+                            workspace=Path(directory),
+                            instructions=instructions,
+                            model=options.model,
+                            reasoning_effort=options.reasoning_effort,
+                            prompt=(
+                                f"用户要求：{body.notes}\n所选家具：{selected.model_dump_json()}\n"
+                                f"房屋结构：{json.dumps(layout_input(body.layout), ensure_ascii=False)}\n"
+                                f"其他家具：{json.dumps(others, ensure_ascii=False)}\n"
+                                f"同类可用款式：{json.dumps(asset_input(catalog), ensure_ascii=False)}"
+                            ),
                         )
-                        return {"proposal": value.model_dump()}
-
-                    async def validate(state):
-                        value = FurnitureProposal.model_validate(state["proposal"])
                         template = None
                         if value.asset_id and value.asset_id != selected.asset_id:
                             if value.asset_id not in allowed:
                                 raise ValueError("AI 选择的款式不在本次同类素材范围内")
                             template = await library.placement(value.asset_id)
-                        return {
-                            "result": apply_furniture_proposal(body, value, template)
-                        }
+                        return apply_furniture_proposal(body, value, template)
 
-                    graph = StateGraph(ProposalState)
-                    graph.add_node("propose", generate)
-                    graph.add_node("validate", validate)
-                    graph.add_edge(START, "propose")
-                    graph.add_edge("propose", "validate")
-                    graph.add_edge("validate", END)
-                    result = await while_connected(request, graph.compile().ainvoke({}))
-                    return {**result["result"], "skills": skills}
+                    result = await while_connected(request, generate())
+                    return {**result, "skills": skills}
         except TimeoutError as exc:
             raise HTTPException(
                 504, "调整建议等待超时，当前设计未修改，请重试"

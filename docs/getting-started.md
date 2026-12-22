@@ -146,7 +146,9 @@ AI 缓存每 6 小时检查，最多保留 30 天及 512 MB；清理不会删除
 
 精细识别可以使用本机 ONNX 模型生成墙、窗、门的像素分割。生成完成后打开「原始户型 → 原图叠加」，勾选「本地墙、门、窗分割」即可查看；玫红色短虚线标出最终平面中的无门通道。本地分割会与首次读图并行运行。程序优先用已有的原图裁切区域核对门窗，整图之外最多附带三张局部图。外轮廓在横纵两向都出现明显分歧时，详细读图会重看原图，结合本地候选坐标重新判断。AI 会对照原图复核并自动定稿。只有选择「先核对平面图」时，工作台才会在平面转三维前请你确认一次。模型或运行环境不可用时，工作台继续使用已有的识别流程。
 
-将模型放到数据目录的 `floorplan-model/` 下，默认优先使用 `LayoutLens.onnx`。如果文件缺失、推理失败或分割图未通过校验，程序会尝试同目录的 `structure.onnx`。两次推理共用 45 秒等待上限。设置 `STUDIO_FLOORPLAN_MODEL` 后只使用指定文件。任务的 `source-alignment.json` 中，`local_segmentation.model` 记录使用的模型，`fallback` 标明是否在推理失败后切换了模型。自定义模型统一标为 `custom`。
+项目内置 [LayoutLens 的固定版本代码](../backend/vendor/layoutlens/README.md)，推理、训练与导出共用该版本。日常运行只需安装推理依赖并准备 ONNX 权重。已有权重可直接放入 `data/floorplan-model/`，无需重新导出或下载另一个仓库。
+
+使用自定义数据目录时，将权重放到该目录的 `floorplan-model/` 下。程序默认优先使用 `LayoutLens.onnx`。如果文件缺失、推理失败或分割图未通过校验，程序会尝试同目录的 `structure.onnx`。两次推理共用 45 秒等待上限。设置 `STUDIO_FLOORPLAN_MODEL` 后只使用指定文件。任务的 `source-alignment.json` 中，`local_segmentation.model` 记录使用的模型，`fallback` 标明是否在推理失败后切换了模型。自定义模型统一标为 `custom`。
 
 模型输入是固定尺寸的 RGB float32 张量 `[1, 3, H, W]`，使用 ImageNet 归一化，输出是同尺寸的四通道 logits，顺序为背景、墙、窗、门。LayoutLens 还提供原版参考输出，用于检查镜像融合前后的门窗位置。可以在独立的 Python 3.13 环境安装运行依赖。
 
@@ -172,7 +174,7 @@ data/floorplan-runtime/bin/python -m pip install -r backend/requirements-floorpl
 
 ### 在 CPU 上微调 M2-DA 分割层
 
-在独立训练环境中，从项目根目录运行以下命令。示例使用 `data/training` 下的 `images/train`、`images/val` 存放 PNG，`labels/train`、`labels/val` 存放同名 TXT。每行是 YOLO 多边形标注，先写类别编号，再写归一化的顶点坐标对。0 代表墙，1 代表门，2 代表窗。同一户型的不同画法应放在同一组，另留一批图做最终测试。
+在独立训练环境中，从项目根目录运行以下命令。示例使用 `data/training` 下的 `images/train`、`images/val` 存放 PNG，`labels/train`、`labels/val` 存放同名 TXT。每行是 YOLO 多边形标注，先写类别编号，再写取值在 `[0, 1]` 范围内的顶点坐标对。训练脚本会拒绝越界标注。0 代表墙，1 代表门，2 代表窗。同一户型的不同画法应放在同一组，另留一批图做最终测试。
 
 ```sh
 python -m pip install -r backend/requirements-floorplan.txt onnx scipy

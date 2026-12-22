@@ -2,14 +2,13 @@
 import { BoxGeometry, CylinderGeometry } from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import catalog from "../../../assets/white-model/furniture.json" with { type: "json" };
 
-import { furnitureShapes } from "./whiteFurnitureShapes.js";
-import { roomFurniture } from "./whiteFurnitureRooms.js";
-import { fixtureFurniture } from "./whiteFurnitureFixtures.js";
+import { furnitureShapes } from "./shapes.js";
+import { roomFurniture } from "./rooms.js";
+import { fixtureFurniture } from "./fixtures.js";
 
-import { classicShapes } from "../library/furnitureTemplates.js";
-export { whiteFurnitureCatalog, whiteFurnitureKey } from "../library/furnitureTemplates.js";
+import { classicShapes, whiteFurnitureCatalog as catalog } from "./templates.js";
+export { whiteFurnitureCatalog, whiteFurnitureKey } from "./templates.js";
 
 // 每件模型合并成一个网格。沙发贵妃位、床头、桌腿间空隙等由模板本身定义。
 export function whiteFurnitureGeometry(key, w, d, h, previousWorktops = false) {

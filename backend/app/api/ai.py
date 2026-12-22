@@ -9,12 +9,12 @@ from fastapi import HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
-from .ai_providers import DEEPSEEK_BASE, DEEPSEEK_PREFIX
-from .codex import CodexClient, CodexError
-from .codex_installer import CodexInstaller
-from .codex_runtime import CodexRuntime
-from .codex_login import CodexLogin
-from .runtime_downloads import InstallError
+from ..ai_providers import DEEPSEEK_BASE, DEEPSEEK_PREFIX
+from ..codex import CodexClient, CodexError
+from ..codex_installer import CodexInstaller
+from ..codex_login import CodexLogin
+from ..codex_runtime import CodexRuntime
+from ..runtime_downloads import InstallError
 
 
 class ConnectionRequest(BaseModel):
@@ -189,7 +189,7 @@ def install_ai_routes(app, settings, client):
             raise HTTPException(504, "模型测试超时，请检查网络后重试。") from None
         except CodexError as exc:
             raise HTTPException(503, str(exc)) from None
-        except Exception:  # Upstream errors may contain credentials.
+        except Exception:  # noqa: BLE001 - 上游异常可能含有凭据。
             raise HTTPException(503, "模型测试失败，请检查连接后重试。") from None
         return {"model": model}
 

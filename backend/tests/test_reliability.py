@@ -1,3 +1,4 @@
+import asyncio
 import json
 from functools import partial
 from io import BytesIO
@@ -10,6 +11,7 @@ from PIL import Image
 from backend.app.glb_limits import validate_glb_budget
 from backend.app.instance_lock import instance_lock
 from backend.app.main import normalize_image
+from backend.app.workflows.tasks import TaskRegistry
 from backend.tests.test_workflow import (
     FakeCodex,
     app_for,
@@ -48,6 +50,26 @@ def test_corrupt_metadata_is_isolated_and_invalid_numbers_rejected(tmp_path):
             headers={"Content-Type": "application/json"},
         )
         assert response.status_code == 422 and "无效数值" in response.json()["detail"]
+
+
+def test_full_queue_discards_only_rejected_upload(tmp_path, monkeypatch):
+    app = app_for(tmp_path, FakeCodex())
+    with TestClient(app) as client:
+        previous = wait_job(client, create_job(client)["id"])
+        jobs = tmp_path / "jobs"
+        source = jobs / previous["id"] / "source.png"
+        before = source.read_bytes()
+
+        async def reject(*args, **kwargs):
+            raise HTTPException(429, "生成队列已满")
+
+        monkeypatch.setattr(app.state.store, "create", reject)
+        response = client.post(
+            "/api/jobs", files={"file": ("plan.png", image_bytes(), "image/png")}
+        )
+        assert response.status_code == 429
+        assert list(jobs.iterdir()) == [source.parent]
+        assert source.read_bytes() == before
 
 
 def test_atomic_creation_recovers_after_response_loss(tmp_path):
@@ -132,6 +154,63 @@ def test_error_boundary_hides_paths_credentials_and_raw_validation(tmp_path):
             json={"category": "invalid", "prompt": "私密输入"},
         )
         assert response.status_code == 422 and "私密输入" not in response.text
+
+
+def test_failed_startup_closes_already_started_workers(tmp_path, monkeypatch):
+    app = app_for(tmp_path, FakeCodex())
+
+    async def fail_resume():
+        raise RuntimeError("模拟材质队列恢复失败")
+
+    monkeypatch.setattr(app.state.surface_generations, "resume_queued", fail_resume)
+    with pytest.raises(RuntimeError, match="模拟材质队列恢复失败"), TestClient(app):
+        pytest.fail("启动异常应传给调用方")
+    assert app.state.runner.scheduler.closing
+    assert app.state.diy.scheduler.closing
+    assert app.state.surface_generations.scheduler.closing
+
+
+def test_history_reads_active_jobs_once_and_batches_parents(tmp_path, monkeypatch):
+    from backend.app.api import history
+
+    app = app_for(tmp_path, FakeCodex())
+    with TestClient(app) as client:
+        store = app.state.store
+        observed = []
+        statements = []
+        original_connect = store.connect
+        original_read = history.read_origin
+
+        async def connect():
+            db = await original_connect()
+            await db.set_trace_callback(statements.append)
+            return db
+
+        def read_once(folder):
+            observed.append(folder.name)
+            return original_read(folder)
+
+        async def seed():
+            for i in range(44):
+                identifier = f"{i:032x}"
+                await store.create(identifier, "历史版本", {})
+                if i != 43:
+                    await store.update(identifier, status="succeeded")
+                if i >= 40:
+                    folder = app.state.settings.workspace(identifier)
+                    folder.mkdir(parents=True)
+                    (folder / "rebuild-seed.json").write_text(
+                        json.dumps({"edited_of": f"{i-40:032x}"}), encoding="utf-8"
+                    )
+
+        client.portal.call(seed)
+        monkeypatch.setattr(store, "connect", connect)
+        monkeypatch.setattr(history, "read_origin", read_once)
+        result = client.get("/api/jobs/page").json()
+        assert len(result["items"]) == len(observed) == len(set(observed)) == 44
+        parents = [item["edited_of"] for item in result["items"] if item["edited_of"]]
+        assert [item["id"] for item in result["items"][-4:]] == parents
+        assert sum("FROM jobs WHERE id IN" in query for query in statements) == 1
 
 
 @pytest.mark.parametrize("relation", ["edited_of", "reidentify_of", "recovered_structure_of"])
@@ -327,7 +406,7 @@ def test_manual_preview_uses_real_builder(tmp_path, monkeypatch):
 
 
 def test_review_preview_does_not_confirm_or_call_ai(tmp_path):
-    from backend.tests.test_structure_review import pending, payload
+    from backend.tests.test_structure_review import payload, pending
 
     codex = FakeCodex()
     with TestClient(app_for(tmp_path, codex)) as client:
@@ -345,3 +424,82 @@ def test_review_preview_does_not_confirm_or_call_ai(tmp_path):
         assert len(codex.calls) == before
         body["layout"]["walls"][0]["height"] = -1
         assert client.post(endpoint, json=body).status_code == 422
+
+@pytest.mark.asyncio
+async def test_retry_owns_task_id_before_previous_cleanup_runs():
+    registry = TaskRegistry()
+    gate = asyncio.Event()
+
+    async def worker(identifier):
+        await gate.wait()
+
+    registry.start("same", worker)
+    first = registry.tasks["same"]
+    registry.start("same", worker)
+    assert registry.tasks["same"] is first
+    gate.set()
+    await asyncio.sleep(0)
+    assert first.done()
+    gate.clear()
+    registry.start("same", worker)
+    second = registry.tasks["same"]
+    await asyncio.sleep(0)
+    assert registry.tasks["same"] is second and second is not first
+    await asyncio.gather(registry.cancel("same"), registry.close())
+    assert second.cancelled() and not registry.tasks
+    registry.start("closed", worker)
+    assert not registry.tasks
+
+
+def test_timeline_compact_stream_and_resume_keep_original_snapshots(tmp_path):
+    app = app_for(tmp_path, FakeCodex())
+    job_id = "a" * 32
+    url = f"/api/jobs/{job_id}"
+    initial = {"preview": {"url": "x" * 4096}}
+    final = {"title": "完整模型"}
+
+    async def seed():
+        store = app.state.store
+        await store.create(job_id, "长任务", {})
+        await store.update(job_id, status="running", result=initial)
+        for i in range(202):
+            await store.update(job_id, message=str(i))
+        await store.update(job_id, status="succeeded", result=final)
+        db = await store.connect()
+        try:
+            async with db.execute(
+                "SELECT COUNT(*), COUNT(DISTINCT json_extract(payload,'$.result_ref')) "
+                "FROM events WHERE json_extract(payload,'$.result_ref') IS NOT NULL"
+            ) as cursor:
+                assert tuple(await cursor.fetchone()) == (202, 1)
+        finally:
+            await db.close()
+
+    def stream(after):
+        response = client.get(
+            f"{url}/events?compact=true&after=0", headers={"Last-Event-ID": str(after)}
+        )
+        assert response.status_code == 200
+        return [json.loads(line[6:]) for line in response.text.splitlines() if line.startswith("data: ")]
+
+    with TestClient(app) as client:
+        client.portal.call(seed)
+        legacy = client.get(f"{url}/timeline?after=105").json()["items"]
+        assert legacy[-1]["result"] == final
+        assert all(item["result"] == initial for item in legacy[:-1])
+        assert all("result_ref" not in item for item in legacy)
+        recent = client.get(f"{url}/timeline?recent=true").json()
+        assert recent["recent"] is True
+        assert recent["items"] == [
+            {k: v for k, v in item.items() if k != "result"} for item in legacy
+        ]
+        pages = stream(0)
+        assert [len(page["items"]) for page in pages] == [100, 100, 5]
+        assert [item["id"] for page in pages for item in page["items"]] == list(range(1, 206))
+        assert pages[0]["job"] is None and pages[1]["job"] is None
+        job = client.get(url).json()
+        assert pages[2]["job"] == job
+        assert stream(200) == pages[2:]
+        assert stream(205) == [{"items": [], "job": job}]
+        assert client.get(f"{url}/events", headers={"Last-Event-ID": str(2**64)}).status_code == 422
+        assert client.get(f"{url}/timeline?after={2**64}").status_code == 422

@@ -6,7 +6,7 @@ import {
   panoramaAnchorFinder,
   panoramaObjects,
 } from "../src/viewer/panoramaAnchors.js";
-import { furnitureUse } from "../src/library/furnitureTemplates.js";
+import { furnitureUse } from "../../shared/white-model/templates.js";
 import {
   panoramaFurnitureInfo,
   panoramaLandmarks,

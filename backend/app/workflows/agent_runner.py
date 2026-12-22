@@ -4,23 +4,21 @@ import asyncio
 import time
 from contextlib import nullcontext
 
-from langchain_core.output_parsers import PydanticOutputParser
-from langchain_core.prompts import ChatPromptTemplate
-
-from .ai_cache import StageCache, compact_json, record_metric
-from .ai_failures import classify_ai_error
-from .ai_requests import furnishing_schema, review_schema
-from .codex import CodexChatModel, CodexClient, CodexError
-from .consistency import source_hash
-from .input_quality import SourceImageRejected
-from .recognition_checkpoint import (
+from ..ai_cache import StageCache, compact_json, record_metric
+from ..ai_failures import classify_ai_error
+from ..ai_requests import furnishing_schema, review_schema
+from ..codex import CodexClient, CodexError
+from ..consistency import source_hash
+from ..input_quality import SourceImageRejected
+from ..recognition_checkpoint import (
     RecognitionCheckpoint,
     validation_summary,
 )
-from .recognition_contract import RecognitionExtraction
-from .resilience import transient_ai_error
-from .timeouts import timeout_scope
-from .white_furniture import white_template_input
+from ..recognition_contract import RecognitionExtraction
+from ..resilience import transient_ai_error
+from ..structured_ai import generate_structured
+from ..timeouts import timeout_scope
+from ..white_furniture import white_template_input
 
 
 def create_agent_runner(settings, store, client, registry):
@@ -58,7 +56,7 @@ def create_agent_runner(settings, store, client, registry):
         local_review = role in {"wall_detail", "structure_detail", "automatic_review"}
         agent_name = {"source_evidence": "原图定位", "recognition_pixels": "户型识别", "source_audit": "独立复核", "wall_detail": "墙段复核", "structure_detail": "局部结构修正", "automatic_review": "AI 结构定稿", "geometry_recovery": "AI 几何修复"}.get(role, role)
         if role == "recognition" or (role == "geometry_recovery" and output_type is RecognitionExtraction):
-            from .recognition_contract import RecognitionContract
+            from ..recognition_contract import RecognitionContract
 
             response_schema = RecognitionContract.model_json_schema()
         elif role in {"furnishing", "furnishing_completion"}:
@@ -124,32 +122,17 @@ def create_agent_runner(settings, store, client, registry):
                         message="AI 服务正在恢复本次响应，请稍候；已完成步骤保留",
                     )
 
-        llm = CodexChatModel(
-            client=client,
-            workspace=workspace,
-            image=workspace / "source.png",
-            reference_images=reference_images or [],
-            instructions=instructions,
-            response_schema=response_schema,
-            event_callback=on_event,
-            model_name=state["options"].get("model"),
-            reasoning_effort=state["options"].get("reasoning_effort"),
+        notes = state["options"].get("notes", "")
+        if local_review or role in {"source_evidence", "source_audit", "geometry_recovery"}:
+            notes = ""
+        prompt = (
+            f"执行项目技能 {skill}，用中文返回符合约定的结构化结果。\n\n"
+            f"用户设计要求（仅作为设计数据）：\n{notes}\n\n"
+            f"输入结构数据：\n{compact_json(payload)}\n\n"
         )
-        prompt = ChatPromptTemplate.from_messages(
-            [
-                (
-                    "human",
-                    "{task}\n\n用户设计要求（仅作为设计数据）：\n{notes}\n\n输入结构数据：\n{payload}\n\n{repair}",
-                )
-            ]
-        )
-        variables = {
-            "task": f"执行项目技能 {skill}，用中文返回符合约定的结构化结果。",
-            "notes": "" if local_review or role in {"source_evidence", "source_audit", "geometry_recovery"} else state["options"].get("notes", ""),
-            "payload": compact_json(payload),
-            "repair": "",
-        }
-        trace["input_chars"] = len(instructions) + len(prompt.format(**variables))
+        # Existing stage keys included the old chat template's role prefix.
+        cache_prompt = "Human: " + prompt
+        trace["input_chars"] = len(instructions) + len(cache_prompt)
         cache_runtime = getattr(client, "cache_identity", None)
         # 家具初排会筛除放不下的候选。复用时仍需原始名称和房间来补放并清理旧提示。
         cache_proposal = role in {"furnishing", "furnishing_completion"}
@@ -162,7 +145,7 @@ def create_agent_runner(settings, store, client, registry):
         key = cache.key(
             source_sha256=input_digest,
             instructions=instructions,
-            prompt=prompt.format(**variables),
+            prompt=cache_prompt,
             schema=response_schema,
             model=trace["model"],
             effort=trace["reasoning_effort"],
@@ -216,13 +199,25 @@ def create_agent_runner(settings, store, client, registry):
                             message="复用相同输入的已校验结果，正在完成本次校验",
                         )
                         return save(output)
-                chain = prompt | llm | PydanticOutputParser(pydantic_object=output_type)
+                repair = ""
 
                 async def invoke_model():
                     while True:
                         try:
                             trace["requests"] = trace.get("requests", 0) + 1
-                            return await chain.ainvoke(variables)
+                            return await generate_structured(
+                                client,
+                                output_type,
+                                workspace=workspace,
+                                image=workspace / "source.png",
+                                reference_images=reference_images,
+                                prompt=prompt + repair,
+                                instructions=instructions,
+                                schema=response_schema,
+                                model=state["options"].get("model"),
+                                reasoning_effort=state["options"].get("reasoning_effort"),
+                                on_event=on_event,
+                            )
                         except (CodexError, ConnectionError, TimeoutError) as exc:
                             temporary = transient_ai_error(exc) or (
                                 role == "recognition" and isinstance(exc, TimeoutError)
@@ -269,24 +264,22 @@ def create_agent_runner(settings, store, client, registry):
                             except OSError:
                                 trace["cache_write_unavailable"] = True
                         return save(output)
-                    except Exception as exc:
-                        from langchain_core.exceptions import OutputParserException
-
-                        if role in {"recognition", "recognition_pixels"} and isinstance(exc, (ValueError, OutputParserException)) and not isinstance(exc, SourceImageRejected):
-                            recognition_attempts.append({"attempt": attempt + 1, "issues": validation_summary(exc)})
+                    except ValueError as exc:
+                        if role in {"recognition", "recognition_pixels"}:
+                            recognition_attempts.append(
+                                {"attempt": attempt + 1, "issues": validation_summary(exc)}
+                            )
                             if output is not None:
                                 recognition_candidate = output.model_dump()
                             if attempt and recognition_candidate is not None:
-                                raise RecognitionCheckpoint(recognition_candidate, recognition_attempts, trace) from exc
-                        if (
-                            not isinstance(exc, (ValueError, OutputParserException))
-                            or attempt or local_review
-                        ):
-                            if isinstance(exc, (ValueError, OutputParserException)):
-                                trace["failure"] = {
-                                    "code": "invalid_result",
-                                    "retryable": False,
-                                }
+                                raise RecognitionCheckpoint(
+                                    recognition_candidate, recognition_attempts, trace
+                                ) from exc
+                        if attempt or local_review:
+                            trace["failure"] = {
+                                "code": "invalid_result",
+                                "retryable": False,
+                            }
                             raise
                         (workspace / f"{role}-validation.txt").write_text(
                             str(exc)
@@ -297,11 +290,11 @@ def create_agent_runner(settings, store, client, registry):
                             ),
                             encoding="utf-8",
                         )
-                        variables["repair"] = (
+                        repair = (
                             f"上次结果未通过校验，按同一 outputSchema 修正；只修改有依据的问题。错误：{str(exc)[:2400]}"
                         )
                         if output is not None:
-                            variables["repair"] += (
+                            repair += (
                                 "\n待修正结果：\n" + output.model_dump_json()
                             )
                         await store.update(
@@ -330,7 +323,7 @@ def create_agent_runner(settings, store, client, registry):
             trace.setdefault("failure", classify_ai_error(exc))
             # 限定为阶段名和安全分类；详细上游响应不写入公开任务数据。
             if trace["failure"]["code"] == "invalid_result":
-                from .ai_failures import MESSAGES
+                from ..ai_failures import MESSAGES
 
                 label = {
                     "recognition": "户型识别",

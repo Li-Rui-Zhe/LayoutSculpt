@@ -1,5 +1,5 @@
 // 厨卫和家电保留开口、操作面和安装方向。可透视的淋浴屏只描出边框。
-import { cupboard } from "./whiteFurnitureRooms.js";
+import { cupboard } from "./rooms.js";
 
 function faucet({ bar }, top, outlet, back = -0.41) {
   bar([0, top, back], [0, outlet, back], 0.033);

@@ -6,19 +6,20 @@ import html
 import io
 import json
 import math
-from .archive_limits import PortableArchive
+from contextlib import ExitStack
+from tempfile import SpooledTemporaryFile
 from uuid import UUID
 
 from fastapi import HTTPException
-from fastapi.responses import HTMLResponse, StreamingResponse, Response
-from .plan_drawing import plan_svg, plan_dxf
-from tempfile import SpooledTemporaryFile
+from fastapi.responses import HTMLResponse, Response, StreamingResponse
 from starlette.background import BackgroundTask
 
-from .schemas import signed_area, Point
-from .library_models import snapshot_file
-from .surface_materials import MATERIALS
+from .archive_limits import PortableArchive
 from .dimension_status import dimension_label, furniture_size_label
+from .library_models import snapshot_file
+from .plan_drawing import plan_dxf, plan_svg
+from .schemas import Point, signed_area
+from .spatial.surface_catalog import MATERIALS
 
 
 def material_name(identifier):
@@ -95,8 +96,7 @@ def install_delivery_routes(app, store, settings):
     async def bundle(job_id: UUID):
         job, data = await load(job_id)
 
-        def pack():
-            output = SpooledTemporaryFile(max_size=8 * 1024 * 1024)
+        def write_bundle(output):
             mode = job["options"].get("creation_mode")
             with PortableArchive(output) as archive:
                 for filename in [
@@ -169,7 +169,14 @@ def install_delivery_routes(app, store, settings):
                 )
                 archive.writestr("家具清单.csv", rows.getvalue().encode("utf-8-sig"))
             output.seek(0)
-            return output
+
+        def pack():
+            with ExitStack() as cleanup:
+                output = cleanup.enter_context(SpooledTemporaryFile(max_size=8 * 1024 * 1024))
+                write_bundle(output)
+                # StreamingResponse owns the file only after packing succeeds.
+                cleanup.pop_all()
+                return output
 
         try:
             output = await asyncio.to_thread(pack)

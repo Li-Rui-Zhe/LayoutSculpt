@@ -94,6 +94,21 @@ try {
   await rendered.click();
   await rooms.nth(0).click();
   await expect(rendered).toHaveAttribute("aria-pressed", "true");
+  const style = page.getByLabel("全屋风格", { exact: true });
+  const prior = page.getByText("当前显示上一版全景，生成后可查看新风格。");
+  await expect(style).toHaveValue("custom");
+  await style.selectOption("现代胡桃木");
+  await expect(prior).toBeVisible();
+  await style.selectOption("custom");
+  await expect(page.getByLabel("装修想法", { exact: true })).toHaveValue(
+    "自然采光",
+  );
+  await expect(prior).toBeHidden();
+  const exterior = page.getByLabel("窗外景色", { exact: true });
+  await exterior.selectOption("trees");
+  await expect(prior).toBeVisible();
+  await exterior.selectOption("auto");
+  await expect(prior).toBeHidden();
   const effect = {
     ...makeRecord("e".repeat(32), "效果图取景", "sample"),
     context: { framing: "room", projectId: "sample", roomName: "效果图取景" },

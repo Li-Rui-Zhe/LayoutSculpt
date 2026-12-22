@@ -17,7 +17,7 @@ export function EditorObjectPanel({
   sidebarTab,
   setSidebarTab,
   isScene,
-  setPlacement,
+  cancelPlacement,
   draft,
   busy,
   furnitureKind,
@@ -224,7 +224,7 @@ export function EditorObjectPanel({
             <button
               className="diy-library-trigger"
               onClick={() => {
-                setPlacement(null);
+                cancelPlacement();
                 setLibraryOpen(true);
               }}
             >
@@ -235,7 +235,7 @@ export function EditorObjectPanel({
             <button
               className="diy-library-trigger"
               onClick={() => {
-                setPlacement(null);
+                cancelPlacement();
                 setDiyOpen({ mode: "add" });
               }}
             >

@@ -1,4 +1,4 @@
-"""Codex → LangChain → GLB 建模的数据契约，所有长度以米计。"""
+"""户型识别 → 空间设计 → GLB 建模的数据契约，所有长度以米计。"""
 
 import math
 from itertools import pairwise
@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from shapely.geometry import LineString, Polygon
 
 from .diy_schema import DiyDesign
-from .surface_materials import (
+from .spatial.surface_catalog import (
     CUSTOM_COLOR_PATTERN,
     FLOOR_MATERIALS,
     WALL_MATERIALS,

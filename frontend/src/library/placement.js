@@ -50,8 +50,8 @@ export function validateFurnitureTemplate(document, template) {
     throw Error("家具尺寸超出范围：宽、深 0.1–6 米，高 0.02–3 米。");
 }
 
-export function furnitureObstacles(document, template) {
-  return structureObstacles(document.layout)
+function mountingWalls(structure, template) {
+  return structure
     .filter((part) => part.kind === "wall" && heightOverlap(template, part))
     .map((part) => part.polygon);
 }
@@ -96,7 +96,6 @@ export function placeLibraryFurniture(document, template, preferredRoomId) {
     if (!rooms.length)
       throw Error("请先选择淋浴区所属空间，或创建卫生间空间，再添加淋浴素材。");
   }
-  const blocked = furnitureObstacles(document, template);
   const structure = structureObstacles(document.layout);
   if (isWallMounted(template)) {
     const next = clone(document);
@@ -105,7 +104,7 @@ export function placeLibraryFurniture(document, template, preferredRoomId) {
         document,
         template,
         rooms,
-        blocked,
+        mountingWalls(structure, template),
         null,
         (item) =>
           !blocksExistingShower(document, item) &&
@@ -189,14 +188,13 @@ export function furniturePlacementAt(document, template, point, rotation = 0) {
     validateFurnitureTemplate(document, template);
     if (![point.x, point.y, rotation].every(Number.isFinite))
       throw Error("放置坐标无效。");
-    const blocked = furnitureObstacles(document, template);
     const structure = structureObstacles(document.layout);
     if (isWallMounted(template)) {
       item = wallPlacement(
         document,
         template,
         document.layout.rooms,
-        blocked,
+        mountingWalls(structure, template),
         point,
         (candidate) =>
           !blockedByFurniture(document, candidate) &&

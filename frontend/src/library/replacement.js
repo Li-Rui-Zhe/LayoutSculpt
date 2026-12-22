@@ -3,7 +3,7 @@ import {
   furnitureRoom,
   templateStyles,
   whiteFurnitureCatalog,
-} from "./furnitureTemplates.js";
+} from "../../../shared/white-model/templates.js";
 import {
   furniturePlacementAt,
   validateFurnitureTemplate,

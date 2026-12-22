@@ -58,8 +58,6 @@ export function PlanCanvas({
     confirmPlacement,
     architecturePlacement,
     architectureResult,
-    moveArchitecturePlacement,
-    confirmArchitecturePlacement,
   } = placementTools;
   const { move, rotate, step } = transform;
   const { drawing, setDrawing, finishDrawing } = drawingTools;
@@ -117,11 +115,7 @@ export function PlanCanvas({
     };
   };
   const pointerMove = (event) => {
-    if (architecturePlacement && !event.buttons) {
-      moveArchitecturePlacement(pointAt(event));
-      return;
-    }
-    if (placement && !event.buttons) {
+    if ((placement || architecturePlacement) && !event.buttons) {
       movePlacement(pointAt(event));
       return;
     }
@@ -264,9 +258,7 @@ export function PlanCanvas({
               y: event.clientY,
             };
             svg.current.setPointerCapture(event.pointerId);
-            if (architecturePlacement)
-              moveArchitecturePlacement(pointAt(event));
-            else movePlacement(pointAt(event));
+            movePlacement(pointAt(event));
             return;
           }
           navigation.onPointerDownCapture(event);
@@ -297,9 +289,7 @@ export function PlanCanvas({
             event.clientY >= rect.top &&
             event.clientY <= rect.bottom
           ) {
-            if (architecturePlacement)
-              confirmArchitecturePlacement(pointAt(event));
-            else confirmPlacement(pointAt(event));
+            confirmPlacement(pointAt(event));
           }
         }}
         onPointerCancelCapture={() => {
@@ -313,7 +303,7 @@ export function PlanCanvas({
           if (drag.current) end(e, true);
         }}
         onKeyDown={(e) => {
-          if (placement) return;
+          if (placement || architecturePlacement) return;
           if (e.key === "Escape") {
             navigation.finishPan(null, true);
             drag.current = null;

@@ -13,7 +13,7 @@ import {
   whiteFurnitureCatalog,
   whiteFurnitureGeometry,
   whiteFurnitureKey,
-} from "../src/viewer/whiteModelFurniture.js";
+} from "../../shared/white-model/geometry.js";
 import { whiteFurnitureInstances } from "../src/viewer/whiteFurnitureInstances.js";
 import { restorableDraft } from "../src/editor/geometry.js";
 

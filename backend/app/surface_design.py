@@ -8,7 +8,7 @@ from typing import Literal
 from PIL import Image, ImageChops, PngImagePlugin
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from .surface_materials import FLOOR_MATERIALS, MATERIALS, ROOT, WALL_MATERIALS
+from .spatial.surface_catalog import FLOOR_MATERIALS, MATERIALS, ROOT, WALL_MATERIALS
 from .surface_optics import SurfaceOptics
 
 

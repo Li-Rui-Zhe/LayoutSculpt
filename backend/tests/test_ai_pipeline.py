@@ -18,6 +18,7 @@ from backend.app.config import Settings
 from backend.app.consistency import structure_hash
 from backend.app.main import create_app
 from backend.app.schemas import Layout
+from backend.app.structured_ai import InvalidAIResult, parse_structured
 from backend.tests.test_structure_review import pending
 from backend.tests.test_workflow import (
     FakeCodex,
@@ -25,7 +26,46 @@ from backend.tests.test_workflow import (
     fake_builder,
     image_bytes,
     layout_data,
+    wait_job,
 )
+
+
+def test_truncated_result_repaired_once_and_fenced_json_cached(tmp_path):
+    class TruncatedResponse(FakeCodex):
+        async def generate(self, **kwargs):
+            text = await super().generate(**kwargs)
+            if len(self.calls) == 1:
+                # The old parser silently closed the last brace of this object.
+                return text[:-1]
+            return f"```json\n{text}\n```"
+
+    ai = TruncatedResponse()
+    settings = replace(Settings(), data_dir=tmp_path, ai_cache_enabled=True)
+    with TestClient(create_app(settings, client=ai, model_builder=fake_builder)) as client:
+        first = wait_job(client, create_job(client)["id"])
+        assert first["status"] == "succeeded"
+        assert "上次结果未通过校验" in ai.calls[1]["prompt"]
+        assert not ai.calls[0]["prompt"].startswith("Human: ")
+        assert ai.calls[0]["schema"] == ai.calls[1]["schema"]
+        count = len(ai.calls)
+        second = wait_job(client, create_job(client)["id"])
+        assert second["status"] == "succeeded"
+        assert len(ai.calls) == count
+
+
+@pytest.mark.parametrize("text", [
+    '{"title":"private-value"',
+    '{"title":"private-value"} {}',
+    '{"title":NaN}',
+    '{"title":1e10000}',
+    '{"title":' + '9' * 5000 + '}',
+    '["private-value"]',
+    '{"extra":"private-value"}',
+])
+def test_invalid_model_output_does_not_echo_input(text):
+    with pytest.raises(InvalidAIResult) as exc:
+        parse_structured(text, Layout)
+    assert "private-value" not in str(exc.value)
 
 
 def canonical_layout():

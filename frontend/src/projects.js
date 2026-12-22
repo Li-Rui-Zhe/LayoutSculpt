@@ -18,12 +18,26 @@ export function mergeJobs(previous, items) {
   return changed ? [...map.values()] : previous;
 }
 
+function furnitureMode(job) {
+  return job?.result?.furniture?.mode || job?.options?.furniture_mode;
+}
+
+export function taskMode(job) {
+  const mode = job?.options?.creation_mode;
+  if (mode === "model" || mode === "roam") return mode;
+  // Early versions only recorded the furniture type. This is a display
+  // fallback, never a change to saved options or checkpoint identity.
+  const furniture = furnitureMode(job);
+  if (furniture === "basic") return "roam";
+  if (furniture === "library") return "model";
+  return "unknown";
+}
+
 export function usesWhiteModel(job) {
-  const creation = job?.options?.creation_mode;
-  const mode = job?.result?.furniture?.mode || job?.options?.furniture_mode;
-  // 自主 3D 在家具库不可用时也会用基础几何，旧版白模则可能只记录了 basic。
-  if (mode === "basic") return creation !== "model";
-  return !mode && creation === "roam";
+  // A roam project may reuse a detailed sample. A 3D project may fall back
+  // to basic geometry when the library is unavailable.
+  const furniture = furnitureMode(job);
+  return taskMode(job) === "roam" && (!furniture || furniture === "basic");
 }
 
 export function projectParent(job) {

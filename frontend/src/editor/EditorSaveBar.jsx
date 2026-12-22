@@ -1,19 +1,14 @@
 import { Check, Save, Circle, AlertCircle, Eye } from "lucide-react";
 import OperationStatus from "../components/OperationStatus.jsx";
-import { editorSaveStatus, editorPrimaryAction } from "./saveStatus.js";
+import { editorSaveStatus } from "./saveStatus.js";
 
 export default function EditorSaveBar({
   draft,
   reviewing,
-  returnToRoam,
+  action,
   busy,
   name,
   onNameChange,
-  issues,
-  drawing,
-  pendingDelete,
-  openingKind,
-  placement,
   save,
   onPreview,
   error,
@@ -21,19 +16,6 @@ export default function EditorSaveBar({
   proposalPreview = false,
 }) {
   const status = editorSaveStatus(draft, proposalPreview);
-  const action = editorPrimaryAction({
-    returnToRoam,
-    draft,
-    reviewing,
-    busy,
-    proposalPreview,
-    issues,
-    name,
-    drawing,
-    pendingDelete,
-    openingKind,
-    placement,
-  });
   const StatusIcon =
     status.kind === "saved"
       ? Check

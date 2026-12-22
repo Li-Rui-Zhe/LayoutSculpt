@@ -5,8 +5,8 @@ import json
 
 import numpy as np
 import trimesh
-from shapely.geometry import Polygon, LineString
-from shapely.ops import unary_union, polygonize_full
+from shapely.geometry import LineString, Polygon
+from shapely.ops import polygonize_full, unary_union
 
 from .architecture import wall_sections
 
@@ -65,7 +65,8 @@ def matches_confirmation(layout, confirmation, *, snapshot=None):
 
 
 def source_hash(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
 def verify_export(document, model_path):

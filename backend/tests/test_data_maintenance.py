@@ -5,11 +5,16 @@ from contextlib import closing
 
 import pytest
 
-from backend.app.data_maintenance import (
-    prepare_data, create_snapshot, restore_snapshot, snapshots, atomic_json,
-    verified_snapshot, recover_restore,
-)
 from backend.app.ai_cache import StageCache
+from backend.app.data_maintenance import (
+    atomic_json,
+    create_snapshot,
+    prepare_data,
+    recover_restore,
+    restore_snapshot,
+    snapshots,
+    verified_snapshot,
+)
 from scripts.report_pipeline import summarize
 
 
@@ -120,10 +125,12 @@ def test_restore_failure_rolls_back_all_replaced_files(tmp_path, monkeypatch):
 
 
 def test_schedule_and_cancel_never_restore_live_data(tmp_path):
+    from types import SimpleNamespace
+
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from types import SimpleNamespace
-    from backend.app.maintenance_routes import install_maintenance_routes
+
+    from backend.app.api.maintenance import install_maintenance_routes
     seed(tmp_path)
     identifier = create_snapshot(tmp_path)
     seed(tmp_path, "live")

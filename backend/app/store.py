@@ -1,19 +1,28 @@
 """SQLite 是任务、状态和 SSE 事件的事实来源，断线可以从事件 ID 续读。"""
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
+from typing import NamedTuple
 
 import aiosqlite
 from fastapi import HTTPException
+
 from .idempotency import creation_context
 from .public_errors import public_message
 
 TERMINAL = {"succeeded", "failed", "cancelled"}
 
 
+class EventPage(NamedTuple):
+    items: list[dict]
+    job: dict | None
+    finished: bool
+    more: bool
+
+
 def now():
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 class Store:
@@ -139,20 +148,24 @@ class Store:
         db = await self.connect()
         try:
             await db.execute("BEGIN IMMEDIATE")
-            async with db.execute("SELECT * FROM jobs WHERE id=?", (job_id,)) as cursor:
-                job = self.decode(await cursor.fetchone())
-            if not job or job["status"] in TERMINAL or (expected_status and job["status"] != expected_status):
+            async with db.execute(
+                "SELECT status,stage,progress,result,error FROM jobs WHERE id=?", (job_id,)
+            ) as cursor:
+                row = await cursor.fetchone()
+            if not row or row["status"] in TERMINAL or (expected_status and row["status"] != expected_status):
                 await db.rollback()
                 return False
+            job = dict(row)
             for key, value in [
                 ("status", status),
                 ("stage", stage),
                 ("progress", progress),
-                ("result", result),
                 ("error", error),
             ]:
                 if value is not None:
                     job[key] = value
+            if result is not None:
+                job["result"] = json.dumps(result, ensure_ascii=False) if result else None
             job["updated_at"] = now()
             await db.execute(
                 "UPDATE jobs SET status=?,stage=?,progress=?,result=?,error=?,updated_at=? WHERE id=?",
@@ -160,9 +173,7 @@ class Store:
                     job["status"],
                     job["stage"],
                     job["progress"],
-                    json.dumps(job["result"], ensure_ascii=False)
-                    if job["result"]
-                    else None,
+                    job["result"],
                     job["error"],
                     job["updated_at"],
                     job_id,
@@ -175,9 +186,21 @@ class Store:
                 "progress": job["progress"],
                 "message": message or stage or job["stage"],
                 "agent": agent,
-                "result": job["result"],
+                "result": result,
                 "error": job["error"],
             }
+            if result is None and job["result"]:
+                # Every result change writes a snapshot in this transaction.
+                # Progress-only events point directly to it, never to a chain.
+                async with db.execute(
+                    "SELECT COALESCE(json_extract(payload,'$.result_ref'),id) "
+                    "FROM events WHERE job_id=? ORDER BY id DESC LIMIT 1", (job_id,)
+                ) as cursor:
+                    previous = await cursor.fetchone()
+                if previous:
+                    event["result_ref"] = previous[0]
+                else:
+                    event["result"] = json.loads(job["result"])
             await db.execute(
                 "INSERT INTO events(job_id,payload,created_at) VALUES(?,?,?)",
                 (job_id, json.dumps(event, ensure_ascii=False), now()),
@@ -187,28 +210,59 @@ class Store:
         finally:
             await db.close()
 
-    async def events(self, job_id, after=0):
+    async def event_page(self, job_id, after=0, *, recent=False, compact=False) -> EventPage:
+        """Read the cursor and task in one snapshot so the last event cannot be lost."""
         db = await self.connect()
         try:
+            await db.execute("BEGIN")
+            # The activity panel needs only the messages. Large layouts belong
+            # in the current job snapshot, not in every intermediate event.
+            if compact:
+                payload = "json_remove(e.payload, '$.result', '$.result_ref') AS payload"
+            else:
+                payload = """e.payload, (
+                    SELECT json_extract(snapshot.payload, '$.result')
+                    FROM events AS snapshot
+                    WHERE snapshot.id=json_extract(e.payload, '$.result_ref')
+                      AND snapshot.job_id=e.job_id
+                ) AS saved_result"""
+            direction = "DESC" if recent else "ASC"
             async with db.execute(
-                "SELECT * FROM events WHERE job_id=? AND id>? ORDER BY id LIMIT 100",
+                f"SELECT e.id, e.created_at, {payload} FROM events AS e "
+                f"WHERE e.job_id=? AND e.id>? ORDER BY e.id {direction} LIMIT 101",
                 (job_id, after),
             ) as cursor:
-                result = [
-                    {
-                        "id": r["id"],
-                        **json.loads(r["payload"]),
-                        "created_at": r["created_at"],
-                    }
-                    for r in await cursor.fetchall()
-                ]
-                for item in result:
-                    if item.get("error"):
-                        item["error"] = public_message(item["error"])
-                        item["message"] = public_message(item.get("message", ""))
-                return result
+                rows = await cursor.fetchall()
+            more = len(rows) > 100
+            rows = rows[:100]
+            if recent:
+                rows.reverse()
+            async with db.execute("SELECT status FROM jobs WHERE id=?", (job_id,)) as cursor:
+                status = await cursor.fetchone()
+            if status is None:
+                raise HTTPException(404, "任务不存在")
+            finished = status["status"] in TERMINAL and not more
+            job = None
+            if compact and not recent and not more and (rows or finished):
+                async with db.execute("SELECT * FROM jobs WHERE id=?", (job_id,)) as cursor:
+                    job = self.decode(await cursor.fetchone())
         finally:
             await db.close()
+
+        items = []
+        for row in rows:
+            item = json.loads(row["payload"])
+            if item.pop("result_ref", None) is not None:
+                item["result"] = json.loads(row["saved_result"]) if row["saved_result"] else None
+            if item.get("error"):
+                item["error"] = public_message(item["error"])
+                item["message"] = public_message(item.get("message", ""))
+            items.append({"id": row["id"], **item, "created_at": row["created_at"]})
+        return EventPage(items, job, finished, more)
+
+    async def events(self, job_id, after=0, *, recent=False):
+        page = await self.event_page(job_id, after, recent=recent, compact=recent)
+        return page.items
 
     async def continue_job(self, job_id, revision):
         """只重开用户看到的失败版本；旧请求不能意外重开下一次失败。"""

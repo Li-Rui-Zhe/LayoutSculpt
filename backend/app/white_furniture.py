@@ -15,6 +15,11 @@ TEMPLATE_BY_ASSET = {
 }
 
 
+def uses_white_templates(*, library, creation_mode):
+    """Legacy basic plans are white models unless created for 3D editing."""
+    return not library and creation_mode != "model"
+
+
 def white_template_input(needed=None):
     """按用途分组，避免把精细素材、缩略图和重复字段放进规划请求。"""
     groups = {}

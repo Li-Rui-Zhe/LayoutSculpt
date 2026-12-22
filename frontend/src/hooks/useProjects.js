@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { mergeJobs, projectGroups } from "../projects.js";
-import { api, terminal } from "../api.js";
+import { api } from "../api.js";
+import { useJobActivity } from "./useJobActivity.js";
 import { readContext, writeContext } from "./urlContext.js";
 import {
   operationKey,
@@ -20,7 +21,6 @@ export function useProjects() {
       return "sample";
     }
   });
-  const [timeline, setTimeline] = useState({ id: null, items: [] });
   const [metadata, setMetadata] = useState([]);
   const healthTime = useRef(0);
   const healthSnapshot = useRef(null);
@@ -37,7 +37,6 @@ export function useProjects() {
   const detailError = !selectedJob && detailFailure?.id === selectedId
     ? detailFailure.message
     : "";
-  const selectedActive = !!selectedJob && !terminal(selectedJob.status);
   const selection = useRef(selectedId);
   useEffect(() => writeContext({ project: selectedId }), [selectedId]);
   const listRequest = useRef(0);
@@ -148,8 +147,11 @@ export function useProjects() {
     };
   }, [refresh]);
   useEffect(() => {
-    const changed = () => {
-      if (!document.hidden) void recheck();
+    const changed = (event) => {
+      // 切回标签页时，visibilitychange 和 focus 往往连续触发。
+      const returning = event.type === "focus" || event.type === "visibilitychange";
+      if (document.hidden || (returning && activeRefresh.current)) return;
+      void recheck();
     };
     window.addEventListener("habitat:ai-changed", changed);
     window.addEventListener("habitat:runtime-changed", changed);
@@ -193,14 +195,15 @@ export function useProjects() {
   }, []);
   useEffect(() => {
     if (selectedId === "sample") return;
-    let alive = true;
+    const controller = new AbortController();
+    const { signal } = controller;
     setDetailFailure(null);
-    api(`/jobs/${selectedId}`)
+    api(`/jobs/${selectedId}`, { signal })
       .then((item) => {
-        if (alive) merge([item]);
+        if (!signal.aborted) merge([item]);
       })
       .catch((error) => {
-        if (!alive) return;
+        if (signal.aborted) return;
         const missing = error.status === 404;
         setDetailFailure({
           id: selectedId,
@@ -208,63 +211,9 @@ export function useProjects() {
           message: missing ? "当前工作台找不到这个方案" : "暂时无法读取方案",
         });
       });
-    setTimeline({ id: selectedId, items: [] });
-    let stream;
-    let snapshotTimer;
-    const addEvents = (items) => {
-      if (!alive) return;
-      setTimeline((current) => ({
-        id: selectedId,
-        items: [
-          ...new Map(
-            [...(current.id === selectedId ? current.items : []), ...items].map(
-              (e) => [e.id, e],
-            ),
-          ).values(),
-        ]
-          .sort((a, b) => a.id - b.id)
-          .slice(-100),
-      }));
-    };
-    const loadTimeline = async () => {
-      let after = 0;
-      while (alive) {
-        const data = await api(`/jobs/${selectedId}/timeline?after=${after}`);
-        addEvents(data.items);
-        after = data.items.at(-1)?.id ?? after;
-        if (data.items.length < 100) break;
-      }
-      return after;
-    };
-    loadTimeline().catch(() => 0).then((after) => {
-      if (!alive || !selectedActive) return;
-      stream = new EventSource(`/api/jobs/${selectedId}/events?after=${after}`);
-      stream.onmessage = (message) => {
-        if (!alive) return;
-        try {
-          addEvents([JSON.parse(message.data)]);
-        } catch {
-          refresh();
-          return;
-        }
-        if (snapshotTimer) return;
-        snapshotTimer = setTimeout(async () => {
-          snapshotTimer = null;
-          try {
-            const item = await api(`/jobs/${selectedId}`);
-            if (alive) merge([item]);
-          } catch {
-            // The regular changes poll recovers a missed snapshot.
-          }
-        }, 80);
-      };
-    });
-    return () => {
-      alive = false;
-      clearTimeout(snapshotTimer);
-      stream?.close();
-    };
-  }, [selectedId, selectedActive, merge, refresh, detailAttempt]);
+    return () => controller.abort();
+  }, [selectedId, merge, detailAttempt]);
+  const events = useJobActivity(selectedJob, merge, refresh);
   const create = async (form, importing = false) => {
     const signature = await formSignature(form);
     const type = importing ? "import" : "create";
@@ -352,7 +301,7 @@ export function useProjects() {
     detailError,
     retryDetail,
     job: enriched.find((item) => item.id === selectedId) || null,
-    events: timeline.id === selectedId ? timeline.items : [],
+    events,
     health,
     error,
     loading,

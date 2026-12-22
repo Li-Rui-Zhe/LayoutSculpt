@@ -40,7 +40,7 @@ def models():
     }
 
 
-def connection_app(tmp_path):
+def connection_app(tmp_path, *, truncate_first=False):
     local = FakeCodex()
     app = create_app(
         replace(Settings(), data_dir=tmp_path), client=local, model_builder=fake_builder
@@ -84,6 +84,8 @@ def connection_app(tmp_path):
             result = await designer.generate(
                 schema=schema, prompt=prompt, on_event=ignore
             )
+            if truncate_first and len(designer.calls) == 1:
+                result = result[:-1]
         return httpx.Response(
             200,
             json={
@@ -347,8 +349,11 @@ def test_text_model_rejected_before_image_task_is_created(tmp_path):
         assert not client.get("/api/jobs").json()["items"]
 
 
-def test_deepseek_runs_recognition_review_and_furnishing_without_local_cli(tmp_path):
-    app, local, calls = connection_app(tmp_path)
+@pytest.mark.parametrize("truncate_first", [False, True])
+def test_deepseek_runs_recognition_review_and_furnishing_without_local_cli(
+    tmp_path, truncate_first
+):
+    app, local, calls = connection_app(tmp_path, truncate_first=truncate_first)
     with TestClient(app) as client:
         enable(client)
         created = client.post(
@@ -368,7 +373,9 @@ def test_deepseek_runs_recognition_review_and_furnishing_without_local_cli(tmp_p
         wire = [
             json.loads(r.content) for r in calls if r.url.path == "/chat/completions"
         ]
-        assert len(wire) == 3
+        assert len(wire) == (4 if truncate_first else 3)
+        if truncate_first:
+            assert "上次结果未通过校验" in wire[1]["messages"][1]["content"][0]["text"]
         assert all(
             body["model"] == "vision" and body["reasoning_effort"] == "high"
             for body in wire

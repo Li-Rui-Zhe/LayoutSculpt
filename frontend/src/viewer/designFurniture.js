@@ -5,7 +5,7 @@ import {
   furnitureRoom,
   templateStyles,
   whiteFurnitureCatalog,
-} from "../library/furnitureTemplates.js";
+} from "../../../shared/white-model/templates.js";
 
 function canPreview(item) {
   const key = item.white_template;
