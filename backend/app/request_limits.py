@@ -23,6 +23,7 @@ class RequestLimits:
             "/api/jobs": 21 * MiB,
             "/api/projects/import": 201 * MiB,
             "/api/library/import": 101 * MiB,
+            "/api/ai/layoutlens/import": 95 * MiB,
             "/api/materials/custom": 11 * MiB,
             "/api/materials/source": 11 * MiB,
             "/api/diy/gaussian/reconstruct": 96 * MiB,

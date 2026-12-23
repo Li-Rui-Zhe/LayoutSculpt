@@ -28,6 +28,7 @@ import PanoramaView from "../viewer/PanoramaView.jsx";
 import WhiteModelOverview from "../viewer/WhiteModelOverview.jsx";
 import RoamHistory, { historyDate } from "./RoamHistory.jsx";
 import LoadingProgress from "./LoadingProgress.jsx";
+import LayoutLensNotice from "./LayoutLensNotice.jsx";
 import WorkspaceSidebar from "./WorkspaceSidebar.jsx";
 import StructureReview from "./StructureReview.jsx";
 import { useRoamHistory } from "./useRoamHistory.js";
@@ -527,6 +528,7 @@ export default function RealRoam({
                 step={job?.progress >= 82 ? 2 : job?.progress >= 58 ? 1 : 0}
               />
             )}
+            <LayoutLensNotice events={projects.events} />
             {awaitingReview && (
               <div className="roam-review-actions" ref={setReviewActionsHost} />
             )}

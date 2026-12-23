@@ -1,4 +1,5 @@
 import TaskProgress from "./TaskProgress.jsx";
+import LayoutLensNotice from "./LayoutLensNotice.jsx";
 import { Check, TriangleAlert } from "lucide-react";
 import { StatusBadge } from "./TaskRail.jsx";
 import { generationError } from "../hooks/modelSelection.js";
@@ -95,6 +96,7 @@ export function Activity({ job, events }) {
         <StatusBadge status={job.status} />
       </div>
       <TaskProgress job={job} />
+      <LayoutLensNotice events={events} />
       <Pipeline job={job} />
       <div className="activity-intro">
         <p>任务 #{job.id.slice(0, 8).toUpperCase()}</p>

@@ -13,7 +13,12 @@ from ..floorplan_evidence import (
     select_wall_repair_targets,
 )
 from ..input_quality import SourceImageRejected
-from ..layoutlens_install import needs_download
+from ..layoutlens_install import (
+    LayoutLensIssue,
+    auto_install,
+    needs_download,
+    require_model,
+)
 from ..local_geometry import (
     align_pixels,
     extract_axes,
@@ -141,14 +146,37 @@ def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_eviden
         if needs_download(settings.data_dir):
             message = "正在读图并准备 LayoutLens，首次使用需下载约 93 MiB 模型和推理依赖"
         await store.update(state["job_id"], stage="定位原图轮廓与墙线", progress=8,
-                           message=message, agent="原图定位")
+                           message=message, agent="原图定位", layoutlens="checking")
+
+        async def read_local():
+            try:
+                result = await asyncio.to_thread(
+                    run_floorplan_evidence, settings.data_dir, source, require_model
+                )
+            except LayoutLensIssue as issue:
+                disabled = not auto_install() and issue.code in {"missing", "runtime"}
+                await store.update(
+                    state["job_id"],
+                    message=f"{issue}本次由 AI 继续识别。",
+                    agent="LayoutLens",
+                    layoutlens="disabled" if disabled else issue.code,
+                )
+                return None
+            if result is None:
+                await store.update(
+                    state["job_id"], agent="LayoutLens",
+                    message="未能从这张图提取有效的墙体和门窗信息，本次由 AI 继续识别。",
+                    layoutlens="inconclusive",
+                )
+            return result
+
         evidence_result, local = await independent_reads(
             run_agent(
                 state, "source_evidence", "floorplan-source-evidence", SourceEvidence,
                 {"image_size": list(size), "task": "独立读取原图像素证据；当前没有任何候选结构"},
                 lambda output: validate_evidence(output, size),
             ),
-            asyncio.to_thread(run_floorplan_evidence, settings.data_dir, source),
+            read_local(),
         )
         if isinstance(evidence_result, BaseException):
             raise evidence_result
@@ -236,9 +264,6 @@ def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_eviden
                     "沿原图核对推拉轨道的完整跨度、重叠扇和相邻独立窗框，"
                     "不要把推拉门的固定扇拆成窗。分割框仅供定位，以原图为准。"
                 )
-        if mask is None:
-            notice = "LayoutLens 未生成有效分割，已继续 AI 识别。可手动安装权重和依赖后重试精细识别。"
-            await store.update(state["job_id"], message=notice)
         axes = []
         if provider == "deepseek":
             if mask is not None:

@@ -1,5 +1,6 @@
 import { TriangleAlert } from "lucide-react";
 import TaskProgress from "./TaskProgress.jsx";
+import LayoutLensNotice from "./LayoutLensNotice.jsx";
 import { generationError } from "../hooks/modelSelection.js";
 import "./initialPreviewStatus.css";
 
@@ -49,6 +50,7 @@ export default function InitialPreviewStatus({
       {active ? (
         <>
           <TaskProgress job={job} />
+          <LayoutLensNotice events={events} />
           <p className="initial-preview-event" role="status">
             {connectionError ||
               generationError(latest?.message) ||

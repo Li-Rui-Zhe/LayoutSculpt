@@ -1,14 +1,16 @@
 """Local AI settings: credentials remain write-only; only a masked hint is returned."""
 
 import asyncio
+import os
 import shutil
 from pathlib import Path
 from typing import Literal
 
-from fastapi import HTTPException
+from fastapi import HTTPException, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
+from .. import layoutlens_install as lens
 from ..ai_providers import DEEPSEEK_BASE, DEEPSEEK_PREFIX
 from ..codex import CodexClient, CodexError
 from ..codex_installer import CodexInstaller
@@ -122,6 +124,33 @@ def install_ai_routes(app, settings, client):
     @app.get("/api/ai/settings")
     async def get_settings():
         return JSONResponse(public(), headers={"Cache-Control": "no-store"})
+
+    def layoutlens_status(action, upload=None):
+        custom = bool(os.getenv("STUDIO_FLOORPLAN_MODEL"))
+        state = {
+            "version": None if custom else lens.VERSION,
+            "download_url": None if custom else lens.URL,
+            "size": lens.SIZE,
+            "auto_install": lens.auto_install(),
+        }
+        try:
+            lens.require_model(settings.data_dir, action=action, upload=upload)
+            state.update(status="ready", message="已就绪")
+        except lens.LayoutLensIssue as issue:
+            state.update(status=issue.code, message=str(issue))
+        return JSONResponse(state, headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/ai/layoutlens")
+    def check_layoutlens():
+        return layoutlens_status("check")
+
+    @app.post("/api/ai/layoutlens/install")
+    def install_layoutlens():
+        return layoutlens_status("install")
+
+    @app.post("/api/ai/layoutlens/import")
+    def import_layoutlens(file: UploadFile):
+        return layoutlens_status("import", file.file)
 
     @app.post("/api/ai/codex/check")
     async def check_codex():
