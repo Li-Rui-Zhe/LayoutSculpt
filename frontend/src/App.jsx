@@ -371,7 +371,9 @@ export default function App() {
           />
           {surface === "ai" && (
             <ProgressBoundary label="正在打开 AI 接入…">
-              <AiConnections />
+              <AiConnections
+                lastLensStatus={projects.events.findLast((event) => event.layoutlens)?.layoutlens}
+              />
             </ProgressBoundary>
           )}
           {surface === "roam" && projectAvailable && (

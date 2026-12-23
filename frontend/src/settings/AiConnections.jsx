@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { api } from "../api.js";
 import CodexRuntime from "./CodexRuntime.jsx";
+import LayoutLensPanel from "./LayoutLensPanel.jsx";
 import {
   providerNames as names,
   savedModelId,
@@ -26,7 +27,7 @@ import {
 } from "./connectionState.js";
 import "./ai-connections.css";
 
-export default function AiConnections() {
+export default function AiConnections({ lastLensStatus }) {
   const [settings, setSettings] = useState(null);
   const [provider, setProvider] = useState("deepseek");
   const [catalog, setCatalog] = useState(null);
@@ -608,11 +609,16 @@ export default function AiConnections() {
                     </div>
                   )}
                   <footer className="ai-save-row">
-                    {changed && (
-                      <span className="ai-unsaved-note" role="status">
-                        修改尚未保存
-                      </span>
-                    )}
+                    <div className="ai-save-notes">
+                      {changed && (
+                        <span className="ai-unsaved-note" role="status">
+                          修改尚未保存
+                        </span>
+                      )}
+                      <p className="ai-data-note">
+                        设计描述和图片会发送给所选 AI 服务。
+                      </p>
+                    </div>
                     <button
                       className="primary-button"
                       disabled={
@@ -639,10 +645,8 @@ export default function AiConnections() {
                   </footer>
                 </div>
               </section>
-              <p className="ai-data-note">
-                设计描述和图片会发送给所选 AI 服务。
-              </p>
             </div>
+            <LayoutLensPanel settings={settings} lastStatus={lastLensStatus} />
           </div>
         )}
       </div>

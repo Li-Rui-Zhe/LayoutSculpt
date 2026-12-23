@@ -3,7 +3,8 @@
   --ai-muted: #7c897c;
   --ai-line: #e2e8de;
   width: 100%;
-  max-width: 1800px;
+  max-width: 1200px;
+  margin-inline: auto;
   min-height: 0;
   min-width: 0;
   overflow: auto;
@@ -408,8 +409,10 @@
 }
 .ai-settings-layout {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
   gap: 16px;
+  --ai-panel-padding: clamp(16px, 2vw, 24px);
 }
 .ai-source-column {
   display: grid;
@@ -467,7 +470,7 @@
 }
 .ai-connection-panel > h2 {
   margin: 0;
-  padding: 17px clamp(15px, 3vw, 30px);
+  padding: 15px var(--ai-panel-padding);
   border-bottom: 1px solid #e2e8de;
   border-radius: 12px 12px 0 0;
   background: #f8faf7;
@@ -529,7 +532,7 @@
   background: #dbeadc;
 }
 .ai-connection-fields {
-  padding: clamp(15px, 3vw, 30px);
+  padding: var(--ai-panel-padding);
 }
 .ai-model-options {
   margin-top: 20px;
@@ -539,7 +542,7 @@
 @media (min-width: 920px) {
   .ai-settings-layout {
     grid-template-columns: clamp(240px, 26%, 340px) minmax(0, 1fr);
-    gap: clamp(20px, 2.2vw, 34px);
+    gap: 20px;
   }
   .ai-provider-cards {
     grid-template-columns: 1fr;
@@ -685,8 +688,12 @@
   padding-top: 14px;
   border-top: 1px solid var(--ai-line);
 }
-.ai-unsaved-note {
+.ai-save-notes {
+  display: grid;
+  gap: 3px;
   margin-right: auto;
+}
+.ai-unsaved-note {
   color: #826234;
   font-size: 12px;
 }
@@ -696,7 +703,12 @@
   border-top: 0;
 }
 .ai-data-note {
-  margin: 11px 0 0;
+  margin: 0;
   color: #596e59;
-  font-size: 11px;
+  font-size: 12px;
+}
+@media (max-width: 560px) {
+  .ai-save-row .primary-button {
+    width: 100%;
+  }
 }

@@ -143,6 +143,7 @@ class Store:
         error=None,
         message=None,
         agent=None,
+        layoutlens=None,
         expected_status=None,
     ):
         db = await self.connect()
@@ -189,6 +190,8 @@ class Store:
                 "result": result,
                 "error": job["error"],
             }
+            if layoutlens is not None:
+                event["layoutlens"] = layoutlens
             if result is None and job["result"]:
                 # Every result change writes a snapshot in this transaction.
                 # Progress-only events point directly to it, never to a chain.

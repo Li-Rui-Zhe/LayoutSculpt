@@ -1,0 +1,144 @@
+.lens-panel {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 16px 24px;
+  padding: 20px var(--ai-panel-padding);
+  background: #fff;
+  border: 1px solid #dce5d9;
+  border-radius: 12px;
+  box-shadow: var(--studio-shadow);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.lens-panel header,
+.lens-panel h2,
+.lens-status-row,
+.lens-state,
+.lens-manual,
+.lens-manual > div,
+.lens-manual p,
+.lens-manual a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.lens-icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  flex: none;
+  border-radius: 10px;
+  background: #edf5eb;
+  color: var(--studio-green);
+}
+.lens-panel h2 {
+  margin: 0 0 3px;
+  gap: 9px;
+  flex-wrap: wrap;
+  font-size: 17px;
+  font-weight: 650;
+}
+.lens-panel h2 span,
+.lens-manual p span {
+  font-size: 12px;
+  font-weight: 400;
+  color: #53685c;
+}
+.lens-panel p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #52665c;
+}
+.lens-status-row {
+  justify-content: flex-end;
+}
+.lens-state {
+  gap: 7px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: #edf6ed;
+  color: #20583c;
+  line-height: 1.55;
+}
+.lens-state[data-warning="true"] {
+  background: #fff6e3;
+  color: #784e12;
+}
+.lens-state svg,
+.lens-status-row button {
+  flex: none;
+}
+.lens-panel .primary-button,
+.lens-panel .secondary-button {
+  min-width: 112px;
+}
+.lens-offline,
+.lens-manual {
+  grid-column: 1 / -1;
+}
+.lens-manual {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding-top: 14px;
+  border-top: 1px solid var(--ai-line);
+}
+.lens-manual p {
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-weight: 600;
+  color: var(--ai-ink);
+}
+.lens-manual > div {
+  gap: 20px;
+}
+.lens-manual a {
+  gap: 5px;
+  min-height: 38px;
+  color: #205b4b;
+  font-weight: 550;
+  text-decoration: none;
+}
+.lens-manual a:hover {
+  color: #113e31;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (max-width: 919px) {
+  .lens-panel[data-priority="true"] {
+    order: -1;
+  }
+}
+@media (max-width: 820px) {
+  .lens-panel {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 16px;
+    gap: 12px;
+  }
+  .lens-state {
+    flex: 1;
+  }
+  .lens-status-row {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 580px) {
+  .lens-status-row {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .lens-manual {
+    padding-top: 12px;
+    gap: 8px;
+  }
+  .lens-manual > div {
+    width: 100%;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+}

@@ -34,6 +34,15 @@ let failCatalog = false;
 let omitSelected = false;
 let forceConflict = false;
 let modelTestCount = 0;
+const lens = {
+  version: "v0.2.0",
+  download_url:
+    "https://github.com/Li-Rui-Zhe/LayoutLens/releases/download/v0.2.0/LayoutLens.onnx",
+  size: 97740255,
+  auto_install: true,
+  status: "network",
+  message: "下载失败，可能是网络或代理连接异常，请检查后重试。",
+};
 const catalog = (provider) => {
   const value = {
     provider,
@@ -97,6 +106,12 @@ try {
         write_allowed: true,
       });
     if (path === "/api/ai/settings" && method === "GET") return fulfill(state);
+    if (path === "/api/ai/layoutlens" && method === "GET") return fulfill(lens);
+    if (path === "/api/ai/layoutlens/install" && method === "POST") {
+      lens.status = "ready";
+      lens.message = "已就绪";
+      return fulfill(lens);
+    }
     if (path === "/api/models") {
       if (failCatalog)
         return route.fulfill({
@@ -186,6 +201,13 @@ try {
     exact: true,
   });
   await expect(summary).toBeVisible();
+  const panel = page.getByRole("region", { name: "LayoutLens 本地户型辅助" });
+  await expect(panel).toContainText("网络或代理");
+  await expect(
+    panel.getByRole("link", { name: "GitHub 下载" }),
+  ).toHaveAttribute("href", lens.download_url);
+  const retry = panel.getByRole("button", { name: "重试下载" });
+  await expect(retry).toBeEnabled();
   await expect(summary.locator(".ai-saved-model")).toHaveText("Example Flash");
   await expect(savedKey).toContainText("已保存");
   await expect(savedKey).toContainText("•••• DEMO");
@@ -267,6 +289,28 @@ try {
     await modelTestPanel.evaluate((el) => el.scrollWidth <= el.clientWidth),
   ).toBe(true);
   checks.push("手机能看见保存状态、模型名称和密钥标识，无横向溢出");
+
+  for (const width of [320, 390, 820, 920, 1250]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+      true,
+    );
+  }
+  await panel.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: output + "/layoutlens-retry.png" });
+  await panel.locator("input[type=file]").setInputFiles({
+    name: "wrong.onnx",
+    mimeType: "application/octet-stream",
+    buffer: Buffer.from("invalid"),
+  });
+  await expect(panel).toContainText("文件大小不符");
+  await retry.click();
+  await expect(panel).toContainText("已就绪");
+  await expect(retry).toHaveCount(0);
+  await expect(picker).toHaveValue("deepseek::example-pro");
+  checks.push(
+    "LayoutLens 在窄屏下无溢出，错误文件被拦截，下载重试成功后保留 AI 配置",
+  );
 
   await page.setViewportSize({ width: 1600, height: 1100 });
   omitSelected = true;

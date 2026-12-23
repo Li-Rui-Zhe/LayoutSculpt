@@ -21,8 +21,8 @@ WORKER = Path(__file__).with_name("floorplan_inference.py")
 LOGGER = logging.getLogger(__name__)
 
 
-def run_floorplan_evidence(data_dir, source):
-    prepared = prepare(data_dir)
+def run_floorplan_evidence(data_dir, source, prepare_model=prepare):
+    prepared = prepare_model(data_dir)
     if prepared is None:
         return None
     model, python = prepared

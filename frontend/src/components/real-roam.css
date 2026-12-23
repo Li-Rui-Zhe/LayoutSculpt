@@ -580,6 +580,10 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
   }
+  .roam-preparation:has(> .roam-build-plan) .roam-preparation-sidebar,
+  .roam-preparation-sidebar:has(.lens-notice) {
+    order: -1;
+  }
   .roam-panorama,
   .roam-placeholder {
     height: clamp(260px, 100dvh - 308px - env(safe-area-inset-bottom, 0px), 790px);

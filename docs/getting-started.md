@@ -146,7 +146,11 @@ AI 缓存每 6 小时检查，最多保留 30 天及 512 MB；清理不会删除
 
 精细识别可以使用本机 ONNX 模型生成墙、窗、门的像素分割。生成完成后打开「原始户型 → 原图叠加」，勾选「本地墙、门、窗分割」即可查看；玫红色短虚线标出最终平面中的无门通道。本地分割会与首次读图并行运行。程序优先用已有的原图裁切区域核对门窗，整图之外最多附带三张局部图。外轮廓在横纵两向都出现明显分歧时，详细读图会重看原图，结合本地候选坐标重新判断。DeepSeek 初读仅在一个方向出现轮廓分歧时，若门窗没有一处吻合、至少三处冲突且至少三处疑似漏检，也会撤下初读的轮廓、墙线和门窗坐标，保留原始记录供复核。AI 会对照原图复核并自动定稿。只有选择「先核对平面图」时，工作台才会在平面转三维前请你确认一次。模型或运行环境不可用时，工作台继续使用已有的识别流程。
 
-工作台内置 [LayoutLens 推理代码](../backend/vendor/layoutlens/README.md)。首次精细识别自动下载 [LayoutLens.onnx v0.2.0](https://github.com/Li-Rui-Zhe/LayoutLens/releases/download/v0.2.0/LayoutLens.onnx)（93.2 MiB）到数据目录下的 `floorplan-model/`。首次安装还可能需要从 PyPI 安装推理依赖，推荐 Python 3.13。日常识别复用已有环境。也可在项目根目录提前安装或重试。
+工作台内置 [LayoutLens 推理代码](../backend/vendor/layoutlens/README.md)。首次精细识别自动下载 [LayoutLens.onnx v0.2.0](https://github.com/Li-Rui-Zhe/LayoutLens/releases/download/v0.2.0/LayoutLens.onnx)（93.2 MiB）到数据目录下的 `floorplan-model/`。首次安装还可能需要从 PyPI 安装推理依赖，推荐 Python 3.13。日常识别复用已有环境。
+
+下载失败时，当前任务会继续由 AI 识别。点击任务提醒里的「前往 AI 接入」，在 **LayoutLens** 卡片检查状态。检查网络或代理设置后点击「重试下载」，也可以点击「GitHub 下载」，再用「导入文件」选择下载好的 `LayoutLens.onnx`。显示「已就绪」后，下次精细识别会自动使用本地模型。
+
+也可在项目根目录提前安装或重试。
 
 ```sh
 python -m backend.app.layoutlens_install

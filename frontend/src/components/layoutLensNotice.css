@@ -1,0 +1,63 @@
+.lens-notice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 9px;
+  align-items: start;
+  padding: 13px 12px 11px 15px;
+  border: 1px solid #ecd49f;
+  border-radius: 10px;
+  background: #fff8e8;
+  color: #74470d;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.activity-page > .lens-notice {
+  margin-bottom: 18px;
+}
+.initial-preview-status .lens-notice {
+  margin-top: 10px;
+}
+.lens-notice > svg {
+  margin-top: 2px;
+  color: #a16411;
+}
+.lens-notice strong {
+  color: #65400e;
+  font-size: 14px;
+  font-weight: 600;
+}
+.lens-notice [role="status"] p {
+  margin: 3px 0;
+  font-size: 13px;
+  color: #775223;
+  overflow-wrap: anywhere;
+}
+.lens-notice a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  color: #1b5746;
+  font-weight: 600;
+  text-decoration: none;
+}
+.lens-notice a:hover {
+  color: #103e33;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.lens-notice button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin: -5px -4px 0 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #775223;
+}
+.lens-notice button:hover {
+  background: #f8e8c8;
+  color: #55310a;
+}
