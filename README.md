@@ -299,7 +299,7 @@ pnpm start
 
 任务数据保存在本机；AI 推理会调用所配置的服务，图片和必要上下文可能发送给该服务。分享截图与报告前，请隐去密钥、登录信息和私人数据。
 
-项目使用 [Apache License 2.0](LICENSE)。
+项目代码使用 [Apache License 2.0](LICENSE)。本地推理和训练所用的权重与数据集请参阅[第三方模型来源、用途和许可](THIRD_PARTY_MODELS.md)。
 
 <p align="center">
   <a href="https://hub.xerj.org/contributors/Li-Rui-Zhe"><img src="https://hub.xerj.org/contributors/Li-Rui-Zhe/badge.svg" alt="XERJ Corpus Hub contributor" /></a>
