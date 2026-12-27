@@ -252,9 +252,33 @@ try {
   await expect(summary.locator(".ai-saved-model")).toHaveText("Example Pro");
   await expect(picker).toHaveValue("deepseek::example-pro");
   await expect(page.locator(".ai-unsaved-note")).toHaveCount(0);
+  const result = page.locator(".ai-save-result");
+  await expect(result).toContainText(
+    "已保存，新任务默认使用 DeepSeek API · Example Pro",
+  );
+  await expect(
+    page.getByRole("button", { name: "已保存 DeepSeek API" }),
+  ).toBeVisible();
+  const deepseekCard = page
+    .locator(".ai-provider-card")
+    .filter({ hasText: "DeepSeek API" });
+  const codexCard = page
+    .locator(".ai-provider-card")
+    .filter({ hasText: "Codex" });
+  await codexCard.click();
+  await expect(result).toHaveCount(0);
+  await expect(summary).toContainText("Example Pro");
+  await deepseekCard.click();
+  await expect(result).toContainText("DeepSeek API · Example Pro");
+  await expect(
+    page.getByRole("button", { name: "已保存 DeepSeek API" }),
+  ).toBeDisabled();
+  await picker.selectOption("deepseek::example-flash");
+  await expect(result).toHaveCount(0);
   await page.reload();
   await expect(summary.locator(".ai-saved-model")).toHaveText("Example Pro");
   await expect(picker).toHaveValue("deepseek::example-pro");
+  await expect(result).toContainText("DeepSeek API · Example Pro");
   checks.push("保存非目录默认模型后，成功响应与重新打开都保持真正保存的模型");
 
   const input = page.getByLabel("DeepSeek API Key", { exact: true });
@@ -316,7 +340,7 @@ try {
   omitSelected = true;
   await page.reload();
   await expect(
-    page.getByRole("button", { name: "保存并使用 DeepSeek API", exact: true }),
+    page.getByRole("button", { name: "已保存 DeepSeek API", exact: true }),
   ).toBeDisabled();
   await expect(page.locator(".ai-catalog-error")).toContainText(
     "所选模型已不在列表中",
@@ -348,6 +372,8 @@ try {
     .getByRole("button", { name: "保存并使用 DeepSeek API", exact: true })
     .click();
   await expect(summary).toContainText("上次读取的配置");
+  await expect(result).toHaveCount(0);
+  await expect(page.locator(".ai-save-error")).toContainText("保存结果待确认");
   await expect(
     page.getByRole("button", { name: "重新读取状态" }),
   ).toBeVisible();
@@ -372,12 +398,47 @@ try {
     await expect(summary.locator(".ai-connected-badge")).toHaveCount(
       status === "ready" ? 1 : 0,
     );
-    if (status === "ready")
+    if (status === "ready") {
       await page.screenshot({ path: output + "/codex-connected.png" });
+      await picker.selectOption("");
+      await page
+        .getByRole("button", { name: "保存并使用 Codex", exact: true })
+        .click();
+      await expect(result).toContainText(
+        "已保存，新任务默认使用 Codex · Local Choice",
+      );
+      await expect(
+        page.getByRole("button", { name: "已保存 Codex" }),
+      ).toBeVisible();
+      await deepseekCard.click();
+      await expect(result).toHaveCount(0);
+      await codexCard.click();
+      await expect(result).toContainText("Codex · Local Choice");
+      await page.reload();
+      await expect(result).toContainText("Codex · Local Choice");
+      await page
+        .locator(".ai-save-row")
+        .screenshot({ path: output + "/codex-saved.png" });
+    }
   }
   checks.push(
     "Codex 待检测、已连接、已断开状态明确，顶部徽标只在检测通过时可见",
   );
+  checks.push("DeepSeek 和 Codex 切换回来及刷新后仍显示已保存");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator(".creation-workspace").evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+  });
+  await page.getByRole("button", { name: "更多导航" }).click();
+  await page.getByRole("button", { name: "使用帮助" }).click();
+  await expect(page).toHaveURL(/#help$/);
+  await expect(
+    page.getByRole("heading", { name: "帮助", exact: true }),
+  ).toBeInViewport();
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await page.goBack();
+  await expect(result).toContainText("Codex · Local Choice");
+  checks.push("帮助在工作台内打开，后退还原默认服务与模型");
   expect(errors).toEqual([]);
   expect(blockedWrites).toEqual([]);
   await writeFile(

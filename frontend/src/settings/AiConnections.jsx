@@ -31,6 +31,7 @@ export default function AiConnections({ lastLensStatus }) {
   const [settings, setSettings] = useState(null);
   const [provider, setProvider] = useState("deepseek");
   const [catalog, setCatalog] = useState(null);
+  const [defaultCatalog, setDefaultCatalog] = useState(null);
   const [model, setModel] = useState("");
   const [key, setKey] = useState("");
   const [visible, setVisible] = useState(false);
@@ -56,9 +57,10 @@ export default function AiConnections({ lastLensStatus }) {
   );
   const configured = settings?.deepseek.configured;
   const changed = hasConnectionChanges(settings, provider, model, key);
+  const saved = settings?.revision > 0 && !changed && !reloadNeeded && !error;
   const currentModelId = savedModelId(settings, settings?.default_provider);
   const currentCatalog =
-    catalog?.provider === settings?.default_provider ? catalog : null;
+    catalog?.provider === settings?.default_provider ? catalog : defaultCatalog;
   const currentModel = currentCatalog?.items.find(
     (item) => item.id === currentModelId,
   );
@@ -106,12 +108,14 @@ export default function AiConnections({ lastLensStatus }) {
     const controller = new AbortController();
     request.current = controller;
     setPhase("loading");
+    setNotice("");
     setError("");
     setModelTest(null);
     stopCatalogRead();
     try {
       const value = await api("/ai/settings", { signal: controller.signal });
       if (current !== sequence.current) return;
+      setDefaultCatalog(null);
       setSettings(value);
       const source =
         value.revision > 0
@@ -125,7 +129,6 @@ export default function AiConnections({ lastLensStatus }) {
       setCatalog(null);
       setModel(savedModelId(value, source));
       setReloadNeeded(false);
-      setNotice("");
       if (
         source === "deepseek"
           ? value.deepseek.configured
@@ -149,6 +152,8 @@ export default function AiConnections({ lastLensStatus }) {
   }, []);
   const choose = (value) => {
     if (busy || value === provider) return;
+    if (provider === settings.default_provider && catalog)
+      setDefaultCatalog(catalog);
     setProvider(value);
     stopCatalogRead();
     setCatalog(null);
@@ -201,14 +206,13 @@ export default function AiConnections({ lastLensStatus }) {
           value.catalog,
           savedModelId(value, value.default_provider),
         );
+        setDefaultCatalog(null);
         setSettings(value);
         setKey("");
         setVisible(false);
         setReloadNeeded(false);
         if (removeKey) setProvider(value.default_provider);
-        setNotice(
-          removeKey ? "密钥已移除，默认来源已切换为 Codex。" : "配置已保存。",
-        );
+        if (removeKey) setNotice("密钥已移除，默认来源已切换为 Codex。");
         window.dispatchEvent(
           new CustomEvent("habitat:ai-changed", {
             detail: { provider: value.default_provider },
@@ -287,8 +291,11 @@ export default function AiConnections({ lastLensStatus }) {
             ? "已安装"
             : "待安装";
   return (
-    <section className="ai-connections ai-simple" aria-label="AI 接入设置">
-      <header className="ai-page-heading">
+    <section
+      className="settings-page ai-connections ai-simple"
+      aria-label="AI 接入设置"
+    >
+      <header className="settings-heading ai-page-heading">
         <h1>AI 接入</h1>
         <button className="ai-text-button" disabled={busy} onClick={load}>
           <RefreshCw size={14} />
@@ -327,8 +334,8 @@ export default function AiConnections({ lastLensStatus }) {
             {!busy && "暂时无法读取设置，请重试。"}
           </div>
         ) : (
-          <div className="ai-settings-layout">
-            <WorkspaceSidebar label="AI 接入侧栏" className="ai-source-column">
+          <div className="settings-layout ai-settings-layout">
+            <section className="ai-connection-panel" aria-label="AI 服务设置">
               <div
                 className="ai-provider-cards"
                 role="group"
@@ -353,300 +360,330 @@ export default function AiConnections({ lastLensStatus }) {
                       <strong>{names[id]}</strong>
                       <span>{status}</span>
                     </span>
+                    {settings.revision > 0 &&
+                      !reloadNeeded &&
+                      settings.default_provider === id && (
+                        <span className="ai-default-tag">默认</span>
+                      )}
                   </button>
                 ))}
               </div>
+              <h2 id="ai-provider-title">{names[provider]} 设置</h2>
+              <div className="ai-connection-fields">
+                {provider === "deepseek" ? (
+                  <div className="ai-deepseek-fields">
+                    <div className="ai-key-label">
+                      <label htmlFor="ai-api-key">DeepSeek API Key</label>
+                      {configured && (
+                        <span className="ai-saved-key" role="status">
+                          <CheckCircle2 size={13} aria-hidden="true" />
+                          已保存{" "}
+                          <code>
+                            {settings.deepseek.key_hint || "••••••••"}
+                          </code>
+                        </span>
+                      )}
+                      <a
+                        href="https://platform.deepseek.com/api_keys"
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        获取密钥
+                        <ExternalLink size={12} />
+                      </a>
+                    </div>
+                    <div className="ai-key-input">
+                      <KeyRound size={16} />
+                      <input
+                        id="ai-api-key"
+                        type={visible ? "text" : "password"}
+                        autoComplete="new-password"
+                        spellCheck={false}
+                        placeholder={
+                          configured
+                            ? "留空沿用已保存的密钥"
+                            : "粘贴你的 API Key"
+                        }
+                        value={key}
+                        disabled={busy}
+                        maxLength={4096}
+                        onChange={(e) => {
+                          setKey(e.target.value);
+                          stopCatalogRead();
+                          setCatalog(null);
+                          setError("");
+                          setNotice("");
+                          setModelTest(null);
+                        }}
+                      />
+                      <button
+                        type="button"
+                        disabled={!key}
+                        aria-label={visible ? "隐藏密钥" : "显示本次输入的密钥"}
+                        onClick={() => setVisible(!visible)}
+                      >
+                        {visible ? <EyeOff size={16} /> : <Eye size={16} />}
+                      </button>
+                    </div>
+                    {provider === "deepseek" && configured && (
+                      <details className="ai-advanced ai-remove">
+                        <summary>密钥管理</summary>
+                        <p>移除密钥后，默认来源将切换为 Codex。</p>
+                        <button
+                          disabled={busy}
+                          onClick={() => send(false, true)}
+                        >
+                          确认移除密钥
+                        </button>
+                      </details>
+                    )}
+                  </div>
+                ) : (
+                  <CodexRuntime
+                    initial={settings.codex.runtime}
+                    connection={settings.codex}
+                    busy={busy}
+                    onPhase={setPhase}
+                    onConnect={() => send()}
+                    onEnvironment={refreshCodex}
+                    onResult={(value, diagnostics, replace) => {
+                      if (replace) {
+                        stopCatalogRead();
+                        applyCatalog(value);
+                      }
+                      if (diagnostics)
+                        setSettings((previous) => ({
+                          ...previous,
+                          codex: {
+                            ...previous.codex,
+                            runtime: diagnostics,
+                            connected: diagnostics.connected,
+                          },
+                        }));
+                      window.dispatchEvent(
+                        new Event("habitat:runtime-changed"),
+                      );
+                    }}
+                  />
+                )}
+                <div className="ai-model-options">
+                  <section
+                    className="ai-model-picker"
+                    aria-label="默认模型设置"
+                  >
+                    <label htmlFor="ai-default-model">新任务默认模型</label>
+                    <div className="ai-model-controls">
+                      <select
+                        id="ai-default-model"
+                        value={model}
+                        disabled={busy}
+                        onChange={(e) => {
+                          setModel(e.target.value);
+                          setNotice("");
+                          setModelTest(null);
+                        }}
+                      >
+                        <option value="">自动选择</option>
+                        {model &&
+                          !catalog?.items.some((item) => item.id === model) && (
+                            <option value={model}>
+                              {readableModelId(model)}
+                              {catalog ? " · 当前目录未返回" : ""}
+                            </option>
+                          )}
+                        {catalog?.items.map((item) => (
+                          <option
+                            key={item.id}
+                            value={item.id}
+                            disabled={item.available === false}
+                          >
+                            {item.name}
+                            {item.available === false
+                              ? " · 不可用"
+                              : item.supports_image === true
+                                ? " · 支持识图"
+                                : item.supports_image === false
+                                  ? " · 仅文字"
+                                  : ""}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        className="ai-text-button"
+                        disabled={
+                          busy ||
+                          readingModels ||
+                          (provider === "deepseek" &&
+                            !configured &&
+                            !key.trim())
+                        }
+                        onClick={() => send(true)}
+                      >
+                        <RefreshCw size={14} />
+                        {readingModels || phase === "testing"
+                          ? "正在读取…"
+                          : "刷新模型"}
+                      </button>
+                    </div>
+                    {catalogError && (
+                      <p className="ai-catalog-error">{catalogError}</p>
+                    )}
+                    {missingModel && (
+                      <p className="ai-catalog-error">
+                        所选模型已不在列表中，请重新选择。
+                      </p>
+                    )}
+                  </section>
+                  {provider === "deepseek" && (
+                    <section
+                      className="ai-model-test"
+                      aria-labelledby="ai-model-test-title"
+                    >
+                      <p id="ai-model-test-title">
+                        可选测试 · 使用少量 API 额度
+                      </p>
+                      <button
+                        type="button"
+                        className="ai-model-test-button"
+                        disabled={
+                          busy ||
+                          missingModel ||
+                          selected?.available === false ||
+                          (!configured && !key.trim())
+                        }
+                        onClick={testModel}
+                      >
+                        {phase === "testing-model" ? "正在测试…" : "测试模型"}
+                      </button>
+                      <div
+                        className="ai-model-test-status"
+                        role="status"
+                        aria-atomic="true"
+                      >
+                        {modelTest && (
+                          <p
+                            className={modelTest.success ? "success" : "error"}
+                          >
+                            {modelTest.success ? (
+                              <CheckCircle2 size={16} aria-hidden="true" />
+                            ) : (
+                              <AlertCircle size={16} aria-hidden="true" />
+                            )}
+                            <span>{modelTest.message}</span>
+                          </p>
+                        )}
+                      </div>
+                    </section>
+                  )}
+                </div>
+                {notice && (
+                  <div className="ai-feedback success" role="status">
+                    <CheckCircle2 size={17} />
+                    <span>{notice}</span>
+                    <button
+                      aria-label="关闭成功提示"
+                      onClick={() => setNotice("")}
+                    >
+                      <X size={16} aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
+                <footer className="ai-save-row" data-saved={saved || undefined}>
+                  <div className="ai-save-notes">
+                    {saved && (
+                      <span className="ai-save-result" role="status">
+                        <CheckCircle2 size={18} />
+                        已保存，新任务默认使用{" "}
+                        {names[settings.default_provider]} · {currentModelLabel}
+                      </span>
+                    )}
+                    {error && (
+                      <span className="ai-save-error">
+                        {reloadNeeded
+                          ? "保存结果待确认，请重新读取状态"
+                          : error}
+                      </span>
+                    )}
+                    {changed && !reloadNeeded && (
+                      <span className="ai-unsaved-note" role="status">
+                        {provider !== settings.default_provider
+                          ? "保存后将切换新任务的默认服务"
+                          : "修改尚未保存"}
+                      </span>
+                    )}
+                    <p className="ai-data-note">
+                      设计描述和图片会发送给所选 AI 服务。
+                    </p>
+                  </div>
+                  <button
+                    className="primary-button"
+                    disabled={
+                      busy ||
+                      saved ||
+                      reloadNeeded ||
+                      missingModel ||
+                      selected?.available === false ||
+                      (provider === "deepseek" && !configured && !key.trim()) ||
+                      (provider === "codex" && !settings.codex.available)
+                    }
+                    onClick={() => send()}
+                  >
+                    {saved ? (
+                      <CheckCircle2 size={17} />
+                    ) : (
+                      <InlineProgress
+                        active={phase === "saving"}
+                        failed={!!error}
+                        fallback={<ArrowRight size={16} />}
+                      />
+                    )}{" "}
+                    {phase === "saving"
+                      ? "正在连接并保存…"
+                      : saved
+                        ? `已保存 ${names[provider]}`
+                        : `${settings.revision > 0 ? "保存并使用" : "连接并使用"} ${names[provider]}`}
+                  </button>
+                </footer>
+              </div>
+            </section>
+            <WorkspaceSidebar label="AI 接入侧栏" className="ai-source-column">
               <section
                 className="ai-saved-summary"
                 aria-label="已保存的 AI 配置"
                 data-uncertain={reloadNeeded || undefined}
               >
                 <span className="ai-summary-label">
+                  {reloadNeeded ? (
+                    <AlertCircle size={16} aria-hidden="true" />
+                  ) : (
+                    settings.revision > 0 && (
+                      <CheckCircle2 size={16} aria-hidden="true" />
+                    )
+                  )}
                   {reloadNeeded ? "上次读取的配置" : "新任务默认配置"}
                 </span>
-                <div className="ai-summary-selection">
-                  <strong>{names[settings.default_provider]}</strong>
-                  <span className="ai-saved-model">{currentModelLabel}</span>
-                  {!reloadNeeded &&
-                    settings.default_provider === "codex" &&
-                    settings.codex.runtime?.status === "ready" && (
-                      <span className="ai-connected-badge">
-                        <CheckCircle2 size={13} aria-hidden="true" />
-                        已连接
-                      </span>
-                    )}
-                </div>
-              </section>
-            </WorkspaceSidebar>
-            <div className="ai-provider-detail">
-              <section
-                className="ai-connection-panel"
-                aria-labelledby="ai-provider-title"
-              >
-                <h2 id="ai-provider-title">{names[provider]} 设置</h2>
-                <div className="ai-connection-fields">
-                  {provider === "deepseek" ? (
-                    <div className="ai-deepseek-fields">
-                      <div className="ai-key-label">
-                        <label htmlFor="ai-api-key">DeepSeek API Key</label>
-                        {configured && (
-                          <span className="ai-saved-key" role="status">
-                            <CheckCircle2 size={13} aria-hidden="true" />
-                            已保存{" "}
-                            <code>
-                              {settings.deepseek.key_hint || "••••••••"}
-                            </code>
-                          </span>
-                        )}
-                        <a
-                          href="https://platform.deepseek.com/api_keys"
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          获取密钥
-                          <ExternalLink size={12} />
-                        </a>
-                      </div>
-                      <div className="ai-key-input">
-                        <KeyRound size={16} />
-                        <input
-                          id="ai-api-key"
-                          type={visible ? "text" : "password"}
-                          autoComplete="new-password"
-                          spellCheck={false}
-                          placeholder={
-                            configured
-                              ? "留空沿用已保存的密钥"
-                              : "粘贴你的 API Key"
-                          }
-                          value={key}
-                          disabled={busy}
-                          maxLength={4096}
-                          onChange={(e) => {
-                            setKey(e.target.value);
-                            stopCatalogRead();
-                            setCatalog(null);
-                            setError("");
-                            setNotice("");
-                            setModelTest(null);
-                          }}
-                        />
-                        <button
-                          type="button"
-                          disabled={!key}
-                          aria-label={
-                            visible ? "隐藏密钥" : "显示本次输入的密钥"
-                          }
-                          onClick={() => setVisible(!visible)}
-                        >
-                          {visible ? <EyeOff size={16} /> : <Eye size={16} />}
-                        </button>
-                      </div>
-                      {provider === "deepseek" && configured && (
-                        <details className="ai-advanced ai-remove">
-                          <summary>密钥管理</summary>
-                          <p>移除密钥后，默认来源将切换为 Codex。</p>
-                          <button
-                            disabled={busy}
-                            onClick={() => send(false, true)}
-                          >
-                            确认移除密钥
-                          </button>
-                        </details>
-                      )}
-                    </div>
-                  ) : (
-                    <CodexRuntime
-                      initial={settings.codex.runtime}
-                      connection={settings.codex}
-                      busy={busy}
-                      onPhase={setPhase}
-                      onConnect={() => send()}
-                      onEnvironment={refreshCodex}
-                      onResult={(value, diagnostics, replace) => {
-                        if (replace) {
-                          stopCatalogRead();
-                          applyCatalog(value);
-                        }
-                        if (diagnostics)
-                          setSettings((previous) => ({
-                            ...previous,
-                            codex: {
-                              ...previous.codex,
-                              runtime: diagnostics,
-                              connected: diagnostics.connected,
-                            },
-                          }));
-                        window.dispatchEvent(
-                          new Event("habitat:runtime-changed"),
-                        );
-                      }}
-                    />
-                  )}
-                  <div className="ai-model-options">
-                    <section
-                      className="ai-model-picker"
-                      aria-label="默认模型设置"
-                    >
-                      <label htmlFor="ai-default-model">新任务默认模型</label>
-                      <div className="ai-model-controls">
-                        <select
-                          id="ai-default-model"
-                          value={model}
-                          disabled={busy}
-                          onChange={(e) => {
-                            setModel(e.target.value);
-                            setModelTest(null);
-                          }}
-                        >
-                          <option value="">自动选择</option>
-                          {model &&
-                            !catalog?.items.some(
-                              (item) => item.id === model,
-                            ) && (
-                              <option value={model}>
-                                {readableModelId(model)}
-                                {catalog ? " · 当前目录未返回" : ""}
-                              </option>
-                            )}
-                          {catalog?.items.map((item) => (
-                            <option
-                              key={item.id}
-                              value={item.id}
-                              disabled={item.available === false}
-                            >
-                              {item.name}
-                              {item.available === false
-                                ? " · 不可用"
-                                : item.supports_image === true
-                                  ? " · 支持识图"
-                                  : item.supports_image === false
-                                    ? " · 仅文字"
-                                    : ""}
-                            </option>
-                          ))}
-                        </select>
-                        <button
-                          className="ai-text-button"
-                          disabled={
-                            busy ||
-                            readingModels ||
-                            (provider === "deepseek" &&
-                              !configured &&
-                              !key.trim())
-                          }
-                          onClick={() => send(true)}
-                        >
-                          <RefreshCw size={14} />
-                          {readingModels || phase === "testing"
-                            ? "正在读取…"
-                            : "刷新模型"}
-                        </button>
-                      </div>
-                      {catalogError && (
-                        <p className="ai-catalog-error">{catalogError}</p>
-                      )}
-                      {missingModel && (
-                        <p className="ai-catalog-error">
-                          所选模型已不在列表中，请重新选择。
-                        </p>
-                      )}
-                    </section>
-                    {provider === "deepseek" && (
-                      <section
-                        className="ai-model-test"
-                        aria-labelledby="ai-model-test-title"
-                      >
-                        <p id="ai-model-test-title">
-                          可选测试 · 使用少量 API 额度
-                        </p>
-                        <button
-                          type="button"
-                          className="ai-model-test-button"
-                          disabled={
-                            busy ||
-                            missingModel ||
-                            selected?.available === false ||
-                            (!configured && !key.trim())
-                          }
-                          onClick={testModel}
-                        >
-                          {phase === "testing-model" ? "正在测试…" : "测试模型"}
-                        </button>
-                        <div
-                          className="ai-model-test-status"
-                          role="status"
-                          aria-atomic="true"
-                        >
-                          {modelTest && (
-                            <p
-                              className={
-                                modelTest.success ? "success" : "error"
-                              }
-                            >
-                              {modelTest.success ? (
-                                <CheckCircle2 size={16} aria-hidden="true" />
-                              ) : (
-                                <AlertCircle size={16} aria-hidden="true" />
-                              )}
-                              <span>{modelTest.message}</span>
-                            </p>
-                          )}
-                        </div>
-                      </section>
-                    )}
-                  </div>
-                  {notice && (
-                    <div className="ai-feedback success" role="status">
-                      <CheckCircle2 size={17} />
-                      <span>{notice}</span>
-                      <button
-                        aria-label="关闭成功提示"
-                        onClick={() => setNotice("")}
-                      >
-                        <X size={16} aria-hidden="true" />
-                      </button>
-                    </div>
-                  )}
-                  <footer className="ai-save-row">
-                    <div className="ai-save-notes">
-                      {changed && (
-                        <span className="ai-unsaved-note" role="status">
-                          修改尚未保存
+                {settings.revision > 0 ? (
+                  <div className="ai-summary-selection">
+                    <strong>{names[settings.default_provider]}</strong>
+                    <span className="ai-saved-model">{currentModelLabel}</span>
+                    {!reloadNeeded &&
+                      settings.default_provider === "codex" &&
+                      settings.codex.runtime?.status === "ready" && (
+                        <span className="ai-connected-badge">
+                          <CheckCircle2 size={13} aria-hidden="true" />
+                          已连接
                         </span>
                       )}
-                      <p className="ai-data-note">
-                        设计描述和图片会发送给所选 AI 服务。
-                      </p>
-                    </div>
-                    <button
-                      className="primary-button"
-                      disabled={
-                        busy ||
-                        reloadNeeded ||
-                        missingModel ||
-                        selected?.available === false ||
-                        (provider === "deepseek" &&
-                          !configured &&
-                          !key.trim()) ||
-                        (provider === "codex" && !settings.codex.available)
-                      }
-                      onClick={() => send()}
-                    >
-                      <InlineProgress
-                        active={phase === "saving"}
-                        failed={!!error}
-                        fallback={<ArrowRight size={16} />}
-                      />{" "}
-                      {phase === "saving"
-                        ? "正在连接并保存…"
-                        : `${settings.revision > 0 ? "保存并使用" : "连接并使用"} ${names[provider]}`}
-                    </button>
-                  </footer>
-                </div>
+                  </div>
+                ) : (
+                  <strong>尚未设置</strong>
+                )}
               </section>
-            </div>
-            <LayoutLensPanel settings={settings} lastStatus={lastLensStatus} />
+              <LayoutLensPanel
+                settings={settings}
+                lastStatus={lastLensStatus}
+              />
+            </WorkspaceSidebar>
           </div>
         )}
       </div>

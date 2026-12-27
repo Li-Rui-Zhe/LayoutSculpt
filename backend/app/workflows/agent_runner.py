@@ -16,6 +16,7 @@ from ..recognition_checkpoint import (
 )
 from ..recognition_contract import RecognitionExtraction
 from ..resilience import transient_ai_error
+from ..review_diagnostics import repair_instruction, review_issue
 from ..structured_ai import generate_structured
 from ..timeouts import timeout_scope
 from ..white_furniture import white_template_input
@@ -54,6 +55,7 @@ def create_agent_runner(settings, store, client, registry):
         }
         started_at = time.perf_counter()
         local_review = role in {"wall_detail", "structure_detail", "automatic_review"}
+        reviewing = local_review or role == "review"
         agent_name = {"source_evidence": "原图定位", "recognition_pixels": "户型识别", "source_audit": "独立复核", "wall_detail": "墙段复核", "structure_detail": "局部结构修正", "automatic_review": "AI 结构定稿", "geometry_recovery": "AI 几何修复"}.get(role, role)
         if role == "recognition" or (role == "geometry_recovery" and output_type is RecognitionExtraction):
             from ..recognition_contract import RecognitionContract
@@ -80,8 +82,16 @@ def create_agent_runner(settings, store, client, registry):
             )
             if "white_template" in response_schema["$defs"]["Furniture"]["properties"]:
                 payload = {**payload, "white_templates": white_template_input(needed)}
-        elif role == "review" or local_review:
+        elif reviewing:
             response_schema = review_schema()
+            payload = {
+                **payload,
+                "review_rule": (
+                    "读图疑点是待核实的观测，不是修改指令。wall_projection 为候选墙上的投影，"
+                    "偏移从墙起点沿墙计算，单位米。投影为空或越界时核对所属墙和两端门垛，"
+                    "不得强行截断、跨墙或与已有洞口重叠。证据不足时保留原结构并写入 warnings。"
+                ),
+            }
         else:
             response_schema = output_type.model_json_schema()
         trace["schema_chars"] = len(compact_json(response_schema))
@@ -265,6 +275,28 @@ def create_agent_runner(settings, store, client, registry):
                                 trace["cache_write_unavailable"] = True
                         return save(output)
                     except ValueError as exc:
+                        if reviewing:
+                            issue = review_issue(exc, payload)
+                            trace.setdefault("validation_issues", []).append(
+                                {"attempt": attempt + 1, **issue}
+                            )
+                            limits = [t for t in (settings.review_timeout, settings.codex_timeout) if t > 0]
+                            enough_time = not limits or min(limits) - (time.perf_counter() - started_at) >= 15
+                            if not attempt and enough_time and issue["code"] not in {
+                                "no_improvement", "insufficient_evidence", "structure_invalid"
+                            }:
+                                repair = repair_instruction(issue, exc)
+                                await store.update(
+                                    job_id, agent=agent_name,
+                                    message=f"复核校验未通过，正在修正一次。{issue['hint']}",
+                                )
+                                continue
+                            await store.update(
+                                job_id, agent=agent_name,
+                                message=f"本次复核未采用修正，保留已有结构。{issue['hint']}",
+                            )
+                            trace["failure"] = {"code": "invalid_result", "retryable": False}
+                            raise
                         if role in {"recognition", "recognition_pixels"}:
                             recognition_attempts.append(
                                 {"attempt": attempt + 1, "issues": validation_summary(exc)}
@@ -275,7 +307,7 @@ def create_agent_runner(settings, store, client, registry):
                                 raise RecognitionCheckpoint(
                                     recognition_candidate, recognition_attempts, trace
                                 ) from exc
-                        if attempt or local_review:
+                        if attempt:
                             trace["failure"] = {
                                 "code": "invalid_result",
                                 "retryable": False,

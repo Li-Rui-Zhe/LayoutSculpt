@@ -35,7 +35,7 @@ from backend.app.source_evidence import (
     refine_estimated_scale,
     validate_evidence,
 )
-from backend.app.wall_evidence import wall_findings
+from backend.app.wall_evidence import combine_wall_observations, wall_findings
 from backend.tests.test_progressive_generation import upload, wait_for
 from backend.tests.test_workflow import (
     FakeCodex,
@@ -399,7 +399,13 @@ def test_precise_local_repair_applies_audited_window_and_preserves_other_geometr
         job = wait_for(client, job_id, lambda item: item["status"] in {"awaiting_review", "failed"})
         assert job["status"] == "awaiting_review", job
         assert ai.reads == 2
-        assert sum(call["schema"]["title"] == "LayoutReviewPatch" for call in ai.calls) == 1
+        requests = [c for c in ai.calls if c["schema"]["title"] == "LayoutReviewPatch"]
+        assert len(requests) == (2 if unrelated else 1)
+        if unrelated:
+            assert "仅修改指定裁图内" in requests[1]["prompt"]
+            metrics = job["result"]["pipeline_metrics"]["stages"]
+            stage = next(t for t in metrics if t["role"] == "structure_detail")
+            assert [v["code"] for v in stage["validation_issues"]] == ["repair_out_of_scope"] * 2
         findings = client.get(job["result"]["source_alignment_url"]).json()
         assert findings["local_repair"]["status"] == ("needs_review" if unrelated else "applied")
         layout = client.get(job["result"]["layout_url"]).json()
@@ -420,7 +426,22 @@ def test_combined_review_drops_stale_or_incomplete_crops(tmp_path):
     assert combined_review_context(alignment, tmp_path, layout) == ([], {})
 
 
-def test_room_and_window_conflicts_share_one_review_with_original_crop(tmp_path):
+def review_app(tmp_path, reader, provider):
+    if not provider.startswith("deepseek::"):
+        return app_for(tmp_path, reader)
+    app = app_for(tmp_path, FakeCodex())
+
+    async def catalog(refresh=False):
+        item = (await reader.list_models())["items"][1]
+        return {"provider": "deepseek", "items": [{**item, "id": provider}], "default_model": provider}
+
+    app.state.ai_client.remote.list_models = catalog
+    app.state.ai_client.remote.generate = reader.generate
+    return app
+
+
+@pytest.mark.parametrize("provider", ["test-chosen", "deepseek::deepseek-flash"])
+def test_room_and_window_conflicts_share_one_review_with_original_crop(tmp_path, provider):
     class CombinedReader(PreciseReader):
         async def generate(self, **kwargs):
             data = json.loads(await super().generate(**kwargs))
@@ -437,8 +458,8 @@ def test_room_and_window_conflicts_share_one_review_with_original_crop(tmp_path)
             return json.dumps(data)
 
     ai = CombinedReader()
-    with TestClient(app_for(tmp_path, ai)) as client:
-        job_id = upload(client, recognition_mode="precise", review_mode="manual")
+    with TestClient(review_app(tmp_path, ai, provider)) as client:
+        job_id = upload(client, recognition_mode="precise", review_mode="manual", model=provider)
         job = wait_for(client, job_id, lambda item: item["status"] in {"awaiting_review", "failed"})
         assert job["status"] == "awaiting_review", job
         assert sum(c["schema"]["title"] == "LayoutReviewPatch" for c in ai.calls) == 1
@@ -563,7 +584,10 @@ def test_wall_repair_only_reads_disputed_region_and_retains_safe_candidate(tmp_p
         job = wait_for(client, job_id, lambda j: j["status"] in {"succeeded", "failed", "awaiting_review"})
         fixed = repair == "fix"
         assert job["status"] == "succeeded", job
-        assert sum(c["schema"]["title"] == "LayoutReviewPatch" for c in ai.calls) == 1
+        requests = [c for c in ai.calls if c["schema"]["title"] == "LayoutReviewPatch"]
+        assert len(requests) == (2 if repair in {"unrelated", "room_outside"} else 1)
+        if len(requests) == 2:
+            assert "上次复核未通过校验" in requests[-1]["prompt"]
         if not fixed:
             assert job["result"]["ai_review"]["status"] == (
                 "estimated" if repair == "uncertain" else "incomplete"
@@ -930,3 +954,138 @@ def test_narrow_bedrooms_need_four_matching_leaves_and_allow_thick_wall_faces():
     pixels.openings[0].leaf_px.tip = [25, 29]
     pixels.walls[0].t = 3
     assert refine_estimated_scale(pixels, estimated) is estimated
+
+
+def test_wall_face_tolerance_preserves_real_gaps_and_distinct_partitions():
+    source = evidence()
+    alignment = alignment_from_evidence(source, (200, 150))
+    layout = layout_data()
+    source.walls_px.append(ImageWall(a=[20, 73], b=[180, 73]))
+    divider = {"start": {"x": 0, "y": 3}, "end": {"x": 8, "y": 3}, "thickness": .2}
+    layout["walls"].append(divider)
+    assert not wall_findings(layout, source, alignment)
+    divider["end"]["x"] = 4
+    gap, = wall_findings(layout, source, alignment)
+    assert gap["blocking"] and gap["span_px"][0][0] >= 100
+    layout["walls"].pop()
+    assert wall_findings(layout, source, alignment)[0]["blocking"]
+
+
+def test_split_reads_of_same_wall_keep_one_full_span():
+    def finding(start, end):
+        return {"code": "missing_wall", "span_px": [[start, 30], [end, 30]], "blocking": True}
+
+    long = finding(10, 150)
+    parts = [finding(10, 45), finding(100, 80)]
+    assert combine_wall_observations([long], parts) == [long]
+    assert combine_wall_observations(parts, [long]) == [long]
+
+
+def test_disputed_door_projection_reports_unclamped_overrun():
+    source = evidence()
+    alignment = alignment_from_evidence(source, (200, 150))
+    source.openings_px = [ImageOpening(kind="door", a=[184, 10], b=[160, 10], certainty="clear")]
+    issue, = opening_findings(layout_data(), source, alignment)
+    assert issue["wall_projection"] == {
+        "wall_id": "w0", "wall_length_m": 8, "observed_offsets_m": [7, 8.2], "out_of_bounds": True
+    }
+
+
+@pytest.mark.parametrize("provider", ["test-chosen", "deepseek::deepseek-flash"])
+def test_preview_during_combined_review_then_targeted_retry(tmp_path, provider):
+    class Reviewer(PreciseReader):
+        released = False
+        finish = False
+        attempts = 0
+
+        async def generate(self, **kwargs):
+            result = json.loads(await super().generate(**kwargs))
+            title = kwargs["schema"]["title"]
+            if title == "Furnishing":
+                while not self.finish:
+                    await asyncio.sleep(.01)
+            if title == "SourceEvidence" and "不参考之前" in kwargs["prompt"]:
+                result["labels"][0].update(name="厨房", kind="kitchen")
+                result["openings_px"].append({"kind": "window", "a": [66, 9], "b": [78, 9], "certainty": "clear"})
+            if title == "LayoutReviewPatch":
+                self.attempts += 1
+                assert kwargs["model"] == provider
+                assert "wall_projection" in kwargs["prompt"] and kwargs["reference_images"]
+                while not self.released:
+                    await asyncio.sleep(.01)
+                if self.attempts == 2:
+                    assert "offset" in kwargs["prompt"] and "原墙长 8.0 米" in kwargs["prompt"]
+                window = {"wall_id": "w0", "kind": "window", "offset": 7.9 if self.attempts == 1 else 4.5,
+                          "width": 1, "height": 1.4, "bottom": .9}
+                result["openings"] = [{"wall_id": "w0", "values": [*layout_data()["openings"], window],
+                                       "evidence": "局部图上有窗线"}]
+            return json.dumps(result)
+
+    reviewer = Reviewer()
+    with TestClient(review_app(tmp_path, reviewer, provider)) as client:
+        job_id = upload(client, model=provider, recognition_mode="precise")
+        try:
+            job = wait_for(client, job_id, lambda j: j["status"] == "failed" or (j.get("result") or {}).get("preview"))
+            assert job["status"] == "running" and reviewer.attempts == 1
+            preview = job["result"]["preview"]
+            assert preview["under_review"] and not preview["source_reviewed"]
+            assert client.get(preview["model_url"]).content.startswith(b"glTF")
+            assert len(client.get(preview["layout_url"]).json()["openings"]) == 1
+        finally:
+            reviewer.released = True
+        try:
+            updated = wait_for(client, job_id, lambda j: j["status"] == "failed" or
+                               (j.get("result") or {}).get("preview", {}).get("under_review") is False)
+            revised = updated["result"]["preview"]
+            assert revised["structure_hash"] != preview["structure_hash"]
+            assert client.get(preview["layout_url"]).status_code == 409
+            assert len(client.get(revised["layout_url"]).json()["openings"]) == 2
+        finally:
+            reviewer.finish = True
+        final = wait_job(client, job_id)
+        assert final["status"] == "succeeded" and reviewer.attempts == 2
+        assert len(client.get(final["result"]["layout_url"]).json()["openings"]) == 2
+        stages = final["result"]["pipeline_metrics"]["stages"]
+        stage, = [s for s in stages if s["role"] == "automatic_review"]
+        assert stage["status"] == "validated"
+        assert stage["validation_issues"][0]["code"] == "opening_out_of_bounds"
+        assert not any(s["role"] == "structure_detail" for s in stages)
+
+
+def test_failed_schema_repair_records_safe_paths_only(tmp_path):
+    class BadPatch(FakeCodex):
+        async def generate(self, **kwargs):
+            data = json.loads(await super().generate(**kwargs))
+            if kwargs["schema"]["title"] == "LayoutReviewPatch":
+                data["checks"] = ["private-value"]
+                data["private-field"] = "untrusted"
+            return json.dumps(data)
+
+    with TestClient(app_for(tmp_path, BadPatch())) as client:
+        job = wait_job(client, upload(client))
+        assert job["status"] == "succeeded"
+        stages = job["result"]["pipeline_metrics"]["stages"]
+        review, = [s for s in stages if s["role"] == "review"]
+        assert review["attempts"] == 2 and review["status"] == "failed"
+        assert "private-" not in json.dumps(review)
+        assert all(i["fields"] == ["checks"] and i["code"] == "schema_invalid"
+                   for i in review["validation_issues"])
+
+
+def test_insufficient_evidence_does_not_spend_a_second_request(tmp_path):
+    class NoImprovement(PreciseReader):
+        async def generate(self, **kwargs):
+            data = json.loads(await super().generate(**kwargs))
+            if kwargs["schema"]["title"] == "SourceEvidence" and "不参考之前" in kwargs["prompt"]:
+                data["openings_px"].append({"kind": "window", "a": [66, 9], "b": [78, 9], "certainty": "clear"})
+            if kwargs["schema"]["title"] == "LayoutReviewPatch":
+                data["scale_note"] = "无法确认开口，仅补充比例说明"
+            return json.dumps(data)
+
+    with TestClient(app_for(tmp_path, NoImprovement())) as client:
+        job = wait_job(client, upload(client, recognition_mode="precise"))
+        assert job["status"] == "succeeded"
+        stages = job["result"]["pipeline_metrics"]["stages"]
+        stage, = [s for s in stages if s["role"] in {"structure_detail", "automatic_review"}]
+        assert stage["attempts"] == 1
+        assert stage["validation_issues"][0]["code"] == "no_improvement"

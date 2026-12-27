@@ -392,6 +392,33 @@ def _span_distance(a, b, c, d):
                max(math.dist(a, d), math.dist(b, c)))
 
 
+def opening_constraint(observation, walls, origin, scale):
+    """Project a disputed span onto a plausible wall without snapping its ends."""
+    points = [((p[0] - origin[0]) * scale, (p[1] - origin[1]) * scale)
+              for p in (observation.a, observation.b)]
+    span = math.dist(*points)
+    best = None
+    for identifier, line in walls.items():
+        if not line.length:
+            continue
+        (x, y), (u, v) = line.coords
+        dx, dy = (u - x) / line.length, (v - y) / line.length
+        lo, hi = sorted((a - x) * dx + (b - y) * dy for a, b in points)
+        distance = max(abs((a - x) * dy - (b - y) * dx) for a, b in points)
+        overlap = min(line.length, hi) - max(0, lo)
+        if hi - lo < 0.97 * span or distance > max(3 * scale, 0.15) or overlap < span / 2:
+            continue
+        score = distance + span - overlap
+        if best is None or score < best[0]:
+            best = score, {
+                "wall_id": identifier,
+                "wall_length_m": round(line.length, 4),
+                "observed_offsets_m": [round(lo, 4), round(hi, 4)],
+                "out_of_bounds": lo < -1e-6 or hi > line.length + 1e-6,
+            }
+    return best[1] if best else None
+
+
 def opening_findings(layout, evidence, alignment):
     """Match clearly observed spans one-to-one; an omitted observation proves nothing."""
     clear = []
@@ -457,8 +484,12 @@ def opening_findings(layout, evidence, alignment):
         if len(other_kinds[i]) == 1 and not choices[i]:
             actual = names[next(iter(other_kinds[i]))]
             message = f"原图此处标为{name}，当前结构识别为{actual}，请核对类型。"
+        constraint = opening_constraint(o, walls, (ox, oy), scale)
+        if constraint and constraint["out_of_bounds"]:
+            message = f"读图中的{name}跨过候选墙端，请对照原图核对墙端和洞口，不能直接套用。"
         findings.append({
             "code": "opening_mismatch", "blocking": True, "expected_kind": o.kind,
+            "wall_projection": constraint,
             "message": message,
             "box": [max(0, min(xs) - padding), max(0, min(ys) - padding),
                     min(alignment["image_width"], max(xs) + padding), min(alignment["image_height"], max(ys) + padding)],

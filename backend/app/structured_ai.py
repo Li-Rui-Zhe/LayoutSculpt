@@ -10,6 +10,10 @@ from pydantic import ValidationError
 class InvalidAIResult(ValueError):
     """A complete response could not be validated. Never include raw output."""
 
+    def __init__(self, message, *, fields=()):
+        super().__init__(message)
+        self.fields = fields
+
 
 def unwrap_json(text):
     """Accept a single fenced object, never repair an unfinished response."""
@@ -53,8 +57,13 @@ def parse_structured(text, output_type):
             if issue["type"] == "extra_forbidden":
                 path = "extra field"
             details.append(f"{path}: {issue['type']}")
+        # Only top-level schema names are safe for persisted diagnostics.
+        fields = sorted({
+            issue["loc"][0] for issue in issues[:6]
+            if issue["loc"] and issue["loc"][0] in output_type.model_fields
+        })
         raise InvalidAIResult(
-            "AI 返回的字段未通过校验：" + "；".join(details)
+            "AI 返回的字段未通过校验：" + "；".join(details), fields=fields
         ) from None
 
 

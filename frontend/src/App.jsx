@@ -1,7 +1,7 @@
 import ApplySurfaceDialog from "./diy/ApplySurfaceDialog.jsx";
 import ProjectTargetSelect from "./library/ProjectTargetSelect.jsx";
 import ProgressBoundary from "./components/ProgressBoundary.jsx";
-import { lazy, useEffect, useRef, useState } from "react";
+import { lazy, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Armchair, Boxes, Grid2X2, Layers, Scan } from "lucide-react";
 import { taskMode } from "./projects.js";
 import { useRoamLayout } from "./hooks/useRoamLayout.js";
@@ -20,6 +20,7 @@ const SurfaceStudio = lazy(() => import("./diy/SurfaceStudio.jsx"));
 const DiyStudio = lazy(() => import("./diy/DiyStudio.jsx"));
 const GaussianStudio = lazy(() => import("./diy/gaussian/GaussianStudio.jsx"));
 import WorkspaceHelp from "./components/WorkspaceHelp.jsx";
+import "./styles/settings-pages.css";
 import ConnectionNotice from "./components/ConnectionNotice.jsx";
 import BuildNotice from "./components/BuildNotice.jsx";
 import { useCustomTextures } from "./materials/customTextures.js";
@@ -36,6 +37,7 @@ const surfaceTitles = {
   effects: "效果图 · 三维取景",
   library: "素材库",
   ai: "AI 接入 · 模型与连接",
+  help: "帮助",
   roam: "真实漫游 · 实验",
 };
 
@@ -52,8 +54,11 @@ function surfaceFromHash() {
 export default function App() {
   useCustomTextures();
   const projects = useProjects();
-  const [helpOpen, setHelpOpen] = useState(false);
   const [surface, setSurface] = useState(surfaceFromHash);
+  const workspace = useRef(null);
+  useLayoutEffect(() => {
+    if (surface === "help" || surface === "ai") workspace.current.scrollTop = 0;
+  }, [surface]);
   const interiorDraft = useInteriorDraft();
   const interiorView = interiorDraft.reference;
   const [interiorViewRequest, setInteriorViewRequest] = useState(null);
@@ -263,7 +268,6 @@ export default function App() {
           </button>
         </div>
       </header>
-      {helpOpen && <WorkspaceHelp onClose={() => setHelpOpen(false)} />}
       {furnitureDestination && (
         <Modal
           title="把家具放进哪个家？"
@@ -353,11 +357,11 @@ export default function App() {
           navigate={navigate}
           select={select}
           newFloorPlan={newFloorPlan}
-          onHelp={() => setHelpOpen(true)}
           sampleActive={sampleActive}
           onOpenSample={openSample}
         />
         <section
+          ref={workspace}
           inert={railOpen}
           className={`factory-workspace ${surface !== "workspace" ? "creation-workspace" : ""}`}
         >
@@ -369,6 +373,7 @@ export default function App() {
             onChooseView={chooseInteriorView}
             onConnections={() => navigate("ai")}
           />
+          {surface === "help" && <WorkspaceHelp />}
           {surface === "ai" && (
             <ProgressBoundary label="正在打开 AI 接入…">
               <AiConnections

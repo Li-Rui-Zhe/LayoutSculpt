@@ -26,7 +26,6 @@ export default function WorkspaceNavigation({
   navigate,
   select,
   newFloorPlan,
-  onHelp,
   sampleActive,
   onOpenSample,
 }) {
@@ -88,6 +87,7 @@ export default function WorkspaceNavigation({
     ["diy", PencilRuler, "DIY 创作"],
     ["library", Boxes, "素材库"],
     ["ai", Cable, "AI 接入"],
+    ["help", CircleHelp, "帮助", "使用帮助"],
   ];
   const selectedNav =
     railOpen || (moreOpen && !moreLinks.some(([id]) => id === surface))
@@ -108,11 +108,11 @@ export default function WorkspaceNavigation({
     window.addEventListener("resize", revealSelection);
     return () => window.removeEventListener("resize", revealSelection);
   }, [selectedNav, moreOpen]);
-  const renderLink = ([id, Icon, label]) => (
+  const renderLink = ([id, Icon, label, accessibleLabel]) => (
     <button
       key={id}
       data-surface={id}
-      aria-label={`打开${label}`}
+      aria-label={accessibleLabel ?? `打开${label}`}
       className={selectedNav === id ? "active" : ""}
       aria-current={surface === id ? "page" : undefined}
       onClick={() => {
@@ -172,16 +172,6 @@ export default function WorkspaceNavigation({
           data-open={moreOpen}
         >
           {moreLinks.map(renderLink)}
-          <button
-            aria-label="使用帮助"
-            onClick={() => {
-              setMoreOpen(false);
-              onHelp();
-            }}
-          >
-            <CircleHelp size={21} aria-hidden="true" />
-            <span>帮助</span>
-          </button>
         </div>
       </nav>
       {railOpen && (

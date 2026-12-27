@@ -70,14 +70,29 @@ def create_graph(
     library=None,
 ):
     run_agent = create_agent_runner(settings, store, client, registry)
+    furnish = create_furnishing_node(settings, store, run_agent, library)
+    build, preview, with_preview = create_delivery_nodes(
+        settings, store, model_builder, finish_design, furnish
+    )
+
+    async def recognition_agent(state, role, *args, **kwargs):
+        operation = run_agent(state, role, *args, **kwargs)
+        if (
+            role in {"structure_detail", "wall_detail", "review", "automatic_review"}
+            and state["options"].get("review_mode") == "preview"
+            and state.get("layout")
+            and not state.get("recognition_review")
+        ):
+            return await with_preview(state, operation, early=True)
+        return await operation
+
     recognize, review, automatic_review = create_recognition_nodes(
         settings,
         store,
-        run_agent,
+        recognition_agent,
         run_floorplan_evidence=run_floorplan_evidence,
         outline_pixel_context=outline_pixel_context,
     )
-    furnish = create_furnishing_node(settings, store, run_agent, library)
 
     async def prepare_review(state):
         workspace = settings.workspace(state["job_id"])
@@ -132,9 +147,6 @@ def create_graph(
             },
         }
 
-    build, preview = create_delivery_nodes(
-        settings, store, model_builder, finish_design, furnish
-    )
     graph = StateGraph(State)
     for name, node in [
         ("recognize", recognize),

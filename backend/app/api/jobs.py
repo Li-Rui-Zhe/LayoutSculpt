@@ -386,12 +386,13 @@ def install_job_routes(
         )
 
     @app.get("/api/jobs/{job_id}/preview/{filename}")
-    async def initial_artifact(job_id: UUID, filename: str):
+    async def initial_artifact(job_id: UUID, filename: str, v: str | None = None):
         job = await require_job(job_id.hex)
-        if filename not in {"model.glb", "layout.json"} or not (
-            job.get("result") or {}
-        ).get("preview"):
+        preview = (job.get("result") or {}).get("preview")
+        if filename not in {"model.glb", "layout.json"} or not preview:
             raise HTTPException(404, "三维初稿尚未准备好")
+        if v is not None and v != preview.get("structure_hash"):
+            raise HTTPException(409, "三维初稿已经更新，请读取最新版本")
         path = settings.workspace(job_id.hex) / "initial" / filename
         if not path.is_file():
             raise HTTPException(404, "三维初稿文件不存在")

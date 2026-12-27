@@ -198,21 +198,32 @@ def create_delivery_nodes(settings, store, model_builder, finish_design, furnish
             )
         return {"result": result}
 
-    async def publish_preview(state):
+    async def publish_preview(state, *, early=False):
         """独立目录发布真实建筑初稿；不写入人工确认，也不开放正式交付。"""
+        if early:
+            # Cached and very short reviews should not launch an extra builder.
+            await asyncio.sleep(0.25)
         job_id = state["job_id"]
         workspace = settings.workspace(job_id)
         layout = Layout.model_validate(state["layout"])
+        if not layout.rooms or not layout.walls:
+            return
         layout = apply_generation_surfaces(layout, state["options"])
+        revision = structure_hash(layout)
         initial = workspace / "initial"
         # 家具阶段中断后恢复时，复用本任务已经发布的初稿。
         saved = (await store.get(job_id)).get("result") or {}
         previous = saved.get("preview") or {}
         if (
-            previous.get("structure_hash") == structure_hash(layout)
+            previous.get("structure_hash") == revision
             and (initial / "model.glb").is_file()
             and (initial / "layout.json").is_file()
         ):
+            if not early and previous.get("under_review"):
+                await store.update(
+                    job_id, result={**state["result"], "preview": {**previous, "under_review": False}},
+                    message="结构复核阶段结束，继续布置家具",
+                )
             return
         pending = workspace / "initial-pending"
         pending.mkdir(exist_ok=True)
@@ -239,13 +250,19 @@ def create_delivery_nodes(settings, store, model_builder, finish_design, furnish
         # 构建过程不暴露半写文件；重试时上一份可用初稿仍可查看。
         for filename in ("model.glb", "layout.json"):
             (pending / filename).replace(initial / filename)
+        summary = {
+            "title": layout.title,
+            "area": round(abs(signed_area(layout.outline)), 1),
+            "room_count": len(layout.rooms),
+        } if early else state["result"]
         result = {
-            **state["result"],
+            **summary,
             "preview": {
-                "model_url": f"/api/jobs/{job_id}/preview/model.glb",
-                "layout_url": f"/api/jobs/{job_id}/preview/layout.json",
+                "model_url": f"/api/jobs/{job_id}/preview/model.glb?v={revision}",
+                "layout_url": f"/api/jobs/{job_id}/preview/layout.json?v={revision}",
                 "source_reviewed": False,
-                "structure_hash": structure_hash(layout),
+                "under_review": early,
+                "structure_hash": revision,
                 "consistency": report.get("consistency", {}),
             },
         }
@@ -253,21 +270,23 @@ def create_delivery_nodes(settings, store, model_builder, finish_design, furnish
             job_id, result=result, message="三维初稿已可查看，尚未人工核对"
         )
 
-    async def preview(state):
-        """结构检查已完成。同步规划家具，正式建模无需等待慢初稿。"""
-        task = asyncio.create_task(publish_preview(state))
+    async def with_preview(state, operation, *, early=False):
+        """Keep preview work scoped to the stage, including on cancellation."""
+        task = asyncio.create_task(publish_preview(state, early=early))
         try:
-            planned = await furnish(state)
+            return await operation
         except Exception:
-            # 规划失败时尽量给用户留下一份可查看的初稿。
-            await asyncio.wait({task}, timeout=5)
+            if not early:
+                await asyncio.wait({task}, timeout=5)
             raise
         finally:
             if not task.done():
                 task.cancel()
             (outcome,) = await asyncio.gather(task, return_exceptions=True)
-        if isinstance(outcome, Exception):
-            raise outcome
-        return planned
+            if isinstance(outcome, Exception):
+                raise outcome
 
-    return build, preview
+    async def preview(state):
+        return await with_preview(state, furnish(state))
+
+    return build, preview, with_preview

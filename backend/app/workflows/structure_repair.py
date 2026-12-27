@@ -8,7 +8,6 @@ from ..ai_contracts import (
     LayoutReviewPatch,
     apply_review_patch,
 )
-from ..ai_providers import model_provider
 from ..ai_requests import layout_input
 from ..codex import CodexError
 from ..consistency import structure_hash
@@ -56,10 +55,9 @@ def create_repair_steps(settings, store, run_agent):
         mask,
     ):
         # A local patch cannot settle a separate room or wall alignment issue.
-        # Give GPT the same crops during final review instead of asking twice.
+        # Both providers can use the same crops during final review.
         combine = (
-            model_provider(state["options"].get("model")) == "codex"
-            and all(
+            all(
                 t["code"] in {"opening_mismatch", "weak_image_wall"} for t in targets
             )
             and any(
@@ -153,7 +151,7 @@ def create_repair_steps(settings, store, run_agent):
         try:
             async with timeout_scope(settings.review_timeout, settings.codex_timeout):
                 _, trace = await run_agent(
-                    state,
+                    {**state, "layout": candidate.model_dump()},
                     "structure_detail",
                     "floorplan-review",
                     LayoutReviewPatch,
@@ -271,7 +269,7 @@ def create_repair_steps(settings, store, run_agent):
         try:
             async with timeout_scope(settings.review_timeout, settings.codex_timeout):
                 _, trace = await run_agent(
-                    state,
+                    {**state, "layout": candidate.model_dump()},
                     "wall_detail",
                     "floorplan-review",
                     LayoutReviewPatch,

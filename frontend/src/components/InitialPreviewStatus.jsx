@@ -59,7 +59,9 @@ export default function InitialPreviewStatus({
           <p className="initial-preview-help">
             {connectionError
               ? "当前初稿已保留，连接恢复后自动同步进展，请勿重复提交。"
-              : "正在自动继续，无需确认。进度按阶段更新；可先旋转查看，完成后可编辑。"}
+              : job.result?.preview?.under_review
+                ? "AI 正在复核墙体和门窗。可以先旋转查看，复核后的修改会自动更新。"
+                : "正在自动布置家具和建模。可以先旋转查看，生成完成后可编辑。"}
           </p>
         </>
       ) : (

@@ -44,13 +44,20 @@ def wall_findings(layout, evidence, alignment, *, source=None, check_extra=True)
     tolerance = max(2, min(math.hypot(width, height) * 0.006, 0.18 / scale))
     expected = [LineString([wall.a, wall.b]) for wall in evidence.walls_px if wall.a != wall.b]
     observed_gaps = [LineString([o.a, o.b]) for o in evidence.openings_px if o.certainty == "clear"]
-    actual = unary_union(
-        [
-            LineString([(ox + w[end]["x"] / scale, oy + w[end]["y"] / scale) for end in ("start", "end")])
-            for w in layout["walls"]
-        ]
-    )
-    coverage = unary_union([actual, *observed_gaps]).buffer(tolerance, quad_segs=3)
+    # A reader may trace either face of a thick stroke. Extend sideways only:
+    # a wide wall must not swallow a genuine gap beyond its endpoints.
+    bands = []
+    for w in layout["walls"]:
+        axis = LineString([(ox + w[end]["x"] / scale, oy + w[end]["y"] / scale)
+                           for end in ("start", "end")])
+        half_width = w.get("thickness", 0) / (2 * scale)
+        radius = max(tolerance, min(half_width + 1.5, 0.22 / scale))
+        bands.append((axis, radius))
+    coverage = unary_union([
+        unary_union(observed_gaps).buffer(tolerance, quad_segs=3),
+        *(axis.buffer(radius, cap_style="flat") for axis, radius in bands if radius > tolerance),
+        *(axis.buffer(tolerance, quad_segs=3) for axis, _ in bands),
+    ])
     minimum_length = max(12, 3 * tolerance, 0.55 / scale)
     candidates = []
     for line in expected:
@@ -92,9 +99,11 @@ def wall_findings(layout, evidence, alignment, *, source=None, check_extra=True)
                     ],
                 }
             )
-    if check_extra and actual.length:
-        supported = unary_union([*expected, *observed_gaps]).buffer(tolerance, quad_segs=3)
-        if actual.difference(supported).length / actual.length > 0.2:
+    if check_extra and bands:
+        observed = unary_union([*expected, *observed_gaps])
+        supported = {r: observed.buffer(r, quad_segs=3) for r in {r for _, r in bands}}
+        unmatched = sum(axis.difference(supported[r]).length for axis, r in bands)
+        if unmatched > 0.2 * sum(axis.length for axis, _ in bands):
             findings.append(
                 {
                     "code": "wall_position",
@@ -107,20 +116,22 @@ def wall_findings(layout, evidence, alignment, *, source=None, check_extra=True)
 
 def combine_wall_observations(first, second):
     """Keep distinct locations, including a weak line seen by both readers."""
-    combined = [dict(f) for f in first if f["code"] == "missing_wall"]
-    initial = list(combined)
-    for finding in second:
-        if finding["code"] != "missing_wall":
-            continue
-        segment = LineString(finding["span_px"])
-        for original in initial:
-            previous = LineString(original["span_px"])
-            if segment.intersection(previous.buffer(4)).length >= 0.65 * max(segment.length, previous.length):
-                original["blocking"] = True
+    observations = [
+        (LineString(f["span_px"]), reader, f)
+        for reader, findings in enumerate((first, second))
+        for f in findings if f["code"] == "missing_wall"
+    ]
+    combined = []
+    # Longest first so either reader can supply a single span covering many pieces.
+    for segment, reader, finding in sorted(observations, key=lambda item: -item[0].length):
+        for previous, band, owner, original in combined:
+            overlap = segment.intersection(band).length
+            if overlap >= 0.9 * segment.length or overlap >= 0.65 * previous.length:
+                original["blocking"] |= finding["blocking"] or reader != owner
                 break
         else:
-            combined.append(dict(finding))
-    return combined
+            combined.append((segment, segment.buffer(4, cap_style="flat"), reader, dict(finding)))
+    return [finding for _, _, _, finding in combined]
 
 
 def apply_wall_detail(candidate, patch, findings, views, alignment):

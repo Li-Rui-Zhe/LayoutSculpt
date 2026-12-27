@@ -1,0 +1,121 @@
+.studio-shell .factory-workspace.creation-workspace:has(> .settings-page) {
+  overflow: auto;
+}
+.settings-page {
+  width: 100%;
+  min-width: 0;
+  max-width: 1480px;
+  margin-inline: auto;
+  flex: none;
+  color: var(--studio-ink, #2c473a);
+  --settings-gap: clamp(14px, 1.5vw, 26px);
+  --settings-padding: clamp(16px, 2vw, 30px);
+}
+.settings-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0 var(--settings-gap);
+}
+.settings-heading h1 {
+  margin: 0;
+  font-size: clamp(23px, 1.7vw, 30px);
+  font-weight: 650;
+}
+.settings-layout,
+.help-guide,
+.help-layout aside {
+  display: grid;
+  align-items: start;
+  gap: var(--settings-gap);
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (min-width: 1000px) {
+  .settings-layout {
+    grid-template-columns: minmax(0, 1fr) clamp(320px, 31%, 460px);
+  }
+}
+.help-layout {
+  font-size: 14px;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+.help-layout > :is(.help-guide, aside) > :is(section, details) {
+  padding: var(--settings-padding);
+  border: 1px solid var(--studio-line);
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: var(--studio-shadow);
+}
+.help-layout h2,
+.help-layout details > summary {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 650;
+}
+.help-layout details > summary {
+  cursor: pointer;
+  font-size: 16px;
+}
+.help-layout :is(p, ol, dl, table) {
+  margin: 14px 0 0;
+}
+.help-layout ol {
+  padding-left: 1.6em;
+}
+.help-layout li {
+  padding-left: 6px;
+}
+.help-layout li + li {
+  margin-top: 8px;
+}
+.help-layout li::marker,
+.help-layout dt {
+  color: var(--studio-green);
+  font-weight: 650;
+}
+.help-layout dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 13px 18px;
+}
+.help-layout dd {
+  margin: 0;
+}
+.help-layout table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 13px;
+}
+.help-layout th {
+  text-align: left;
+  font-weight: 500;
+}
+.help-layout td {
+  text-align: right;
+  padding: 10px 0;
+}
+.help-layout tr + tr {
+  border-top: 1px solid var(--studio-line);
+}
+.help-layout kbd {
+  display: inline-block;
+  font: inherit;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--studio-paper);
+  border: 1px solid var(--studio-line);
+}
+.help-layout details button {
+  margin: 8px 8px 0 0;
+}
+@media (max-width: 560px) {
+  .help-layout dl {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .help-layout dt:not(:first-child) {
+    margin-top: 8px;
+  }
+}

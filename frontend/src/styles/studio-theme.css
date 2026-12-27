@@ -72,7 +72,7 @@
   .library-extra-filters,
   .task-more,
   .version-compare > details,
-  .workspace-help-content > details
+  .help-layout details
 ) {
   & > summary {
     display: flex;
