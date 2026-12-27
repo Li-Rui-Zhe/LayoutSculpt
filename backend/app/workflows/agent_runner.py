@@ -169,6 +169,12 @@ def create_agent_runner(settings, store, client, registry):
             and not (state.get("refine_of") or state.get("restructure_of"))
         )
 
+        # Parallel reads share one graph node. Persist validated siblings even
+        # when reuse across jobs is disabled, so a failed audit can resume alone.
+        checkpoint = (StageCache(workspace / "read-checkpoints")
+                      if role in {"source_evidence", "source_audit", "recognition_pixels"}
+                      else None)
+
         def validate(output):
             if source_hash(workspace / "source.png") != input_digest:
                 raise CodexError("AI 分析期间原图发生变化，禁止复用或继续生成")
@@ -182,6 +188,11 @@ def create_agent_runner(settings, store, client, registry):
             return output
 
         def save(output):
+            if checkpoint and not trace.get("checkpoint_hit"):
+                try:
+                    checkpoint.write(key, output.model_dump())
+                except OSError:
+                    trace["checkpoint_write_unavailable"] = True
             (workspace / f"{artifact or role}.json").write_text(
                 output.model_dump_json(indent=2), encoding="utf-8"
             )
@@ -195,7 +206,10 @@ def create_agent_runner(settings, store, client, registry):
                 timeout_scope(settings.codex_timeout),
                 cache.lock(key) if enabled else nullcontext(),
             ):
-                cached = await asyncio.to_thread(cache.read, key) if enabled else None
+                cached = await asyncio.to_thread(checkpoint.read, key) if checkpoint else None
+                restored = cached is not None
+                if enabled and not restored:
+                    cached = await asyncio.to_thread(cache.read, key)
                 if cached is not None:
                     try:
                         output = await asyncio.to_thread(validate, output_type.model_validate(cached))
@@ -203,6 +217,8 @@ def create_agent_runner(settings, store, client, registry):
                         trace["cache_rejected"] = True
                     else:
                         trace["cache_hit"] = True
+                        if restored:
+                            trace["checkpoint_hit"] = True
                         await store.update(
                             job_id,
                             agent=agent_name,

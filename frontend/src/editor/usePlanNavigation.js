@@ -33,9 +33,13 @@ export function usePlanNavigation(svg, box, active, canNavigate) {
     setPanning(false);
     if (svg.current?.hasPointerCapture(started.pointerId))
       svg.current.releasePointerCapture(started.pointerId);
+    if (!cancel && started.tap && withinTap(started, event)) started.tap();
     return true;
   };
-  const beginPan = (event) => {
+  const withinTap = (started, event) =>
+    Math.hypot(event.clientX - started.x, event.clientY - started.y) <=
+    (event.pointerType === "touch" ? 9 : 5);
+  const beginPan = (event, tap = null) => {
     if (
       !latest.current.active ||
       !latest.current.box ||
@@ -52,6 +56,9 @@ export function usePlanNavigation(svg, box, active, canNavigate) {
       value = currentView.current;
     gesture.current = {
       pointerId: event.pointerId,
+      tap,
+      x: event.clientX,
+      y: event.clientY,
       matrix,
       view: value,
       center: value.center || {
@@ -69,6 +76,9 @@ export function usePlanNavigation(svg, box, active, canNavigate) {
     if (!gesture.current) return false;
     if (event.pointerId === gesture.current.pointerId) {
       const started = gesture.current;
+      // Once a drag starts, returning to the origin must not select the wall.
+      if (started.tap && withinTap(started, event)) return true;
+      started.tap = null;
       const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(
         started.matrix,
       );

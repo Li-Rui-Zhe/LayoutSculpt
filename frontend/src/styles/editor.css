@@ -1104,3 +1104,24 @@
     font-size: 16px;
   }
 }
+
+.plan-editor-canvas > svg:not(.can-pan, .is-panning) {
+  & :is([data-plan-object]:hover, [data-plan-object]:focus-visible) {
+    &:is(polygon), & > :is(rect, circle, line:first-of-type) {
+      stroke: #6db696;
+      stroke-width: 0.06;
+    }
+    &[data-plan-object^="walls:"] > line:first-of-type,
+    &[data-plan-object^="openings:"] > line:first-of-type {
+      stroke-width: revert-layer;
+      stroke: #40b78b60;
+    }
+    &[data-plan-object^="walls:"] > line:last-of-type {
+      stroke: #16805c;
+    }
+  }
+}
+.plan-editor-canvas [data-plan-object][aria-pressed="true"] > :is(rect, circle) {
+  stroke: #17684a;
+  stroke-width: 0.055;
+}

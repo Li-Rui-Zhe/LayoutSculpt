@@ -54,8 +54,13 @@ export function validateOpening(layout, opening) {
     errors.push(
       `开口超出墙体，请调整宽度或距墙起点；墙长 ${round(wallLength(wall))} 米。`,
     );
-  if (bottom + height > wall.height + 1e-6)
-    errors.push(`开口顶部超出 ${wall.height} 米的墙高，请降低高度或窗台。`);
+  if (bottom + height > wall.height + 1e-6) {
+    const maxSill = Math.floor((wall.height - height + 1e-6) * 1000) / 1000;
+    const hint = opening.kind === "window" && maxSill >= 0
+      ? `保持窗高时，窗台离地最多 ${Math.min(3, maxSill)} 米。`
+      : "请降低开口高度或改选更高的墙。";
+    errors.push(`开口顶部超出 ${wall.height} 米的墙高。${hint}`);
+  }
   if (
     layout.openings.some(
       (item) =>

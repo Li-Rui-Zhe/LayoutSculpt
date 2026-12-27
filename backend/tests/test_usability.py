@@ -180,6 +180,7 @@ def test_narrow_dining_room_turns_the_set_without_shrinking_or_removing_chairs()
     assert moved.items[0].rotation != 0
     assert [(i.kind, i.width, i.depth) for i in moved.items] == [(i.kind, i.width, i.depth) for i in plan.items]
     assert finish_design(layout, moved)[1] == moved
+    assert finish_design(layout, plan, requirements="中式")[1] == moved
     assert finish_design(layout, plan, requirements="餐桌保持原角度")[1] == plan
     plan.items[2].edit_locked = True
     assert finish_design(layout, plan)[1] == plan
@@ -205,3 +206,20 @@ def test_bed_can_change_wall_to_clear_wardrobe_without_moving_locked_items():
     assert moved.items[0].rotation != bed.rotation
     assert (moved.items[0].width, moved.items[0].depth) == (1.35, 1.95)
     assert finish_design(layout, plan, automatic=False)[1] == plan
+
+
+def test_fridge_can_turn_sideways_without_moving_locked_neighbors():
+    layout = Layout.model_validate(layout_data())
+    plan = Furnishing(items=[
+        piece("refrigerator", 4, 3, .6, .6),
+        piece("bench", 4, 3.7, 2, .5, edit_locked=True),
+        piece("bench", 4, 2.3, 2, .5, edit_locked=True),
+    ], notes=[])
+    before = plan.model_copy(deep=True)
+    assert any(i["code"] == "front_access" for i in access_issues(plan, layout))
+    assert not improve_access(plan, layout, allow_relayout=False)
+    assert plan == before
+    assert improve_access(plan, layout)
+    assert abs(plan.items[0].rotation) == 90
+    assert plan.items[1:] == before.items[1:]
+    assert not access_issues(plan, layout)

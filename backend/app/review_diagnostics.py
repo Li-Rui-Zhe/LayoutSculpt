@@ -9,6 +9,7 @@ from .structured_ai import InvalidAIResult
 # Only these controlled messages enter job metrics. Never store a provider's
 # response, exception text, user labels or a proposed wall ID in a diagnostic.
 _RULES = (
+    ("未说明局部外轮廓分歧", "outline_unresolved", "核对局部斜边与凹凸处。证据明确时联动修正外轮廓、墙体和房间，否则在 warnings 写明无法确认的位置与原因。"),
     ("结构版本不匹配", "revision_mismatch", "原样复制输入的 base_revision。"),
     ("复核必须覆盖", "checks_incomplete", "checks 必须包含约定的六个不同检查项。"),
     ("门窗超出墙体高度", "opening_height", "门窗底高加高度不得超过墙高。"),

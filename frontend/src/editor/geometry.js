@@ -665,6 +665,8 @@ export function problems(document) {
           issues.push({
             type: "rooms",
             index,
+            code: "room_overlap",
+            otherIndex: j,
             text: `${room.name} 与 ${other.name} 重叠，请移动、修改边界或拆分空间。`,
           });
       }

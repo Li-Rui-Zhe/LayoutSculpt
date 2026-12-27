@@ -6,7 +6,9 @@ import json
 from PIL import Image
 from shapely.geometry import LineString, box
 
+from ..ai_failures import require_account_access
 from ..ai_providers import model_provider
+from ..codex import CodexError
 from ..consistency import source_hash, structure_hash
 from ..floorplan_evidence import (
     compare_floorplan_mask,
@@ -28,7 +30,6 @@ from ..local_geometry import (
 from ..local_structure_repair import (
     choose_repair_regions,
     needs_fresh_read,
-    outline_regions,
 )
 from ..opening_review import (
     cloud_opening_context,
@@ -56,6 +57,7 @@ from ..source_evidence import (
     PixelLayoutExtraction,
     SourceEvidence,
     alignment_from_evidence,
+    audit_calibration,
     compare_source,
     detail_views,
     image_wall_findings,
@@ -324,6 +326,8 @@ def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_eviden
                 )
                 if isinstance(audit_result, SourceImageRejected):
                     raise audit_result
+                if isinstance(audit_result, (CodexError, ConnectionError)):
+                    require_account_access(audit_result)
                 prepared_audit = ({"status": "incomplete", "exhausted": True}
                                   if isinstance(audit_result, BaseException) else audit_result)
                 if isinstance(pixel_result, BaseException):
@@ -349,6 +353,18 @@ def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_eviden
                 )
                 layout = meters(PixelLayoutExtraction.model_validate(pixels)).model_dump()
                 checkpoint = None
+        if not checkpoint and prepared_audit and prepared_audit["status"] == "completed":
+            audit = SourceEvidence.model_validate(prepared_audit["data"])
+            refined = audit_calibration(alignment, audit)
+            if refined is not alignment:
+                try:
+                    detailed = PixelLayoutExtraction.model_validate(pixels)
+                    candidate = validate_recognition(RecognitionExtraction.model_validate(pixel_wire(detailed, refined)))
+                except ValueError:
+                    alignment["warnings"].append("独立读图尺寸与可建模结构冲突，已保留原比例，请手动校准。")
+                else:
+                    layout, alignment = candidate.model_dump(), refined
+                    await store.update(state["job_id"], message="已用独立读图中相互吻合的尺寸标注校准全屋比例")
         if axes and not checkpoint:
             original = PixelLayoutExtraction.model_validate(pixels)
             if sparse_evidence(original, axes):
@@ -407,7 +423,7 @@ def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_eviden
                 )
                 if not broad_disagreement and not mixed_disagreement:
                     pixel_checks = await asyncio.to_thread(image_wall_findings, source, layout, alignment, mask=mask)
-                    outlines = outline_regions(layout, audit, alignment) if audit_result["outline_overlap"] < .9 else []
+                    outlines = [f for f in audit_walls if f["code"] == "outline_mismatch" and f.get("box")]
                     recess_checks = layout_recess_findings(layout, alignment)
                     image_findings = pixel_checks + recess_checks
                     before_checks = [comparison["findings"], audit_walls, pixel_checks, recess_checks]

@@ -1,3 +1,4 @@
+import { restoreHistory, saveHistory, undoSteps } from "./draftHistory.js";
 import { useEffect, useState, useRef, useMemo } from "react";
 import { api } from "../api.js";
 import { toDraft, clone, restorableDraft } from "./geometry.js";
@@ -97,7 +98,7 @@ export function useEditDraft(jobId, reviewing = false) {
         setLoadedKey(serverKey);
         restored = identifyObjects(restored, true);
         setBase(original);
-        setHistory({ past: [], present: restored, future: [] });
+        setHistory(restoreHistory(choice.conflict ? null : local, restored, original));
         setServerRevision(server?.revision ?? null);
         if (!server)
           setStorageError(
@@ -163,15 +164,12 @@ export function useEditDraft(jobId, reviewing = false) {
   useEffect(() => {
     if (!history || loadedKey !== serverKey) return;
     try {
-      localStorage.setItem(
-        key,
-        JSON.stringify({
-          version: 1,
-          document: history.present,
-          baseDocument: syncBase.current,
-          generatedBase: base,
-        }),
-      );
+      saveHistory(localStorage, key, {
+        version: 1,
+        document: history.present,
+        baseDocument: syncBase.current,
+        generatedBase: base,
+      }, history);
       if (serverRevision !== null) setStorageError("");
     } catch {
       setStorageError(
@@ -206,17 +204,12 @@ export function useEditDraft(jobId, reviewing = false) {
         future: [],
       };
     });
-  const undo = () =>
-    setHistory((h) =>
-      !h?.past.length
-        ? h
-        : {
-            past: h.past.slice(0, -1),
-            present: h.past.at(-1),
-            future: [...h.future, h.present],
-          },
-    );
-  const redo = () =>
+  const undo = (steps = 1) => {
+    setConstraintError("");
+    setHistory((h) => undoSteps(h, steps));
+  };
+  const redo = () => {
+    setConstraintError("");
     setHistory((h) =>
       !h?.future.length
         ? h
@@ -226,6 +219,7 @@ export function useEditDraft(jobId, reviewing = false) {
             future: h.future.slice(0, -1),
           },
     );
+  };
   const dirty = useMemo(
     () =>
       !!base &&
@@ -276,6 +270,7 @@ export function useEditDraft(jobId, reviewing = false) {
     commit,
     undo,
     redo,
+    past: history?.past,
     canUndo: !!history?.past.length,
     canRedo: !!history?.future.length,
     reset: () => commit(clone(base), false),

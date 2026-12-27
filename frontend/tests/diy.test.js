@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { restoreDiyHistory } from "../src/diy/draftRecovery.js";
 import {
   newPart,
   designBounds,
@@ -70,4 +71,20 @@ test("DIY可选纯文本模型，户型识别仍要求图片能力", () => {
   assert.equal(selectableModel(text, false), true);
   assert.equal(chooseModel(catalog, "text", false), "text");
   assert.equal(chooseModel(catalog, "text"), "image");
+});
+
+test("DIY 刷新恢复撤销与重做，基线改变时不串用历史", () => {
+  const base = { name: "餐椅", category: "furniture", parts: [newPart()] };
+  const present = { ...base, name: "餐椅修改" };
+  const future = { ...present, name: "餐椅定稿" };
+  const cached = {
+    document: present,
+    baseDocument: base,
+    history: { past: [base], future: [future] },
+  };
+  assert.deepEqual(restoreDiyHistory(cached, present, base), {
+    past: [base], present, future: [future],
+  });
+  assert.deepEqual(restoreDiyHistory(cached, present, future).past, []);
+  assert.deepEqual(restoreDiyHistory(cached, future, base).future, []);
 });

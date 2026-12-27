@@ -317,9 +317,13 @@ def test_audit_deadline_and_auth_failure_do_not_start_a_second_review(tmp_path, 
     settings = replace(Settings(), data_dir=tmp_path, review_timeout=0.3)
     with TestClient(create_app(settings, client=ai, model_builder=fake_builder)) as client:
         job = wait_job(client, upload(client, recognition_mode="precise"))
+        assert ai.audits == 1
+        if failure == "unauthorized":
+            assert job["status"] == "failed"
+            assert job["result"]["failure"]["code"] == "authentication"
+            return
         assert job["status"] == "succeeded", job
         assert job["result"]["ai_review"]["status"] == "incomplete"
-        assert ai.audits == 1
         assert client.get(job["result"]["model_url"]).status_code == 200
 
 
@@ -1089,3 +1093,112 @@ def test_insufficient_evidence_does_not_spend_a_second_request(tmp_path):
         stage, = [s for s in stages if s["role"] in {"structure_detail", "automatic_review"}]
         assert stage["attempts"] == 1
         assert stage["validation_issues"][0]["code"] == "no_improvement"
+
+
+def test_audit_calibrates_missing_scale_without_moving_origin_or_counting_duplicates():
+    from backend.app.source_evidence import audit_calibration, DimensionEvidence
+    source = evidence()
+    audit = source.model_copy(deep=True)
+    source.dimensions = []
+    initial = alignment_from_evidence(source, (200, 150))
+    audit.outline_px[0][0] = 15
+    audit.dimensions.append(audit.dimensions[0].model_copy(update={"a": [180, 10], "b": [20, 10]}))
+    assert audit_calibration(initial, audit) is initial
+    audit.dimensions.append(DimensionEvidence(a=[20, 10], b=[20, 130], meters=6, evidence="左侧六米标注"))
+    refined = audit_calibration(initial, audit)
+    assert refined["meters_per_pixel"] == pytest.approx(.05)
+    assert refined["origin_px"] == initial["origin_px"]
+    assert refined["scale_basis"]["anchor_count"] == 2
+    assert not refined["scale_uncertain"]
+    assert not any("10 米" in message for message in refined["warnings"])
+    audit.dimensions[-1].meters = 10
+    assert audit_calibration(initial, audit) is initial
+
+
+def test_local_diagonal_loss_or_filled_notch_survives_high_global_agreement():
+    from backend.app.local_structure_repair import outline_differences
+    from shapely.geometry import Polygon, box
+    full = box(0, 0, 400, 300)
+    angled = Polygon([(0, 0), (335, 0), (400, 55), (400, 300), (0, 300)])
+    for a, b in [(full, angled), (angled, full)]:
+        assert a.intersection(b).area / a.union(b).area > .97
+        issue, = outline_differences(a, b, .025)
+        assert issue["blocking"] and issue["box"][0] >= 335
+    assert not outline_differences(full, box(2, 2, 398, 298), .025)
+
+
+def test_clear_opening_shift_detected_even_on_wide_span():
+    source = evidence()
+    layout = layout_data()
+    layout["openings"][0].update(offset=1, width=2)
+    alignment = {"meters_per_pixel": .01, "origin_px": [0, 0], "image_width": 800, "image_height": 600}
+    source.openings_px = [ImageOpening(kind="door", a=[114, 0], b=[314, 0], certainty="clear")]
+    issue, = opening_findings(layout, source, alignment)
+    assert issue["wall_projection"]["observed_offsets_m"] == [1.14, 3.14]
+
+
+@pytest.mark.parametrize("provider", ["test-chosen", "deepseek::deepseek-flash"])
+@pytest.mark.parametrize("interruption", ["audit", "final"])
+def test_account_interruption_resumes_review_before_furnishing(tmp_path, provider, interruption, monkeypatch):
+    monkeypatch.setenv("AI_CACHE_ENABLED", "false")
+    calls = []
+
+    class Interrupted(PreciseReader):
+        recovered = False
+
+        async def generate(self, **kwargs):
+            title = kwargs["schema"]["title"]
+            audit = title == "SourceEvidence" and "不参考之前" in kwargs["prompt"]
+            role = "audit" if audit else "final" if title == "LayoutReviewPatch" else title
+            calls.append(role)
+            if role == interruption and not self.recovered:
+                if provider.startswith("deepseek"):
+                    raise CodexError("DeepSeek 账户余额不足，请充值后重试。")
+                raise CodexError("quota", detail={"codexErrorInfo": "usageLimitExceeded"})
+            result = json.loads(await super().generate(**kwargs))
+            if audit:
+                result["labels"][0].update(name="厨房", kind="kitchen")
+            return json.dumps(result)
+
+    reader = Interrupted()
+    with TestClient(review_app(tmp_path, reader, provider)) as client:
+        job_id = upload(client, model=provider, recognition_mode="precise")
+        failed = wait_job(client, job_id)
+        assert failed["status"] == "failed", failed
+        assert failed["result"]["failure"]["code"] == "quota_exceeded"
+        assert "Furnishing" not in calls
+        reader.recovered = True
+        resumed = client.post(f"/api/jobs/{job_id}/continue", json={"revision": failed["updated_at"]})
+        assert resumed.status_code == 200, resumed.text
+        job = wait_job(client, job_id)
+        assert job["status"] == "succeeded", job
+        assert calls.count("PixelLayoutExtraction") == calls.count("SourceEvidence") == 1
+        assert calls.count(interruption) == 2
+        assert calls[-1] == "Furnishing"
+        assert job["result"]["ai_review"]["status"] == "estimated"
+
+
+@pytest.mark.parametrize("provider", ["test-chosen", "deepseek::deepseek-flash"])
+def test_verified_audit_scale_applies_to_walls_and_openings(tmp_path, provider):
+    class AuditScale(PreciseReader):
+        async def generate(self, **kwargs):
+            result = json.loads(await super().generate(**kwargs))
+            if kwargs["schema"]["title"] == "SourceEvidence":
+                if "不参考之前" in kwargs["prompt"]:
+                    points = result["outline_px"]
+                    result["dimensions"].append({
+                        "a": points[0], "b": points[-1], "meters": 6, "evidence": "左侧总高标注六米",
+                    })
+                else:
+                    result["dimensions"] = []
+            return json.dumps(result)
+
+    with TestClient(review_app(tmp_path, AuditScale(), provider)) as client:
+        job_id = upload(client, model=provider, recognition_mode="precise")
+        job = wait_job(client, job_id)
+        assert job["status"] == "succeeded", job
+        layout = client.get(job["result"]["layout_url"]).json()
+        assert job["result"]["area"] == pytest.approx(48)
+        assert layout["openings"][0]["width"] == pytest.approx(.9)
+        assert layout["dimension_basis"]["source"] == "image_dimensions"
+        assert "10 米" not in layout["scale_note"]

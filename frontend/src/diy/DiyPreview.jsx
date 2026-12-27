@@ -1,3 +1,4 @@
+import {createPickCycle, sameTarget} from "../editor/objectPicking.js";
 import OperationStatus from "../components/OperationStatus.jsx";
 import WhiteModelCaption from "../components/WhiteModelCaption.jsx";
 import ContextRecovery from "../viewer/ContextRecovery.jsx";
@@ -30,6 +31,7 @@ import {
   bindLiveFurniture,
   syncLiveFurniture,
   liveKey,
+  selectionFromHit,
   planOrigin,
   installEditProxies,
 } from "../editor/liveModel.js";
@@ -37,7 +39,6 @@ import { installFurniturePlacement } from "../editor/scenePlacement.js";
 import { furnitureCorners } from "../editor/geometry.js";
 import { installDirectDrag } from "../editor/directSceneDrag.js";
 import {
-  isRoomFloorHit,
   clearRoomHighlight,
   updateRoomHighlight,
 } from "../editor/roomSelection.js";
@@ -150,6 +151,7 @@ export default function DiyPreview({
   emptyContent,
   onObjectSelect,
   selectionType = null,
+  canSelect,
   cutaway = false,
   night = false,
   showOverheadLights = false,
@@ -189,6 +191,7 @@ export default function DiyPreview({
     onInfo,
     onObjectSelect,
     selectionType,
+    canSelect,
     onTransform,
     onModelReady,
     onModelError,
@@ -392,7 +395,7 @@ export default function DiyPreview({
     controls.addEventListener("change", render);
     let down;
     const pointerDown = (e) => {
-      down = e.button === 0 ? [e.clientX, e.clientY] : null;
+      down = e.button === 0 && e.isPrimary ? [e.clientX, e.clientY] : null;
     };
     const rayAt = (e) => {
       const rect = renderer.domElement.getBoundingClientRect();
@@ -406,85 +409,90 @@ export default function DiyPreview({
       );
       return ray.ray;
     };
-    const pick = (e) => {
-      const rect = renderer.domElement.getBoundingClientRect(),
-        ray = new THREE.Raycaster();
-      ray.setFromCamera(
-        new THREE.Vector2(
-          ((e.clientX - rect.left) / rect.width) * 2 - 1,
-          (-(e.clientY - rect.top) / rect.height) * 2 + 1,
-        ),
-        camera,
-      );
-      const pickData = (object) => {
-        let data = {};
-        while (object && object !== group) {
-          data = { ...object.userData, ...data };
+    const cycle = createPickCycle();
+    const pickStack = (e, all = false) => {
+      const ray = new THREE.Raycaster();
+      ray.ray.copy(rayAt(e));
+      const cb = callbacks.current;
+      const hits = [];
+      const origin = rt.modelDocument && planOrigin(rt.modelDocument);
+      for (const hit of ray.intersectObjects(group.children.filter(c=>c.visible),true)) {
+        let data = {}, object = hit.object;
+        while (object && object !== group && object.visible) {
+          data = {...object.userData,...data};
           object = object.parent;
         }
-        return data;
-      };
-      const hit = ray
-        .intersectObjects(
-          group.children.filter((c) => c.visible),
-          true,
-        )
-        .find((h) => {
-          let o = h.object;
-          while (o && o !== group) {
-            if (!o.visible) return false;
-            o = o.parent;
-          }
-          const data = pickData(h.object);
-          // 隐形灯具热区只供灯具工具拖动，避免误选沙发上方的灯。
-          if (
-            data.editor_proxy &&
-            data.fixture_id &&
-            callbacks.current.selectionType !== "lights"
-          )
-            return false;
-          if (
-            callbacks.current.selectionType === "rooms" &&
-            !isRoomFloorHit(data)
-          )
-            return false;
-          // 剖切隐藏掉的门窗上半部不能留下透明点击墙，遮住后面的家具。
-          if (
-            data.editor_proxy &&
-            data.opening_index != null &&
-            callbacks.current.cutaway &&
-            h.point.y > 1.2
-          )
-            return false;
-          return (
-            data.partId ||
-            (callbacks.current.onObjectSelect &&
-              (data.live_selection ||
-                data.furniture_index != null ||
-                data.opening_index != null ||
-                data.fixture_id ||
-                data.fixture_owner_id ||
-                data.room_id ||
-                data.wall_id ||
-                data.wall_ids))
-          );
-        });
-      if (hit) {
-        const data = pickData(hit.object);
-        const p = group.children[0]?.worldToLocal(hit.point.clone());
-        const origin = rt.modelDocument
-          ? planOrigin(rt.modelDocument)
-          : { x: 0, y: 0 };
-        return {
-          point: hit.point,
-          data: {
-            ...data,
-            point: p ? { x: p.x + origin.x, y: p.z + origin.y } : null,
-          },
-        };
+        if (object !== group) continue;
+        if (!cb.onObjectSelect) {
+          if (data.partId) return [{point:hit.point, data}];
+          continue;
+        }
+        if (!origin || !cb.liveDocument) continue;
+        // Hidden fixture proxies and cut-away openings must not cover visible objects.
+        if (data.editor_proxy && data.fixture_id && cb.selectionType !== "lights") continue;
+        if (data.editor_proxy && data.opening_index != null && cb.cutaway && hit.point.y > 1.2) continue;
+        const p = group.children[0].worldToLocal(hit.point.clone());
+        data.point = {x:p.x+origin.x,y:p.z+origin.y};
+        const target = selectionFromHit(data,rt.modelDocument,cb.liveDocument);
+        if (!target || (cb.canSelect && !cb.canSelect(target.type))) continue;
+        hits.push({point:hit.point,data,target});
+        if (!all || target.type === "rooms" || target.type === "walls") break;
       }
-      return null;
+      return hits;
     };
+    const pick = (e) => {
+      const selected = callbacks.current.liveSelection;
+      if (!cycle.preferSelected(e,selected)) return pickStack(e)[0];
+      const hits = pickStack(e,true);
+      return hits.find(h=>sameTarget(h.target,selected)) ?? hits[0];
+    };
+    const onTap = (e) => {
+      const cb = callbacks.current;
+      if (cb.placement) return;
+      const hits = pickStack(e,!!cb.onObjectSelect);
+      if (!cb.onObjectSelect) {
+        if(hits.length) cb.onSelect?.(hits[0].data.partId);
+        return;
+      }
+      const target = cycle(hits.map(h=>h.target),e,cb.liveSelection);
+      const hit = hits.find(h=>sameTarget(h.target,target));
+      cb.onObjectSelect(hit?.data ?? null,rt.modelDocument);
+    };
+    const hover = new THREE.Box3Helper(new THREE.Box3(),0x59b692);
+    hover.visible = false;
+    let hoverFrame;
+    const clearHover = () => {
+      cancelAnimationFrame(hoverFrame);
+      if (hover.visible) {
+        hover.visible=false;
+        renderer.domElement.style.cursor="";
+        render();
+      }
+    };
+    const showHover = (e) => {
+      if(down && (e.buttons === 0 || Math.hypot(e.clientX-down[0],e.clientY-down[1])>5)) down=null;
+      if(!callbacks.current.onObjectSelect || e.pointerType === "touch") return;
+      if(e.buttons || gizmo.axis || callbacks.current.placement) return clearHover();
+      cancelAnimationFrame(hoverFrame);
+      hoverFrame=requestAnimationFrame(()=>{
+        const hit=pick(e);
+        const bounds=hit && objectFocusBounds(callbacks.current.liveDocument,hit.target,rt.liveOrigin);
+        if(!bounds) return clearHover();
+        hover.box.copy(bounds);
+        hover.visible=true;
+        renderer.domElement.style.cursor="pointer";
+        render();
+      });
+    };
+    if(modelDocument){
+      rt.structureSelection = new THREE.Box3Helper(new THREE.Box3(),0x17684a);
+      rt.structureSelection.visible = false;
+      scene.add(hover,rt.structureSelection);
+      renderer.domElement.addEventListener("pointermove",showHover);
+      renderer.domElement.addEventListener("pointerleave",clearHover);
+      renderer.domElement.addEventListener("pointerdown",clearHover,true);
+      controls.addEventListener("change",clearHover);
+    }
     const pointerUp = (e) => {
       const start = down;
       down = null;
@@ -495,11 +503,7 @@ export default function DiyPreview({
         Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 5
       )
         return;
-      const hit = pick(e);
-      if (hit) {
-        callbacks.current.onSelect?.(hit.data.partId);
-        callbacks.current.onObjectSelect?.(hit.data, rt.modelDocument);
-      }
+      onTap(e);
     };
     const removePlacement = installFurniturePlacement({
       element: renderer.domElement,
@@ -512,6 +516,7 @@ export default function DiyPreview({
       rt,
       callbacks,
       pick,
+      onTap,
       rayAt,
     });
     renderer.domElement.addEventListener("pointerdown", pointerDown);
@@ -519,6 +524,17 @@ export default function DiyPreview({
     return () => {
       disposed = true;
       frames.close();
+      cancelAnimationFrame(hoverFrame);
+      renderer.domElement.removeEventListener("pointermove",showHover);
+      renderer.domElement.removeEventListener("pointerleave",clearHover);
+      renderer.domElement.removeEventListener("pointerdown",clearHover,true);
+      controls.removeEventListener("change",clearHover);
+      scene.remove(hover);
+      hover.dispose();
+      if (rt.structureSelection) {
+        scene.remove(rt.structureSelection);
+        rt.structureSelection.dispose();
+      }
       rt.objectFeedback?.dispose();
       quality.close();
       window.removeEventListener("pointerup", quality.end);
@@ -1010,6 +1026,13 @@ export default function DiyPreview({
         if (rt.gizmo.object !== rt.editHandle) rt.gizmo.attach(rt.editHandle);
       } else rt.gizmo.detach();
     } else rt.gizmo.detach();
+    if (rt.structureSelection) {
+      const bounds = ["walls", "openings", "lights"].includes(liveSelection?.type)
+        ? objectFocusBounds(liveDocument, liveSelection, rt.liveOrigin)
+        : null;
+      rt.structureSelection.visible = !!bounds;
+      if (bounds) rt.structureSelection.box.copy(bounds);
+    }
     rt.selection.visible = !!picked;
     rt.selection.material.color.set(
       movementFeedback?.warning ? 0xd97736 : 0x2d8b65,
@@ -1191,7 +1214,7 @@ export default function DiyPreview({
                   value={transformMode || "direct"}
                   onChange={(e) => setTransformMode(e.target.value)}
                 >
-                  <option value="direct">直接拖动</option>
+                  <option value="direct">选中后拖动</option>
                   <option value="orbit">浏览视角</option>
                   {[
                     ["translate", "精确移动"],
@@ -1250,7 +1273,7 @@ export default function DiyPreview({
               [
                 ...(modelDocument
                   ? [
-                      ["direct", "直接拖动"],
+                      ["direct", "选中后拖动"],
                       ["orbit", "浏览视角"],
                     ]
                   : []),
@@ -1336,7 +1359,7 @@ export default function DiyPreview({
               ? "点击墙面安装 · 绿色可放置 · 红色表示冲突 · Esc 取消"
               : "绿色可放置 · 红色表示冲突 · R 旋转 · Esc 取消"
           : modelDocument
-            ? "拖动物体摆放 · 空白处拖动旋转视角 · 滚轮缩放"
+            ? "点选后拖动 · 拖动空白处旋转视角 · 滚轮缩放"
             : "拖动旋转 · 滚轮缩放"}
         {!modelUrl && !modelDocument && " · 点选部件"}
       </span>

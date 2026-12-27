@@ -120,6 +120,7 @@ try {
 
   await fit();
   p = await furniturePoint();
+  await page.mouse.click(p.x, p.y);
   await drag(p.x, p.y, "left", 15, 8);
   await expect.poll(saved).not.toBe(baseline);
   await expect(svg).toHaveAttribute("viewBox", original);

@@ -1,0 +1,123 @@
+.manual-editor .edit-history button:has(.history-label) {
+  width: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+}
+.manual-editor .architecture-placement-bar {
+  gap: 12px;
+  padding: 12px 16px;
+  background: #f1f7f2;
+  border-color: #c9ddcf;
+  color: #21483b;
+}
+.manual-editor .architecture-placement-bar fieldset {
+  min-width: 0;
+  align-items: flex-end;
+  gap: 10px;
+}
+.manual-editor .architecture-placement-bar .edit-number {
+  width: 118px;
+  color: #38594d;
+  font-size: 12px;
+}
+.manual-editor .architecture-placement-bar .edit-number > span {
+  margin-bottom: 4px;
+}
+.manual-editor .architecture-placement-bar .edit-number > div {
+  height: 36px;
+  border: 1px solid #bfd3c8;
+  background: #fff;
+  border-radius: 7px;
+  overflow: hidden;
+}
+.manual-editor .architecture-placement-bar .edit-number > div:focus-within {
+  border-color: #216347;
+  box-shadow: 0 0 0 2px #21634720;
+}
+.manual-editor .architecture-placement-bar .edit-number.invalid > div {
+  border-color: #ae5825;
+}
+.manual-editor .architecture-placement-bar .edit-number input {
+  font-size: 13px;
+  background: transparent;
+  color: #183f32;
+  border: 0;
+  outline: 0;
+}
+.manual-editor .architecture-placement-bar .edit-number div small {
+  font-size: 12px;
+  color: #476559;
+  padding-right: 10px;
+}
+.manual-editor .architecture-placement-bar button {
+  min-height: 36px;
+  font-size: 12px;
+}
+.manual-editor .architecture-placement-bar button:nth-last-child(2),
+.manual-editor .edit-check-summary .draft-rollback {
+  border-radius: 7px;
+  background: #165a44;
+  border-color: #165a44;
+  color: white;
+}
+.manual-editor .edit-feedback > .edit-issues:has(.room-conflict) {
+  position: static;
+  grid-column: 1 / -1;
+  border-radius: 8px;
+  margin: 0;
+  padding: 8px 12px;
+  box-shadow: none;
+}
+.manual-editor .edit-feedback:has(.room-conflict) .edit-check-summary {
+  border-radius: 8px;
+}
+.manual-editor .room-conflict {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 4px 0;
+}
+.manual-editor .room-conflict > div {
+  flex: 1 1 280px;
+}
+.manual-editor .room-conflict strong {
+  font-size: 13px;
+}
+.manual-editor .room-conflict small {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+}
+.manual-editor .edit-feedback .room-conflict button {
+  width: auto;
+  padding: 5px 10px;
+  color: #215640;
+  border: 1px solid #b6cdbd;
+  border-radius: 7px;
+  background: white;
+  font-size: 12px;
+}
+.manual-editor .edit-feedback .room-conflict .room-locate {
+  background: transparent;
+  border-color: transparent;
+}
+@media (max-width: 1200px) {
+  .manual-editor .edit-history .history-label {
+    display: none;
+  }
+}
+@media (max-width: 700px) {
+  .manual-editor .edit-check-summary:has(.draft-rollback) {
+    height: auto;
+    flex-wrap: wrap;
+  }
+  .manual-editor .edit-check-summary:has(.draft-rollback) p {
+    flex-basis: 80%;
+  }
+  .manual-editor .architecture-placement-bar .edit-number {
+    flex: 1 1 42%;
+  }
+}

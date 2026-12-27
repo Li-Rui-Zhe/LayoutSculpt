@@ -1,4 +1,4 @@
-import { TriangleAlert } from "lucide-react";
+import { Box, TriangleAlert } from "lucide-react";
 import TaskProgress from "./TaskProgress.jsx";
 import LayoutLensNotice from "./LayoutLensNotice.jsx";
 import { generationError } from "../hooks/modelSelection.js";
@@ -18,15 +18,7 @@ export default function InitialPreviewStatus({
   if (job.status === "succeeded") return null;
   const active = ["queued", "running"].includes(job.status);
   const stopped = ["failed", "cancelled"].includes(job.status);
-  const latest = [...events]
-    .reverse()
-    .find(
-      (event) =>
-        event.job_id === job.id &&
-        event.status === job.status &&
-        event.stage === job.stage &&
-        event.message,
-    );
+  const live = active && !connectionError;
   return (
     <section
       className="initial-preview-status"
@@ -34,9 +26,17 @@ export default function InitialPreviewStatus({
       data-active={active && !connectionError}
     >
       <header>
-        <strong>
-          <TriangleAlert size={15} />
-          三维初稿 · 尚未人工核对
+        <strong role="status">
+          {live ? <Box size={17} /> : <TriangleAlert size={15} />}
+          {live
+            ? job.result?.preview?.under_review
+              ? "AI 正在复核墙体和门窗"
+              : job.stage === "构建三维模型"
+                ? "正在构建最终模型"
+                : "正在布置家具并生成模型"
+            : active
+              ? "连接中断，正在同步进度"
+              : "三维初稿 · 生成未完成"}
         </strong>
         <div>
           <button className="text-button" onClick={onTimeline}>
@@ -49,19 +49,13 @@ export default function InitialPreviewStatus({
       </header>
       {active ? (
         <>
-          <TaskProgress job={job} />
+          <TaskProgress job={job} compact />
           <LayoutLensNotice events={events} />
-          <p className="initial-preview-event" role="status">
-            {connectionError ||
-              generationError(latest?.message) ||
-              "任务正在后台处理，阶段完成后进度会更新。"}
-          </p>
+          {connectionError && <p role="alert">{connectionError}</p>}
           <p className="initial-preview-help">
             {connectionError
               ? "当前初稿已保留，连接恢复后自动同步进展，请勿重复提交。"
-              : job.result?.preview?.under_review
-                ? "AI 正在复核墙体和门窗。可以先旋转查看，复核后的修改会自动更新。"
-                : "正在自动布置家具和建模。可以先旋转查看，生成完成后可编辑。"}
+              : "初稿尚未人工核对，可先旋转查看。生成完成后会自动更新，届时可编辑和导出。"}
           </p>
         </>
       ) : (

@@ -44,7 +44,7 @@ export function createDirectDrag(document, selection, point, initialRay) {
   };
 }
 
-export function installDirectDrag({ element, rt, callbacks, pick, rayAt }) {
+export function installDirectDrag({ element, rt, callbacks, pick, onTap, rayAt }) {
   let gesture = null;
   let frame = null;
   const cancelFrame = () => {
@@ -89,11 +89,10 @@ export function installDirectDrag({ element, rt, callbacks, pick, rayAt }) {
       cb.liveDocument,
     );
     if (!selection) return;
-    // 地板覆盖大部分画布：先点选再拖，保留便捷的视角旋转区域。
+    // 未选中的对象交给相机控制器，单击松手后再选中。
     if (
-      selection.type === "rooms" &&
-      (cb.liveSelection?.type !== "rooms" ||
-        cb.liveSelection.index !== selection.index)
+      !cb.liveEditable || cb.liveSelection?.type !== selection.type ||
+        cb.liveSelection.index !== selection.index
     )
       return;
     const drag = createDirectDrag(
@@ -117,7 +116,7 @@ export function installDirectDrag({ element, rt, callbacks, pick, rayAt }) {
     rt.controls.enabled = false;
     element.setPointerCapture(event.pointerId);
     element.style.cursor = "grabbing";
-    cb.onObjectSelect?.(hit.data, rt.modelDocument);
+
   };
   const move = (event) => {
     if (!gesture || event.pointerId !== gesture.pointerId) return;
@@ -157,7 +156,9 @@ export function installDirectDrag({ element, rt, callbacks, pick, rayAt }) {
   const up = (event) => {
     if (!gesture || event.pointerId !== gesture.pointerId) return;
     stop(event);
+    const tapped = !gesture.started && Math.hypot(event.clientX-gesture.x,event.clientY-gesture.y) < 4;
     finish(!gesture.transform);
+    if (tapped) onTap(event);
   };
   const cancel = () => finish(true);
   const key = (event) => {

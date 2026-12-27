@@ -7,6 +7,8 @@ import { lazy, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   Box,
+  CircleCheck,
+  LoaderCircle,
   Image,
   ListChecks,
   FolderDown,
@@ -207,6 +209,17 @@ export default function TaskWorkspace({
     return () => document.removeEventListener("keydown", close);
   }, [inspectorOpen, active, tour]);
   const [loading, setLoading] = useState(true);
+  const sawGeneration = useRef(false);
+  const [completedUrl, setCompletedUrl] = useState(null);
+  const generating = ["queued", "running"].includes(job?.status);
+  useEffect(() => {
+    if (generating) sawGeneration.current = true;
+  }, [generating]);
+  useEffect(() => {
+    if (!completedUrl) return;
+    const timer = setTimeout(() => setCompletedUrl(null), 5000);
+    return () => clearTimeout(timer);
+  }, [completedUrl]);
   const [spaceVisible, setSpaceVisible] = useState(false);
   const [modelError, setModelError] = useState("");
   useEffect(() => {
@@ -618,6 +631,7 @@ export default function TaskWorkspace({
                 cancelled={
                   !active ||
                   tab !== "design" ||
+                  (!!initialModel && !loading) ||
                   job?.status === "cancelled" ||
                   (job?.status === "awaiting_review" &&
                     !initialModel &&
@@ -626,7 +640,7 @@ export default function TaskWorkspace({
                 operationKey={job?.id || url}
                 className="canvas-loading"
                 background={spaceVisible}
-                successLabel={initialModel ? "建筑初稿已就绪" : "空间已就绪"}
+                successLabel="空间已载入"
                 label={
                   hasModel || initialModel
                     ? "正在载入空间"
@@ -647,6 +661,22 @@ export default function TaskWorkspace({
                 estimateFrom={job && (hasModel || initialModel) ? 91 : 4}
                 estimated
               />
+              {initialModel && generating && !projects.error && !modelError && (
+                <div className="generation-chip" role="status">
+                  <LoaderCircle size={16} aria-hidden="true" />
+                  生成中<span>三维初稿</span>
+                </div>
+              )}
+              {completedUrl &&
+                completedUrl === url &&
+                job?.status === "succeeded" &&
+                !loading &&
+                !modelError && (
+                  <div className="generation-chip is-complete" role="status">
+                    <CircleCheck size={17} aria-hidden="true" />
+                    设计生成完成
+                  </div>
+                )}
               {hasModel ? (
                 <>
                   <Viewport
@@ -660,6 +690,14 @@ export default function TaskWorkspace({
                     onLoading={(v) => {
                       setLoading(v);
                       if (!v) setSpaceVisible(true);
+                      if (
+                        !v &&
+                        sawGeneration.current &&
+                        job?.status === "succeeded"
+                      ) {
+                        sawGeneration.current = false;
+                        setCompletedUrl(url);
+                      }
                       if (v) setRoomIsolated(false);
                     }}
                     onView={setView}

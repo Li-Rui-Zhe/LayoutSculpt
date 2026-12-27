@@ -50,7 +50,6 @@ import {
   problems,
   furnitureNames,
   toolFor,
-  objectEntries,
   removeObject,
   simplePolygon,
   overlapArea,
@@ -219,10 +218,7 @@ function ManualEditorContent({
         ? "walls"
         : "furniture";
   const [tool, setTool] = useState(initialTool),
-    [selected, setSelected] = useState({
-      type: initialTool,
-      index: 0,
-    });
+    [selected, setSelected] = useState(designMode || reviewing ? {type:initialTool,index:0} : null);
   useEffect(() => {
     if (draft.document)
       onArchitectureContext?.({
@@ -289,7 +285,6 @@ function ManualEditorContent({
   const [query, setQuery] = useState("");
   useEffect(() => {
     setQuery("");
-    setMulti([]);
   }, [tool]);
   const [wallId, setWallId] = useState("");
   const [pickingWall, setPickingWall] = useState(false);
@@ -298,6 +293,7 @@ function ManualEditorContent({
   const [openingPreview, setOpeningPreview] = useState(null);
   const [openingAnchor, setOpeningAnchor] = useState(null);
   const cancelOpening = () => {
+    setPickingWall(false);
     setOpeningKind(null);
     setOpeningPreview(null);
     setOpeningAnchor(null);
@@ -374,6 +370,7 @@ function ManualEditorContent({
       ? selectedObject
       : null;
   const placementTools = useEditorPlacement({
+    root,
     document: draft.document,
     preferredRoomId: item?.room_id || (selected?.type === "rooms" ? item?.id : null),
     isActive, jobId: job.id, editorView, designMode, tool, setError,
@@ -428,6 +425,10 @@ function ManualEditorContent({
   useEffect(() => {
     setPickingWall(false);
   }, [tool]);
+  const overlapKey = issues.filter(i => i.code === "room_overlap").map(i => i.text).join("|");
+  useEffect(() => {
+    if (overlapKey) setValidationOpen(true);
+  }, [overlapKey]);
   useEffect(() => {
     if (!hasFeedback) setValidationOpen(false);
   }, [hasFeedback]);
@@ -440,6 +441,7 @@ function ManualEditorContent({
     return () => window.removeEventListener("keydown", close);
   }, [isActive, validationOpen]);
   const select = (type, index, object) => {
+    if (type !== "furniture") setMulti([]);
     cancelPlacement();
     setFocusRequest(null);
     setSidebarTab("objects");
@@ -654,7 +656,28 @@ function ManualEditorContent({
   const active = (type, index) =>
     (selected?.type === type && selected.index === index) ||
     (type === "furniture" && multi.includes(index));
+  const canSelect = (type) => designMode
+    ? type === "walls" || type === "rooms"
+    : !reviewing || !["lights", "furniture"].includes(type);
+  const clearSelection = () => {
+    setSelected(null);
+    setMulti([]);
+    setFocusRequest(null);
+    setPendingDelete(null);
+  };
+  const selectFromCanvas = (target) => {
+    if (!target) return clearSelection();
+    const {type,index} = target;
+    if(!canSelect(type)) return;
+    setQuery("");
+    if(type === "furniture"){
+      const group = document.furniture.items[index]?.edit_group;
+      setMulti(group ? document.furniture.items.flatMap((f,i)=>f.edit_group === group ? [i] : []) : []);
+    }
+    select(type,index);
+  };
   const selection = {
+    canSelect, clearSelection, selectFromCanvas,
     tool,
     selected,
     item,
@@ -672,7 +695,7 @@ function ManualEditorContent({
     isActive, editorView, commitParameter, setPreview, setError,
   });
   const { sceneDrag } = transform;
-  const applyHistory = (redo) => {
+  const applyHistory = (redo, steps = 1) => {
     if (redo ? !draft.canRedo : !draft.canUndo) return;
     drag.current = null;
     sceneDrag.current = null;
@@ -685,12 +708,23 @@ function ManualEditorContent({
     setMulti([]);
     setSelected(null);
     if (redo) draft.redo();
-    else draft.undo();
+    else draft.undo(steps);
+    setPreview(null);
+    setAiPreview(null);
+    setError("");
   };
   useEditorShortcuts(
     isActive && !libraryOpen && !diyOpen && !busy && !!draft.document,
     placementTools,
     applyHistory,
+    () => {
+      if (validationOpen || aiPreview || sceneDrag.current || drag.current) return;
+      if (pendingDelete) return setPendingDelete(null);
+      if (drawing) return setDrawing(null);
+      if (pickingWall || openingKind) return cancelOpening();
+      if (navigation.panMode) return navigation.setPanMode(false);
+      clearSelection();
+    },
   );
 
   const placeFromLibrary = (template) => {
@@ -941,24 +975,20 @@ function ManualEditorContent({
   const changeTool = (id) => {
     cancelPlacement();
     setTool(id);
+    setMulti([]);
     if (designMode) onDesignModeChange?.(id === "walls" ? "walls" : "floor");
     setDrawing(null);
     setPendingDelete(null);
     cancelOpening();
     setError("");
-    const first = objectEntries(document, id)[0];
-    const currentWall =
-      selected?.type === "walls" ? document.layout.walls[selected.index] : null;
-    if (["openings", "passages"].includes(id) && currentWall) {
-      setWallId(currentWall.id);
-      setSelected(null);
-    } else {
-      setSelected(first ? { type: first.type, index: first.index } : null);
-      if (["openings", "passages"].includes(id) && first)
-        setWallId(first.object.wall_id);
+    if (selected?.type === "walls" && item && ["openings","passages"].includes(id)) {
+      setWallId(item.id);
     }
+    if (tool !== id) clearSelection();
   };
   const resetDesign = () => {
+    setPreview(null);
+    setAiPreview(null);
     setDrawing(null);
     setPendingDelete(null);
     cancelOpening();
@@ -1165,14 +1195,20 @@ function ManualEditorContent({
       onRotationFinish={transform.finishRotation}
       onRotationCancel={transform.cancelRotation}
       jobId={job.id}
-      onSelect={({ type, index }) => {
-        if (drawing || placement || architecturePlacement) return;
+      canSelect={pickingWall ? (type)=>type === "walls" : canSelect}
+      onSelect={(target) => {
+        if (busy || aiPreview || drawing || placement || architecturePlacement) return;
+        if (!target) {
+          if (!pickingWall) clearSelection();
+          return;
+        }
+        const {type,index}=target;
         if (pickingWall) {
           if (type === "walls")
             chooseOpeningWall(document.layout.walls[index].id);
           return;
         }
-        select(type, index);
+        selectFromCanvas(target);
       }}
       onGesture={transform.onGesture}
     />
@@ -1181,9 +1217,17 @@ function ManualEditorContent({
     <div
       className={`manual-editor editor-view-${editorView}${focusCanvas ? " canvas-focused" : ""}`}
       ref={root}
+      onPointerDownCapture={(event) => {
+        // Both canvases cancel native pointer focus. Commit the pending dimension
+        // before their pointer-up handlers read the placement configuration.
+        if (!architecturePlacement || event.target.closest(".architecture-placement-bar")) return;
+        const field = event.currentTarget.querySelector(".architecture-placement-bar input:focus");
+        field?.blur();
+      }}
     >
       {architecturePlacement && (
         <ArchitecturePlacementBar
+          key={architecturePlacement.configuration.preset_id ?? architecturePlacement.configuration.light_kind}
           placement={architecturePlacement}
           result={architectureResult}
           busy={busy}
@@ -1285,6 +1329,7 @@ function ManualEditorContent({
           sceneCanvas
         ) : (
           <PlanCanvas
+            issues={issues}
             job={job}
             compareSource={compareSource}
             sourceLoadFailed={sourceLoadFailed}
@@ -1366,6 +1411,9 @@ function ManualEditorContent({
         </div>
       )}
       <EditorFeedback
+        applyHistory={applyHistory}
+        resetDesign={resetDesign}
+        editing={!!(preview || aiPreview || drawing || placement || architecturePlacement)}
         job={job}
         draft={draft}
         busy={busy}

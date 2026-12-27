@@ -168,3 +168,17 @@ test("三维选墙按射线命中可见墙面，忽略隐藏墙及剖切掉的�
   walls[0].edit_hidden = true;
   assert.equal(architecturePointOnRay(ray, origin, walls, false), null);
 });
+
+test("矮墙安装窗户给出可用窗台高度，修正后按输入值放置", () => {
+  const doc = fixture();
+  doc.layout.walls[0].height = 1.2;
+  const config = { preset_id: "frosted_window" };
+  const point = { x: 3, y: 0, wallId: "w0" };
+  const blocked = architecturePlacementAt(doc, config, point);
+  assert.equal(blocked.valid, false);
+  assert.match(blocked.message, /窗台离地最多 0.4 米/);
+  const corrected = architecturePlacementAt(doc, { ...config, bottom: 0.4 }, point);
+  assert.equal(corrected.valid, true, corrected.message);
+  assert.equal(commitArchitecturePlacement(corrected).document.layout.openings[0].bottom, 0.4);
+  assert.equal(doc.layout.openings.length, 0);
+});

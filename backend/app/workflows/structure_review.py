@@ -15,6 +15,7 @@ from ..automatic_review import (
     covered_by_local_review,
     merged_findings,
 )
+from ..ai_failures import require_account_access
 from ..codex import CodexError
 from ..consistency import source_hash, structure_hash
 from ..resilience import transient_ai_error
@@ -105,7 +106,7 @@ def create_review_steps(settings, store, run_agent):
                 {
                     "image_size": list(size),
                     "image_views": views,
-                    "task": "独立读取原图像素证据；不参考之前的识别结果或结论。第一张是整图，局部图按 image_views 对应裁切矩形，局部点需加左上角回到整图。所有输出仍用整图像素坐标。",
+                    "task": "独立读取原图像素证据；不参考之前的识别结果或结论。第一张是整图，局部图按 image_views 对应裁切矩形，局部点需加左上角回到整图。所有输出仍用整图像素坐标。尺寸标注必须对应真实尺寸线的两个端点，英寸按每英寸 0.0254 米换算。读不清则留空。",
                 },
                 lambda output: validate_evidence(output, size),
                 reference_images=images,
@@ -178,12 +179,13 @@ def create_review_steps(settings, store, run_agent):
             alignment = update_comparison(previous, comparison, independent=True)
             audit_scale = alignment_from_evidence(audit, size)
             if (
-                audit.dimensions
+                audit_scale["scale_basis"]["anchor_count"]
                 and abs(
                     audit_scale["meters_per_pixel"] / alignment["meters_per_pixel"] - 1
                 )
-                > 0.12
+                > 0.05
             ):
+                alignment["scale_uncertain"] = True
                 alignment["findings"].append(
                     {
                         "code": "dimension_disagreement",
@@ -202,7 +204,8 @@ def create_review_steps(settings, store, run_agent):
                 else "已完成独立读图对照，未发现达到提示阈值的结构差异；仍建议查看原图叠加结果。",
             }
             agents = [prepared["trace"]]
-        except (TimeoutError, ValueError, CodexError, ConnectionError):
+        except (TimeoutError, ValueError, CodexError, ConnectionError) as exc:
+            require_account_access(exc)
             alignment = state["source_alignment"]
             report = {
                 "status": "incomplete",
@@ -213,12 +216,23 @@ def create_review_steps(settings, store, run_agent):
         (workspace / "source-alignment.json").write_text(
             json.dumps(alignment, ensure_ascii=False), encoding="utf-8"
         )
-        return {
+        result = {
             "source_alignment": alignment,
             "ai_review": report,
             "agents": agents,
             **({"prepared_audit": prepared} if prepared else {}),
         }
+
+        if any(f["code"] == "dimension_disagreement" for f in alignment["findings"]):
+            layout = state["layout"]
+            note = "两次读图的比例不一致，面积和尺寸为估算，请用已知墙长校准。"
+            result["layout"] = {
+                **layout,
+                "scale_note": note,
+                "warnings": list(dict.fromkeys([note, *layout.get("warnings", [])]))[:30],
+                "dimension_basis": {**(layout.get("dimension_basis") or {}), "inconsistent": True},
+            }
+        return result
 
     async def automatic_review(state):
         workspace = settings.workspace(state["job_id"])
@@ -264,6 +278,10 @@ def create_review_steps(settings, store, run_agent):
             selected, selected_alignment = apply_evidence_patch(
                 state, workspace, candidate, patch
             )
+            if (not patch.warnings and structure_hash(selected) == structure_hash(candidate)
+                    and any(f["blocking"] and f["code"] == "outline_mismatch" and f.get("box")
+                            for f in findings)):
+                raise ValueError("未说明局部外轮廓分歧")
 
         try:
             async with timeout_scope(settings.review_timeout, settings.codex_timeout):
@@ -287,6 +305,7 @@ def create_review_steps(settings, store, run_agent):
                     validate_decision,
                     reference_images=images,
                 )
+            changed = structure_hash(selected) != structure_hash(candidate)
             candidate, alignment = selected, selected_alignment
             agents.append(trace)
             unresolved = [
@@ -296,11 +315,15 @@ def create_review_steps(settings, store, run_agent):
                 summary = "独立复核未完成，已结合现有原图证据定稿。"
             elif unresolved or patch["warnings"]:
                 status = "estimated"
-                summary = "平面图已定稿，部分结构按现有原图证据估算。"
+                summary = ("已修正部分结构。" if changed else "本轮未修改结构。") + (
+                    f"仍有 {len(unresolved)} 项读图分歧，请对照原图核实。"
+                    if unresolved else "部分结构为估算，请对照原图核实。"
+                )
             else:
                 status = "completed"
                 summary = patch["summary"]
-        except (TimeoutError, ValueError, CodexError, ConnectionError):
+        except (TimeoutError, ValueError, CodexError, ConnectionError) as exc:
+            require_account_access(exc)
             status = "incomplete"
             summary = "AI 未得到通过校验的进一步修正，已保留当前可建模结构。"
         notes = list(checkpoint.get("adjustments", []))
@@ -312,6 +335,9 @@ def create_review_steps(settings, store, run_agent):
         report = {
             "status": status,
             "method": "automatic_resolution",
+            "blocking_before": sum(bool(f["blocking"]) for f in findings),
+            "blocking_after": sum(bool(f["blocking"]) for f in (alignment or {}).get("findings", [])),
+            "structure_changed": structure_hash(candidate) != structure_hash(state["layout"]),
             "summary": summary,
             "notes": list(dict.fromkeys(notes)),
         }

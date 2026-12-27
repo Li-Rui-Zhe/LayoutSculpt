@@ -1,3 +1,8 @@
+import { useMemo } from "react";
+import { roomRepairs } from "./roomRepair.js";
+import { problems } from "./geometry.js";
+import { deriveOutline, sameArchitecture } from "./autoOutline.js";
+import "./editorRecovery.css";
 import { DimensionStatus } from "./DimensionCalibration.jsx";
 import { Check, AlertTriangle } from "lucide-react";
 import {
@@ -5,7 +10,61 @@ import {
   preparePreviewDocument,
 } from "./previewDocument.js";
 
+function RoomConflict({
+  issue,
+  issues,
+  draft,
+  disabled,
+  locate,
+  commitParameter,
+}) {
+  const doc = draft.document;
+  const choices = useMemo(
+    () => roomRepairs(doc, issue, issues),
+    [doc, issue, issues],
+  );
+  const names = doc.layout.rooms;
+  return (
+    <div className="room-conflict">
+      <div>
+        <strong>
+          {names[issue.index].name}与{names[issue.otherIndex].name}重叠
+        </strong>
+        <small>
+          {choices.length
+            ? `重叠约 ${Number(choices[0].area.toFixed(3)) || "<0.001"} ㎡。选择归属后会自动裁剪另一侧边界，可撤销。`
+            : "无法安全裁剪。可回退修改，或定位房间调整边界、检查锁定状态。"}
+        </small>
+      </div>
+      {choices.map(({ next, name, cut }, index) => (
+        <button
+          key={index}
+          type="button"
+          disabled={disabled}
+          title={`裁剪${cut}，保留${name}边界`}
+          onClick={() => commitParameter(next)}
+        >
+          修复并保留给{name}
+        </button>
+      ))}
+      {[issue.index, issue.otherIndex].map((index) => (
+        <button
+          key={index}
+          type="button"
+          className="room-locate"
+          onClick={() => locate("rooms", index)}
+        >
+          定位{names[index].name} ↗
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function EditorFeedback({
+  applyHistory,
+  resetDesign,
+  editing,
   job,
   draft,
   busy,
@@ -24,6 +83,20 @@ export function EditorFeedback({
   locate,
   commitParameter,
 }) {
+  const rollback = useMemo(() => {
+    if (!issues.length) return 0;
+    const past = draft.past || [];
+    for (let i = past.length - 1; i >= 0; i--) {
+      const doc = past[i];
+      if (
+        !problems(doc).length &&
+        (sameArchitecture(doc.layout, draft.base.layout) ||
+          !deriveOutline(doc.layout).issue)
+      )
+        return past.length - i;
+    }
+    return 0;
+  }, [issues, draft.past, draft.base]);
   return (
     <div className="edit-feedback">
       {draft.constraintError && <p role="alert">{draft.constraintError}</p>}
@@ -38,8 +111,8 @@ export function EditorFeedback({
         >
           {validationOpen && hasFeedback
             ? issues.length
-              ? "布局检查详情 · 请先修正问题"
-              : "布局检查详情 · 建议不影响保存"
+              ? `${issues.length} 处布局问题，请修复后保存`
+              : error || draft.storageError || "布局检查详情 · 建议不影响保存"
             : error ||
               draft.storageError ||
               (issues.length
@@ -54,6 +127,23 @@ export function EditorFeedback({
                         : "几何与通行检查通过"
                       : "基础检查通过")}
         </p>
+        {issues.length > 0 && (rollback || draft.dirty) ? (
+          <button
+            type="button"
+            className="draft-rollback"
+            disabled={busy || editing || draft.restoreConflict}
+            title={
+              rollback
+                ? `撤销最近 ${rollback} 步，可重做`
+                : "撤回全部草稿修改，可撤销"
+            }
+            onClick={() =>
+              rollback ? applyHistory(false, rollback) : resetDesign()
+            }
+          >
+            {rollback ? "回退到上次正常布局" : "还原原方案"}
+          </button>
+        ) : null}
         <button
           type="button"
           aria-label={validationOpen ? "收起布局问题" : "查看布局问题"}
@@ -107,14 +197,26 @@ export function EditorFeedback({
                 <button onClick={draft.reload}>读取后端最新草稿</button>
               </div>
             )}
-            {issues.slice(0, 5).map((issue, index) => (
-              <button
-                key={index}
-                onClick={() => locate(issue.type, issue.index)}
-              >
-                {issue.text} <span>定位 ↗</span>
-              </button>
-            ))}
+            {issues.slice(0, 5).map((issue, index) =>
+              issue.code === "room_overlap" ? (
+                <RoomConflict
+                  key={index}
+                  issue={issue}
+                  issues={issues}
+                  draft={draft}
+                  disabled={busy || editing || draft.restoreConflict}
+                  locate={locate}
+                  commitParameter={commitParameter}
+                />
+              ) : (
+                <button
+                  key={index}
+                  onClick={() => locate(issue.type, issue.index)}
+                >
+                  {issue.text} <span>定位 ↗</span>
+                </button>
+              ),
+            )}
             {preparePreviewDocument(document).adjustments.map((change) => (
               <div
                 className="opening-height-fix"

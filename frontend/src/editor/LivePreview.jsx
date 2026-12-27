@@ -21,6 +21,7 @@ export default function LivePreview({
   jobId,
   selected,
   selectionType = null,
+  canSelect,
   active = true,
   busy,
   editError,
@@ -216,7 +217,7 @@ export default function LivePreview({
       : dragging
         ? "正在直接修改三维 · 松手完成，Esc 取消"
         : state.phase === "ready"
-          ? "三维已同步 · 直接拖动物体摆放，右侧参数精调"
+          ? "三维已同步 · 点选后拖动，重复点击切换重叠对象"
           : !hasVisibleModel
             ? "正在加载三维模型…"
             : "正在后台同步模型 · 可继续编辑";
@@ -372,6 +373,7 @@ export default function LivePreview({
           liveSelection={selected}
           focusRequest={model.fallback ? null : focusRequest}
           selectionType={selectionType}
+          canSelect={canSelect}
           liveEditable={
             !model.fallback && !busy && active && hasVisibleModel && !placement
           }
@@ -400,6 +402,7 @@ export default function LivePreview({
               setState({ phase: "error", revision: model.revision, message });
           }}
           onObjectSelect={(data, visibleSnapshot) => {
+            if (!data) return latest.current.onSelect(null);
             const selection = selectionFromHit(
               data,
               visibleSnapshot || model.document,

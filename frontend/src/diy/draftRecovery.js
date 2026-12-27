@@ -1,3 +1,5 @@
+import { readSnapshots } from "../hooks/historyStorage.js";
+import { designIssues } from "./design.js";
 import { restoreDraft } from "../hooks/restoreDraft.js";
 
 // 对象字段的排列顺序不代表内容变化；部件数组顺序仍有意义。
@@ -73,4 +75,9 @@ export function reconnectDiyDraft(
     // 未经选择的远端版本不是同步基线，否则刷新会误以为冲突已经解决。
     baseDocument: needsChoice ? base : remote.document || null,
   };
+}
+
+export function restoreDiyHistory(cached, present, baseline) {
+  const matches = sameDesign(cached.document, present) && sameDesign(cached.baseDocument, baseline);
+  return readSnapshots(matches ? cached.history : null, present, doc => !designIssues(doc).length);
 }

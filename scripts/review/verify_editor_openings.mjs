@@ -70,6 +70,12 @@ try {
     viewport: { width: 1600, height: 1050 },
   });
   page.on("pageerror", (error) => errors.push(error.message));
+  // The fixture must never replace the chosen project's real draft.
+  await page.route("**/api/drafts/**", (route) =>
+    route.fulfill({
+      json: { revision: 0, document: null, updated_at: null },
+    }),
+  );
   await page.addInitScript(
     (jobId) => localStorage.setItem("habitat-job", jobId),
     id,
@@ -77,7 +83,9 @@ try {
   await page.route(`**/api/jobs/${id}/artifacts/layout.json`, (route) =>
     route.fulfill({ json: fixture }),
   );
-  await page.goto("http://127.0.0.1:5173/");
+  await page.goto(
+    `${process.env.REVIEW_URL || "http://127.0.0.1:5173"}/?project=${id}&tab=design`,
+  );
   await page.getByRole("button", { name: "编辑布局", exact: true }).click();
   const svg = page.getByRole("application", { name: "人工设计平面图" });
   await expect(svg).toBeVisible({ timeout: 30000 });
@@ -95,26 +103,56 @@ try {
       label,
     ).toBeLessThan(1);
   };
-  const x = page.getByRole("spinbutton", { name: "左右位置", exact: true });
-  await x.fill("-2");
-  await x.press("Enter");
-  await expect(page.locator(".edit-check-summary")).toContainText("布局问题");
-  await stable("出现布局问题不应改变画布高度");
-  await page.getByRole("button", { name: "查看布局问题", exact: true }).click();
-  await expect(page.locator(".edit-issues")).toBeVisible();
-  await stable("展开问题详情不应改变画布高度");
-  await page.screenshot({ path: `${output}/validation.png` });
-  await page.keyboard.press("Escape");
-  await expect(page.locator(".edit-issues")).toBeHidden();
-  await page.getByRole("button", { name: "撤销设计", exact: true }).click();
-  await expect(page.locator(".edit-check-summary")).toContainText(
-    "布局检查通过",
-  );
-  await stable("消除问题不应改变画布高度");
-  checks.push("问题出现、展开、收起与消除时，画布高度变化小于 1px");
+  if (!process.argv.includes("--walls-only")) {
+    await page.getByLabel("设计对象列表").getByRole("button").first().click();
+    await page.getByText("位置与离地高度", { exact: true }).click();
+    const x = page.getByRole("spinbutton", { name: "左右位置", exact: true });
+    await x.fill("-2");
+    await x.press("Enter");
+    await expect(page.locator(".edit-check-summary")).toContainText("布局问题");
+    await stable("出现布局问题不应改变画布高度");
+    await page
+      .getByRole("button", { name: "查看布局问题", exact: true })
+      .click();
+    await expect(page.locator(".edit-issues")).toBeVisible();
+    await stable("展开问题详情不应改变画布高度");
+    await page.screenshot({ path: `${output}/validation.png` });
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".edit-issues")).toBeHidden();
+    await page.getByRole("button", { name: "撤销设计", exact: true }).click();
+    await expect(page.locator(".edit-check-summary")).toContainText(
+      "布局检查通过",
+    );
+    await stable("消除问题不应改变画布高度");
+    checks.push("问题出现、展开、收起与消除时，画布高度变化小于 1px");
+  }
+  const wallPoint = await svg.evaluate((element) => {
+    const point = new DOMPoint(8, 3).matrixTransform(element.getScreenCTM());
+    return { x: point.x, y: point.y };
+  });
+  const original = await svg.getAttribute("viewBox");
+  const beforeTap = await saved();
+  const wallTool = page.getByRole("button", { name: "墙体", exact: true });
+  await page.mouse.move(wallPoint.x, wallPoint.y);
+  await page.mouse.down();
+  await page.mouse.move(wallPoint.x - 35, wallPoint.y, { steps: 5 });
+  await page.mouse.up();
+  await expect(svg).not.toHaveAttribute("viewBox", original);
+  await expect(wallTool).toHaveAttribute("aria-pressed", "false");
+  await page.getByRole("button", { name: "适配平面图", exact: true }).click();
+  await page.mouse.move(wallPoint.x, wallPoint.y);
+  await page.mouse.down();
+  await page.mouse.move(wallPoint.x + 2, wallPoint.y);
+  await page.mouse.up();
+  await expect(wallTool).toHaveAttribute("aria-pressed", "true");
+  await expect(svg).toHaveAttribute("viewBox", original);
+  expect(await saved()).toEqual(beforeTap);
+  checks.push("家具模式可直接点墙，轻微抖动只选中，拖动只平移，均不修改草稿");
 
   await page.getByRole("button", { name: "门窗", exact: true }).click();
+  await page.getByRole("button", { name: "添加", exact: true }).click();
   const choice = page.getByRole("combobox", { name: "添加开口的墙体" });
+  await expect(choice).toHaveValue("w2");
   await choice.selectOption("w2");
   await page.getByRole("button", { name: "门", exact: true }).click();
   const composer = page.getByRole("region", {
@@ -162,6 +200,7 @@ try {
   checks.push(
     "新增前设置尺寸、位置及门扇方向，预览不写草稿，添加只占一次撤销记录",
   );
+  await page.getByRole("button", { name: "添加", exact: true }).click();
   await page
     .getByRole("button", { name: "在图上选择安装墙体", exact: true })
     .click();
@@ -186,6 +225,30 @@ try {
     .toBe("w3");
   expect((await saved()).layout.openings.at(-1).kind).toBe("window");
   checks.push("列表选墙与图上选墙均安装到对应墙体，选墙不移动墙体或切换工具");
+  if (process.argv.includes("--walls-only")) {
+    await page.getByRole("button", { name: "通道", exact: true }).click();
+    await page.getByRole("button", { name: "添加", exact: true }).click();
+    await choice.selectOption("w4");
+    await page.getByRole("button", { name: "开放通道", exact: true }).click();
+    await page
+      .getByRole("button", { name: "确认添加开放通道", exact: true })
+      .click();
+    await page.getByRole("button", { name: "家具", exact: true }).click();
+    const passage = svg.locator('[data-plan-object="openings:2"] line').first();
+    const bounds = await passage.boundingBox();
+    await page.mouse.click(
+      bounds.x + bounds.width / 2,
+      bounds.y + bounds.height / 2,
+    );
+    await expect(
+      page.getByRole("button", { name: "通道", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
+    checks.push("从家具模式直接点选开放通道");
+    expect(errors).toEqual([]);
+    console.log(JSON.stringify({ checks, errors }, null, 2));
+    await browser.close();
+    process.exit(0);
+  }
 
   const count = (await saved()).layout.openings.length;
   await choice.selectOption("short");

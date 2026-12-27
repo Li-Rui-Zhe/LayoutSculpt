@@ -20,7 +20,7 @@ def classify_ai_error(error):
             status = detail.get("httpStatusCode")
     message = str(raw).casefold()
     if status is None:
-        match = re.search(r"\b(400|401|403|429|500|502|503|504)\b", message)
+        match = re.search(r"\b(400|401|402|403|429|500|502|503|504)\b", message)
         status = int(match.group(1)) if match else None
     if (
         kind == "unauthorized"
@@ -31,6 +31,8 @@ def classify_ai_error(error):
                 "unauthorized",
                 "authentication",
                 "未登录",
+                "密钥无效",
+                "账户没有此项权限",
                 "permission denied",
                 "api key",
             )
@@ -41,7 +43,8 @@ def classify_ai_error(error):
         s in message for s in ("not supported", "unsupported", "不支持模型", "所选模型")
     ):
         code = "model_unavailable"
-    elif kind in ("usageLimitExceeded", "sessionBudgetExceeded"):
+    elif (kind in ("usageLimitExceeded", "sessionBudgetExceeded") or status == 402
+          or "余额不足" in message or "额度不足" in message or "insufficient_quota" in message):
         code = "quota_exceeded"
     elif (
         kind == "rateLimitExceeded"
@@ -114,6 +117,15 @@ def classify_ai_error(error):
     if isinstance(status, int) and 100 <= status <= 599:
         result["http_status"] = status
     return result
+
+
+def require_account_access(exc):
+    """Do not checkpoint an account failure as a completed optional review."""
+    # Geometry validation messages can contain coordinates such as 401 or 402.
+    if isinstance(exc, ValueError):
+        return
+    if classify_ai_error(exc)["code"] in {"quota_exceeded", "authentication"}:
+        raise exc
 
 
 MESSAGES = {

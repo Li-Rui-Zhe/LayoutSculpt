@@ -15,6 +15,7 @@ import sys
 import time
 from collections import Counter
 from dataclasses import replace
+from datetime import datetime
 from pathlib import Path
 from uuid import uuid4
 
@@ -79,6 +80,41 @@ def fixtures(folder):
         "outline": [[0, 0], [8, 0], [8, 4], [4, 4], [4, 6], [0, 6]]}}
 
 
+def matched_openings(points, centers, tolerance):
+    """Maximum one-to-one matches within the same kind and distance."""
+    neighbors = [
+        [i for i, (k, p) in enumerate(centers)
+         if kind == k and p.distance(Point(x, y)) <= tolerance + 1e-9]
+        for kind, x, y in points
+    ]
+    owners = {}
+
+    def assign(index, seen):
+        for i in neighbors[index]:
+            if i in seen:
+                continue
+            seen.add(i)
+            if i not in owners or assign(owners[i], seen):
+                owners[i] = index
+                return True
+        return False
+
+    return sum(assign(index, set()) for index in range(len(points)))
+
+
+async def preview_seconds(store, job):
+    after = 0
+    while True:
+        page = await store.event_page(job["id"], after)
+        for event in page.items:
+            if event.get("message", "").startswith("三维初稿已可查看"):
+                elapsed = datetime.fromisoformat(event["created_at"]) - datetime.fromisoformat(job["created_at"])
+                return elapsed.total_seconds()
+        if not page.more or not page.items:
+            return None
+        after = page.items[-1]["id"]
+
+
 def assess(layout, expected):
     points = layout.get("outline", [])
     if len(points) < 3:
@@ -118,8 +154,18 @@ def assess(layout, expected):
                 angle += turn if opening.get("swing") == "right" else -turn
                 tip = (hinge[0] + opening["width"] * math.cos(angle), hinge[1] + opening["width"] * math.sin(angle))
                 leaves.append((hinge, tip))
-    checks["opening_positions"] = all(any(k == kind and p.distance(Point(x,y)) <= .45 for k,p in centers)
-                                       for kind,x,y in expected["opening_points"])
+    annotations = expected["opening_points"]
+    checks["opening_positions"] = matched_openings(annotations, centers, .45) == len(annotations)
+    marks = [p for p in annotations if p[0] in {"door", "window"}]
+    complete = Counter(p[0] for p in marks) == Counter(door=expected["doors"], window=expected["windows"])
+    recall = matched_openings(marks, centers, .10) / len(marks) if marks and complete else None
+    extent_error = max(abs((shape.bounds[i+2] - shape.bounds[i]) /
+                           (target.bounds[i+2] - target.bounds[i]) - 1) for i in (0, 1))
+    targets = {
+        "outline_iou_97pct": iou >= .97,
+        "max_extent_error_3pct": extent_error <= .03 + 1e-9,
+        "opening_recall_at_10cm_95pct": None if recall is None else recall >= .95,
+    }
     if expected.get("door_leaves"):
         checks["door_swings"] = all(
             any(math.dist(hinge, pivot) <= .45 and math.dist(tip, free_end) <= .45 for hinge, tip in leaves)
@@ -138,6 +184,7 @@ def assess(layout, expected):
                 checks[key] = (all(section.buffer(.18).covers(span) for span in spans) if key == "solid_walls"
                                else all(section.disjoint(span) for span in spans))
     return {"passed": all(checks.values()), "checks": checks, "outline_iou": round(iou, 4),
+            "targets": targets, "max_extent_error": extent_error, "opening_recall_at_10cm": recall,
             "area": round(shape.area, 2), "bedrooms": bedrooms, "openings": dict(counts)}
 
 
@@ -207,6 +254,12 @@ async def main(args):
                        "metrics": read_metrics(workspace)}
                 if existing:
                     row["seconds"] = next((r.get("seconds") for r in previous_report.get("runs", []) if r["job"] == identifier), None)
+                preview = await preview_seconds(store, job)
+                row["preview_seconds"] = preview
+                row["preview_within_3min"] = None if preview is None else preview <= 180
+                row["generation_within_8min"] = (
+                    row["seconds"] <= 480 if job["status"] == "succeeded" and row["seconds"] is not None else None
+                )
                 report["runs"].append(row)
                 (directory / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
                 print(json.dumps(row, ensure_ascii=False), flush=True)

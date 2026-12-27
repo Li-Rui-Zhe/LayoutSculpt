@@ -30,6 +30,7 @@ def combined_review_context(alignment, workspace, candidate):
         "detail_targets": repair["targets"],
         "detail_rule": (
             "第一张为整图，后续裁图按 image_views 对应。结合整图一次核对墙线、房间和局部疑点。"
+            "斜墙或凹凸转角须沿外侧连续墙线核对端点、邻室隔墙和开口，同步修改房间边界与外轮廓。不能用矩形替代斜边。"
             "疑点框只标出分歧，可能仅覆盖推拉门的一扇。沿轨道复核完整门洞和独立窗框，"
             "不要按中间扇框拆门。无门扇或轨道依据时保留开放通道。证据不足时保留原结构。"
         ),

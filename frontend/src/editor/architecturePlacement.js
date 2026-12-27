@@ -6,6 +6,8 @@ import { problems, round, wallLength, contains } from "./geometry.js";
 import { fitOutline } from "./autoOutline.js";
 import lightingCatalog from "../library/lightingCatalog.json" with { type: "json" };
 
+export const DEFAULT_WALL_LENGTH = 2.4;
+
 /**
  * @returns {(ReturnType<typeof architecturePreset> & { light?: false }) |
  *   (typeof lightingCatalog[number] & { light: true, opening?: never }) | null}
@@ -146,7 +148,7 @@ export function architecturePlacementAt(
       });
       selection = { type: "openings", index: next.layout.openings.length - 1 };
     } else {
-      const length = configuration.length ?? 2.4;
+      const length = configuration.length ?? DEFAULT_WALL_LENGTH;
       if (!Number.isFinite(length) || length < 0.1 || length > 30)
         throw Error("新墙段长度需为 0.10–30 米。");
       if (document.layout.walls.length >= 120)

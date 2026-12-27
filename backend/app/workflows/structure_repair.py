@@ -9,6 +9,7 @@ from ..ai_contracts import (
     apply_review_patch,
 )
 from ..ai_requests import layout_input
+from ..ai_failures import require_account_access
 from ..codex import CodexError
 from ..consistency import structure_hash
 from ..local_structure_repair import (
@@ -58,7 +59,7 @@ def create_repair_steps(settings, store, run_agent):
         # Both providers can use the same crops during final review.
         combine = (
             all(
-                t["code"] in {"opening_mismatch", "weak_image_wall"} for t in targets
+                t["code"] in {"opening_mismatch", "weak_image_wall", "outline_mismatch"} for t in targets
             )
             and any(
                 f["blocking"] and f["code"] in {"room_position", "wall_position"}
@@ -114,6 +115,8 @@ def create_repair_steps(settings, store, run_agent):
         def validate_detail(patch):
             nonlocal validated
             if keeps_original(patch):
+                if not patch.warnings and any(t["code"] == "outline_mismatch" for t in targets):
+                    raise ValueError("未说明局部外轮廓分歧")
                 validated = apply_review_patch(candidate, patch).model_dump()
                 return
             layout = apply_local_structure(
@@ -178,7 +181,8 @@ def create_repair_steps(settings, store, run_agent):
                     reference_images=images,
                 )
             return validated, trace
-        except (ValueError, TimeoutError, CodexError, ConnectionError):
+        except (ValueError, TimeoutError, CodexError, ConnectionError) as exc:
+            require_account_access(exc)
             return None
 
     async def repair_wall_spans(
@@ -287,7 +291,8 @@ def create_repair_steps(settings, store, run_agent):
                     reference_images=images,
                 )
             return validated, trace
-        except (ValueError, TimeoutError, CodexError, ConnectionError):
+        except (ValueError, TimeoutError, CodexError, ConnectionError) as exc:
+            require_account_access(exc)
             return None
 
     return repair_structure_regions, repair_wall_spans

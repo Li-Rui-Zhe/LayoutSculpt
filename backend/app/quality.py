@@ -344,7 +344,12 @@ def finish_design(layout, plan, *, automatic=True, requirements=""):
             changes.append(f"为{room.name}配置可编辑主灯")
     sweeps = list(door_sweeps(layout))
     if automatic:
-        changes.extend(improve_access(plan, layout, allow_relayout=not requirements.strip(), sweeps=sweeps))
+        # A standalone style label carries no placement constraint. For free
+        # text keep the conservative policy, including explicit angle requests.
+        style_only = requirements.strip() in {
+            "", "中式", "新中式", "现代", "简约", "现代简约", "北欧", "日式", "原木", "自然原木", "奶油风",
+        }
+        changes.extend(improve_access(plan, layout, allow_relayout=style_only, sweeps=sweeps))
         from .lighting_quality import add_task_lighting
         changes.extend(add_task_lighting(layout, plan))
     access = access_issues(plan, layout, sweeps=sweeps)

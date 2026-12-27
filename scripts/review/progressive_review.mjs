@@ -48,6 +48,10 @@ export async function reviewProgressive(releasePlanning) {
     await expect(page.locator(".initial-preview-status")).toContainText(
       "尚未人工核对",
     );
+    await expect(page.locator(".generation-chip")).toContainText("生成中");
+    await expect(
+      page.locator(".canvas-loading[data-finishing=true]"),
+    ).toHaveCount(0);
     await page.screenshot({ path: `${output}/initial.png` });
     await releasePlanning();
     await expect(page.locator("#viewport canvas")).toHaveAttribute(
@@ -55,6 +59,10 @@ export async function reviewProgressive(releasePlanning) {
       /\/artifacts\/model.glb/,
       { timeout: 120000 },
     );
+    await expect(page.locator(".generation-chip.is-complete")).toContainText(
+      "设计生成完成",
+    );
+    await expect(page.locator(".initial-preview-status")).toHaveCount(0);
     const path = "/api/jobs/" + created.id;
     const details = requests.filter((url) => url.pathname === path);
     const history = requests.filter(

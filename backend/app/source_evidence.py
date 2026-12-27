@@ -167,13 +167,26 @@ LONG_EDGE_WARNING = "未读到可靠尺寸，暂按建筑长边 10 米估算，�
 
 def alignment_from_evidence(evidence, image_size):
     xs, ys = zip(*evidence.outline_px)
-    ratios = [d.meters / math.dist(d.a, d.b) for d in evidence.dimensions if math.dist(d.a, d.b) >= 8]
+    # A reversed or repeated measurement is not independent support for a scale.
+    anchors = []
+    for d in evidence.dimensions:
+        if math.dist(d.a, d.b) < 8:
+            continue
+        if any(abs(d.meters / old.meters - 1) <= .01 and
+               _span_distance(d.a, d.b, old.a, old.b) <= 2 for old in anchors):
+            continue
+        anchors.append(d)
+    ratios = [d.meters / math.dist(d.a, d.b) for d in anchors]
     warnings = list(evidence.warnings)
     basis = {"method": "median_read_dimensions", "anchor_count": len(ratios)}
     uncertain_scale = not ratios
     if ratios:
         scale = median(ratios)
-        if max(ratios) / min(ratios) > 1.12:
+        inliers = [r for r in ratios if abs(r / scale - 1) <= .05]
+        if len(inliers) >= 2 and 2 * len(inliers) > len(ratios) and len(inliers) < len(ratios):
+            scale = median(inliers)
+            basis.update(anchor_count=len(inliers), excluded_count=len(ratios) - len(inliers))
+        if max(ratios) / min(ratios) > 1.08 or len(inliers) < len(ratios):
             uncertain_scale = True
             warnings.append("不同尺寸标注推算的比例不一致，请对照原图确认尺寸。")
     else:
@@ -231,6 +244,28 @@ def _door_leaf_pose(opening, wall, leaf, alignment):
         return
     return ("end" if at_end else "start", "right" if cross > 0 else "left",
             [point.coords[0] for point in jambs])
+
+
+def audit_calibration(alignment, audit):
+    """Keep the primary pixel origin. Only the common unit conversion can change."""
+    if alignment["scale_basis"]["anchor_count"]:
+        return alignment
+    size = alignment["image_width"], alignment["image_height"]
+    other = alignment_from_evidence(validate_evidence(audit, size), size)
+    basis = other["scale_basis"]
+    if basis["anchor_count"] < 2 or other["scale_uncertain"]:
+        return alignment
+    previous = alignment["scale_basis"]
+    obsolete = {LONG_EDGE_WARNING}
+    if previous["method"] == "estimated_door_width":
+        obsolete.add(door_scale_note(previous))
+    return {
+        **alignment,
+        "meters_per_pixel": other["meters_per_pixel"],
+        "scale_basis": {**basis, "read": "source_audit"},
+        "scale_uncertain": False,
+        "warnings": [w for w in alignment["warnings"] if w not in obsolete],
+    }
 
 
 def refine_estimated_scale(output, alignment):
@@ -445,7 +480,9 @@ def opening_findings(layout, evidence, alignment):
         a, b = [((x - ox) * scale, (y - oy) * scale) for x, y in (o.a, o.b)]
         span = math.dist(a, b)
         # Ignore small differences in where a reader placed the jambs on a thick line.
-        tolerance = max(3 * scale, min(0.35, span * 0.3))
+        # Tighten longitudinal placement on high-resolution plans. A wide
+        # sliding door does not justify a 35 cm translation of both jambs.
+        tolerance = max(3 * scale, min(0.18, span * 0.2))
         nearby = []
         alternatives = set()
         for index, (kind, c, d) in enumerate(candidates):
@@ -453,6 +490,10 @@ def opening_findings(layout, evidence, alignment):
             if distance > tolerance:
                 continue
             if kind == o.kind:
+                center_error = math.dist(((a[0]+b[0])/2, (a[1]+b[1])/2),
+                                         ((c[0]+d[0])/2, (c[1]+d[1])/2))
+                if center_error > max(.10, 3 * scale) + 1e-6:
+                    continue
                 nearby.append((distance, index))
             else:
                 alternatives.add(kind)
@@ -507,7 +548,11 @@ def compare_source(layout, evidence, alignment, *, source=None):
     actual = Polygon([px(p) for p in layout["outline"]])
     findings = opening_findings(layout, evidence, alignment)
     overlap = actual.intersection(expected).area / actual.union(expected).area
-    if overlap < 0.9:
+    from .local_structure_repair import outline_differences
+
+    regions = outline_differences(actual, expected, scale) if overlap < 1 else []
+    findings.extend(regions)
+    if overlap < 0.9 and not regions:
         findings.append({"code": "outline_mismatch", "message": "识别外轮廓与独立读图的边界差异较大，请检查凹口是否被填平或漏掉。", "blocking": True})
     clear = [label for label in evidence.labels if label.certainty == "clear"]
     expected_beds = sum(label.kind == "bedroom" for label in clear)

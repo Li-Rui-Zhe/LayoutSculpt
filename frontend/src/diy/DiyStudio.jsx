@@ -4,12 +4,14 @@ import { Sparkles, Plus, ArrowLeft, PencilLine } from "lucide-react";
 import { api } from "../api.js";
 import { furnitureTemplate } from "./templates.js";
 import { createDraftReconnect } from "../hooks/draftReconnect.js";
+import { saveHistory } from "../hooks/historyStorage.js";
 import { useDraftSync } from "../hooks/useDraftSync.js";
 import { writeContext, readContext } from "../hooks/urlContext.js";
 import { commitDesign } from "./colors.js";
 import { newPart, designBounds, designIssues } from "./design.js";
 import {
   draftRecoveryAction,
+  restoreDiyHistory,
   sameDesign,
   lockedPartChange,
   reconnectDiyDraft,
@@ -151,15 +153,13 @@ export default function DiyStudio({
         true,
         cached.baseDocument,
       );
-      if (action === "restore") {
+      if (action === "restore" || (action === "none" && cached.history)) {
         designRef.current = structuredClone(cached.document);
-        setHistory({
-          past: [],
-          present: structuredClone(cached.document),
-          future: [],
-        });
-        setPartId(cached.document.parts[0]?.id || "");
-        setRequestExpanded(false);
+        setHistory(restoreDiyHistory(cached, designRef.current, JSON.parse(baselineRef.current)));
+        if (action === "restore") {
+          setPartId(cached.document.parts[0]?.id || "");
+          setRequestExpanded(false);
+        }
       } else if (action === "choose") {
         // 在读取服务前备份差异缓存；即使断线也不丢掉另一个版本。
         try {
@@ -245,9 +245,10 @@ export default function DiyStudio({
     if (initialDesign || generating || !design || cacheReadyKey !== draftKey)
       return;
     try {
-      localStorage.setItem(
+      saveHistory(
+        localStorage,
         `diy-cache:${draftKey}`,
-        JSON.stringify({
+        {
           document: design,
           baseDocument: JSON.parse(baselineRef.current),
           syncedDocument: syncBase.current,
@@ -256,7 +257,8 @@ export default function DiyStudio({
               ? recoverable.document
               : cachedAlternative.current,
           updated_at: new Date().toISOString(),
-        }),
+        },
+        history,
       );
     } catch {
       setError("浏览器草稿缓存空间不足，请及时保存素材");

@@ -1,4 +1,7 @@
-import { placementPreset } from "./architecturePlacement.js";
+import {
+  DEFAULT_WALL_LENGTH,
+  placementPreset,
+} from "./architecturePlacement.js";
 import NumberField from "./NumberField.jsx";
 
 export default function ArchitecturePlacementBar({
@@ -13,7 +16,14 @@ export default function ArchitecturePlacementBar({
   const field = (label, key, min, max, unit = "m") => (
     <NumberField
       label={label}
-      value={placement.configuration[key] ?? preset[key]}
+      value={
+        placement.configuration[key] ??
+        (key === "length"
+          ? DEFAULT_WALL_LENGTH
+          : key === "width" || key === "bottom"
+            ? preset.opening[key]
+            : preset[key])
+      }
       min={min}
       max={max}
       unit={unit}
@@ -47,8 +57,10 @@ export default function ArchitecturePlacementBar({
               preset.opening ? "放置宽度" : "放置长度",
               preset.opening ? "width" : "length",
               0.1,
-              30,
+              preset.opening ? 60 : 30,
             )}
+            {preset.opening?.kind === "window" &&
+              field("窗台离地", "bottom", 0, 3)}
             {field("放置高度", "height", preset.opening ? 0.1 : 0.3, 4.5)}
           </>
         )}
@@ -58,7 +70,7 @@ export default function ArchitecturePlacementBar({
               onChange({ rotation: (placement.rotation + 90) % 360 })
             }
           >
-            旋转 90° · {placement.rotation}°
+            旋转 90°（当前 {placement.rotation}°）
           </button>
         )}
         <button onClick={() => onConfirm()} disabled={!result.valid}>

@@ -27,20 +27,34 @@ def outline_regions(layout, evidence, alignment):
         [(ox + p["x"] / scale, oy + p["y"] / scale) for p in layout["outline"]]
     )
     expected = Polygon(evidence.outline_px)
-    # Missing wings can be read separately from the rest of the outline.
-    missing = expected.difference(actual.buffer(4))
-    return [
-        {
-            "code": "outline_mismatch",
-            "box": list(piece.bounds),
-            "blocking": True,
-            "message": "外轮廓局部与原图有分歧，请核对凸出空间及其外墙、房间和出入口。",
-        }
-        for piece in sorted(
-            getattr(missing, "geoms", [missing]), key=lambda part: -part.area
-        )
-        if piece.area >= 600 and piece.area < actual.area * 0.18
-    ][:1]
+    return outline_differences(actual, expected, scale)
+
+
+def outline_differences(actual, expected, scale):
+    # A narrow diagonal wing or courtyard can disappear at high overall IoU.
+    # Suppress boundary jitter before comparing local changes in both directions.
+    tolerance = max(2, .12 / scale)
+    minimum = max(36, min(actual.area, expected.area) * .0025)
+    regions = []
+    for source, other, reason in (
+        (expected, actual, "可能漏掉凸出空间或斜墙"),
+        (actual, expected, "可能填平外墙凹口或扩大房间"),
+    ):
+        difference = source.difference(other.buffer(tolerance))
+        for piece in getattr(difference, "geoms", [difference]):
+            if not minimum <= piece.area < actual.area * .18:
+                continue
+            # Long narrow strips are usually a difference in wall thickness.
+            x0, y0, x1, y1 = piece.bounds
+            if piece.area < (x1 - x0) * (y1 - y0) * .12:
+                continue
+            if piece.buffer(-max(1, tolerance / 2)).is_empty:
+                continue
+            regions.append((piece.area, {
+                "code": "outline_mismatch", "box": list(piece.bounds), "blocking": True,
+                "message": f"外轮廓局部{reason}，请核对斜边、转角、相邻隔墙及出入口。",
+            }))
+    return [item for _, item in sorted(regions, key=lambda row: -row[0])[:2]]
 
 
 def same_place(first, second):

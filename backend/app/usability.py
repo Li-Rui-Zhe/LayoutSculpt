@@ -569,7 +569,13 @@ def group_options(plan, group, room, layout, allow_relayout):
         return
     if item.kind in {"table", "desk"}:
         yield from table_options(plan, group)
-    if len(group) != 1 or item.kind not in {"bed", "cabinet"} or room.kind != "bedroom":
+    if len(group) == 1 and item.kind in {"refrigerator", "washing_machine"}:
+        for turn in (90, -90):
+            candidate = item.model_copy(update={"rotation": math.remainder(item.rotation + turn, 360)})
+            yield moved_set(plan, group, candidate), "调整电器开门方向"
+    fridge = item.kind == "refrigerator" and room.kind == "kitchen"
+    bedroom = room.kind == "bedroom" and item.kind in {"bed", "cabinet"}
+    if len(group) != 1 or not (fridge or bedroom):
         return
     # 微调仍无法开门或通行时，仅为独立落地家具尝试相邻实墙，保留型号与尺寸。
     from .furnishing_quality import mounted_on_wall
@@ -578,7 +584,7 @@ def group_options(plan, group, room, layout, allow_relayout):
     sizes = [(item.name, (item.width, item.depth, item.height), {})]
     options = islice(wall_candidates(room, item.kind, free, sizes), 40)
     for position in sorted(options, key=lambda p: math.hypot(p.x - item.x, p.y - item.y)):
-        if math.hypot(position.x - item.x, position.y - item.y) > 1.2:
+        if math.hypot(position.x - item.x, position.y - item.y) > (2.5 if fridge else 1.2):
             break
         candidate = item.model_copy(update={"x": position.x, "y": position.y, "rotation": position.rotation})
         if free.covers(footprint(candidate)) and mounted_on_wall(candidate, layout):
@@ -593,7 +599,12 @@ def secondary_targets(plan, items, baseline):
             w, d = cabinet.width / 2, cabinet.depth / 2
             front = zone(cabinet, -w+.06, d+.03, w-.06, d+.6)
             for i, item, shape in items:
-                if item.kind in {"bed", "nightstand"} and shape.intersects(front):
+                if item.kind in {"bed", "nightstand", "table", "chair", "plant", "bench"} and shape.intersects(front):
+                    yield i
+        elif code == "chair_access":
+            area = chair_pullout(plan.items[index])
+            for i, item, shape in items:
+                if item.kind in {"bench", "plant", "coffee_table", "nightstand"} and shape.intersects(area):
                     yield i
     if any(code in {"door_route", "furniture_route"} for _, code in baseline):
         for i, item, _ in items:

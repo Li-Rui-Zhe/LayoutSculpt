@@ -16,6 +16,7 @@ import { clone, toolFor } from "./geometry.js";
 
 // 平面和三维共用一次放置。移动只更新候选，确认才向草稿提交。
 export function useEditorPlacement({
+  root,
   document,
   preferredRoomId,
   isActive,
@@ -150,6 +151,16 @@ export function useEditorPlacement({
 
   function confirmPlacement(point = pending?.point) {
     if (!pending || !point || committed.current) return;
+    if (architecturePlacement) {
+      const invalid = root.current?.querySelector(
+        '.architecture-placement-bar input:is(:invalid, [aria-invalid="true"])',
+      );
+      if (invalid) {
+        invalid.focus();
+        invalid.reportValidity();
+        return;
+      }
+    }
     let placed;
     try {
       if (placement) {

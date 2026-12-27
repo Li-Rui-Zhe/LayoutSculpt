@@ -113,20 +113,22 @@ export function EditorToolbar({
           )}
         </button>
         <button
-          title="撤销设计"
+          title="撤销设计（⌘ / Ctrl + Z）"
           aria-label="撤销设计"
           onClick={() => applyHistory(false)}
           disabled={busy || !draft.canUndo}
         >
           <Undo2 size={16} />
+          <span className="history-label">撤销</span>
         </button>
         <button
-          title="重做设计"
+          title="重做设计（⌘ / Ctrl + Shift + Z）"
           aria-label="重做设计"
           onClick={() => applyHistory(true)}
           disabled={busy || !draft.canRedo}
         >
           <Redo2 size={16} />
+          <span className="history-label">重做</span>
         </button>
         <details className="editor-more">
           <summary>更多</summary>

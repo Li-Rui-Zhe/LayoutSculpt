@@ -12,7 +12,6 @@ import {
   furnitureCorners,
   openingNames,
   lightColors,
-  toolFor,
   doorLeafSegments,
 } from "./geometry.js";
 
@@ -23,17 +22,7 @@ const floorColors = {
   tile: "#e3e4dc",
   stone: "#b1bbbc",
 };
-export function PlanFloor({
-  job,
-  placement,
-  tool,
-  drawing,
-  document,
-  select,
-  begin,
-  box,
-  active,
-}) {
+export function PlanFloor({ job, document, box, active, bindObject }) {
   return (
     <>
       <defs>
@@ -83,11 +72,7 @@ export function PlanFloor({
             <polygon
               role="button"
               aria-label={`选择地板 ${room.name}`}
-              tabIndex={tool === "rooms" ? 0 : -1}
-              onKeyDown={(e) => {
-                if (placement) return;
-                if (e.key === "Enter") select("rooms", index);
-              }}
+              {...bindObject("rooms", index)}
               points={room.polygon.map((p) => `${p.x},${p.y}`).join(" ")}
               fill={floorColor(
                 room,
@@ -96,15 +81,6 @@ export function PlanFloor({
               fillOpacity={room.floor_enabled === false ? 0.12 : 0.78}
               stroke={active("rooms", index) ? "#367e64" : "#b7c4b2"}
               strokeWidth={active("rooms", index) ? 0.05 : 0.015}
-              style={{
-                pointerEvents: tool === "rooms" && !drawing ? "auto" : "none",
-                cursor: "move",
-              }}
-              onPointerDown={
-                tool === "rooms"
-                  ? (e) => begin(e, { type: "rooms", index })
-                  : undefined
-              }
             />
             <text
               x={p.x}
@@ -130,22 +106,12 @@ export function PlanFloor({
 }
 
 export function PlanWalls({
-  placement,
-  tool,
-  busy,
-  pickingWall,
   openingKind,
   openingPreview,
-  drawing,
-  svg,
-  lastNavigationClick,
   document,
   openingTool,
   targetWallId,
-  select,
-  chooseOpeningWall,
-  pointAt,
-  begin,
+  bindObject,
   active,
 }) {
   const wallsById = useMemo(
@@ -159,34 +125,7 @@ export function PlanWalls({
           key={wall.id}
           role="button"
           aria-label={`${openingTool ? "选择安装墙体" : "选择墙体"} ${index + 1}`}
-          tabIndex={tool === "walls" || openingTool ? 0 : -1}
-          onKeyDown={(e) => {
-            if (placement) return;
-            if (e.key === "Enter" && !busy && !drawing) {
-              e.preventDefault();
-              e.stopPropagation();
-              if (openingTool) chooseOpeningWall(wall.id);
-              else select("walls", index);
-            }
-          }}
-          onPointerDown={
-            tool === "walls"
-              ? (e) => begin(e, { type: "walls", index })
-              : openingTool && !drawing
-                ? (e) => {
-                    if (busy || e.button !== 0) return;
-                    e.preventDefault();
-                    e.stopPropagation();
-                    lastNavigationClick.current = false;
-                    svg.current.focus({ preventScroll: true });
-                    chooseOpeningWall(wall.id, pointAt(e));
-                  }
-                : undefined
-          }
-          style={{
-            pointerEvents: tool === "walls" || openingTool ? "auto" : "none",
-            cursor: openingTool ? "pointer" : "move",
-          }}
+          {...bindObject("walls", index)}
         >
           <line
             x1={wall.start.x}
@@ -282,11 +221,6 @@ export function PlanWalls({
         const wall = wallsById.get(opening.wall_id);
         if (!wall) return null;
         const [a, b] = openingPoints(opening, wall);
-        const selectable =
-          toolFor("openings", opening) === tool &&
-          !drawing &&
-          !openingKind &&
-          !pickingWall;
         const color =
           opening.kind === "window"
             ? "#5b9bab"
@@ -298,20 +232,7 @@ export function PlanWalls({
             key={index}
             role="button"
             aria-label={`选择${openingNames[opening.kind]} ${index + 1}`}
-            tabIndex={selectable ? 0 : -1}
-            onKeyDown={(e) => {
-              if (placement) return;
-              if (e.key === "Enter") select("openings", index);
-            }}
-            onPointerDown={
-              selectable
-                ? (e) => begin(e, { type: "openings", index })
-                : undefined
-            }
-            style={{
-              pointerEvents: selectable ? "auto" : "none",
-              cursor: "grab",
-            }}
+            {...bindObject("openings", index)}
           >
             <line
               x1={a.x}
@@ -371,15 +292,7 @@ export function PlanWalls({
   );
 }
 
-export function PlanFurniture({
-  placement,
-  tool,
-  drawing,
-  document,
-  select,
-  begin,
-  active,
-}) {
+export function PlanFurniture({ document, bindObject, active }) {
   return (
     <>
       {document.furniture.items.map(
@@ -389,22 +302,8 @@ export function PlanFurniture({
               key={index}
               role="button"
               aria-label={`选择家具 ${f.name || furnitureNames[f.kind]} ${index + 1}`}
-              tabIndex={tool === "furniture" ? 0 : -1}
-              onKeyDown={(e) => {
-                if (placement) return;
-                if (e.key === "Enter") select("furniture", index);
-              }}
+              {...bindObject("furniture", index)}
               transform={`translate(${f.x} ${f.y}) rotate(${f.rotation})`}
-              onPointerDown={
-                tool === "furniture"
-                  ? (e) => begin(e, { type: "furniture", index })
-                  : undefined
-              }
-              style={{
-                pointerEvents: tool === "furniture" ? "auto" : "none",
-                cursor: "grab",
-                opacity: tool === "furniture" ? 1 : 0.55,
-              }}
             >
               <rect
                 x={-f.width / 2}
@@ -448,20 +347,7 @@ export function PlanFurniture({
           key={light.id}
           role="button"
           aria-label={`选择灯具 ${light.name}`}
-          tabIndex={tool === "lights" ? 0 : -1}
-          onKeyDown={(e) => {
-            if (placement) return;
-            if (e.key === "Enter") select("lights", index);
-          }}
-          onPointerDown={
-            tool === "lights" && !drawing
-              ? (e) => begin(e, { type: "lights", index })
-              : undefined
-          }
-          style={{
-            pointerEvents: tool === "lights" && !drawing ? "auto" : "none",
-            cursor: "grab",
-          }}
+          {...bindObject("lights", index)}
         >
           <circle
             cx={light.x}

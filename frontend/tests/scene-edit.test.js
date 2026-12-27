@@ -340,7 +340,7 @@ test("直接拖窗沿墙升降且不超墙高；俯视拖窗仍可水平移动",
   assert.equal(top.elevation, 1);
 });
 
-test("首拖使用命中对象；点击不提交，单次拖动仅提交一次，取消不提交", () => {
+test("未选中时拖动不修改对象；选中后点击不提交，单次拖动仅提交一次，取消不提交", () => {
   const previousWindow = globalThis.window;
   const previousRequest = globalThis.requestAnimationFrame;
   const previousCancel = globalThis.cancelAnimationFrame;
@@ -368,7 +368,9 @@ test("首拖使用命中对象；点击不提交，单次拖动仅提交一次�
     },
   };
   const rt = { modelDocument: document, controls: { enabled: true } };
+  let taps = 0;
   const cleanup = installDirectDrag({
+    onTap: () => taps++,
     element,
     rt,
     callbacks,
@@ -395,7 +397,16 @@ test("首拖使用命中对象；点击不提交，单次拖动仅提交一次�
   };
   try {
     send("pointerdown");
+    send("pointermove", 30);
+    send("pointerup", 30);
+    assert.equal(events.length, 0);
+    assert.equal(captured, false);
+    assert.equal(rt.controls.enabled, true);
+    assert.equal(taps, 0);
+    callbacks.current.liveSelection = {type:"furniture",index:0};
+    send("pointerdown");
     send("pointerup");
+    assert.equal(taps, 1);
     assert.equal(events.length, 0);
     send("pointerdown");
     send("pointermove", 30);

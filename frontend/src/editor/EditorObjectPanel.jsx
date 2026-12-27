@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { MyFurniture } from "./FurnitureSizing.jsx";
 import { Armchair, Plus, MousePointer2, Sparkles } from "lucide-react";
 import SceneStructureForm from "./SceneStructureForm.jsx";
@@ -53,6 +54,20 @@ export function EditorObjectPanel({
     startPlacement,
     beginArchitecturePlacement,
   } = libraryTools;
+  const list = useRef(null);
+  useEffect(() => {
+    if (!selected || sidebarTab !== "objects") return;
+    const container = list.current;
+    const button = container?.querySelector(
+      `[data-object="${selected.type}:${selected.index}"]`,
+    );
+    if (!button) return;
+    const bounds = container.getBoundingClientRect();
+    const row = button.getBoundingClientRect();
+    if (row.top < bounds.top || row.bottom > bounds.bottom)
+      container.scrollTop +=
+        row.top - bounds.top - (bounds.height - row.height) / 2;
+  }, [selected?.type, selected?.index, sidebarTab, query, isScene]);
   const entries = objectEntries(document, tool);
   const filteredEntries = searchEntries(entries, query, document.layout.rooms);
   const roomNames = new Map(document.layout.rooms.map((r) => [r.id, r.name]));
@@ -100,10 +115,15 @@ export function EditorObjectPanel({
             找到 {filteredEntries.length} / {entries.length} 个对象
             {!isScene && tool === "furniture" && " · Shift 点击多选"}
           </p>
-          <div className="edit-object-list" aria-label="设计对象列表">
+          <div
+            ref={list}
+            className="edit-object-list"
+            aria-label="设计对象列表"
+          >
             {filteredEntries.map(({ object, index, type }) => (
               <button
                 key={`${type}:${object.edit_id || object.id || index}`}
+                data-object={`${type}:${index}`}
                 aria-pressed={active(type, index)}
                 onClick={(e) => {
                   if (type === "furniture")
@@ -341,7 +361,7 @@ export function EditorObjectPanel({
                   ? "可从列表选择安装墙体，或开启选墙后点击三维墙面。"
                   : pickingWall
                     ? "点击目标墙线，绿色高亮表示安装墙体。"
-                    : "可从列表选择，也可直接点击图上的墙线。"}
+                    : "可从列表选择，或开启「在图上选墙」后点击墙线。"}
               </p>
               <div className="edit-opening-add">
                 {Object.entries(openingChoices).map(([kind, name]) => (

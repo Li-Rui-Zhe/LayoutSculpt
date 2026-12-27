@@ -421,6 +421,13 @@ assert verify_export(doc,folder/'model.glb')['geometry_verified']
   };
   await openPlacement("半高隔墙", "平面");
   const center = await planPoint(2, 1.5);
+  const lengthInput = placementBar.getByLabel("放置长度", { exact: true });
+  await expect(lengthInput).toHaveValue("2.4");
+  await lengthInput.fill("99");
+  await page.mouse.click(center.x, center.y);
+  await expect(lengthInput).toHaveAttribute("aria-invalid", "true");
+  await lengthInput.fill("2.4");
+  await lengthInput.press("Enter");
   await page.mouse.move(center.x, center.y);
   await expect(placementBar).toHaveAttribute("data-valid", "true");
   await page.getByRole("button", { name: "取消放置", exact: true }).click();
@@ -482,8 +489,11 @@ assert verify_export(doc,folder/'model.glb')['geometry_verified']
     }
     throw Error(`三维没有找到可放置的位置：${await bar.innerText()}`);
   };
+  await lengthInput.fill("1.6");
   await placeScene();
   await expect.poll(() => draft?.layout.walls.length).toBe(6);
+  const placedWall = draft.layout.walls[5];
+  expect(Math.hypot(placedWall.end.x - placedWall.start.x, placedWall.end.y - placedWall.start.y)).toBeCloseTo(1.6, 2);
   await page
     .getByRole("button", { name: "删除墙体及附着对象", exact: true })
     .click();
@@ -492,8 +502,13 @@ assert verify_export(doc,folder/'model.glb')['geometry_verified']
   await page.getByRole("button", { name: "撤销设计", exact: true }).click();
   await expect.poll(() => draft?.layout.walls.length).toBe(6);
   await openPlacement("卫生间磨砂窗", "三维");
+  const sill = placementBar.getByLabel("窗台离地", { exact: true });
+  await expect(sill).toHaveValue("1.4");
+  await sill.fill("0.3");
+  await sill.press("Enter");
   await placeScene();
   await expect.poll(() => draft?.layout.openings.length).toBe(4);
+  expect(draft.layout.openings[3].bottom).toBe(0.3);
   expect(draft.layout.openings[3].glass_type).toBe("frosted");
   await expect
     .poll(() => previews.some((p) => p.layout.openings.length === 4), {

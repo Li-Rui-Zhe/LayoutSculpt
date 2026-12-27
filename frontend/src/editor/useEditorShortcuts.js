@@ -1,6 +1,11 @@
 import { useEffect, useEffectEvent } from "react";
 
-export function useEditorShortcuts(enabled, placementTools, applyHistory) {
+export function useEditorShortcuts(
+  enabled,
+  placementTools,
+  applyHistory,
+  onEscape,
+) {
   const handleKey = useEffectEvent((event) => {
     if (
       event.defaultPrevented ||
@@ -23,7 +28,10 @@ export function useEditorShortcuts(enabled, placementTools, applyHistory) {
       rotatePlacement,
       cancelPlacement,
     } = placementTools;
-    if (!placement && !architecturePlacement) return;
+    if (!placement && !architecturePlacement) {
+      if (key === "escape") onEscape?.();
+      return;
+    }
     if (key === "escape") {
       event.preventDefault();
       cancelPlacement();

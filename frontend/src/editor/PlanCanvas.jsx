@@ -1,4 +1,6 @@
-import { useRef } from "react";
+import { createPickCycle, sameTarget } from "./objectPicking.js";
+import { overlapPaths } from "./roomRepair.js";
+import { useMemo, useRef } from "react";
 import { Plus, Minus, Focus, MousePointer2, Hand } from "lucide-react";
 import { snapFurniture } from "./designTools.js";
 import { batchFurniture } from "./batch.js";
@@ -17,6 +19,7 @@ import {
 } from "./PlanLayers.jsx";
 
 export function PlanCanvas({
+  issues = [],
   job,
   compareSource,
   sourceLoadFailed,
@@ -40,6 +43,10 @@ export function PlanCanvas({
   transform,
   drawingTools,
 }) {
+  const overlaps = useMemo(
+    () => overlapPaths(draft.document.layout.rooms, issues),
+    [draft.document, issues],
+  );
   const { tool, selected, item, active, select, multi, setMulti, locked } =
     selection;
   const {
@@ -61,6 +68,12 @@ export function PlanCanvas({
   } = placementTools;
   const { move, rotate, step } = transform;
   const { drawing, setDrawing, finishDrawing } = drawingTools;
+  const installing = openingTool && !!(pickingWall || openingKind);
+  const canPick =
+    !busy && !drawing && !placement && !architecturePlacement && !aiPreview;
+  const cycle = useRef(null);
+  cycle.current ??= createPickCycle();
+  const { clearSelection, canSelect, selectFromCanvas } = selection;
   const { zoom, focusPoint } = navigation;
   const placementPointer = useRef(null);
   const lastNavigationClick = useRef(false);
@@ -76,23 +89,70 @@ export function PlanCanvas({
     );
   };
   const begin = (event, target, handle = null) => {
-    if (busy || aiPreview || drawing || event.button !== 0) return;
+    if (
+      busy ||
+      aiPreview ||
+      drawing ||
+      drag.current ||
+      !event.isPrimary ||
+      event.button !== 0
+    )
+      return;
     event.preventDefault();
     event.stopPropagation();
-    if (event.shiftKey && target.type === "furniture" && !handle) {
-      setMulti((v) =>
-        v.includes(target.index)
-          ? v.filter((i) => i !== target.index)
-          : [...v, target.index],
-      );
-      select(target.type, target.index);
+    lastNavigationClick.current = false;
+    if (event.shiftKey && target.type === "furniture" && handle == null) {
+      const previous = multi.length
+        ? multi
+        : selected?.type === "furniture"
+          ? [selected.index]
+          : [];
+      const next = previous.includes(target.index)
+        ? previous.filter((i) => i !== target.index)
+        : [...previous, target.index];
+      if (!next.length) clearSelection();
+      else {
+        setMulti(next);
+        select("furniture", next.at(-1));
+      }
       return;
     }
-    if (locked.includes(`${target.type}:${target.index}`)) {
-      select(target.type, target.index);
+    const stack = [];
+    if (handle == null) {
+      for (const node of svg.current.ownerDocument.elementsFromPoint(
+        event.clientX,
+        event.clientY,
+      )) {
+        const hit = node.closest("[data-plan-object]");
+        if (!hit || !svg.current.contains(hit)) continue;
+        const [type, index] = hit.dataset.planObject.split(":");
+        stack.push({ type, index: Number(index) });
+      }
+      if (!stack.length) stack.push(target);
+      if (
+        cycle.current.preferSelected(event, selected) &&
+        stack.some((hit) => sameTarget(hit, selected))
+      )
+        target = selected;
+    }
+    const tap = () => {
+      const next = cycle.current(stack, event, selected);
+      if (next) selectFromCanvas(next);
+    };
+    if (
+      handle == null &&
+      (!active(target.type, target.index) ||
+        locked.includes(`${target.type}:${target.index}`))
+    ) {
+      navigation.beginPan(event, tap);
       return;
     }
-    if (target.type === "furniture" && !multi.includes(target.index)) {
+    if (locked.includes(`${target.type}:${target.index}`)) return;
+    if (
+      target.type === "furniture" &&
+      !multi.includes(target.index) &&
+      handle == null
+    ) {
       const group = document.furniture.items[target.index].edit_group;
       setMulti(
         group
@@ -102,12 +162,16 @@ export function PlanCanvas({
           : [target.index],
       );
     }
-    lastNavigationClick.current = false;
-    select(target.type, target.index);
+    if (!sameTarget(selected, target)) select(target.type, target.index);
     svg.current.focus();
     svg.current.setPointerCapture(event.pointerId);
     drag.current = {
       origin: pointAt(event),
+      pointerId: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      tap: handle == null ? tap : null,
+      threshold: event.pointerType === "touch" ? 9 : 5,
       document: draft.document,
       target,
       handle,
@@ -120,7 +184,15 @@ export function PlanCanvas({
       return;
     }
     if (navigation.movePan(event)) return;
-    if (!drag.current) return;
+    if (!drag.current || event.pointerId !== drag.current.pointerId) return;
+    const gesture = drag.current;
+    if (
+      !gesture.latest &&
+      Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) <=
+        gesture.threshold
+    )
+      return;
+    gesture.tap = null;
     const p = pointAt(event),
       start = drag.current.origin;
     const dx = round(Math.round((p.x - start.x) / step) * step),
@@ -162,9 +234,17 @@ export function PlanCanvas({
   const end = (event, cancel = false) => {
     if (navigation.finishPan(event, cancel)) return;
     const current = drag.current;
+    if (current && current.pointerId !== event.pointerId) return;
     drag.current = null;
     if (svg.current.hasPointerCapture(event.pointerId))
       svg.current.releasePointerCapture(event.pointerId);
+    if (
+      !cancel &&
+      current?.tap &&
+      Math.hypot(event.clientX - current.x, event.clientY - current.y) <=
+        current.threshold
+    )
+      current.tap();
     if (!cancel && current?.latest)
       draft.commit(
         current.target.type === "furniture" &&
@@ -174,6 +254,36 @@ export function PlanCanvas({
           : current.latest,
       );
     setPreview(null);
+  };
+  const bindObject = (type, index) => {
+    const enabled =
+      canPick && (installing ? type === "walls" : canSelect(type));
+    if (!enabled) return { tabIndex: -1, pointerEvents: "none" };
+    const target = { type, index };
+    const key = type + ":" + index;
+    const movable = !installing && active(type, index) && !locked.includes(key);
+    return {
+      "data-plan-object": key,
+      "aria-pressed": active(type, index),
+      tabIndex: 0,
+      style: { cursor: movable ? "move" : "pointer", pointerEvents: "auto" },
+      onKeyDown(event) {
+        if (event.key !== "Enter") return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (installing) chooseOpeningWall(document.layout.walls[index].id);
+        else selectFromCanvas(target);
+      },
+      onPointerDown(event) {
+        if (!installing) return begin(event, target);
+        if (event.button !== 0) return;
+        event.preventDefault();
+        event.stopPropagation();
+        lastNavigationClick.current = false;
+        svg.current.focus({ preventScroll: true });
+        chooseOpeningWall(document.layout.walls[index].id, pointAt(event));
+      },
+    };
   };
   const drawPoint = (event) => {
     if (!drawing || busy || event.button !== 0) return;
@@ -225,7 +335,14 @@ export function PlanCanvas({
           <i />
           {compareSource ? "当前平面" : "俯视设计 · 图纸坐标：米"}
         </span>
-        <small>平面设计 · 修改自动保留为草稿</small>
+        <small>
+          {canPick &&
+          !installing &&
+          !navigation.panMode &&
+          !navigation.spaceHeld
+            ? "单击选中 · 再次点击切换重叠对象 · 选中后拖动"
+            : "平面设计 · 修改自动保留为草稿"}
+        </small>
       </div>
       <svg
         ref={svg}
@@ -266,7 +383,11 @@ export function PlanCanvas({
         onPointerDown={(event) => {
           lastNavigationClick.current = !drawing;
           if (drawing) drawPoint(event);
-          else if (event.button === 0) navigation.beginPan(event);
+          else if (event.button === 0)
+            navigation.beginPan(
+              event,
+              canPick && !installing ? clearSelection : null,
+            );
         }}
         onDoubleClick={() => {
           if (!drawing && lastNavigationClick.current) navigation.reset();
@@ -305,7 +426,11 @@ export function PlanCanvas({
         onKeyDown={(e) => {
           if (placement || architecturePlacement) return;
           if (e.key === "Escape") {
-            navigation.finishPan(null, true);
+            e.preventDefault();
+            const wasPanning = navigation.finishPan(null, true);
+            if (navigation.panMode) navigation.setPanMode(false);
+            else if (!wasPanning && !drag.current && !drawing && !installing)
+              clearSelection();
             drag.current = null;
             setPreview(null);
             setDrawing(null);
@@ -315,7 +440,11 @@ export function PlanCanvas({
           }
           if (drag.current || navigation.panMode || navigation.spaceHeld)
             return;
-          if (selected?.type === "furniture" && ["[", "]"].includes(e.key)) {
+          if (
+            item &&
+            selected?.type === "furniture" &&
+            ["[", "]"].includes(e.key)
+          ) {
             e.preventDefault();
             rotate(
               item.rotation + (e.key === "[" ? -1 : 1) * (e.shiftKey ? 90 : 15),
@@ -336,43 +465,30 @@ export function PlanCanvas({
       >
         <PlanFloor
           job={job}
-          placement={placement}
-          tool={tool}
-          drawing={drawing}
           document={document}
-          select={select}
-          begin={begin}
-          box={box}
           active={active}
+          box={box}
+          bindObject={bindObject}
         />
         <PlanWalls
-          placement={placement}
-          tool={tool}
-          busy={busy}
-          pickingWall={pickingWall}
+          document={document}
+          active={active}
+          bindObject={bindObject}
           openingKind={openingKind}
           openingPreview={openingPreview}
-          drawing={drawing}
-          svg={svg}
-          lastNavigationClick={lastNavigationClick}
-          document={document}
-          openingTool={openingTool}
+          openingTool={installing}
           targetWallId={targetWallId}
-          select={select}
-          chooseOpeningWall={chooseOpeningWall}
-          pointAt={pointAt}
-          begin={begin}
-          active={active}
         />
         <PlanFurniture
-          placement={placement}
-          tool={tool}
-          drawing={drawing}
           document={document}
-          select={select}
-          begin={begin}
           active={active}
+          bindObject={bindObject}
         />
+        {document === draft.document && overlaps.map((path, i) => (
+          <path key={i} d={path} fill="#f47721" fillOpacity=".6" fillRule="evenodd"
+            stroke="#b84b0c" strokeWidth="1.5" vectorEffect="non-scaling-stroke"
+            pointerEvents="none" aria-label="房间重叠区域" />
+        ))}
         <PlanHandles
           placement={placement}
           tool={tool}
@@ -380,7 +496,7 @@ export function PlanCanvas({
           drawing={drawing}
           document={document}
           movementFeedback={movementFeedback}
-          item={item}
+          item={item?.edit_locked || installing ? null : item}
           architectureResult={architectureResult}
           rotate={rotate}
           begin={begin}

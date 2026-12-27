@@ -24,15 +24,13 @@
   color: #866237;
   font-weight: 500;
 }
-.initial-preview-status .task-progress-heading {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  color: #375746;
-  font-size: 13px;
+.initial-preview-status .task-card-progress {
+  margin-top: 0;
 }
-.initial-preview-status .task-progress-heading b {
-  color: #375746;
+.initial-preview-status .task-card-progress small {
+  color: #154f40;
+  font-weight: 600;
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
 .initial-preview-status .progress-track {
@@ -59,8 +57,8 @@
   line-height: 1.6;
 }
 .initial-preview-status .initial-preview-help {
-  color: #718174;
-  font-size: 11px;
+  color: #516b5c;
+  font-size: 12px;
 }
 .initial-preview-status > button {
   margin-top: 8px;
@@ -73,5 +71,53 @@
 @media (prefers-reduced-motion: reduce) {
   .initial-preview-status[data-active="true"] .progress-track i::after {
     animation: none;
+  }
+}
+.initial-preview-status[data-active="true"] header strong {
+  font-size: 15px;
+  color: #154f40;
+  font-weight: 650;
+}
+.initial-preview-status[data-active="true"] .progress-track i {
+  background: #19765d;
+}
+.generation-chip {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border-radius: 22px;
+  background: #22483e;
+  color: white;
+  font-size: 13px;
+  font-weight: 600;
+  pointer-events: none;
+  box-shadow: 0 3px 10px #12352b22;
+}
+.generation-chip span {
+  border-left: 1px solid #ffffff50;
+  padding-left: 10px;
+  color: #deeee8;
+  font-weight: 400;
+}
+.generation-chip.is-complete {
+  background: #116548;
+  top: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .generation-chip:not(.is-complete) svg {
+    animation: generation-spin 1.2s linear infinite;
+  }
+}
+@keyframes generation-spin {
+  to {
+    transform: rotate(360deg);
   }
 }
