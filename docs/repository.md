@@ -78,7 +78,7 @@ node scripts/review/record_white_model.mjs <任务ID>
 python scripts/build_readme_gifs.py white-model
 ```
 
-详细用法移至 [设计工作流](design-workflows.md)，相关功能截图放在 `docs/images/` 并由文档引用。日常反馈与可选的私密报告入口见根目录 [SECURITY.md](../SECURITY.md)。
+详细用法移至 [设计工作流](design-workflows.md)，相关功能截图放在 `docs/images/` 并由文档引用。日常反馈与可选的私密报告入口见根目录 [SECURITY.md](../SECURITY.md#中文)。
 
 ## 本地备份
 
@@ -94,7 +94,7 @@ python scripts/build_readme_gifs.py white-model
 
 ## 提交配置
 
-`.gitignore` 排除本机数据、认证、依赖、构建输出和临时验收文件；`.gitattributes` 规定文本 LF、Windows 启动脚本 CRLF，GLB 和图片不做换行转换；`.editorconfig` 为编辑器提供一致格式。必要资产与依赖锁文件仍需跟踪。提交操作见 [贡献说明](../CONTRIBUTING.md)。
+`.gitignore` 排除本机数据、认证、依赖、构建输出和临时验收文件；`.gitattributes` 规定文本 LF、Windows 启动脚本 CRLF，GLB 和图片不做换行转换；`.editorconfig` 为编辑器提供一致格式。必要资产与依赖锁文件仍需跟踪。提交操作见 [贡献说明](../CONTRIBUTING.zh-CN.md)。
 
 ## 仓库地址与上游
 

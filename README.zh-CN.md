@@ -308,7 +308,7 @@ pnpm start
 | 配置环境、连接 AI、处理启动问题 | [开始使用](docs/getting-started.md) / [AI 接入](docs/ai-connections.md) |
 | 调整空间、家具、门窗和材质 | [设计工作流](docs/design-workflows.md) / [三维直接编辑](docs/live-3d-editing.md) |
 | 了解实现、校验与恢复机制 | [流程设计](docs/ai-pipeline-design.md) / [测试说明](docs/testing.md) |
-| 参与开发、维护资产和文档 | [贡献说明](CONTRIBUTING.md) / [源码与资产](docs/repository.md) |
+| 参与开发、维护资产和文档 | [贡献说明](CONTRIBUTING.zh-CN.md) / [源码与资产](docs/repository.md) |
 
 前端使用 React 和 Three.js，后端使用 FastAPI 和 Pydantic。户型生成通过 LangGraph 与 SQLite 保存进度，家具、材质和局部复核使用 Python 异步任务。详见 [生成流程与代码入口](docs/ai-pipeline-design.md) · [文档中心](docs/README.md)。
 
@@ -323,14 +323,14 @@ pnpm test:prelaunch
 
 ## 反馈与许可
 
-欢迎通过 [Issues](https://github.com/Li-Rui-Zhe/LayoutSculpt/issues) 提问或提出建议；需要私下沟通的安全问题，可使用 [可选私密入口](SECURITY.md)。
+欢迎通过 [Issues](https://github.com/Li-Rui-Zhe/LayoutSculpt/issues) 提问或提出建议；需要私下沟通的安全问题，可使用 [可选私密入口](SECURITY.md#中文)。
 
 任务数据保存在本机；AI 推理会调用所配置的服务，图片和必要上下文可能发送给该服务。分享截图与报告前，请隐去密钥、登录信息和私人数据。
 
-项目代码使用 [Apache License 2.0](LICENSE)，署名见 [NOTICE](NOTICE)。本地推理和训练所用的权重与数据集请参阅[第三方模型来源、用途和许可](THIRD_PARTY_MODELS.md)。
+项目代码使用 [Apache License 2.0](LICENSE)，署名见 [NOTICE](NOTICE)。本地推理和训练所用的权重与数据集请参阅[第三方模型来源、用途和许可](THIRD_PARTY_MODELS.zh-CN.md)。
 
 <p align="center">
   <a href="https://hub.xerj.org/contributors/Li-Rui-Zhe"><img src="https://hub.xerj.org/contributors/Li-Rui-Zhe/badge.svg" alt="XERJ Corpus Hub contributor" /></a>
 </p>
 
-<p align="center"><a href="#preview">返回样板间 ↑</a>　·　<a href="docs/README.md">文档中心</a>　·　<a href="CONTRIBUTING.md">参与改进</a></p>
+<p align="center"><a href="#preview">返回样板间 ↑</a>　·　<a href="docs/README.md">文档中心</a>　·　<a href="CONTRIBUTING.zh-CN.md">参与改进</a></p>

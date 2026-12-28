@@ -1,27 +1,25 @@
-[项目首页](README.md) / [文档中心](docs/README.md)
+<p align="center"><strong>English</strong> | <a href="CONTRIBUTING.zh-CN.md">简体中文</a></p>
 
-# 开发与提交说明
+# Contributing to LayoutSculpt
 
-<sub>LayoutSculpt / 开发与维护</sub>
+See the [README](README.md) for installation, AI setup, and startup instructions. The [documentation index (in Chinese)](docs/README.md) covers individual features. Use pnpm for JavaScript dependencies and prefer the project's `.venv` for Python.
 
-安装、AI 接入和启动方式见 [中文 README](README.zh-CN.md)，功能说明见 [文档索引](docs/README.md)。本项目使用 pnpm，Python 优先使用项目内 `.venv`。
+## Before you start
 
-## 开发前
+1. Run `git status` to check for local changes. Save your work before pulling updates.
+2. Choose a branch prefix that matches the change, such as `feat/`, `fix/`, `docs/`, `test/`, `refactor/`, or `chore/`. Add a short English description, as in `fix/gaussian-history`. Avoid overwriting other people's work or force-pushing to shared branches.
+3. Run `pnpm dev:all` to start the development environment. Set `STUDIO_FRONTEND_PORT` in `.env` so all development tools use the same port. Changing the Vite port alone can leave them out of sync.
 
-1. 用 `git status` 检查本地修改，保存自己的工作后再同步远程。
-2. 按改动目的选择 `feat/`、`fix/`、`docs/`、`test/`、`refactor/` 或 `chore/` 前缀，后接简短的英文描述，例如 `fix/gaussian-history`。不要覆盖其他人的修改或强制推送共享分支。
-3. 使用 `pnpm dev:all` 启动开发环境。开发端口通过 `.env` 的 `STUDIO_FRONTEND_PORT` 统一配置，不要只改 Vite 端口。
+## What to commit
 
-## 文件与数据边界
+- Include code, project `skills/`, tests, documentation, dependency lockfiles, and official GLB models, thumbnails, and textures.
+- Exclude `.env`, secrets, sign-in records, local `data/`, databases, user uploads, DIY creations, caches, logs, dependency directories, and build output.
+- Use only credential-free configuration examples in `.env.example`. Keep external data directories outside the repository.
+- `.gitignore` applies only to untracked files. Run `git ls-files -ci --exclude-standard` to find tracked files that match ignore rules.
+- Before adding your own GLB files to the assets directory, confirm you can publish them and document their sources. Keep your full local asset database private.
+- `.gitattributes` standardizes line endings, sets CRLF for `.cmd` and `.bat` files, and treats models and images as binary files. Editors can use `.editorconfig` to apply the same formatting.
 
-- 提交代码、项目 `skills/`、测试、说明、依赖锁文件和官方 GLB、缩略图、贴图。
-- 不提交 `.env`、密钥、登录记录、本机 `data/`、数据库、用户上传图、DIY 成果、缓存、日志、依赖目录和构建输出。
-- `.env.example` 只能保存无密钥的配置示例。项目外的数据目录也不要复制进仓库。
-- `.gitignore` 只影响尚未被跟踪的文件；用 `git ls-files -ci --exclude-standard` 检查是否有已跟踪的忽略文件。
-- 共享自己制作的素材时，仅将确认可公开的 GLB 放入资源目录，并记录来源；不要上传整个本机素材数据库。
-- `.gitattributes` 统一文本换行，`.cmd` / `.bat` 使用 CRLF；模型和图片保持二进制。`.editorconfig` 供编辑器采用相同格式。
-
-## 提交前验证
+## Before you commit
 
 ```sh
 pnpm test:backend
@@ -34,12 +32,12 @@ git diff --cached --stat
 git ls-files -ci --exclude-standard
 ```
 
-后端与浏览器测试使用隔离数据和模拟 AI。真实 AI 识别质量需要单独评估，不能将模拟测试写成真实账户验证。完整方法和 Mac 浏览器准备方式见 [测试说明](docs/testing.md)。
+Backend and browser tests use isolated data and mock AI services. To evaluate recognition quality, run a separate test with a real AI service. Identify which results came from mocks and which came from a live account. See the [testing guide (in Chinese)](docs/testing.md) for the full procedure and browser setup on macOS.
 
-改变用户入口、默认流程、接口或环境变量时，同时更新 README 和对应功能文档。历史验收记录保留日期和实际结果，不把旧测试数量当成当前版本的通过证据。
+When changing user entry points, default workflows, APIs, or environment variables, update the README and the relevant feature guides. Keep the dates and actual results in past test reports. Use fresh results to verify the current version.
 
-提交日志使用中文，写清需求或问题、实现思路；必要时附复现方式和验证结果。推送前检查远端是否有新提交，推送后核对远程分支提交号；CI 结果以 GitHub 实际运行状态为准。
+Write commit messages in Chinese. Describe the request or problem and how you addressed it. Include reproduction steps and test results when helpful. Check for new remote commits before pushing, then verify the commit ID on the remote branch. Check GitHub for the actual CI status.
 
 ---
 
-[← 文档中心](docs/README.md) · [返回项目首页](README.md)
+[← Documentation (in Chinese)](docs/README.md) · [Back to the project](README.md)

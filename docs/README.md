@@ -17,7 +17,7 @@
 | 用照片重建家具并放入户型 | [高斯溅射 DIY](design-workflows.md#高斯溅射-diy) → [动图和模型安装](../README.zh-CN.md#gaussian) |
 | 把户型变成可以调整的空间 | [设计工作流](design-workflows.md) → [原图核对](source-evidence-recognition.md) → [三维编辑](live-3d-editing.md) |
 | 创作家具、材质和建筑构件 | [素材与家具](design-workflows.md#家具-diy) → [墙地面创作](surface-creation.md) → [建筑构件](balcony-boundaries.md) |
-| 理解实现或参与开发 | [生成链路](ai-pipeline-design.md) → [测试方法](testing.md) → [贡献说明](../CONTRIBUTING.md) |
+| 理解实现或参与开发 | [生成链路](ai-pipeline-design.md) → [测试方法](testing.md) → [贡献说明](../CONTRIBUTING.zh-CN.md) |
 
 ## 使用与设计
 
@@ -48,8 +48,9 @@
 | [生成链路](ai-pipeline-design.md) | AI 与程序分工、几何校验、阶段缓存与恢复 |
 | [测试说明](testing.md) | 隔离验证、浏览器检查、真实 AI 与成功率口径 |
 | [源码、资产与演示素材](repository.md) | 项目结构、公开范围、GIF 录制与发布 |
-| [贡献说明](../CONTRIBUTING.md) | 开发、数据边界、换行和提交 |
-| [安全反馈](../SECURITY.md) | 日常 Issue 与可选的私密联系入口 |
+| [贡献说明](../CONTRIBUTING.zh-CN.md) | 开发、数据边界、换行和提交 |
+| [第三方模型与数据来源](../THIRD_PARTY_MODELS.zh-CN.md) | 模型用途、许可范围与下载文件校验 |
+| [安全反馈](../SECURITY.md#中文) | 日常 Issue 与可选的私密联系入口 |
 
 <details>
 <summary><strong>专项说明与历史记录</strong></summary>
