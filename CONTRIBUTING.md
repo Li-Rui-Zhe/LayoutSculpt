@@ -36,7 +36,7 @@ Backend and browser tests use isolated data and mock AI services. To evaluate re
 
 When changing user entry points, default workflows, APIs, or environment variables, update the README and the relevant feature guides. Keep the dates and actual results in past test reports. Use fresh results to verify the current version.
 
-Write commit messages in Chinese. Describe the request or problem and how you addressed it. Include reproduction steps and test results when helpful. Check for new remote commits before pushing, then verify the commit ID on the remote branch. Check GitHub for the actual CI status.
+In your commit message, describe the request or problem and how you addressed it. Include reproduction steps and test results when helpful. Check for new remote commits before pushing, then verify the commit ID on the remote branch. Check GitHub for the actual CI status.
 
 ---
 
