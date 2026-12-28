@@ -6,6 +6,7 @@ import shutil
 from pathlib import Path
 from typing import Annotated
 from uuid import UUID, uuid4
+from weakref import WeakValueDictionary
 
 from fastapi import File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
@@ -14,6 +15,7 @@ from pydantic import ValidationError
 from ..architecture import validate_generated_structure
 from ..consistency import source_hash, structure_hash
 from ..generation_errors import generation_validation_message
+from ..modeling import preview_directory
 from ..public_errors import public_message
 from ..recognition_checkpoint import (
     checkpoint_candidate,
@@ -80,7 +82,11 @@ def install_job_routes(
     normalize_image,
     resolve_model,
 ):
-    confirmation_lock = asyncio.Lock()
+    transition_locks = WeakValueDictionary()
+
+    def transition_lock(job_id):
+        # 同一任务的确认文件、数据库状态和调度必须一起切换。其他方案可独立停止。
+        return transition_locks.setdefault(job_id, asyncio.Lock())
 
     async def enqueue_design(name, options, source, *, seed=None, message):
         job_id = uuid4().hex
@@ -185,16 +191,17 @@ def install_job_routes(
 
     @app.post("/api/jobs/{job_id}/cancel")
     async def cancel(job_id: UUID, request: Request):
-        job = await require_job(job_id.hex)
-        if job["status"] not in TERMINAL:
-            await request.app.state.runner.cancel(job_id.hex)
-        return public(await store.get(job_id.hex))
+        async with transition_lock(job_id):
+            job = await require_job(job_id.hex)
+            if job["status"] not in TERMINAL:
+                await request.app.state.runner.cancel(job_id.hex)
+            return public(await store.get(job_id.hex))
 
     @app.post("/api/jobs/{job_id}/confirm-structure")
     async def confirm_structure(
         job_id: UUID, document: StructureConfirmation, request: Request
     ):
-        async with confirmation_lock:
+        async with transition_lock(job_id):
             job = await require_job(job_id.hex)
             if job["status"] != "awaiting_review":
                 raise HTTPException(409, "该任务不在结构确认阶段，请刷新任务状态")
@@ -250,7 +257,7 @@ def install_job_routes(
 
     @app.post("/api/jobs/{job_id}/recognition-review")
     async def open_recognition_review(job_id: UUID):
-        async with confirmation_lock:
+        async with transition_lock(job_id):
             job = await require_job(job_id.hex)
             if job["status"] == "awaiting_review":
                 return public(job)
@@ -314,7 +321,7 @@ def install_job_routes(
         job_id: UUID, document: ContinueRequest, request: Request
     ):
         # 与确认结构共用锁，等待上一轮 runner 彻底结束再重开终态。
-        async with confirmation_lock:
+        async with transition_lock(job_id):
             job = await require_job(job_id.hex)
             runner = request.app.state.runner
             if ((job.get("result") or {}).get("failure") or {}).get(
@@ -393,7 +400,7 @@ def install_job_routes(
             raise HTTPException(404, "三维初稿尚未准备好")
         if v is not None and v != preview.get("structure_hash"):
             raise HTTPException(409, "三维初稿已经更新，请读取最新版本")
-        path = settings.workspace(job_id.hex) / "initial" / filename
+        path = preview_directory(settings.workspace(job_id.hex), preview) / filename
         if not path.is_file():
             raise HTTPException(404, "三维初稿文件不存在")
         return FileResponse(

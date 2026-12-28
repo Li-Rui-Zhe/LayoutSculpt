@@ -19,6 +19,9 @@ export default function InitialPreviewStatus({
   const active = ["queued", "running"].includes(job.status);
   const stopped = ["failed", "cancelled"].includes(job.status);
   const live = active && !connectionError;
+  const reviewing =
+    job.result?.preview?.under_review &&
+    !["规划家具布置", "完善家具方案", "构建三维模型"].includes(job.stage);
   return (
     <section
       className="initial-preview-status"
@@ -29,7 +32,7 @@ export default function InitialPreviewStatus({
         <strong role="status">
           {live ? <Box size={17} /> : <TriangleAlert size={15} />}
           {live
-            ? job.result?.preview?.under_review
+            ? reviewing
               ? "AI 正在复核墙体和门窗"
               : job.stage === "构建三维模型"
                 ? "正在构建最终模型"

@@ -1,4 +1,5 @@
 import { readSnapshots } from "../hooks/historyStorage.js";
+import { sameDraft } from "../hooks/mergeDraft.js";
 export { saveHistory } from "../hooks/historyStorage.js";
 import { restorableDraft } from "./geometry.js";
 
@@ -6,8 +7,8 @@ export function restoreHistory(local, present, base) {
   const empty = { past: [], present, future: [] };
   if (
     !local?.history ||
-    JSON.stringify(local.document) !== JSON.stringify(present) ||
-    JSON.stringify(local.generatedBase) !== JSON.stringify(base)
+    !sameDraft(local.document, present) ||
+    !sameDraft(local.generatedBase, base)
   )
     return empty;
   return readSnapshots(local.history, present,

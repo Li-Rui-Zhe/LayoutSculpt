@@ -2,6 +2,8 @@ import time
 import asyncio
 import hashlib
 import json
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 import pytest
 
 from fastapi.testclient import TestClient
@@ -68,6 +70,38 @@ def test_pending_task_can_be_cancelled_and_cannot_be_confirmed(tmp_path):
         request = payload(client, job)
         assert client.post(f"/api/jobs/{job['id']}/cancel").json()["status"] == "cancelled"
         assert client.post(f"/api/jobs/{job['id']}/confirm-structure", json=request).status_code == 409
+
+
+def test_cancel_during_confirmation_cannot_leave_an_unaccepted_seed(tmp_path, monkeypatch):
+    app = app_for(tmp_path, FakeCodex())
+    with TestClient(app) as client, ThreadPoolExecutor(max_workers=1) as pool:
+        job = pending(client, create_job(client)["id"])
+        document = payload(client, job)
+        document["layout"]["openings"][0]["width"] = 1.05
+        path = f"/api/jobs/{job['id']}"
+        saved = Event()
+        release = asyncio.Event()
+        update = app.state.store.update
+
+        async def delayed_update(identifier, **changes):
+            if changes.get("expected_status") == "awaiting_review":
+                saved.set()
+                await asyncio.wait_for(release.wait(), timeout=5)
+            return await update(identifier, **changes)
+
+        # 两个页面同时操作，第二个页面在确认文件写好、数据库还未提交时点击停止。
+        monkeypatch.setattr(app.state.store, "update", delayed_update)
+        confirm = pool.submit(client.post, path + "/confirm-structure", json=document)
+        assert saved.wait(timeout=5)
+        client.portal.call(lambda: asyncio.get_running_loop().call_later(0.2, release.set))
+        stopped = client.post(path + "/cancel")
+        assert confirm.result().status_code == 200
+        assert stopped.json()["status"] == "cancelled"
+        resumed = client.post(path + "/continue", json={"revision": stopped.json()["updated_at"]})
+        assert resumed.status_code == 200
+        final = wait_job(client, job["id"])
+        assert final["status"] == "succeeded", final
+        assert client.get(final["result"]["layout_url"]).json()["openings"][0]["width"] == 1.05
 
 
 def test_added_window_without_door_defaults_survives_confirmation_and_reload(tmp_path):

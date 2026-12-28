@@ -1,4 +1,4 @@
-import { mergeDraft } from "./mergeDraft.js";
+import { mergeDraft, sameDraft } from "./mergeDraft.js";
 
 // 不用客户端时钟判定覆盖权。已同步基线用于三方合并，冲突保留两个版本。
 export function restoreDraft(local, remote, original) {
@@ -16,7 +16,6 @@ export function restoreDraft(local, remote, original) {
       conflict: !!merged.conflicts.length,
     };
   }
-  const same =
-    JSON.stringify(local.document) === JSON.stringify(remote.document);
+  const same = sameDraft(local.document, remote.document);
   return { document: same ? remote.document : local.document, conflict: !same };
 }

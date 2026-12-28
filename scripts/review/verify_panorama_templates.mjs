@@ -169,9 +169,33 @@ try {
   await resume.click();
   await expect(resume).toHaveCount(0);
   expect(queuePause).toBeNull();
+  const stop = page.getByRole("button", { name: "停止生成", exact: true });
+  let stops = 0;
+  await page.route("**/api/interior-images/projects/sample/cancel", (route) => {
+    expect(route.request().method()).toBe("POST");
+    stops++;
+    items = ready;
+    return route.fulfill({ json: { ok: true } });
+  });
+  for (const batch of [false, true]) {
+    items = [
+      { ...ready[0], status: "generating", image_url: null },
+      ...ready.slice(1),
+    ];
+    if (batch) {
+      items[0].batch_id = "test";
+      items[1] = { ...items[1], status: "queued", image_url: null, batch_id: "test" };
+    }
+    await page.reload();
+    await expect(stop).toBeVisible();
+    await expect(page.getByRole("button", { name: "仅停止排队" })).toHaveCount(batch ? 1 : 0);
+    await stop.click();
+    await expect(stop).toHaveCount(0);
+  }
+  expect(stops).toBe(2);
   expect(requests).toHaveLength(total);
   expect(errors).toEqual([]);
-  console.log("白模单房间、整屋双图、换风格、去重和手机端暂停恢复已通过。");
+  console.log("白模单房间、整屋双图、换风格、去重、手机端暂停恢复和停止生成已通过。");
 } finally {
   await browser.close();
 }

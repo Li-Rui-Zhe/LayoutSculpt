@@ -39,6 +39,8 @@ def test_cancel_archive_restore_and_provider_isolation(tmp_path, monkeypatch):
         assert app.state.ai_client.connections.data["default_provider"] == "deepseek"
         path = f"/api/interior-images/{record['id']}"
         assert client.post(path + "/archive", json={"archived": True}).status_code == 409
+        assert client.post("/api/interior-images/projects/sample/cancel").status_code == 200
+        assert not cancelled
         assert client.post("/api/interior-image", data={"prompt": "another"}, files=view_file()).status_code == 409
         cancelled_record = client.post(path + "/cancel").json()
         assert cancelled_record["status"] == "failed"

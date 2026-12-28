@@ -107,6 +107,34 @@ def test_failed_preview_keeps_final_export_and_source_checks(tmp_path):
         assert client.get(f"/api/jobs/{job['id']}/preview/model.glb").status_code == 404
 
 
+def test_incomplete_preview_does_not_block_delivery_or_hide_auth_error(tmp_path):
+    attempts = []
+
+    async def builder(settings, workspace, *args, **kwargs):
+        report = await fake_builder(settings, workspace, *args, **kwargs)
+        if workspace.name == "initial-pending":
+            attempts.append(workspace)
+            (workspace / "layout.json").unlink()
+        return report
+
+    settings = replace(Settings(), data_dir=tmp_path, ai_cache_enabled=False)
+    planner = FurnitureGate()
+    with TestClient(create_app(settings, client=planner, model_builder=builder)) as client:
+        job_id = upload(client)
+        failed = wait_for(client, job_id, lambda j: j["status"] == "failed")
+        assert attempts
+        assert failed["result"]["failure"]["code"] == "authentication"
+        assert "preview" not in failed["result"]
+        planner.blocked = False
+        planner.released = True
+        response = client.post(f"/api/jobs/{job_id}/continue", json={"revision": failed["updated_at"]})
+        assert response.status_code == 200
+        final = wait_job(client, job_id)
+        assert len(attempts) == 2
+        assert final["status"] == "succeeded"
+        assert client.get(final["result"]["model_url"]).content.startswith(b"glTF")
+
+
 def test_preview_then_continue_same_job_without_repeating_completed_ai(tmp_path):
     codex = FurnitureGate()
     settings = replace(Settings(), data_dir=tmp_path)

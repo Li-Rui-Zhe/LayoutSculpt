@@ -378,6 +378,13 @@
 .roam-batch button {
   justify-self: start;
 }
+.roam-stop-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
 .roam-form label {
   font-weight: 650;
   font-size: 14px;

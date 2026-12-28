@@ -112,7 +112,7 @@ try {
       lens.message = "已就绪";
       return fulfill(lens);
     }
-    if (path === "/api/models") {
+    if (path === "/api/models" || (path === "/api/ai/test" && failCatalog)) {
       if (failCatalog)
         return route.fulfill({
           status: 503,
@@ -374,6 +374,12 @@ try {
   await expect(summary).toContainText("上次读取的配置");
   await expect(result).toHaveCount(0);
   await expect(page.locator(".ai-save-error")).toContainText("保存结果待确认");
+  failCatalog = true;
+  await page.getByRole("button", { name: "刷新模型", exact: true }).click();
+  await expect(page.locator(".ai-feedback.error")).toContainText("模型目录暂时不可用");
+  await expect(summary).toContainText("上次读取的配置");
+  await expect(page.getByRole("button", { name: "保存并使用 DeepSeek API" })).toBeDisabled();
+  failCatalog = false;
   await expect(
     page.getByRole("button", { name: "重新读取状态" }),
   ).toBeVisible();

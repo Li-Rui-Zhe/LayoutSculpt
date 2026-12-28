@@ -810,6 +810,33 @@ def install_interior_image_route(app, ai, data_dir):
             else:
                 paused_id = pause_reason = None
 
+    async def cancel_active():
+        nonlocal worker, active_id, previous_failure
+        # 持锁切换任务，旧 worker 的完成回调不能重新排入刚取消的房间。
+        worker.cancel()
+        await asyncio.gather(worker, return_exceptions=True)
+        worker = active_id = previous_failure = None
+        await start_next()
+
+    @app.post("/api/interior-images/projects/{project_id}/cancel")
+    async def cancel_panoramas(project_id: str, request: Request):
+        require_local(request)
+        async with lock:
+            # 先清除同方案的等待项，避免取消当前房间后自动启动下一间。
+            items = await asyncio.to_thread(gallery.list, active_id)
+            stop_active = False
+            for item in items:
+                context = item["context"]
+                if context.get("projectId") != project_id or context.get("framing") != "panorama":
+                    continue
+                if item["id"] in pending:
+                    await cancel_waiting(item)
+                elif item["id"] == active_id and item["status"] == "generating":
+                    stop_active = True
+            if stop_active:
+                await cancel_active()
+        return {"ok": True}
+
     @app.post("/api/interior-images/batches/{batch_id}/cancel")
     async def cancel_batch(batch_id: UUID, request: Request):
         require_local(request)
@@ -829,8 +856,7 @@ def install_interior_image_route(app, ai, data_dir):
             except (OSError, ValueError):
                 raise HTTPException(404, "生成记录不存在。") from None
             if identifier == active_id and worker is not None and not worker.done():
-                worker.cancel()
-                await asyncio.gather(worker, return_exceptions=True)
+                await cancel_active()
                 record = await asyncio.to_thread(gallery.read, identifier)
             elif identifier in pending:
                 await cancel_waiting(record)

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="66" role="img" aria-labelledby="title">
+  <title id="title">Furniture</title>
+  <style>
+    rect { x: 3px; width: calc(100% - 6px); }
+    @media (min-width: 78px) { text { font-size: 14px; } }
+    @media (max-width: 64px) { text { font-size: 11px; } }
+  </style>
+  <rect x="2.5%" y="1" width="95%" height="64" rx="10" fill="#f8f6f0" stroke="#e5e1d5"/>
+  <defs>
+    <g id="icon" fill="none" stroke="#16493c" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round">
+      <path fill="#f2c784" stroke="none" d="M6 14h12v3H6z"/>
+      <path d="M4.5 10V8a3 3 0 0 1 3-3h9a3 3 0 0 1 3 3v2M5 18v2m14-2v2"/>
+      <path d="M6 14v-2a2 2 0 0 0-4 0v3a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-3a2 2 0 0 0-4 0v2z"/>
+    </g>
+  </defs>
+  <use href="#icon" x="50%" transform="translate(-12 10)"/>
+  <text x="50%" dx="0" y="53" text-anchor="middle" fill="#16493c" font-family="Arial, PingFang SC, Microsoft YaHei, sans-serif" font-size="12" font-weight="600">Furniture</text>
+</svg>

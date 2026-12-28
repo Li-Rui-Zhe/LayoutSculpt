@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="66" role="img" aria-labelledby="title">
+  <title id="title">高斯溅射</title>
+  <style>
+    rect { x: 3px; width: calc(100% - 6px); }
+    @media (min-width: 78px) { text { font-size: 14px; } }
+  </style>
+  <rect x="2.5%" y="1" width="95%" height="64" rx="10" fill="#f8f6f0" stroke="#e5e1d5"/>
+  <defs>
+    <g id="icon" fill="none" stroke="#16493c" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round">
+      <ellipse cx="12" cy="12" rx="10.5" ry="5" transform="rotate(-35 12 12)"/>
+      <g fill="#16493c" stroke="none">
+        <circle cx="12" cy="12" r="3.1" fill="#e5a953"/>
+        <circle cx="6" cy="5" r="1.7"/>
+        <circle cx="12" cy="3" r="1.1"/>
+        <circle cx="18" cy="19" r="1.7"/>
+        <circle cx="12" cy="21" r="1.1"/>
+      </g>
+    </g>
+  </defs>
+  <use href="#icon" x="50%" transform="translate(-12 10)"/>
+  <text x="50%" dx="0" y="53" text-anchor="middle" fill="#16493c" font-family="Arial, PingFang SC, Microsoft YaHei, sans-serif" font-size="12" font-weight="600">高斯溅射</text>
+</svg>

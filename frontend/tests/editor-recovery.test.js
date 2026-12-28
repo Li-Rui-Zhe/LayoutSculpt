@@ -83,6 +83,8 @@ test("刷新可恢复历史，服务端内容或原方案变更后不沿用旧�
     history: { past: [past], future: [past] },
   };
   assert.equal(restoreHistory(saved, doc(), doc()).future.length, 1);
+  const reordered = { furniture: present.furniture, layout: present.layout };
+  assert.deepEqual(restoreHistory(saved, reordered, reordered).past, [past]);
   assert.deepEqual(restoreHistory(saved, past, base).past, []);
   assert.deepEqual(restoreHistory(saved, present, past).past, []);
 });

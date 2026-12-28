@@ -6,11 +6,19 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from uuid import UUID
 
 from .config import ROOT, Settings
 from .schemas import Furnishing, Layout
 from .consistency import verify_export
 from .lighting_summary import model_lighting_summary
+
+
+def preview_directory(workspace: Path, preview: dict) -> Path:
+    """旧任务直接保存在 initial，新初稿按发布批次读取成对文件。"""
+    root = workspace / "initial"
+    snapshot = preview.get("snapshot")
+    return root / UUID(snapshot).hex if snapshot else root
 
 
 async def build_model(

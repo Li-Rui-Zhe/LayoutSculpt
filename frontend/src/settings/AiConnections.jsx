@@ -222,7 +222,7 @@ export default function AiConnections({ lastLensStatus }) {
     } catch (e) {
       if (current !== sequence.current) return;
       const uncertain = !testing && (e.status === 409 || !e.status);
-      setReloadNeeded(uncertain);
+      if (uncertain) setReloadNeeded(true);
       setError(
         uncertain
           ? "连接设置可能已保存或被其他页面更新，请先重新读取状态。"
@@ -310,18 +310,20 @@ export default function AiConnections({ lastLensStatus }) {
           label="正在读取连接设置"
           successLabel="连接设置已读取"
         />
-        {error && (
+        {(error || (reloadNeeded && phase !== "loading")) && (
           <div className="ai-feedback error" role="alert">
             <AlertCircle size={16} />
-            <span>{error}</span>
+            <span>{error || "配置有变动，请重新读取状态后再保存。"}</span>
             {(reloadNeeded || !settings) && (
               <button disabled={busy} onClick={load}>
                 重新读取状态
               </button>
             )}
-            <button aria-label="关闭接入提示" onClick={() => setError("")}>
-              <X size={16} aria-hidden="true" />
-            </button>
+            {!reloadNeeded && (
+              <button aria-label="关闭接入提示" onClick={() => setError("")}>
+                <X size={16} aria-hidden="true" />
+              </button>
+            )}
           </div>
         )}
         {settings?.warning && (
@@ -430,7 +432,7 @@ export default function AiConnections({ lastLensStatus }) {
                         <summary>密钥管理</summary>
                         <p>移除密钥后，默认来源将切换为 Codex。</p>
                         <button
-                          disabled={busy}
+                          disabled={busy || reloadNeeded}
                           onClick={() => send(false, true)}
                         >
                           确认移除密钥
@@ -597,7 +599,7 @@ export default function AiConnections({ lastLensStatus }) {
                         {names[settings.default_provider]} · {currentModelLabel}
                       </span>
                     )}
-                    {error && (
+                    {(error || reloadNeeded) && (
                       <span className="ai-save-error">
                         {reloadNeeded
                           ? "保存结果待确认，请重新读取状态"

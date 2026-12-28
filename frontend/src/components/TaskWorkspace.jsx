@@ -323,10 +323,12 @@ export default function TaskWorkspace({
     !currentResult.consistency?.source_reviewed &&
     ["timed_out", "incomplete"].includes(currentResult.ai_review?.status);
   const initialModel = !hasModel && currentResult?.preview?.model_url;
+  const hasInitialModel = Boolean(initialModel);
   useEffect(() => {
-    if (initialModel)
+    // 初稿首次就绪时自动展示，后续复核换版保留用户选择的页签。
+    if (hasInitialModel)
       setTab((current) => (current === "activity" ? "design" : current));
-  }, [initialModel]);
+  }, [hasInitialModel, setTab]);
   const reset = (top = false) => {
     viewer.current?.isolateRoom(null);
     setRoomIsolated(false);

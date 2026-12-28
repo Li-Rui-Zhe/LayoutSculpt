@@ -51,8 +51,9 @@ try {
   const other = makeRecord("a".repeat(32), "其他户型房间", "b".repeat(32));
   const current = makeRecord("c".repeat(32), "历史测试房间", "sample");
   let items = [other];
+  let queuePause = null;
   await page.route("**/api/interior-images", (route) =>
-    route.fulfill({ json: { items } }),
+    route.fulfill({ json: { items, queue_pause: queuePause } }),
   );
   await page.goto(base + "/?project=sample#roam");
   const history = page.getByRole("button", { name: "漫游历史", exact: true });
@@ -113,6 +114,30 @@ try {
     ...makeRecord("e".repeat(32), "效果图取景", "sample"),
     context: { framing: "room", projectId: "sample", roomName: "效果图取景" },
   };
+  // 空闲时已停止轮询。在其他标签页发起生图后，回到漫游应能立即看到占用和停止入口。
+  const focusRoam = () => page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  const stop = page.getByRole("button", { name: "停止生成", exact: true });
+  items = [{ ...current, status: "generating", image_url: null }];
+  await focusRoam();
+  await expect(stop).toBeVisible();
+  items = [{ ...other, status: "generating", image_url: null }];
+  await focusRoam();
+  await expect(page.getByRole("button", { name: "其他方案正在生成全景" })).toBeDisabled();
+  await expect(stop).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /生成整屋全景/ })).toBeEnabled();
+  items = [{ ...other, status: "queued", image_url: null }];
+  queuePause = "请检查本机登录状态。";
+  await focusRoam();
+  await expect(page.getByRole("button", { name: "恢复所有方案的全景队列" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /停止排队/ })).toHaveCount(0);
+  queuePause = null;
+  items = [{ ...effect, status: "generating", image_url: null }];
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect(page.getByRole("button", { name: "效果图生成中，请稍候" })).toBeDisabled();
+  await expect(stop).toHaveCount(0);
+  items = [effect];
+  await focusRoam();
+  await expect(page.getByRole("button", { name: "生成本房间" })).toBeEnabled();
   items = [{ ...current, status: "queued" }, effect];
   await page.route("**/api/interior-images/capability", (route) =>
     route.fulfill({ json: { available: true } }),

@@ -1,21 +1,9 @@
 import { readSnapshots } from "../hooks/historyStorage.js";
 import { designIssues } from "./design.js";
 import { restoreDraft } from "../hooks/restoreDraft.js";
+import { sameDraft as sameDesign } from "../hooks/mergeDraft.js";
 
-// 对象字段的排列顺序不代表内容变化；部件数组顺序仍有意义。
-export function sameDesign(a, b) {
-  const stable = (v) => {
-    if (Array.isArray(v)) return v.map(stable);
-    if (v && typeof v === "object")
-      return Object.fromEntries(
-        Object.keys(v)
-          .sort()
-          .map((key) => [key, stable(v[key])]),
-      );
-    return v;
-  };
-  return JSON.stringify(stable(a)) === JSON.stringify(stable(b));
-}
+export { sameDesign };
 
 export function draftRecoveryAction(
   current,

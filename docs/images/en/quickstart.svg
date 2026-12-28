@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="44" role="img" aria-labelledby="title">
+  <title id="title">Quick start</title>
+  <style>
+    rect { x: 3px; width: calc(100% - 6px); }
+  </style>
+  <rect x="1%" y="1" width="98%" height="42" rx="10" fill="#16493c" stroke="#16493c"/>
+  <defs>
+    <g id="icon" fill="none" stroke="#f1c47c" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M-8 0H8M2-6l6 6-6 6"/>
+    </g>
+  </defs>
+  <use href="#icon" x="50%" transform="translate(44 22)"/>
+  <text x="50%" dx="-13" y="27" text-anchor="middle" fill="#fffaf0" font-family="Arial, PingFang SC, Microsoft YaHei, sans-serif" font-size="15" font-weight="600">Quick start</text>
+</svg>

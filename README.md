@@ -1,14 +1,19 @@
+<p align="center"><strong>简体中文</strong> · <a href="README.en.md">English</a></p>
+
 <p align="center">
   <img src="docs/images/header.svg" alt="造个家 LayoutSculpt · 从户型图到可编辑的三维空间" width="100%" />
 </p>
 
 <p align="center">
-  <a href="#quickstart"><strong>开始使用</strong></a>　·　<a href="#workflow">户型识别</a>　·　<a href="#white-model">白模漫游</a>　·　<a href="#furniture">家具素材</a>　·　<a href="#connections">AI 接入</a>　·　<a href="#gaussian">高斯溅射</a>　·　<a href="docs/README.md">文档中心</a>
+  <a href="#quickstart"><img src="docs/images/quickstart.svg" width="50%" alt="开始使用" /></a><a href="docs/README.md"><img src="docs/images/guide.svg" width="50%" alt="文档中心" /></a><br />
+  <a href="#workflow"><img src="docs/images/nav-plan.svg" width="20%" alt="户型识别" /></a><a href="#white-model"><img src="docs/images/nav-tour.svg" width="20%" alt="白模漫游" /></a><a href="#furniture"><img src="docs/images/nav-furniture.svg" width="20%" alt="家具库" /></a><a href="#connections"><img src="docs/images/nav-ai.svg" width="20%" alt="AI 接入" /></a><a href="#gaussian"><img src="docs/images/nav-gaussian.svg" width="20%" alt="高斯溅射" /></a>
 </p>
 
 **造个家 LayoutSculpt** 是一款在本机运行的开源 AI 空间设计工作台。上传户型图，先看房间和门洞，再到室内环顾，或直接移动家具、调整墙面和地板，最后导出三维模型。
 
 第一次使用，可以先打开 **示例空间**，试着转动样板间、切换光照和查看俯视图。这些操作无需配置 AI。
+
+工作台界面使用简体中文，文档中的按钮名与界面一致。
 
 <a id="preview"></a><a id="workspace"></a>
 
@@ -55,6 +60,8 @@
 
 使用 DeepSeek 精细识别时，工作台会自动结合本地分割和原图校准墙线及门窗位置。浅色墙会参考两侧背景的明暗差。墙线证据不足时，工作台会跳过自动校准并提示核对。首次精细识别会自动下载 [LayoutLens v0.2.0](https://github.com/Li-Rui-Zhe/LayoutLens/releases/tag/v0.2.0) 模型（93.2 MiB）并按需安装推理依赖。安装失败仍可继续 AI 读图。[离线安装与关闭下载](docs/getting-started.md#本地墙体门窗识别可选)
 
+如果下载失败，请到「AI 接入 → LayoutLens」检查状态。检查网络或代理后点击「重试下载」，也可以通过「GitHub 下载」获取 `LayoutLens.onnx`，再点「导入文件」。显示「已就绪」后，下次精细识别会自动使用该模型。设置 `STUDIO_FLOORPLAN_AUTO_INSTALL=0` 可关闭自动安装，`STUDIO_FLOORPLAN_DEVICE=cpu` 可指定使用 CPU。
+
 [精细识别与原图对照 →](docs/source-evidence-recognition.md)　[完整生成流程 →](docs/ai-pipeline-design.md)
 
 <a id="white-model"></a>
@@ -75,6 +82,10 @@
 </p>
 
 切到「室内白模」就能进入房间。需要写实效果时，选择全屋风格，再生成本房间或整屋全景。工作台为同一视角准备白模和家具区域图，让生图模型知道沙发、床、门窗各在哪里。
+
+白模生成时可在进度栏点击「停止生成」，稍后点「继续生成」接着做。生成全景时，「停止生成」会停下当前方案正在生成和排队的房间，保留已完成的全景。想让当前房间做完，可点「仅停止排队」。
+
+全景和效果图共用本机生图队列。其他方案正在生图时，可以先把整屋全景加入队列，单间生成按钮会在空闲后恢复。若有多个方案排队，点击「恢复所有方案的全景队列」会一起恢复。
 
 想换布局，点击「调整布局」，移动家具后选择「保存并返回漫游」。工作台逐间核对白模和已有全景。点击「更新受影响的全景」只重做需要更新的房间。
 
@@ -179,6 +190,8 @@
 
 可选择 **DeepSeek 官方 API**、复用本机 Codex，或为项目准备独立的 Codex 环境。户型识别和参考图创作需要支持图片的模型。纯文字模型可用于描述式家具、墙面和地板创作。写实全景与室内效果图还需要本机 Codex 的 ImageGen 能力。
 
+首次接入 DeepSeek 时，输入 API Key 后点击「连接并使用 DeepSeek API」。使用 Codex 时，连接已有的 CLI 或准备独立环境并完成登录。更改默认模型后，点击「保存并使用」使选择生效。
+
 [AI 接入与模型选择 →](docs/ai-connections.md)
 
 <a id="gaussian"></a>
@@ -209,7 +222,7 @@
 <details>
 <summary><strong>首次安装单图模型 · 本机 CPU</strong></summary>
 
-先完成下方「开始使用」中的项目安装。在项目根目录运行对应命令，脚本将下载并校验约 3.6 GB 的权重，放在数据目录的 `furniture-model` 下。
+先完成下方[开始使用](#quickstart)中的项目安装。在项目根目录运行对应命令，脚本将下载并校验约 3.6 GB 的权重，放在数据目录的 `furniture-model` 下。
 
 **macOS / Linux**
 
@@ -245,6 +258,8 @@
 ## 开始使用
 
 需要 **Node.js 22+、pnpm、Python 3.11+** 和支持 WebGL 的浏览器。AI 来源在工作台中配置。
+
+以下命令通过 Git SSH 克隆仓库。如果使用 HTTPS，请将克隆地址替换为 `https://github.com/Li-Rui-Zhe/LayoutSculpt.git`。
 
 <details open>
 <summary><strong>Windows / PowerShell</strong></summary>
@@ -282,6 +297,8 @@ pnpm start
 
 开发模式运行 `pnpm dev:all`：前端使用 `5173`，API 使用 `8000`。端口、CLI、代理、配置与数据备份见 [完整上手指南](docs/getting-started.md)。
 
+后续启动运行 `pnpm start`，改动前端后先执行 `pnpm build`。本地服务启动后可查看 [API 文档](http://127.0.0.1:8000/docs)。
+
 <a id="development"></a>
 
 ## 继续探索
@@ -295,13 +312,22 @@ pnpm start
 
 前端使用 React 和 Three.js，后端使用 FastAPI 和 Pydantic。户型生成通过 LangGraph 与 SQLite 保存进度，家具、材质和局部复核使用 Python 异步任务。详见 [生成流程与代码入口](docs/ai-pipeline-design.md) · [文档中心](docs/README.md)。
 
+在项目根目录运行以下检查。浏览器验收使用隔离的项目数据和模拟 AI 响应。Windows 默认使用 Edge，macOS 首次运行前请先执行 `pnpm exec playwright install chromium`。
+
+```sh
+pnpm test:backend
+pnpm test:frontend
+pnpm build
+pnpm test:prelaunch
+```
+
 ## 反馈与许可
 
 欢迎通过 [Issues](https://github.com/Li-Rui-Zhe/LayoutSculpt/issues) 提问或提出建议；需要私下沟通的安全问题，可使用 [可选私密入口](SECURITY.md)。
 
 任务数据保存在本机；AI 推理会调用所配置的服务，图片和必要上下文可能发送给该服务。分享截图与报告前，请隐去密钥、登录信息和私人数据。
 
-项目代码使用 [Apache License 2.0](LICENSE)。本地推理和训练所用的权重与数据集请参阅[第三方模型来源、用途和许可](THIRD_PARTY_MODELS.md)。
+项目代码使用 [Apache License 2.0](LICENSE)，署名见 [NOTICE](NOTICE)。本地推理和训练所用的权重与数据集请参阅[第三方模型来源、用途和许可](THIRD_PARTY_MODELS.md)。
 
 <p align="center">
   <a href="https://hub.xerj.org/contributors/Li-Rui-Zhe"><img src="https://hub.xerj.org/contributors/Li-Rui-Zhe/badge.svg" alt="XERJ Corpus Hub contributor" /></a>

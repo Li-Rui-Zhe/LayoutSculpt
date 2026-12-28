@@ -109,9 +109,22 @@ export async function reviewProgressive(releasePlanning) {
     await page.route("**/api/jobs/changes*", (route) =>
       route.fulfill({ json: { items: [current], cursor: "test" } }),
     );
-    await page.route(`**/api/jobs/${created.id}/events*`, (route) =>
-      route.fulfill({ contentType: "text/event-stream", body: ": ready\n\n" }),
-    );
+    let publishRevision;
+    const revised = new Promise((resolve) => {
+      publishRevision = resolve;
+    });
+    await page.route(`**/api/jobs/${created.id}/events*`, async (route) => {
+      await revised;
+      const event = {
+        id: 1000000,
+        created_at: current.updated_at,
+        message: "复核后的初稿已更新",
+      };
+      await route.fulfill({
+        contentType: "text/event-stream",
+        body: `data: ${JSON.stringify({ items: [event], job: current })}\n\n`,
+      });
+    });
     await page.route(`**/api/jobs/${created.id}/continue`, async (route) => {
       expect(route.request().postDataJSON().revision).toBe(current.updated_at);
       continued++;
@@ -139,6 +152,30 @@ export async function reviewProgressive(releasePlanning) {
     checks.push(
       "失败后无需选模型，点击继续仍为同一任务，进度区恢复；登录错误提供接入入口",
     );
+    const preview = (version) => ({
+      ...current,
+      stage: "规划家具布置",
+      progress: 58,
+      updated_at: new Date(Date.now() + 70000 + version * 1000).toISOString(),
+      result: {
+        preview: {
+          model_url: `${completed.result.model_url}?v=${version}`,
+          under_review: version === 1,
+        },
+      },
+    });
+    current = preview(1);
+    await page.reload();
+    await expect(page.locator(".initial-preview-status")).toContainText(
+      "正在布置家具并生成模型",
+    );
+    await page.locator(".initial-preview-status").getByText("查看进展").click();
+    await expect(page.locator(".activity-page")).toBeVisible();
+    current = preview(2);
+    publishRevision();
+    await expect(page.locator(".activity-list")).toContainText("复核后的初稿已更新");
+    await expect(page).toHaveURL(/tab=activity/);
+    checks.push("查看进展时，复核更新初稿仍保留当前页面");
     await page.setViewportSize({ width: 390, height: 844 });
     expect(
       await page.evaluate(

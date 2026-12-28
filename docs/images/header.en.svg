@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 340" width="1200" height="340" role="img" aria-labelledby="title desc">
+  <title id="title">造个家 · LayoutSculpt</title>
+  <desc id="desc">Turn a floor plan into an editable 3D home. An isometric living room with a sofa, a rug, and a houseplant.</desc>
+  <defs>
+    <pattern id="grid" width="64" height="32" patternUnits="userSpaceOnUse">
+      <path d="M0 0 64 32M64 0 0 32" fill="none" stroke="#a3d0b9" stroke-opacity=".11"/>
+    </pattern>
+    <clipPath id="panel"><rect width="1200" height="340" rx="24"/></clipPath>
+    <g id="cushion">
+      <path fill="#bc9265" d="m-52 26 52 26v18l-52-26z"/>
+      <path fill="#e6bd84" d="m0 52 52-26v18L0 70z"/>
+      <path fill="#ffe6bc" d="M0 0 52 26 0 52-52 26Z"/>
+      <path fill="#ffe1a5" d="m0-32 52 26-14 7-52-26z"/>
+      <path fill="#eab36e" d="m-14-25 52 26v32L-14 7z"/>
+      <path fill="#c88c4c" d="m38 1 14-7v32l-14 7z"/>
+    </g>
+    <g id="window">
+      <path fill="#fcf7df" d="M0 0 76-38V38L0 76Z"/>
+      <path d="M38-19v76M0 40 76 2" stroke="#83ac9c" stroke-width="4"/>
+      <path d="m3 74 73-36V-37" fill="none" stroke="#678e82" stroke-width="5"/>
+    </g>
+  </defs>
+  <g clip-path="url(#panel)">
+    <rect width="1200" height="340" fill="#16493c"/>
+    <path fill="url(#grid)" d="M540 0h660v340H540z"/>
+    <path fill="#f7f5ee" d="M0 0h633q29 0 29 30v280q0 30-29 30H0Z"/>
+    <g transform="translate(46 39) scale(1.22)">
+      <rect width="40" height="40" rx="11" fill="#16493c"/>
+      <path fill="#fffaf0" d="M8 28.5V18a2 2 0 0 1 .72-1.54l10-8.33a2 2 0 0 1 2.56 0l10 8.33A2 2 0 0 1 32 18v10.5a1.5 1.5 0 0 1-1.5 1.5h-6V22a4.5 4.5 0 0 0-9 0v8h-6A1.5 1.5 0 0 1 8 28.5Z"/>
+      <path fill="#f1c47c" d="M17.5 32.5V22a2.5 2.5 0 0 1 5 0v8Z"/>
+    </g>
+    <g font-family="Arial, PingFang SC, Microsoft YaHei, sans-serif">
+      <text x="110" y="74" fill="#16493c" font-size="27" font-weight="600" letter-spacing="3">造个家</text>
+      <text x="43" y="174" fill="#123c32" font-size="81" font-weight="700" letter-spacing="-3">LayoutSculpt</text>
+      <text x="48" y="224" fill="#315f50" font-size="25" letter-spacing="0">From a floor plan to an editable 3D home</text>
+      <path stroke="#c7d4ca" d="M48 258h552"/>
+      <text x="48" y="297" fill="#48685c" font-size="17" letter-spacing="0">AI floor plans　·　Room tours　·　Furniture design　·　GLB export</text>
+    </g>
+    <g transform="translate(930 8)">
+      <path fill="#092d26" opacity=".6" d="M-227 207 0 93l227 114L0 321Z"/>
+      <path fill="#84ae9c" d="m-196 194 196 98v13l-196-98z"/>
+      <path fill="#548374" d="m196 194-196 98v13l196-98z"/>
+      <path fill="#e6d6b6" d="M-196 194 0 96l196 98L0 292Z"/>
+      <path fill="#aed1bc" d="M-196 194V106L0 8v88Z"/>
+      <path fill="#7cab98" d="M0 96V8l196 98v88Z"/>
+      <path d="M-196 106 0 8l196 98" fill="none" stroke="#f6f2df" stroke-width="5" stroke-linejoin="round"/>
+      <use href="#window" x="-174" y="111"/>
+      <use href="#window" x="-89" y="68"/>
+      <path fill="#f9f2dc" d="m62 61 65 32v44l-65-32z"/>
+      <path fill="#dc9666" d="M70 99V86q15-17 29 14v14z"/>
+      <path fill="#366654" d="m94 111 25-15v27z"/>
+      <path fill="#faf3e1" d="m-103 202 112-56 127 63-112 56z"/>
+      <path fill="none" stroke="#cfbf9c" stroke-width="2" d="m-87 202 96-48 111 55-96 48z"/>
+      <use href="#cushion" x="12" y="110"/>
+      <use href="#cushion" x="65" y="136.5"/>
+      <use href="#cushion" x="118" y="163"/>
+      <g id="arm">
+        <path fill="#ffe1a5" d="m108 195 38-19 10 5-38 19z"/>
+        <path fill="#c88c4c" d="m118 200 38-19v33l-38 19z"/>
+        <path fill="#eab36e" d="m108 195 10 5v33l-10-5z"/>
+      </g>
+      <use href="#arm" x="-148" y="-74"/>
+      <path stroke="#624933" stroke-width="5" d="M-76 192v21m58-21v21m-29-8v21"/>
+      <ellipse cx="-47" cy="193" rx="43" ry="21" fill="#765339"/>
+      <ellipse cx="-47" cy="188" rx="43" ry="21" fill="#a77950"/>
+      <ellipse cx="-47" cy="188" rx="15" ry="7" fill="#624933"/>
+      <path fill="#fff5dc" d="M-55 171h16v15q-8 6-16 0z"/>
+      <ellipse cx="-47" cy="171" rx="8" ry="4" fill="#744b34" stroke="#fff5dc" stroke-width="2"/>
+      <path fill="#c47751" d="M-142 168h40l-5 30q-15 9-30 0z"/>
+      <ellipse cx="-122" cy="168" rx="20" ry="9" fill="#674735"/>
+      <path fill="#245d4c" d="M-122 171q-49-9-38-47 31 6 38 47M-122 171q-14-54 18-64 10 40-18 64"/>
+      <path fill="#559272" d="M-122 171q7-43 41-37-8 32-41 37M-122 172q-30-33-14-67 27 18 14 67"/>
+    </g>
+  </g>
+</svg>

@@ -4,9 +4,13 @@ import asyncio
 import json
 import logging
 import time
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from uuid import uuid4
 
 from ..ai_cache import read_metrics, record_metric
 from ..consistency import matches_confirmation, source_hash, structure_hash
+from ..modeling import preview_directory
 from ..schemas import (
     Furnishing,
     Layout,
@@ -210,10 +214,10 @@ def create_delivery_nodes(settings, store, model_builder, finish_design, furnish
             return
         layout = apply_generation_surfaces(layout, state["options"])
         revision = structure_hash(layout)
-        initial = workspace / "initial"
         # 家具阶段中断后恢复时，复用本任务已经发布的初稿。
         saved = (await store.get(job_id)).get("result") or {}
         previous = saved.get("preview") or {}
+        initial = preview_directory(workspace, previous)
         if (
             previous.get("structure_hash") == revision
             and (initial / "model.glb").is_file()
@@ -225,18 +229,27 @@ def create_delivery_nodes(settings, store, model_builder, finish_design, furnish
                     message="结构复核阶段结束，继续布置家具",
                 )
             return
-        pending = workspace / "initial-pending"
-        pending.mkdir(exist_ok=True)
         style = state["options"]["style"]
+        snapshot = uuid4().hex
         try:
-            report = await model_builder(
-                settings,
-                pending,
-                layout,
-                Furnishing(items=[], notes=[]),
-                "natural" if style == "custom" else style,
-                furniture_mode=state["options"].get("furniture_mode", "library"),
-            )
+            # 复核前后的文件成对发布，任一步失败都能继续读取上一版。
+            with TemporaryDirectory(dir=workspace) as staging:
+                pending = Path(staging) / "initial-pending"
+                pending.mkdir()
+                report = await model_builder(
+                    settings,
+                    pending,
+                    layout,
+                    Furnishing(items=[], notes=[]),
+                    "natural" if style == "custom" else style,
+                    furniture_mode=state["options"].get("furniture_mode", "library"),
+                )
+                ready = Path(staging) / "ready"
+                ready.mkdir()
+                for filename in ("model.glb", "layout.json"):
+                    (pending / filename).replace(ready / filename)
+                (workspace / "initial").mkdir(exist_ok=True)
+                ready.rename(workspace / "initial" / snapshot)
         except (OSError, RuntimeError, ValueError):
             logging.getLogger(__name__).warning(
                 "任务 %s 未生成三维初稿", job_id, exc_info=True
@@ -246,10 +259,6 @@ def create_delivery_nodes(settings, store, model_builder, finish_design, furnish
             source_hash, workspace / "source.png"
         ):
             raise ValueError("原图在初稿生成期间发生变化，请重新识别")
-        initial.mkdir(exist_ok=True)
-        # 构建过程不暴露半写文件；重试时上一份可用初稿仍可查看。
-        for filename in ("model.glb", "layout.json"):
-            (pending / filename).replace(initial / filename)
         summary = {
             "title": layout.title,
             "area": round(abs(signed_area(layout.outline)), 1),
@@ -258,6 +267,7 @@ def create_delivery_nodes(settings, store, model_builder, finish_design, furnish
         result = {
             **summary,
             "preview": {
+                "snapshot": snapshot,
                 "model_url": f"/api/jobs/{job_id}/preview/model.glb?v={revision}",
                 "layout_url": f"/api/jobs/{job_id}/preview/layout.json?v={revision}",
                 "source_reviewed": False,
@@ -274,7 +284,7 @@ def create_delivery_nodes(settings, store, model_builder, finish_design, furnish
         """Keep preview work scoped to the stage, including on cancellation."""
         task = asyncio.create_task(publish_preview(state, early=early))
         try:
-            return await operation
+            result = await operation
         except Exception:
             if not early:
                 await asyncio.wait({task}, timeout=5)
@@ -283,8 +293,9 @@ def create_delivery_nodes(settings, store, model_builder, finish_design, furnish
             if not task.done():
                 task.cancel()
             (outcome,) = await asyncio.gather(task, return_exceptions=True)
-            if isinstance(outcome, Exception):
-                raise outcome
+        if isinstance(outcome, Exception):
+            raise outcome
+        return result
 
     async def preview(state):
         return await with_preview(state, furnish(state))

@@ -8,14 +8,15 @@ const canonical = (v) =>
             .map((k) => [k, canonical(v[k])]),
         )
       : v;
-const equal = (a, b) =>
+// 对象字段顺序不影响草稿内容，数组内的对象顺序仍需一致。
+export const sameDraft = (a, b) =>
   JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
 
 export function mergeDraft(base, local, remote) {
   const conflicts = [];
   const merge = (a, b, c, path) => {
-    if (equal(b, c) || equal(a, c)) return structuredClone(b);
-    if (equal(a, b)) return structuredClone(c);
+    if (sameDraft(b, c) || sameDraft(a, c)) return structuredClone(b);
+    if (sameDraft(a, b)) return structuredClone(c);
     if (
       [a, b, c].every((v) => v && typeof v === "object" && !Array.isArray(v))
     ) {

@@ -65,6 +65,7 @@ export default function GaussianStudio({ onLibrary }) {
   const [otherVersion, setOtherVersion] = useState(null);
   const [showingNew, setShowingNew] = useState(false);
   const snapshotRef = useRef(null);
+  const sampleAsset = useRef(null);
   const workbench = useRef(null);
   const upload = useRef(null),
     photo = useRef(null),
@@ -116,11 +117,14 @@ export default function GaussianStudio({ onLibrary }) {
     }
   }
   async function loadSample(signal) {
-    const r = await fetch(`/gaussian/${sample.file}`, { signal });
-    if (!r.ok) throw Error(`${sample.name}读取失败，请重试。`);
-    const value = readAsset(await r.arrayBuffer(), sample.file);
-    signal.throwIfAborted();
-    install(value, sample.name, sample.source);
+    if (!sampleAsset.current) {
+      const response = await fetch(`/gaussian/${sample.file}`, { signal });
+      if (!response.ok) throw Error(`${sample.name}读取失败，请重试。`);
+      const buffer = await response.arrayBuffer();
+      signal.throwIfAborted();
+      sampleAsset.current = readAsset(buffer, sample.file);
+    }
+    install(sampleAsset.current, sample.name, sample.source);
   }
   useEffect(() => {
     run("正在读取历史记录…", async (signal) => {

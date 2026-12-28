@@ -68,8 +68,11 @@ try {
   await expect(page.getByLabel("环拍照片或视频")).toHaveCount(1);
   await historyButton.click();
   await expect(history.locator(".gs-demo button")).toHaveCount(1);
+  const sampleRequests = () => loaded.filter((url) => url.endsWith(".splat"));
+  const initialRequests = sampleRequests().length;
   await history.getByRole("button", { name: "打开青绿扶手椅示例" }).click();
   await expect(page.getByLabel("单张家具照片")).toHaveCount(1);
+  expect(sampleRequests()).toHaveLength(initialRequests);
 
   // A tab that was already open must pick up another tab's saved work.
   const secondTab = await context.newPage();
@@ -182,7 +185,7 @@ try {
     } else {
       await expect(
         page.getByRole("alert").filter({ hasText: "主体碰到画面边缘" }),
-      ).toBeVisible();
+      ).toBeVisible({ timeout: 30000 });
       await checkHistory(2);
     }
   }

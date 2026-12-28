@@ -185,7 +185,7 @@ def test_panorama_preserves_landmarks_and_requires_equirectangular_input():
         interior_image.normalize_view(ordinary.getvalue(), panorama=True)
 
 
-def post_panorama_batch(client, *rooms, prompt="自然光", guides=None):
+def post_panorama_batch(client, *rooms, prompt="自然光", guides=None, project_id="sample"):
     view = io.BytesIO()
     Image.new("RGB", (40, 20), "white").save(view, format="JPEG")
     multipart = [("prompt", (None, prompt))]
@@ -199,7 +199,7 @@ def post_panorama_batch(client, *rooms, prompt="自然光", guides=None):
                         json.dumps(
                             {
                                 "framing": "panorama",
-                                "projectId": "sample",
+                                "projectId": project_id,
                                 "roomId": name,
                                 "roomName": name,
                                 "rotation": 25,
@@ -410,6 +410,38 @@ def test_cli_failure_uses_only_safe_service_errors():
     assert not interior_image.cli_failure(
         b'{"type":"item.completed","text":"401"}', b""
     )
+
+
+def test_stop_project_panorama_preserves_results_and_advances_other_projects(tmp_path, monkeypatch):
+    calls = []
+    png = io.BytesIO()
+    Image.new("RGB", (40, 20), "white").save(png, format="PNG")
+
+    async def generate(client, brief, reference, *, panorama):
+        room = json.loads(brief)["sourceView"]["roomName"]
+        calls.append(room)
+        if room == "bedroom":
+            await asyncio.sleep(60)
+        return png.getvalue()
+
+    monkeypatch.setattr(interior_image, "generate_interior_png", generate)
+    with TestClient(app_for(tmp_path, FakeCodex()), client=("127.0.0.1", 1234)) as client:
+        records = post_panorama_batch(client, "living", "bedroom", "bath").json()["items"]
+        wait_for_gallery(client, lambda items: any(
+            item["id"] == records[1]["id"] and item["status"] == "generating" for item in items
+        ))
+        post_panorama_batch(client, "study", project_id="a" * 32)
+        url = "/api/interior-images/projects/sample/cancel"
+        assert client.post(url).status_code == 200
+        assert client.post(url).status_code == 200
+        final = wait_for_gallery(client, lambda items: all(
+            item["status"] in {"ready", "failed"} for item in items
+        ))
+        by_room = {item["context"]["roomId"]: item for item in final}
+        assert by_room["living"]["status"] == by_room["study"]["status"] == "ready"
+        assert "已取消" in by_room["bedroom"]["error"]
+        assert "已停止排队" in by_room["bath"]["error"]
+        assert calls == ["living", "bedroom", "study"]
 
 
 def test_batch_can_stop_waiting_rooms_and_restores_saved_queue(tmp_path, monkeypatch):

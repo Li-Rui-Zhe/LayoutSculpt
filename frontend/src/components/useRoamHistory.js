@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../api.js";
 import { pollInteriorHistory } from "./interiorImageState.js";
 import { useRoamInheritance } from "./useRoamInheritance.js";
@@ -48,6 +48,8 @@ export function useRoamHistory({
     historyLoaded,
   );
 
+  const refresh = useCallback(() => setRevision((n) => n + 1), []);
+
   useEffect(() => {
     const controller = new AbortController();
     const stop = pollInteriorHistory({
@@ -65,6 +67,16 @@ export function useRoamHistory({
       controller.abort();
     };
   }, [projectId, revision]);
+
+  useEffect(() => {
+    // 空闲时轮询会结束，切回标签页或恢复联网时重新同步其他页面提交的任务。
+    window.addEventListener("focus", refresh);
+    window.addEventListener("online", refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("online", refresh);
+    };
+  }, [refresh]);
 
   const index = useMemo(
     () =>
@@ -89,10 +101,6 @@ export function useRoamHistory({
     () => matchRoomStyles(index, brief),
     [index, brief],
   );
-  function refresh() {
-    setRevision((n) => n + 1);
-  }
-
   function trackSubmission(items) {
     const ids = new Set(items.map(({ id }) => id));
     setRecords((previous) => [
@@ -116,6 +124,9 @@ export function useRoamHistory({
     refresh,
     trackSubmission,
     checkingHistory: pending,
-    running: records.some((item) => item.status === "generating"),
+    running: records.find((item) => item.status === "generating"),
+    otherQueued: records.some(
+      (item) => item.status === "queued" && item.context?.projectId !== projectId,
+    ),
   };
 }

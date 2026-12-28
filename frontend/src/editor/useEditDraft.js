@@ -10,6 +10,7 @@ import {
 import { fitOutline } from "./autoOutline.js";
 import { useDraftSync } from "../hooks/useDraftSync.js";
 import { restoreDraft } from "../hooks/restoreDraft.js";
+import { sameDraft } from "../hooks/mergeDraft.js";
 import { followAttachments } from "./attachments.js";
 import { createDraftReconnect } from "../hooks/draftReconnect.js";
 
@@ -133,9 +134,7 @@ export function useEditDraft(jobId, reviewing = false) {
         if (choice.conflict) setRestoreConflict(remote);
         else {
           syncBase.current = remote.document || latest.base;
-          if (
-            JSON.stringify(choice.document) !== JSON.stringify(latest.document)
-          )
+          if (!sameDraft(choice.document, latest.document))
             setHistory({
               past: [],
               present: identifyObjects(choice.document, true),
