@@ -55,7 +55,7 @@ pnpm test:prelaunch
 
 上述专项可以单独运行。常规 `pnpm test:prelaunch` 包含渐进生成、悬停对比度、主流程和异常恢复。验收服务使用固定 AI 响应，并关闭该服务的 AI 缓存，避免相同样本过早命中结果。
 
-高斯专项默认用固定策略验证环拍优化。若已[安装单图模型](../README.md#gaussian)，把环境变量 `REVIEW_GAUSSIAN_PHOTO` 设为本地家具照片路径，再运行 `pnpm test:prelaunch --gaussian`。这会额外在本机 CPU 上执行单图生成，检查进度、取消后立即重试、原图对照、刷新恢复和原始网格入库。照片需完整展示主体，大小在 20 MB 以内。
+高斯专项默认用固定策略验证环拍优化。若已[安装单图模型](../README.zh-CN.md#gaussian)，把环境变量 `REVIEW_GAUSSIAN_PHOTO` 设为本地家具照片路径，再运行 `pnpm test:prelaunch --gaussian`。这会额外在本机 CPU 上执行单图生成，检查进度、取消后立即重试、原图对照、刷新恢复和原始网格入库。照片需完整展示主体，大小在 20 MB 以内。
 
 精细识别专项运行 `node scripts/prelaunch.mjs --source-evidence`，覆盖独立读图分歧、统一坐标叠加、透明度与房间名称、移动端和刷新恢复、人工确认和自动交付后的真实 GLB、成品原图叠加的切换，以及旧服务的能力提示。坐标、图像证据和传输顺序专项见 `backend/tests/test_source_evidence.py` 与 `frontend/tests/source-alignment.test.js`。固定响应测试和单张真实图对照均不能代替多样本准确率评估。
 

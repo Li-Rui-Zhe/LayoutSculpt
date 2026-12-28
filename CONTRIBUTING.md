@@ -4,7 +4,7 @@
 
 <sub>LayoutSculpt / 开发与维护</sub>
 
-安装、AI 接入和启动方式见 [README](README.md)，功能说明见 [文档索引](docs/README.md)。本项目使用 pnpm，Python 优先使用项目内 `.venv`。
+安装、AI 接入和启动方式见 [中文 README](README.zh-CN.md)，功能说明见 [文档索引](docs/README.md)。本项目使用 pnpm，Python 优先使用项目内 `.venv`。
 
 ## 开发前
 
