@@ -55,13 +55,16 @@ test("剖切只隐藏壁挂空调，电视、吊柜与落地空调保留，完�
     { furniture_index: 7, furniture_kind: "aircon_tower" },
     { furniture_index: 8, placement_surface: "wall", furniture_name: "卧室空调" },
     { furniture_index: 9, furniture_name: "浴室镜柜" },
+    { furniture_index: 10, furniture_kind: "model", builtin_kind: "aircon_wall", furniture_name: "A" },
+    { furniture_index: 11, furniture_kind: "model", white_template: "towerAC", furniture_name: "壁挂空调" },
+    { furniture_index: 12, furniture_kind: "model", white_template: "wallAC", furniture_name: "柜机" },
   ].map((userData) => { const mesh = new THREE.Object3D(); mesh.userData = userData; model.add(mesh); return mesh; });
   updateCutaway(model, null);
-  assert.deepEqual(parts.map(p => p.visible), [false, true, false, true, true, true, true, true, false, true]);
+  assert.deepEqual(parts.map(p => p.visible), [false, true, true, true, true, true, true, true, true, true, false, true, false]);
   updateCutaway(model, null, {enabled: false});
   assert.ok(parts.every(p => p.visible));
   updateCutaway(model, null);
-  assert.deepEqual(parts.map(p => p.visible), [false, true, false, true, true, true, true, true, false, true]);
+  assert.deepEqual(parts.map(p => p.visible), [false, true, true, true, true, true, true, true, true, true, false, true, false]);
 });
 
 test("完整墙体与封口剖切预览互斥显示，重复安装不会增加几何", () => {

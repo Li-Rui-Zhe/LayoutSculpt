@@ -1,3 +1,4 @@
+import { localError } from "../../apiErrors.js";
 // Standard .splat records store XYZ, three linear scales, RGBA and WXYZ rotation.
 import { Quaternion, Vector3, Euler } from "three";
 import { PLYLoader } from "three/addons/loaders/PLYLoader.js";
@@ -20,20 +21,20 @@ export function writeRotation(bytes, offset, q) {
 function convertPly(buffer) {
   const prefix = new TextDecoder().decode(buffer.slice(0, 32768));
   const header = prefix.match(/^ply\r?\n([\s\S]*?)\r?\nend_header\r?\n/);
-  if (!header) throw Error("PLY 文件头不完整。");
+  if (!header) throw localError("gaussian.incompletePlyHeader");
   const lines = header[1].split(/\r?\n/);
   const vertices = lines.findIndex((l) => l.startsWith("element vertex "));
   const count = Number(lines[vertices]?.split(/\s+/)[2]);
   if (!Number.isSafeInteger(count) || count < 1 || count > maxSplats)
-    throw Error("PLY 顶点数量需要在 1 到 100 万之间。");
+    throw localError("gaussian.plyMustHave1To1");
   const names = new Set();
   if (lines.some((l) => /^element (?!vertex )\S+ [1-9]/.test(l.trim())))
-    throw Error("请选择仅包含高斯顶点的 3DGS PLY。");
+    throw localError("gaussian.chooseA3DgsPlyContaining");
   for (const line of lines.slice(vertices + 1)) {
     if (line.startsWith("element ")) break;
     const property = /^property\s+\w+\s+(\w+)$/.exec(line.trim());
     if (line.trim().startsWith("property") && !property)
-      throw Error("暂不支持带列表属性的高斯 PLY。");
+      throw localError("gaussian.gaussianPlyListPropertiesAreUnsupported");
     if (property) names.add(property[1]);
   }
   if (
@@ -41,22 +42,21 @@ function convertPly(buffer) {
       names.has(k),
     )
   )
-    throw Error(
-      "请选择含尺度、旋转、不透明度和基础色的 3DGS PLY，普通点云缺少这些属性。",
-    );
+    throw localError("gaussian.chooseA3DgsPlyWith");
   if (count * names.size > buffer.byteLength)
-    throw Error("PLY 文件数据不完整。");
+    throw localError("gaussian.incompletePlyData");
   const parser = new PLYLoader();
   parser.setCustomPropertyNameMapping(required);
   let geometry;
   try {
     geometry = parser.parse(buffer);
   } catch {
-    throw Error("PLY 顶点数据不完整或编码无效。");
+    throw localError("gaussian.plyVertexDataIsIncompleteOr");
   }
   try {
     const { position, scales, rotation, dc, alpha } = geometry.attributes;
-    if (position.count !== count) throw Error("PLY 点数与文件头不一致。");
+    if (position.count !== count)
+      throw localError("gaussian.plyPointCountDiffersFromThe");
     const out = new ArrayBuffer(count * row);
     const floats = new Float32Array(out),
       bytes = new Uint8Array(out);
@@ -64,7 +64,8 @@ function convertPly(buffer) {
     for (let i = 0; i < count; i++) {
       for (let k = 0; k < 3; k++) {
         const color = dc.getComponent(i, k);
-        if (!Number.isFinite(color)) throw Error("PLY 包含无效颜色。");
+        if (!Number.isFinite(color))
+          throw localError("gaussian.invalidPlyColors");
         floats[i * 8 + k] = position.getComponent(i, k);
         floats[i * 8 + 3 + k] = Math.exp(scales.getComponent(i, k));
         bytes[i * row + 24 + k] = byte(
@@ -83,7 +84,7 @@ function convertPly(buffer) {
         !Number.isFinite(q.lengthSq()) ||
         q.lengthSq() === 0
       )
-        throw Error("PLY 包含无效旋转或不透明度。");
+        throw localError("gaussian.invalidPlyRotationOrOpacity");
       bytes[i * row + 27] = byte(255 / (1 + Math.exp(-opacity)));
       writeRotation(bytes, i * row + 28, q.normalize());
     }
@@ -95,13 +96,13 @@ function convertPly(buffer) {
 
 export function readAsset(buffer, filename) {
   if (!buffer.byteLength || buffer.byteLength > maxFileBytes)
-    throw Error("请选择 96 MB 以内的非空高斯文件。");
+    throw localError("gaussian.chooseANonemptyGaussianFileUp");
   if (/\.ply$/i.test(filename)) buffer = convertPly(buffer);
   else if (!/\.splat$/i.test(filename))
-    throw Error("支持标准 .splat 和 3DGS .ply 文件。");
+    throw localError("gaussian.useStandardSplatOr3Dgs");
   const count = buffer.byteLength / row;
   if (!Number.isInteger(count) || count > maxSplats)
-    throw Error("SPLAT 文件长度无效或超过 100 万个高斯。");
+    throw localError("gaussian.invalidSplatLengthOrMoreThan");
   const floats = new Float32Array(buffer),
     bytes = new Uint8Array(buffer);
   const min = [Infinity, Infinity, Infinity],
@@ -120,14 +121,15 @@ export function readAsset(buffer, filename) {
         Math.abs(x) > 1e10 ||
         s > 1e10
       )
-        throw Error("文件中有无效坐标或高斯尺度。");
+        throw localError("gaussian.invalidCoordinatesOrGaussianScales");
       if (bytes[b + 27] && radius > 0) {
         min[k] = Math.min(min[k], x - radius);
         max[k] = Math.max(max[k], x + radius);
       }
     }
   }
-  if (!Number.isFinite(min[0])) throw Error("文件中没有可见的高斯。");
+  if (!Number.isFinite(min[0]))
+    throw localError("gaussian.noVisibleSplatsInThisFile");
   return { buffer, count, min, max };
 }
 

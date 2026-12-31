@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-export function readContext(key, fallback = "") {
-  if (typeof location === "undefined") return fallback;
-  const value = new URL(location.href).searchParams.get(key);
+export function contextValue(key, value, fallback) {
   const allowed = {
     tab: ["design", "source", "activity", "assets", "edit", "review"],
     roamView: ["overview", "room", "white"],
@@ -14,8 +12,9 @@ export function readContext(key, fallback = "") {
     librarySort: ["source", "name", "recent"],
   };
   if (
-    value == null ||
+    typeof value !== "string" ||
     value.length > 200 ||
+    (key !== "q" && /[^\x20-\x7e]/.test(value)) ||
     (allowed[key] && !allowed[key].includes(value))
   )
     return fallback;
@@ -26,6 +25,11 @@ export function readContext(key, fallback = "") {
   )
     return fallback;
   return value;
+}
+
+export function readContext(key, fallback = "") {
+  if (typeof location === "undefined") return fallback;
+  return contextValue(key, new URL(location.href).searchParams.get(key), fallback);
 }
 
 export function writeContext(values) {

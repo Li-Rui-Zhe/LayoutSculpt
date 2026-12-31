@@ -1,14 +1,26 @@
+import { i18n } from "../i18n/index.js";
 export function editorSaveStatus(draft, proposalPreview = false) {
   if (proposalPreview)
-    return { kind: "preview", text: "建议预览中 · 应用后才会保存" };
-  const model = draft.dirty ? "三维版本待更新" : "与三维版本一致";
+    return {
+      kind: "preview",
+      text: i18n.t("live.previewingSuggestionApplyToSave"),
+    };
+  const model = draft.dirty
+    ? i18n.t("live.value3DUpdatePending")
+    : i18n.t("live.matches3DVersion");
   if (draft.storageError)
-    return { kind: "warning", text: `草稿保存需处理 · ${model}` };
+    return {
+      kind: "warning",
+      text: i18n.t("live.draftNeedsAttention", { model }),
+    };
   if (draft.syncPhase === "saved")
-    return { kind: "saved", text: `草稿已保存到本机 · ${model}` };
+    return { kind: "saved", text: i18n.t("live.draftSavedLocally", { model }) };
   if (draft.syncPhase === "offline")
-    return { kind: "warning", text: `等待恢复同步 · ${model}` };
-  return { kind: "pending", text: `草稿保存中 · ${model}` };
+    return {
+      kind: "warning",
+      text: i18n.t("live.waitingToReconnect", { model }),
+    };
+  return { kind: "pending", text: i18n.t("live.savingDraft", { model }) };
 }
 
 // 主操作与禁用原因共用，避免按钮写“保存”却没有可保存的修改。
@@ -26,43 +38,47 @@ export function editorPrimaryAction({
   placement,
 }) {
   const reason = proposalPreview
-    ? "请先应用或退出建议预览"
+    ? i18n.t("live.applyOrLeaveTheSuggestionPreview")
     : placement
-      ? "请先确认或取消放置"
+      ? i18n.t("live.confirmOrCancelPlacementFirst")
       : drawing
-        ? "请先完成或取消绘制"
+        ? i18n.t("live.finishOrCancelDrawingFirst")
         : pendingDelete
-          ? "请先确认或取消删除"
+          ? i18n.t("live.confirmOrCancelDeletionFirst")
           : openingKind
-            ? "请先完成或取消门窗添加"
+            ? i18n.t("live.finishOrCancelOpeningPlacement")
             : (reviewing || draft.dirty) && issues.length
-              ? "请先处理布局问题"
+              ? i18n.t("live.resolveLayoutIssuesFirst")
               : !reviewing && draft.dirty && !name.trim()
-                ? "请填写版本名称"
+                ? i18n.t("live.enterAVersionName")
                 : "";
   const preview = !reviewing && !draft.dirty;
   return {
     preview,
     disabled: busy || !!reason,
     label: busy
-      ? "正在提交…"
+      ? i18n.t("renders.submitting")
       : reason ||
         (reviewing
-          ? "确认修改并继续生成"
+          ? i18n.t("live.confirmAndContinue")
           : returnToRoam
-            ? (preview ? "返回漫游" : "保存并返回漫游")
+            ? preview
+              ? i18n.t("live.backToTour")
+              : i18n.t("live.saveAndReturnToTour")
             : preview
-            ? "查看三维效果"
-            : "生成最新三维效果"),
+              ? i18n.t("live.view3DResult")
+              : i18n.t("live.generateLatest3DVersion")),
     detail:
       reason ||
       (returnToRoam
-        ? (preview ? "返回当前白模。" : "生成新版白模后回到当前漫游视图。")
+        ? preview
+          ? i18n.t("live.returnToTheCurrentWhiteModel")
+          : i18n.t("live.generateANewWhiteModelAnd")
         : reviewing
-        ? "对照原图核对结构后继续。"
-        : preview
-          ? "当前设计与三维成果一致，可直接查看。"
-          : "修改自动保存；生成后更新完整预览和导出成果。"),
+          ? i18n.t("live.reviewTheStructureAgainstTheOriginal")
+          : preview
+            ? i18n.t("live.theDesignMatchesThe3D")
+            : i18n.t("live.editsSaveAutomaticallyGenerationUpdatesFull")),
   };
 }
 
@@ -72,17 +88,17 @@ export function editorReturnAction(state) {
     return {
       preview: true,
       disabled: !!state.busy,
-      label: "返回结构核对",
-      detail: "保留草稿，返回结构核对。",
+      label: i18n.t("live.backToLayoutReview"),
+      detail: i18n.t("live.keepDraftAndReturnToLayout"),
     };
   const action = editorPrimaryAction(state);
   if (state.returnToRoam) return action;
   return {
     ...action,
     label: state.busy
-      ? "正在提交…"
+      ? i18n.t("renders.submitting")
       : state.draft.dirty
-        ? "更新并预览"
-        : "返回预览",
+        ? i18n.t("live.updateAndPreview")
+        : i18n.t("live.backToPreview"),
   };
 }

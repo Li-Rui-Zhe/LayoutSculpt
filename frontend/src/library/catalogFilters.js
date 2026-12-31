@@ -1,20 +1,32 @@
+import { matchesTerms } from "../text.js";
+import { i18n } from "../i18n/index.js";
 import presets from "../../../assets/furniture/style-presets.json" with { type: "json" };
+import { furnitureLabel, facetLabel } from "./catalogLabels.js";
 
-function styleLabels(item) {
-  return [...new Set([item.style, ...(item.styles || []).map(id => presets.styles[id]?.name)].filter(Boolean))];
+function styleCodes(item) {
+  return [
+    ...new Set(
+      [
+        item.style,
+        ...(item.styles || []).filter((id) =>
+          Object.hasOwn(presets.styles, id),
+        ),
+      ].filter(Boolean),
+    ),
+  ];
 }
 
 export const roomOrder = [
-  "客厅",
-  "卧室",
-  "餐厅",
-  "书房",
-  "儿童房",
-  "玄关",
-  "厨房",
-  "卫浴",
-  "阳台",
-  "装饰",
+  "living",
+  "bedroom",
+  "dining",
+  "study",
+  "kids",
+  "entry",
+  "kitchen",
+  "bathroom",
+  "balcony",
+  "decor",
 ];
 
 export function inRoom(item, room) {
@@ -36,60 +48,67 @@ export function matchesCatalog(
     maxWidth = "",
   } = {},
 ) {
-  const words = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
-  const text = [
+  if (
+    (source !== "all" && item.source !== source) ||
+    !inRoom(item, category) ||
+    (family !== "all" && item.family !== family) ||
+    (maxWidth && !(item.dimensions?.[0] <= Number(maxWidth)))
+  )
+    return false;
+  const styles = styleCodes(item);
+  if (style !== "all" && !styles.includes(style)) return false;
+  if (!query.trim()) return true;
+  const translated = furnitureLabel(item, "en");
+  const labels = [
+    item.family,
+    item.category,
+    ...(item.rooms || []),
+    ...styles,
+    ...(item.source === "builtin" ? [item.variant, ...(item.tags || [])] : []),
+  ];
+  const fields = [
+    translated.name,
+    translated.variant,
     item.name,
     item.filename,
-    item.category,
-    item.family,
     item.variant,
-    item.style,
-    ...styleLabels(item),
     ...(item.tags || []),
-    ...(item.rooms || []),
-  ]
-    .join(" ")
-    .toLocaleLowerCase();
-  return (
-    (source === "all" || item.source === source) &&
-    inRoom(item, category) &&
-    (family === "all" || item.family === family) &&
-    (style === "all" || styleLabels(item).includes(style)) &&
-    (!maxWidth ||
-      Boolean(item.dimensions && item.dimensions[0] <= Number(maxWidth))) &&
-    words.every((word) => text.includes(word))
-  );
+    ...labels.flatMap((value) => [
+      facetLabel(value, "zh"),
+      facetLabel(value, "en"),
+    ]),
+  ];
+  return matchesTerms(query, fields);
 }
 
-export function catalogFacets(items, source, category = "all") {
+export function catalogFacets(
+  items,
+  source,
+  category = "all",
+  language = i18n.language,
+) {
   const scope = items.filter((i) => source === "all" || i.source === source);
-  const rooms = [
-    ...new Set(
-      scope
-        .flatMap((i) => (i.rooms?.length ? i.rooms : [i.category]))
-        .filter(Boolean),
-    ),
-  ];
-  rooms.sort(
-    (a, b) =>
-      (roomOrder.indexOf(a) < 0 ? 99 : roomOrder.indexOf(a)) -
-        (roomOrder.indexOf(b) < 0 ? 99 : roomOrder.indexOf(b)) ||
-      a.localeCompare(b, "zh-CN"),
+  const byLabel = (a, b) =>
+    facetLabel(a, language).localeCompare(facetLabel(b, language), language);
+  const codes = (values) => [...new Set(values.filter(Boolean))];
+  const rooms = codes(
+    scope.flatMap((i) => (i.rooms?.length ? i.rooms : [i.category])),
   );
+  const rank = (id) => {
+    const index = roomOrder.indexOf(id);
+    return index < 0 ? roomOrder.length : index;
+  };
+  rooms.sort((a, b) => rank(a) - rank(b) || byLabel(a, b));
   const scoped = scope.filter((i) => inRoom(i, category));
   return {
     rooms,
-    families: [...new Set(scoped.map((i) => i.family).filter(Boolean))].sort(
-      (a, b) => a.localeCompare(b, "zh-CN"),
-    ),
-    styles: [...new Set(scoped.flatMap(styleLabels))].sort(
-      (a, b) => a.localeCompare(b, "zh-CN"),
-    ),
+    families: codes(scoped.map((i) => i.family)).sort(byLabel),
+    styles: codes(scoped.flatMap(styleCodes)).sort(byLabel),
   };
 }
 
 export function fileSizeLabel(bytes) {
-  if (bytes == null) return "预览后读取";
+  if (bytes == null) return i18n.t("utility.readAfterPreview");
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
@@ -98,4 +117,4 @@ export function fileSizeLabel(bytes) {
 export const dimensionLabel = (item) =>
   item.dimensions
     ? item.dimensions.map((n) => Math.round(n * 100)).join(" × ") + " cm"
-    : "尺寸待读取";
+    : i18n.t("utility.dimensionsPending");

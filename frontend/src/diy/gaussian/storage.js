@@ -1,3 +1,4 @@
+import { localError } from "../../apiErrors.js";
 // Keep the shelf lightweight. Metadata and the corresponding binary commit together.
 async function database() {
   return new Promise((resolve, reject) => {
@@ -25,7 +26,10 @@ async function transact(stores, mode, action) {
         return;
       }
       tx.oncomplete = () => resolve(result?.result);
-      tx.onabort = () => reject(tx.error || Error("本机存储操作未完成。"));
+      tx.onabort = () =>
+        reject(
+          tx.error || localError("gaussian.localStorageOperationFailed"),
+        );
       tx.onerror = () => reject(tx.error);
     });
   } finally {

@@ -1,50 +1,44 @@
-import {createPickCycle, sameTarget} from "../editor/objectPicking.js";
+import { fit, mountPreview } from "./previewRuntime.js";
+import { buildDesignParts } from "./designParts.js";
+import { disposeModel } from "../viewer/modelResources.js";
+import { displayApiError } from "../apiErrors.js";
+import { useTranslation } from "react-i18next";
 import OperationStatus from "../components/OperationStatus.jsx";
 import WhiteModelCaption from "../components/WhiteModelCaption.jsx";
 import ContextRecovery from "../viewer/ContextRecovery.jsx";
 import { useEffect, useImperativeHandle, useRef, useState } from "react";
 import * as THREE from "three";
-import { interactionQuality } from "../viewer/interactionQuality.js";
-import { usesSoftwareRenderer } from "../viewer/interiorRendering.js";
 import {
-  createPreviewLighting,
   preparePreviewMesh,
 } from "../viewer/previewLighting.js";
-import { TransformControls } from "three/addons/controls/TransformControls.js";
-import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import {
   installFixtureLights,
   setOverheadLightsVisible,
   updateFixtureLights,
 } from "../viewer/fixtureLights.js";
-import { installCutaway, updateCutaway, setCutawaySelection } from "../viewer/cutaway.js";
-import { repairLegacyWallMaterials } from "../viewer/materialCompatibility.js";
+import {
+  installCutaway,
+  updateCutaway,
+  setCutawaySelection,
+} from "../viewer/cutaway.js";
 import { applyDesignFurniture } from "../viewer/designFurniture.js";
-import { materials } from "../catalog.js";
-import furnitureMaterials from "../../../assets/materials/furniture.json" with { type: "json" };
-import { designBounds, designIssues } from "./design.js";
-import { frameBounds, perspectiveCenter } from "../viewer/viewFraming.js";
+import { designIssues } from "./design.js";
 import "./diy.css";
 import {
   bindLiveFurniture,
   syncLiveFurniture,
   liveKey,
-  selectionFromHit,
   planOrigin,
   installEditProxies,
 } from "../editor/liveModel.js";
-import { installFurniturePlacement } from "../editor/scenePlacement.js";
 import { furnitureCorners } from "../editor/geometry.js";
-import { installDirectDrag } from "../editor/directSceneDrag.js";
 import {
   clearRoomHighlight,
   updateRoomHighlight,
 } from "../editor/roomSelection.js";
 import { scenePose, sceneModes } from "../editor/sceneEdits.js";
 import { objectFocusBounds, focusCamera } from "../editor/objectFocus.js";
-import { createSceneObjectFeedback } from "../editor/sceneObjectFeedback.js";
 import "../editor/sceneObjectFeedback.css";
 import { bindLiveDoors, syncLiveDoors } from "../editor/liveDoors.js";
 import {
@@ -54,90 +48,10 @@ import {
 import { syncFixtureParameters } from "../viewer/fixtureLights.js";
 import { bindLiveLights, syncLiveLights } from "../editor/liveLights.js";
 import { bindLiveLayers, syncLiveLayers } from "../editor/liveLayers.js";
-import { createFrameRenderer } from "../viewer/frameRenderer.js";
 import {
   updateLiveArchitecture,
   clearLiveArchitecture,
 } from "../editor/liveArchitecture.js";
-
-function dispose(group) {
-  const resources = new Set();
-  group.traverse((o) => {
-    if (o.geometry) resources.add(o.geometry);
-    for (const m of (Array.isArray(o.material)
-      ? o.material
-      : [o.material]
-    ).filter(Boolean)) {
-      resources.add(m);
-      for (const value of Object.values(m))
-        if (value?.isTexture) resources.add(value);
-    }
-  });
-  resources.forEach((r) => r.dispose());
-}
-const views = { perspective: "三维", front: "正面", side: "侧面", top: "俯视" };
-function fit(rt, view) {
-  const bounds = new THREE.Box3();
-  const points = [];
-  rt.group.updateMatrixWorld(true);
-  rt.group.traverseVisible((child) => {
-    if (!child.isMesh || !child.geometry || child.userData.editor_proxy) return;
-    child.geometry.computeBoundingBox();
-    const box = child.geometry.boundingBox;
-    if (!box || box.isEmpty()) return;
-    for (const x of [box.min.x, box.max.x])
-      for (const y of [box.min.y, box.max.y])
-        for (const z of [box.min.z, box.max.z]) {
-          const p = new THREE.Vector3(x, y, z).applyMatrix4(child.matrixWorld);
-          points.push(p);
-          bounds.expandByPoint(p);
-        }
-  });
-  if (bounds.isEmpty()) return;
-  const center = bounds.getCenter(new THREE.Vector3()),
-    size = bounds.getSize(new THREE.Vector3());
-  const directions = {
-    perspective: rt.modelDocument
-      ? [0.68, 2.6, 1.6 * rt.frontDirection]
-      : [1.3, 0.9, 1.6 * (rt.frontDirection ?? -1)],
-    front: [0, 0, rt.frontDirection ?? -1],
-    side: [1, 0, 0],
-    top: [0, 1, 0.0001],
-  };
-  const direction = new THREE.Vector3(...directions[view]).normalize(),
-    scale = Math.max(size.length(), 0.01);
-  const normalized = points.map((p) => p.sub(center).divideScalar(scale));
-  const shift = perspectiveCenter(
-    normalized,
-    direction,
-    rt.camera.aspect,
-    rt.camera.fov,
-  );
-  const distance =
-    frameBounds(
-      new THREE.Vector3(),
-      direction,
-      rt.camera.aspect,
-      rt.camera.fov,
-      1.22,
-      normalized.map((p) => p.sub(shift)),
-    ).distance * scale;
-  center.addScaledVector(shift, scale);
-  rt.controls.target.copy(center);
-  rt.camera.position
-    .copy(center)
-    .add(
-      new THREE.Vector3(...directions[view])
-        .normalize()
-        .multiplyScalar(distance),
-    );
-  rt.camera.near = Math.max(0.001, distance / 1000);
-  rt.camera.far = Math.max(100, distance * 10);
-  rt.controls.maxDistance = Math.max(30, distance * 4);
-  rt.camera.updateProjectionMatrix();
-  rt.controls.update();
-  rt.render();
-}
 
 // 按需渲染，切换部件只更新选中框，切换素材不重建 WebGL 上下文。
 export default function DiyPreview({
@@ -177,15 +91,26 @@ export default function DiyPreview({
   defaultGrid = true,
   snapshotRef,
 }) {
+  const { t } = useTranslation();
+  const views = {
+    perspective: t("modelView.perspective"),
+    front: t("modelView.front"),
+    side: t("modelView.side"),
+    top: t("modelView.top"),
+  };
   const host = useRef(null),
     runtime = useRef(null),
     callbacks = useRef({ onSelect, onInfo, onObjectSelect, onTransform });
-  useImperativeHandle(snapshotRef, () => () => {
-    const rt = runtime.current;
-    if (!rt?.group.children.length) return null;
-    rt.renderer.render(rt.scene, rt.camera);
-    return rt.renderer.domElement.toDataURL("image/png");
-  }, []);
+  useImperativeHandle(
+    snapshotRef,
+    () => () => {
+      const rt = runtime.current;
+      if (!rt?.group.children.length) return null;
+      rt.renderer.render(rt.scene, rt.camera);
+      return rt.renderer.domElement.toDataURL("image/png");
+    },
+    [],
+  );
   callbacks.current = {
     onSelect,
     onInfo,
@@ -226,337 +151,19 @@ export default function DiyPreview({
   const viewRef = useRef(view);
   viewRef.current = view;
   useEffect(() => {
-    const container = host.current;
-    let disposed = false,
-      renderer;
-    try {
-      renderer = new THREE.WebGLRenderer({ antialias: true });
-    } catch {
-      setError("当前设备无法打开三维预览，可继续编辑参数或下载 GLB。");
-      callbacks.current.onModelError?.(
-        "当前设备无法打开三维预览，可继续编辑参数或下载 GLB。",
-      );
-      return;
-    }
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color("#edf0e9");
-    const camera = new THREE.PerspectiveCamera(38, 1, 0.01, 100);
-    camera.position.set(3, 2.5, -4);
-    const controls = new OrbitControls(camera, renderer.domElement);
-    controls.minDistance = 0.05;
-    controls.maxDistance = 100;
-    const group = new THREE.Group();
-    scene.add(group);
-    const lighting = createPreviewLighting(renderer, scene, {
-      shadows: modelDocument ? !usesSoftwareRenderer(renderer) : !cutaway,
-      interior: !!modelDocument,
-    });
-    const { ambient, light } = lighting;
-    lighting.apply();
-    const grid = new THREE.GridHelper(20, 80, 0xa7b3a1, 0xd7ded1);
-    grid.position.y = -0.005;
-    scene.add(grid);
-    const selection = new THREE.BoxHelper(new THREE.Object3D(), 0x2d8b65);
-    selection.visible = false;
-    scene.add(selection);
-    const frames = createFrameRenderer(() => {
-      if (!disposed) {
-        runtime.current?.objectFeedback?.project();
-        renderer.render(scene, camera);
-      }
-    });
-    const render = frames.request;
-    const quality = interactionQuality({
-      ratio: window.devicePixelRatio,
-      apply: (ratio) => {
-        renderer.setPixelRatio(ratio);
-        render();
-      },
-    });
-    controls.addEventListener("start", quality.start);
-    controls.addEventListener("end", quality.end);
-    renderer.domElement.addEventListener("pointerdown", quality.start);
-    window.addEventListener("pointerup", quality.end);
-    window.addEventListener("pointercancel", quality.end);
-    window.addEventListener("blur", quality.restore);
-    const rt = {
-      renderer,
-      scene,
-      camera,
-      controls,
-      group,
-      grid,
-      selection,
-      render,
-      renderNow: frames.flush,
-      light,
+    return mountPreview({
+      container: host.current,
+      callbacks,
+      runtime,
+      viewRef,
       frontDirection,
-      ambient,
-      lighting,
-      needsFit: true,
-    };
-    if (modelDocument)
-      rt.objectFeedback = createSceneObjectFeedback(container, rt);
-    const gizmo = new TransformControls(camera, renderer.domElement);
-    gizmo.setSize(0.7);
-    scene.add(gizmo.getHelper());
-    rt.gizmo = gizmo;
-    rt.editHandle = new THREE.Object3D();
-    rt.editHandle.userData.sceneHandle = true;
-    scene.add(rt.editHandle);
-    const sceneTransform = () => ({
-      x: rt.editHandle.position.x + rt.liveOrigin.x,
-      y: rt.editHandle.position.z + rt.liveOrigin.y,
-      elevation: rt.editHandle.position.y,
-      rotation: -THREE.MathUtils.radToDeg(rt.editHandle.rotation.y),
-      scale: {
-        x: rt.editHandle.scale.x,
-        y: rt.editHandle.scale.y,
-        z: rt.editHandle.scale.z,
+      modelDocument,
+      cutaway,
+      onUnavailable() {
+        setError({ localKey: "diy.value3DPreviewIsUnavailableOn" });
+        callbacks.current.onModelError?.(t("diy.value3DPreviewIsUnavailableOn"));
       },
     });
-    gizmo.addEventListener("mouseDown", () => {
-      if (gizmo.object !== rt.editHandle) return;
-      rt.liveCancelled = false;
-      callbacks.current.onSceneGesture?.("start", sceneTransform());
-    });
-    gizmo.addEventListener("objectChange", () => {
-      if (gizmo.object === rt.editHandle && gizmo.dragging && !rt.liveCancelled)
-        callbacks.current.onSceneGesture?.("preview", sceneTransform());
-    });
-    const cancelGesture = (event) => {
-      if (
-        event.key !== "Escape" ||
-        !gizmo.dragging ||
-        gizmo.object !== rt.editHandle
-      )
-        return;
-      rt.liveCancelled = true;
-      gizmo.reset();
-      callbacks.current.onSceneGesture?.("cancel");
-    };
-    window.addEventListener("keydown", cancelGesture);
-    gizmo.addEventListener("change", render);
-    gizmo.addEventListener("dragging-changed", (e) => {
-      controls.enabled = !e.value;
-    });
-    gizmo.addEventListener("mouseUp", () => {
-      if (gizmo.object === rt.editHandle) {
-        if (!rt.liveCancelled)
-          callbacks.current.onSceneGesture?.("end", sceneTransform());
-        return;
-      }
-      const mesh = gizmo.object,
-        p = mesh?.userData.sourcePart,
-        offset = mesh?.userData.designOffset;
-      if (!p || !offset) return;
-      const accepted = callbacks.current.onTransform?.(p.id, {
-        x: mesh.position.x + offset.x,
-        y: mesh.position.z + offset.y,
-        z: Math.max(
-          0,
-          mesh.position.y - (p.height * mesh.scale.y) / 2 + offset.z,
-        ),
-        width: p.width * mesh.scale.x,
-        depth: p.depth * mesh.scale.z,
-        height: p.height * mesh.scale.y,
-        rotation: ((((-mesh.rotation.y * 180) / Math.PI) % 360) + 360) % 360,
-      });
-      if (accepted === false) {
-        mesh.scale.set(1, 1, 1);
-        mesh.position.set(
-          p.x - offset.x,
-          p.z + p.height / 2 - offset.z,
-          p.y - offset.y,
-        );
-        mesh.rotation.y = (-p.rotation * Math.PI) / 180;
-        render();
-      }
-    });
-    runtime.current = rt;
-    const observer = new ResizeObserver(() => {
-      if (disposed) return;
-      const { width, height } = container.getBoundingClientRect();
-      if (!width || !height) return;
-      const firstSize = !rt.sized;
-      rt.sized = true;
-      renderer.setSize(width, height);
-      camera.aspect = width / height;
-      camera.updateProjectionMatrix();
-      if (rt.needsFit || firstSize) {
-        fit(rt, viewRef.current);
-        rt.needsFit = false;
-      } else render();
-    });
-    container.appendChild(renderer.domElement);
-    observer.observe(container);
-    controls.addEventListener("change", render);
-    let down;
-    const pointerDown = (e) => {
-      down = e.button === 0 && e.isPrimary ? [e.clientX, e.clientY] : null;
-    };
-    const rayAt = (e) => {
-      const rect = renderer.domElement.getBoundingClientRect();
-      const ray = new THREE.Raycaster();
-      ray.setFromCamera(
-        new THREE.Vector2(
-          ((e.clientX - rect.left) / rect.width) * 2 - 1,
-          (-(e.clientY - rect.top) / rect.height) * 2 + 1,
-        ),
-        camera,
-      );
-      return ray.ray;
-    };
-    const cycle = createPickCycle();
-    const pickStack = (e, all = false) => {
-      const ray = new THREE.Raycaster();
-      ray.ray.copy(rayAt(e));
-      const cb = callbacks.current;
-      const hits = [];
-      const origin = rt.modelDocument && planOrigin(rt.modelDocument);
-      for (const hit of ray.intersectObjects(group.children.filter(c=>c.visible),true)) {
-        let data = {}, object = hit.object;
-        while (object && object !== group && object.visible) {
-          data = {...object.userData,...data};
-          object = object.parent;
-        }
-        if (object !== group) continue;
-        if (!cb.onObjectSelect) {
-          if (data.partId) return [{point:hit.point, data}];
-          continue;
-        }
-        if (!origin || !cb.liveDocument) continue;
-        // Hidden fixture proxies and cut-away openings must not cover visible objects.
-        if (data.editor_proxy && data.fixture_id && cb.selectionType !== "lights") continue;
-        if (data.editor_proxy && data.opening_index != null && cb.cutaway && hit.point.y > 1.2) continue;
-        const p = group.children[0].worldToLocal(hit.point.clone());
-        data.point = {x:p.x+origin.x,y:p.z+origin.y};
-        const target = selectionFromHit(data,rt.modelDocument,cb.liveDocument);
-        if (!target || (cb.canSelect && !cb.canSelect(target.type))) continue;
-        hits.push({point:hit.point,data,target});
-        if (!all || target.type === "rooms" || target.type === "walls") break;
-      }
-      return hits;
-    };
-    const pick = (e) => {
-      const selected = callbacks.current.liveSelection;
-      if (!cycle.preferSelected(e,selected)) return pickStack(e)[0];
-      const hits = pickStack(e,true);
-      return hits.find(h=>sameTarget(h.target,selected)) ?? hits[0];
-    };
-    const onTap = (e) => {
-      const cb = callbacks.current;
-      if (cb.placement) return;
-      const hits = pickStack(e,!!cb.onObjectSelect);
-      if (!cb.onObjectSelect) {
-        if(hits.length) cb.onSelect?.(hits[0].data.partId);
-        return;
-      }
-      const target = cycle(hits.map(h=>h.target),e,cb.liveSelection);
-      const hit = hits.find(h=>sameTarget(h.target,target));
-      cb.onObjectSelect(hit?.data ?? null,rt.modelDocument);
-    };
-    const hover = new THREE.Box3Helper(new THREE.Box3(),0x59b692);
-    hover.visible = false;
-    let hoverFrame;
-    const clearHover = () => {
-      cancelAnimationFrame(hoverFrame);
-      if (hover.visible) {
-        hover.visible=false;
-        renderer.domElement.style.cursor="";
-        render();
-      }
-    };
-    const showHover = (e) => {
-      if(down && (e.buttons === 0 || Math.hypot(e.clientX-down[0],e.clientY-down[1])>5)) down=null;
-      if(!callbacks.current.onObjectSelect || e.pointerType === "touch") return;
-      if(e.buttons || gizmo.axis || callbacks.current.placement) return clearHover();
-      cancelAnimationFrame(hoverFrame);
-      hoverFrame=requestAnimationFrame(()=>{
-        const hit=pick(e);
-        const bounds=hit && objectFocusBounds(callbacks.current.liveDocument,hit.target,rt.liveOrigin);
-        if(!bounds) return clearHover();
-        hover.box.copy(bounds);
-        hover.visible=true;
-        renderer.domElement.style.cursor="pointer";
-        render();
-      });
-    };
-    if(modelDocument){
-      rt.structureSelection = new THREE.Box3Helper(new THREE.Box3(),0x17684a);
-      rt.structureSelection.visible = false;
-      scene.add(hover,rt.structureSelection);
-      renderer.domElement.addEventListener("pointermove",showHover);
-      renderer.domElement.addEventListener("pointerleave",clearHover);
-      renderer.domElement.addEventListener("pointerdown",clearHover,true);
-      controls.addEventListener("change",clearHover);
-    }
-    const pointerUp = (e) => {
-      const start = down;
-      down = null;
-      if (
-        gizmo.dragging ||
-        gizmo.axis ||
-        !start ||
-        Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 5
-      )
-        return;
-      onTap(e);
-    };
-    const removePlacement = installFurniturePlacement({
-      element: renderer.domElement,
-      rt,
-      callbacks,
-      rayAt,
-    });
-    const removeDirectDrag = installDirectDrag({
-      element: renderer.domElement,
-      rt,
-      callbacks,
-      pick,
-      onTap,
-      rayAt,
-    });
-    renderer.domElement.addEventListener("pointerdown", pointerDown);
-    renderer.domElement.addEventListener("pointerup", pointerUp);
-    return () => {
-      disposed = true;
-      frames.close();
-      cancelAnimationFrame(hoverFrame);
-      renderer.domElement.removeEventListener("pointermove",showHover);
-      renderer.domElement.removeEventListener("pointerleave",clearHover);
-      renderer.domElement.removeEventListener("pointerdown",clearHover,true);
-      controls.removeEventListener("change",clearHover);
-      scene.remove(hover);
-      hover.dispose();
-      if (rt.structureSelection) {
-        scene.remove(rt.structureSelection);
-        rt.structureSelection.dispose();
-      }
-      rt.objectFeedback?.dispose();
-      quality.close();
-      window.removeEventListener("pointerup", quality.end);
-      window.removeEventListener("pointercancel", quality.end);
-      window.removeEventListener("blur", quality.restore);
-      renderer.domElement.removeEventListener("pointerdown", quality.start);
-      observer.disconnect();
-      removePlacement();
-      removeDirectDrag();
-      window.removeEventListener("keydown", cancelGesture);
-      clearLiveArchitecture(rt);
-      clearRoomHighlight(rt);
-      gizmo.dispose();
-      controls.dispose();
-      renderer.domElement.removeEventListener("pointerdown", pointerDown);
-      renderer.domElement.removeEventListener("pointerup", pointerUp);
-      lighting.dispose();
-      dispose(scene);
-      renderer.dispose();
-      renderer.domElement.remove();
-      runtime.current = null;
-    };
   }, []);
   useEffect(() => {
     const rt = runtime.current;
@@ -580,104 +187,15 @@ export default function DiyPreview({
     const rt = runtime.current;
     if (!rt) return;
     if (design && designIssues(design).length) {
-      setError("参数尚未通过检查，暂时保留上次有效预览。");
+      setError({ localKey: "diy.invalidParametersShowingTheLastValid" });
       return;
     }
     rt.gizmo.detach();
-    dispose(rt.group);
+    disposeModel(rt.group);
     rt.group.clear();
     setError("");
     if (design) {
-      const { low, high } = designBounds(design);
-      for (const p of design.parts) {
-        if (p.edit_hidden) continue;
-        const geometry =
-          p.shape === "box"
-            ? new THREE.BoxGeometry(p.width, p.height, p.depth)
-            : p.shape === "rounded_box"
-              ? new RoundedBoxGeometry(
-                  p.width,
-                  p.height,
-                  p.depth,
-                  4,
-                  Math.min(p.width, p.height, p.depth) * 0.16,
-                )
-              : p.shape === "cone"
-                ? new THREE.ConeGeometry(0.5, 1, 32)
-                : p.shape === "cylinder"
-                  ? new THREE.CylinderGeometry(0.5, 0.5, 1, 32)
-                  : new THREE.SphereGeometry(0.5, 24, 16);
-        if (!["box", "rounded_box"].includes(p.shape))
-          geometry.scale(p.width, p.height, p.depth);
-        const mesh = new THREE.Mesh(
-          geometry,
-          new THREE.MeshStandardMaterial({
-            color: p.color,
-            roughness: p.roughness,
-            metalness: p.metallic,
-          }),
-        );
-        mesh.position.set(
-          p.x - (low[0] + high[0]) / 2,
-          p.z + p.height / 2 - low[2],
-          p.y - (low[1] + high[1]) / 2,
-        );
-        mesh.rotation.y = (-p.rotation * Math.PI) / 180;
-        const finish = [...furnitureMaterials, ...materials].find(
-          (m) => m.id === p.material_id,
-        );
-        if (finish?.opacity < 1) {
-          mesh.material.transparent = true;
-          mesh.material.opacity = finish.opacity;
-          mesh.material.depthWrite = false;
-          mesh.material.side = THREE.DoubleSide;
-        }
-        const surface =
-          finish?.surface ||
-          { wood: "planks", stone: "stone", linen: "linen" }[finish?.texture];
-        if (surface) {
-          const loader = new THREE.TextureLoader();
-          mesh.material.map = loader.load(
-            `/materials/${surface}_color.png`,
-            () => rt.render(),
-          );
-          mesh.material.map.colorSpace = THREE.SRGBColorSpace;
-          mesh.material.map.wrapS = mesh.material.map.wrapT =
-            THREE.RepeatWrapping;
-          const geom = mesh.geometry.index
-            ? mesh.geometry.toNonIndexed()
-            : mesh.geometry;
-          if (geom !== mesh.geometry) {
-            mesh.geometry.dispose();
-            mesh.geometry = geom;
-          }
-          const points = geom.attributes.position,
-            normals = geom.attributes.normal,
-            uv = new Float32Array(points.count * 2);
-          for (let i = 0; i < points.count; i++) {
-            const values = [points.getX(i), points.getY(i), points.getZ(i)],
-              ns = [
-                Math.abs(normals.getX(i)),
-                Math.abs(normals.getY(i)),
-                Math.abs(normals.getZ(i)),
-              ],
-              axis = ns.indexOf(Math.max(...ns));
-            const axes = [0, 1, 2].filter((a) => a !== axis);
-            uv[i * 2] = values[axes[0]];
-            uv[i * 2 + 1] = values[axes[1]];
-          }
-          geom.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
-        }
-        mesh.userData.partId = p.id;
-        preparePreviewMesh(mesh, rt.renderer);
-        mesh.userData.sourcePart = p;
-        mesh.userData.designOffset = {
-          x: (low[0] + high[0]) / 2,
-          y: (low[1] + high[1]) / 2,
-          z: low[2],
-        };
-        rt.group.add(mesh);
-      }
+      buildDesignParts(rt, design);
       if (!rt.hadDesign) rt.needsFit = true;
     }
     rt.hadDesign = !!design;
@@ -697,7 +215,7 @@ export default function DiyPreview({
     if (contentOwner.current !== owner && !modelDocument && !retainPrevious) {
       // 换素材时不能把上一件家具显示在新名称下；同一场景更新则保留当前画面。
       rt.gizmo.detach();
-      dispose(rt.group);
+      disposeModel(rt.group);
       rt.group.clear();
       setHasContent(false);
       rt.render();
@@ -709,40 +227,36 @@ export default function DiyPreview({
     const manager = new THREE.LoadingManager();
     manager.setURLModifier((url) => {
       if (url.startsWith("blob:") || url.startsWith("data:")) return url;
-      throw Error("此 GLB 引用了外部资源，请使用内嵌纹理的 GLB。");
+      throw Error(t("diy.thisGlbLinksToExternalResources"));
     });
     const load = async () => {
       const response = await fetch(modelUrl, {
         signal: AbortSignal.any([abort.signal, timeout]),
       });
-      if (!response.ok) throw Error("模型无法读取，请刷新素材库后重试。");
+      if (!response.ok) throw Error(t("diy.cannotReadTheModelRefreshThe"));
       const buffer = await response.arrayBuffer();
       if (!alive) return;
       const gltf = await new GLTFLoader(manager).parseAsync(buffer, "");
       if (alive && modelDocument) {
-        await applyDesignFurniture(gltf.scene, {
-          rooms: modelDocument.layout.rooms,
-          furniture: modelDocument.furniture.items,
-        }, abort.signal);
+        await applyDesignFurniture(gltf.scene, modelDocument, abort.signal);
       }
-      repairLegacyWallMaterials(gltf.scene);
       if (!alive) {
-        dispose(gltf.scene);
+        disposeModel(gltf.scene);
         return;
       }
       // 背景精细模型到达时，不打断正在进行的鼠标手势。
       while (alive && (rt.directDragging || rt.gizmo.dragging))
         await new Promise((resolve) => setTimeout(resolve, 50));
       if (!alive) {
-        dispose(gltf.scene);
+        disposeModel(gltf.scene);
         return;
       }
       const bounds = new THREE.Box3().setFromObject(gltf.scene),
         size = bounds.getSize(new THREE.Vector3()),
         center = bounds.getCenter(new THREE.Vector3());
       if (bounds.isEmpty() || ![...size].every(Number.isFinite)) {
-        dispose(gltf.scene);
-        throw Error("模型中没有可预览的有效几何体。");
+        disposeModel(gltf.scene);
+        throw Error(t("diy.noValidGeometryToPreview"));
       }
       if (modelDocument) {
         const origin = planOrigin(modelDocument);
@@ -795,12 +309,19 @@ export default function DiyPreview({
       if (rt.liveGroups && callbacks.current.liveDocument)
         syncLiveFurniture(rt.liveGroups, callbacks.current.liveDocument);
       const selection = callbacks.current.liveSelection;
-      const selectedItem = selection?.type === "furniture"
-        ? callbacks.current.liveDocument?.furniture.items[selection.index] : null;
-      setCutawaySelection(gltf.scene, selectedItem && !selectedItem.edit_hidden
-        ? rt.liveGroups?.get(liveKey(selectedItem, selection.index)) : null);
-      if (modelDocument) updateCutaway(gltf.scene, rt.camera, { enabled: cutaway });
-      dispose(rt.group);
+      const selectedItem =
+        selection?.type === "furniture"
+          ? callbacks.current.liveDocument?.furniture.items[selection.index]
+          : null;
+      setCutawaySelection(
+        gltf.scene,
+        selectedItem && !selectedItem.edit_hidden
+          ? rt.liveGroups?.get(liveKey(selectedItem, selection.index))
+          : null,
+      );
+      if (modelDocument)
+        updateCutaway(gltf.scene, rt.camera, { enabled: cutaway });
+      disposeModel(rt.group);
       rt.group.clear();
       rt.group.add(gltf.scene);
       contentOwner.current = owner;
@@ -819,8 +340,8 @@ export default function DiyPreview({
       .catch((e) => {
         if (alive) {
           const message = timeout.aborted
-            ? "模型加载等待超时，请重试。设计数据已保留。"
-            : e.message || "模型预览失败";
+            ? t("diy.loadingTimedOutTryAgainYour")
+            : e.message || t("diy.modelPreviewFailed");
           setError(message);
           callbacks.current.onModelError?.(message, modelUrl);
         }
@@ -941,18 +462,26 @@ export default function DiyPreview({
     }
     if (modelDocument) {
       const model = rt.group.children[0];
-      const selectedItem = liveSelection?.type === "furniture"
-        ? liveDocument?.furniture.items[liveSelection.index] : null;
+      const selectedItem =
+        liveSelection?.type === "furniture"
+          ? liveDocument?.furniture.items[liveSelection.index]
+          : null;
       // A drag temporarily skips gizmo rebinding; keep its selected appliance
       // revealed throughout the gesture instead of depending on `picked`.
-      setCutawaySelection(model, selectedItem && !selectedItem.edit_hidden
-        ? rt.liveGroups?.get(liveKey(selectedItem, liveSelection.index)) : null);
-      updateCutaway(model, rt.camera, { enabled: cutaway, furnitureOnly: true });
+      setCutawaySelection(
+        model,
+        selectedItem && !selectedItem.edit_hidden
+          ? rt.liveGroups?.get(liveKey(selectedItem, liveSelection.index))
+          : null,
+      );
+      updateCutaway(model, rt.camera, {
+        enabled: cutaway,
+        furnitureOnly: true,
+      });
       // 家具、灯具和剖切按草稿实时变化。纯镜头旋转继续复用已有阴影。
       rt.renderer.shadowMap.needsUpdate = rt.renderer.shadowMap.enabled;
       updateRoomHighlight(rt, liveDocument, liveSelection);
-    }
-    else clearRoomHighlight(rt);
+    } else clearRoomHighlight(rt);
     for (const mesh of rt.group.children) {
       mesh.visible = !solo || !selected || mesh.userData.partId === selected;
       if (mesh.userData.partId === selected && selected) picked = mesh;
@@ -1027,7 +556,9 @@ export default function DiyPreview({
       } else rt.gizmo.detach();
     } else rt.gizmo.detach();
     if (rt.structureSelection) {
-      const bounds = ["walls", "openings", "lights"].includes(liveSelection?.type)
+      const bounds = ["walls", "openings", "lights"].includes(
+        liveSelection?.type,
+      )
         ? objectFocusBounds(liveDocument, liveSelection, rt.liveOrigin)
         : null;
       rt.structureSelection.visible = !!bounds;
@@ -1196,30 +727,34 @@ export default function DiyPreview({
         className="diy-preview"
         aria-label={
           modelDocument
-            ? "户型三维编辑画布"
+            ? t("modelView.edit")
             : modelUrl
-              ? "GLB 模型三维预览"
-              : "DIY 素材三维预览"
+              ? t("modelView.glb")
+              : t("modelView.diy")
         }
       />
       {whiteModel && !loading && !error && <WhiteModelCaption />}
-      <div className="diy-view-toolbar" aria-label="模型查看工具" hidden={!modelDocument && !design && !modelUrl}>
+      <div
+        className="diy-view-toolbar"
+        aria-label={t("modelView.tools")}
+        hidden={!modelDocument && !design && !modelUrl}
+      >
         {modelDocument ? (
           <>
             {!placement && (
               <label className="scene-toolbar-select">
-                操作
+                {t("modelView.mode")}
                 <select
-                  aria-label="三维操作方式"
+                  aria-label={t("modelView.interaction")}
                   value={transformMode || "direct"}
                   onChange={(e) => setTransformMode(e.target.value)}
                 >
-                  <option value="direct">选中后拖动</option>
-                  <option value="orbit">浏览视角</option>
+                  <option value="direct">{t("modelView.direct")}</option>
+                  <option value="orbit">{t("modelView.orbit")}</option>
                   {[
-                    ["translate", "精确移动"],
-                    ["rotate", "旋转结构"],
-                    ["scale", "缩放对象"],
+                    ["translate", t("modelView.move")],
+                    ["rotate", t("modelView.rotate")],
+                    ["scale", t("modelView.scale")],
                   ]
                     .filter(
                       ([mode]) =>
@@ -1248,9 +783,9 @@ export default function DiyPreview({
               </label>
             )}
             <label className="scene-toolbar-select">
-              视角
+              {t("modelView.view")}
               <select
-                aria-label="三维观察视角"
+                aria-label={t("modelView.viewpoint")}
                 value={view}
                 onChange={(e) => {
                   setView(e.target.value);
@@ -1264,7 +799,9 @@ export default function DiyPreview({
                 ))}
               </select>
             </label>
-            <button onClick={() => setFrame((n) => n + 1)}>居中</button>
+            <button onClick={() => setFrame((n) => n + 1)}>
+              {t("modelView.center")}
+            </button>
           </>
         ) : (
           <>
@@ -1273,13 +810,28 @@ export default function DiyPreview({
               [
                 ...(modelDocument
                   ? [
-                      ["direct", "选中后拖动"],
-                      ["orbit", "浏览视角"],
+                      ["direct", t("modelView.direct")],
+                      ["orbit", t("modelView.orbit")],
                     ]
                   : []),
-                ["translate", "移动部件"],
-                ["rotate", "旋转部件"],
-                ["scale", "缩放部件"],
+                [
+                  "translate",
+                  modelDocument
+                    ? t("modelView.moveObject")
+                    : t("modelView.movePart"),
+                ],
+                [
+                  "rotate",
+                  modelDocument
+                    ? t("modelView.rotateObject")
+                    : t("modelView.rotatePart"),
+                ],
+                [
+                  "scale",
+                  modelDocument
+                    ? t("modelView.scale")
+                    : t("modelView.scalePart"),
+                ],
               ]
                 .filter(
                   ([id]) =>
@@ -1315,7 +867,7 @@ export default function DiyPreview({
                       )
                     }
                   >
-                    {modelDocument ? label.replace("部件", "对象") : label}
+                    {label}
                   </button>
                 ))}
             {Object.entries(views).map(([id, label]) => (
@@ -1330,16 +882,20 @@ export default function DiyPreview({
                 {label}
               </button>
             ))}
-            <button onClick={() => setFrame((n) => n + 1)}>适配模型</button>
+            <button onClick={() => setFrame((n) => n + 1)}>
+              {t("modelView.fit")}
+            </button>
           </>
         )}
         <button
           type="button"
           aria-pressed={gridVisible}
-          title={gridVisible ? "隐藏网格" : "显示网格"}
+          title={
+            gridVisible ? t("modelView.hideGrid") : t("modelView.showGrid")
+          }
           onClick={() => setGridVisible(!gridVisible)}
         >
-          网格
+          {t("modelView.grid")}
         </button>
         {!modelUrl && !modelDocument && (
           <button
@@ -1347,21 +903,24 @@ export default function DiyPreview({
             aria-pressed={solo}
             onClick={() => setSolo(!solo)}
           >
-            只看选中
+            {t("modelView.isolate")}
           </button>
         )}
       </div>
-      <span className="diy-preview-hint" hidden={!modelDocument && !design && !modelUrl}>
+      <span
+        className="diy-preview-hint"
+        hidden={!modelDocument && !design && !modelUrl}
+      >
         {placement
           ? placement.kind === "light"
-            ? "点击放置灯具 · 绿色可放置 · Esc 取消"
+            ? t("modelView.placeLight")
             : placement.kind === "architecture" && placement.walls
-              ? "点击墙面安装 · 绿色可放置 · 红色表示冲突 · Esc 取消"
-              : "绿色可放置 · 红色表示冲突 · R 旋转 · Esc 取消"
+              ? t("modelView.mount")
+              : t("modelView.place")
           : modelDocument
-            ? "点选后拖动 · 拖动空白处旋转视角 · 滚轮缩放"
-            : "拖动旋转 · 滚轮缩放"}
-        {!modelUrl && !modelDocument && " · 点选部件"}
+            ? t("modelView.drag")
+            : t("modelView.rotateView")}
+        {!modelUrl && !modelDocument && t("modelView.pick")}
       </span>
       {!modelDocument && (
         <OperationStatus
@@ -1369,31 +928,31 @@ export default function DiyPreview({
           failed={!!error}
           cancelled={!modelUrl}
           operationKey={modelUrl}
-          successLabel="模型已载入"
+          successLabel={t("modelView.loaded")}
           className="diy-preview-message"
-          label={hasContent ? "正在更新模型细节" : "正在加载精细模型"}
-          detail="完成后将在当前预览区显示。"
+          label={hasContent ? t("modelView.updating") : t("modelView.loading")}
+          detail={t("modelView.here")}
           background={hasContent}
         />
       )}
       {!modelDocument && retainPrevious && hasContent && loading && !error && (
         <div className="model-transition-note" role="status">
-          正在载入新款…
-          <small>暂时显示上一款，载入后自动切换。</small>
+          {t("modelView.next")}
+          <small>{t("modelView.switch")}</small>
           <i className="object-loading-rail" aria-hidden="true" />
         </div>
       )}
       {error && (
         <div className="diy-preview-message" role="alert">
-          {error}
+          {displayApiError(error, t)}
         </div>
       )}
       {!design && !modelUrl && !modelDocument && (
         <div className="diy-preview-empty">
           {emptyContent || (
             <>
-              <strong>从一个想法开始</strong>
-              <span>输入描述让 AI 设计，或从左侧选择已有素材。</span>
+              <strong>{t("modelView.start")}</strong>
+              <span>{t("modelView.describe")}</span>
             </>
           )}
         </div>

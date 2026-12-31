@@ -1,3 +1,6 @@
+import { limitText } from "../text.js";
+import { displayApiError } from "../apiErrors.js";
+import { useTranslation } from "react-i18next";
 import { InlineProgress } from "./LoadingProgress.jsx";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -6,7 +9,6 @@ import {
   Check,
   ClipboardCheck,
   Sparkles,
-  SlidersHorizontal,
   FolderOpen,
   Box,
   Compass,
@@ -17,9 +19,7 @@ import {
 import { useModels } from "../hooks/useModels.js";
 import ImagePreparation from "./ImagePreparation.jsx";
 import FloorplanExamples from "./FloorplanExamples.jsx";
-import { materials, materialCategories } from "../catalog.js";
-import { useCustomTextures } from "../materials/customTextures.js";
-import MaterialSample from "./MaterialSample.jsx";
+import { StyleFields, FinishFields } from "./GenerationStyleFields.jsx";
 import { GenerationModelFields, SourceField } from "./ModelFields.jsx";
 import OperationStatus from "./OperationStatus.jsx";
 import { useProgressGate } from "./useProgressGate.js";
@@ -46,10 +46,10 @@ export default function GenerationForm({
   overviewName,
   onOpenOverview,
 }) {
+  const { t, i18n } = useTranslation();
   const whiteModel = mode === "roam";
   const replacementId = replacementJob?.id;
   const completion = useProgressGate();
-  const textureStatus = useCustomTextures();
   const [finishes, setFinishes] = useState({ walls: "", floor: "" });
   const models = useModels({
     initialModel: replacementJob?.options?.model,
@@ -76,7 +76,8 @@ export default function GenerationForm({
   const [notes, setNotes] = useState("");
   const [manualReview, setManualReview] = useState(false);
   const reviewMode = manualReview ? "manual" : "preview";
-  const libraryUnavailable = projects.health?.furniture_library?.available === false;
+  const libraryUnavailable =
+    projects.health?.furniture_library?.available === false;
   const furnitureMode = whiteModel || libraryUnavailable ? "basic" : "library";
   const [busy, setBusy] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -128,7 +129,7 @@ export default function GenerationForm({
       setDraftError("");
       if (picker.current) picker.current.value = "";
     } catch {
-      setDraftError("清空失败，填写内容已保留，请重试。");
+      setDraftError("create.clearFailed");
     } finally {
       clearingRef.current = false;
       setClearing(false);
@@ -142,7 +143,7 @@ export default function GenerationForm({
         saved = await readGenerationDraft(mode, replacementId);
         draftReadable.current = true;
       } catch {
-        if (live) setDraftError("浏览器草稿存储不可用，请在离开前提交任务。");
+        if (live) setDraftError("create.storageUnavailable");
       }
       if (!live) return;
       if (saved?.version === 1 && hasGenerationDraft(saved)) {
@@ -179,7 +180,7 @@ export default function GenerationForm({
           : clearGenerationDraft(mode, replacementId)
       )
         .then(() => setDraftError(""))
-        .catch(() => setDraftError("生成草稿未能保存到浏览器，请勿关闭页面。"));
+        .catch(() => setDraftError("create.saveFailed"));
     };
     flushDraft.current = persist;
     const onHidden = () => {
@@ -211,12 +212,6 @@ export default function GenerationForm({
     },
     [],
   );
-  const styleUnsupported =
-    style === "custom" &&
-    projects.health &&
-    !projects.health.capabilities?.includes("custom_style");
-  const fastOnly = Array.isArray(projects.health?.capabilities) &&
-    !projects.health.capabilities.includes("evidence_recognition");
   useEffect(() => {
     setImageInfo(null);
     if (!file) {
@@ -231,15 +226,15 @@ export default function GenerationForm({
     if (!value) return;
     cancelSample();
     if (!["image/png", "image/jpeg", "image/webp"].includes(value.type)) {
-      setError("请选择 PNG、JPG 或 WebP 户型图。");
+      setError({ localKey: "create.invalidFile" });
       return;
     }
     if (value.size > 20 * 1024 * 1024) {
-      setError("图片不能超过 20 MB。");
+      setError({ localKey: "create.tooLarge" });
       return;
     }
     setFile(value);
-    setName((current) => current || value.name.replace(/\.[^.]+$/, ""));
+    setName((current) => current || limitText(value.name.replace(/\.[^.]+$/, ""), 120));
     setError("");
   };
   const chooseSample = async () => {
@@ -247,33 +242,35 @@ export default function GenerationForm({
     sampleRequest.current = request;
     setLoadingSample(true);
     try {
-      const response = await fetch("/sample-floorplan.png", { signal: request.signal });
+      const response = await fetch("/sample-floorplan.png", {
+        signal: request.signal,
+      });
       if (!response.ok) throw new Error();
       const blob = await response.blob();
       if (!request.signal.aborted)
-        choose(new File([blob], "示例户型.png", { type: "image/png" }));
+        choose(new File([blob], `${t("create.sampleName")}.png`, { type: "image/png" }));
     } catch {
       if (!request.signal.aborted) {
         cancelSample();
-        setError("示例户型加载失败，请重试或上传自己的户型图。");
+        setError({ localKey: "create.sampleFailed" });
       }
     }
   };
   const imageReady = imageInfo?.file === file && !!imageInfo.width;
   function submissionIssue() {
-    if (loadingSample) return "正在读取示例户型";
-    if (!file) return "请选择户型图";
-    if (imageInfo?.file !== file) return "正在读取户型图";
-    if (!imageReady) return "无法读取图片，请更换户型图";
-    if (models.loading) return "正在读取识图模型";
-    if (!models.ready) return "请选择支持识图的生成模型";
-    if (styleUnsupported) return "当前服务暂不支持自定义风格，请更新服务";
+    if (loadingSample) return t("create.loadingSample");
+    if (!file) return t("create.choose");
+    if (imageInfo?.file !== file) return t("create.reading");
+    if (!imageReady) return t("create.unreadable");
+    if (models.loading) return t("create.loadingVision");
+    if (!models.ready) return t("create.requireVision");
     if (style === "custom" && !styleDescription.trim())
-      return "描述一下你想要的空间风格";
+      return t("create.describe");
     return "";
   }
   const blockedReason = submissionIssue();
-  const cannotSubmit = busy || clearing || !draftLoaded || Boolean(blockedReason);
+  const cannotSubmit =
+    busy || clearing || !draftLoaded || Boolean(blockedReason);
   const submit = async (event) => {
     event.preventDefault();
     if (cannotSubmit || submitLock.current) return;
@@ -292,7 +289,7 @@ export default function GenerationForm({
         notes,
         collaboration: "true",
         review_mode: reviewMode,
-        recognition_mode: fastOnly ? "fast" : "precise",
+        recognition_mode: "precise",
         model: models.model,
         reasoning_effort: models.effort,
         furniture_mode: furnitureMode,
@@ -308,7 +305,7 @@ export default function GenerationForm({
       void clearGenerationDraft(mode, replacementId).catch(() => {});
       onCreated(job);
     } catch (e) {
-      setError(e.message);
+      setError(e);
     } finally {
       submitLock.current = false;
       setBusy(false);
@@ -317,16 +314,15 @@ export default function GenerationForm({
   const nameField = (
     <div className="field">
       <label htmlFor="task-name">
-        {whiteModel ? "漫游名称" : "任务名称"}
-        <small>选填</small>
+        {whiteModel ? t("create.tourName") : t("create.taskName")}
+        <small>{t("create.optional")}</small>
       </label>
       <input
         id="task-name"
         value={name}
-        onChange={(e) => setName(e.target.value)}
-        maxLength={120}
+        onChange={(e) => setName(limitText(e.target.value, 120))}
         placeholder={
-          whiteModel ? "例如：望江公寓" : "例如：望江公寓 · 原木方案"
+          whiteModel ? t("create.tourExample") : t("create.taskExample")
         }
       />
     </div>
@@ -334,44 +330,47 @@ export default function GenerationForm({
   const notesField = (
     <div className="field">
       <label htmlFor="project-notes">
-        {whiteModel ? "户型备注" : "设计要求"} <small>选填</small>
+        {whiteModel ? t("create.planNotes") : t("create.brief")}{" "}
+        <small>{t("create.optional")}</small>
       </label>
       <textarea
         id="project-notes"
         value={notes}
-        maxLength={3000}
-        onChange={(e) => setNotes(e.target.value)}
+        onChange={(e) => setNotes(limitText(e.target.value, 3000))}
         placeholder={
-          whiteModel
-            ? "例如：厨房与客厅相通，阳台保留推拉门。"
-            : "例如：保留原图墙体与门窗，客厅使用三人沙发和原木家具。"
+          whiteModel ? t("create.notesExample") : t("create.briefExample")
         }
       />
     </div>
   );
-  const sourceName = models.provider === "deepseek" ? "DeepSeek API" : "本机 Codex";
+  const sourceName =
+    models.provider === "deepseek" ? "DeepSeek API" : t("create.local");
   const modelStatus = models.loading
-    ? "正在检测识图模型…"
+    ? t("create.checkingVision")
     : !models.ready
-      ? "请选择可用的识图模型"
+      ? t("create.pickVision")
       : sourceName;
   return (
     <div className="new-task-page" data-mode={mode} data-has-file={!!file}>
-      {draftError && <p role="alert">{draftError}</p>}
+      {draftError && <p role="alert">{t(draftError)}</p>}
       <header className="page-heading">
         <div>
-          <h1>新建方案</h1>
+          <h1>{t("shell.newProject")}</h1>
         </div>
         <div className="creation-import">
           <button
             type="button"
             className="secondary-button"
-            title={overviewName ? `查看已生成方案：${overviewName}` : "查看内置示例空间"}
+            title={
+              overviewName
+                ? t("create.viewProject", { name: overviewName })
+                : t("create.viewSample")
+            }
             disabled={busy || clearing || !draftLoaded || projects.loading}
             onClick={onOpenOverview}
           >
             <Box size={16} aria-hidden="true" />
-            {overviewName ? "查看方案俯视图" : "查看示例俯视图"}
+            {overviewName ? t("create.topView") : t("create.sampleView")}
           </button>
           {hasDraft && (
             <button
@@ -381,7 +380,7 @@ export default function GenerationForm({
               onClick={clearDraft}
             >
               <RotateCcw size={14} aria-hidden="true" />
-              {clearing ? "正在清空…" : "清空重填"}
+              {clearing ? t("create.clearing") : t("create.clear")}
             </button>
           )}
           {!whiteModel && (
@@ -399,7 +398,7 @@ export default function GenerationForm({
               }}
             >
               <summary>
-                <FolderOpen size={15} /> 导入已有文件
+                <FolderOpen size={15} /> {t("create.import")}
               </summary>
               <div>
                 <button
@@ -408,7 +407,7 @@ export default function GenerationForm({
                   disabled={busy}
                   onClick={onImportModel}
                 >
-                  <Box size={16} /> 导入本地 GLB
+                  <Box size={16} /> {t("create.glb")}
                 </button>
                 <input
                   type="file"
@@ -431,7 +430,7 @@ export default function GenerationForm({
                       const job = await projects.importProject(form);
                       if (await completion.finish()) onCreated(job);
                     } catch (e) {
-                      setError(e.message);
+                      setError(e);
                     } finally {
                       submitLock.current = false;
                       setImporting(false);
@@ -445,17 +444,21 @@ export default function GenerationForm({
                   disabled={busy}
                   onClick={() => backupPicker.current.click()}
                 >
-                  <FolderOpen size={16} /> 导入项目 ZIP
+                  <FolderOpen size={16} /> {t("create.zip")}
                 </button>
               </div>
             </details>
           )}
         </div>
       </header>
-      <div className="creation-modes" role="group" aria-label="创建模式">
+      <div
+        className="creation-modes"
+        role="group"
+        aria-label={t("create.mode")}
+      >
         {[
-          ["model", Box, "自主 3D 模型", "自由调整墙体、家具和材质"],
-          ["roam", Compass, "真实漫游", "先看室内白模，再按需生成写实全景"],
+          ["model", Box, t("create.model"), t("create.modelHint")],
+          ["roam", Compass, t("shell.roam"), t("create.tourHint")],
         ].map(([id, Icon, title, description]) => (
           <button
             key={id}
@@ -491,10 +494,10 @@ export default function GenerationForm({
         >
           <section className="upload-card">
             <div className="section-heading">
-              <h2>上传户型图</h2>
+              <h2>{t("create.upload")}</h2>
               {imageReady && (
                 <span className="creation-tag">
-                  <Check size={14} /> 已选择
+                  <Check size={14} /> {t("create.selected")}
                 </span>
               )}
             </div>
@@ -510,7 +513,8 @@ export default function GenerationForm({
               onDrop={(e) => {
                 e.preventDefault();
                 setDragging(false);
-                if (!busy && !clearing && draftLoaded) choose(e.dataTransfer.files[0]);
+                if (!busy && !clearing && draftLoaded)
+                  choose(e.dataTransfer.files[0]);
               }}
             >
               {image?.file === file ? (
@@ -519,51 +523,115 @@ export default function GenerationForm({
                     ref={preview}
                     key={image.url}
                     src={image.url}
-                    alt="待上传的户型图"
-                    onLoad={({ currentTarget }) => setImageInfo({
-                      file,
-                      width: currentTarget.naturalWidth,
-                      height: currentTarget.naturalHeight,
-                    })}
+                    alt={t("create.preview")}
+                    onLoad={({ currentTarget }) =>
+                      setImageInfo({
+                        file,
+                        width: currentTarget.naturalWidth,
+                        height: currentTarget.naturalHeight,
+                      })
+                    }
                     onError={() => setImageInfo({ file, width: 0 })}
                   />
-                  <span className="replace-image">点击更换户型图</span>
+                  <span className="replace-image">{t("create.replace")}</span>
                 </>
               ) : (
                 <>
-                  <svg className="upload-plan-art" viewBox="0 0 220 130" fill="none" aria-hidden="true">
-                    <rect x="35" y="8" width="158" height="112" rx="7" fill="#cfdfd4" transform="rotate(6 114 64)" />
-                    <rect x="27" y="8" width="158" height="112" rx="7" fill="white" stroke="#bed2c5" />
+                  <svg
+                    className="upload-plan-art"
+                    viewBox="0 0 220 130"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <rect
+                      x="35"
+                      y="8"
+                      width="158"
+                      height="112"
+                      rx="7"
+                      fill="#cfdfd4"
+                      transform="rotate(6 114 64)"
+                    />
+                    <rect
+                      x="27"
+                      y="8"
+                      width="158"
+                      height="112"
+                      rx="7"
+                      fill="white"
+                      stroke="#bed2c5"
+                    />
                     <path d="M46 23h89m18 0h14v81H46V23" fill="#f0f6f2" />
-                    <g stroke="#315b4b" strokeWidth="3.5" strokeLinejoin="round">
+                    <g
+                      stroke="#315b4b"
+                      strokeWidth="3.5"
+                      strokeLinejoin="round"
+                    >
                       <path d="M78 104H46V23H167V104H99M118 23V57M118 75V104M118 75H167M46 78H66M84 78H118" />
-                      <path d="M59 23H91M131 23H153M167 37V60" stroke="#92c5c0" />
+                      <path
+                        d="M59 23H91M131 23H153M167 37V60"
+                        stroke="#92c5c0"
+                      />
                     </g>
-                    <path d="M99 104V84A20 20 0 0 0 79 104M118 57H101A17 17 0 0 0 118 74M66 78V95A17 17 0 0 0 83 78" stroke="#7d9b8e" />
-                    <rect x="58" y="34" width="40" height="15" rx="4" fill="#75a38c" />
+                    <path
+                      d="M99 104V84A20 20 0 0 0 79 104M118 57H101A17 17 0 0 0 118 74M66 78V95A17 17 0 0 0 83 78"
+                      stroke="#7d9b8e"
+                    />
+                    <rect
+                      x="58"
+                      y="34"
+                      width="40"
+                      height="15"
+                      rx="4"
+                      fill="#75a38c"
+                    />
                     <path d="M63 38v10M78 38v10M93 38v10" stroke="white" />
-                    <rect x="68" y="55" width="21" height="11" rx="5.5" fill="#e8c58b" />
-                    <rect x="128" y="34" width="29" height="32" rx="2" fill="#ebce9f" />
-                    <path d="M129 45h27M132 40h8M145 40h8" stroke="white" strokeWidth="3" />
-                    <path d="M46 14h121M46 12v5M167 12v5M36 23v81M33 23h6M33 104h6" stroke="#a2b8ab" />
+                    <rect
+                      x="68"
+                      y="55"
+                      width="21"
+                      height="11"
+                      rx="5.5"
+                      fill="#e8c58b"
+                    />
+                    <rect
+                      x="128"
+                      y="34"
+                      width="29"
+                      height="32"
+                      rx="2"
+                      fill="#ebce9f"
+                    />
+                    <path
+                      d="M129 45h27M132 40h8M145 40h8"
+                      stroke="white"
+                      strokeWidth="3"
+                    />
+                    <path
+                      d="M46 14h121M46 12v5M167 12v5M36 23v81M33 23h6M33 104h6"
+                      stroke="#a2b8ab"
+                    />
                   </svg>
                   <span className="upload-select">
-                    <UploadCloud size={17} /> 选择或拖入户型图
+                    <UploadCloud size={17} /> {t("create.drop")}
                   </span>
-                  <small>PNG、JPG、WebP · 最大 20 MB</small>
+                  <small>{t("create.types")}</small>
                 </>
               )}
             </button>
             {imageReady && (
               <p className="field-note" role="status">
-                原图 {imageInfo.width} × {imageInfo.height} 像素
+                {t("create.pixels", {
+                  width: imageInfo.width,
+                  height: imageInfo.height,
+                })}
               </p>
             )}
             <input
               ref={picker}
               type="file"
               accept="image/png,image/jpeg,image/webp"
-              aria-label="选择户型图"
+              aria-label={t("create.picker")}
               hidden
               onChange={(e) => {
                 choose(e.target.files[0]);
@@ -574,19 +642,19 @@ export default function GenerationForm({
               <span>
                 {file
                   ? `${file.name} · ${(file.size / 1024 / 1024).toFixed(2)} MB`
-                  : "清晰的尺寸标注，让结构识别更准确"}
+                  : t("create.dimensions")}
               </span>
               <button
                 type="button"
                 disabled={loadingSample}
                 onClick={chooseSample}
               >
-                {loadingSample ? "正在读取示例…" : "使用示例户型"}
+                {loadingSample ? t("create.loading") : t("create.useSample")}
               </button>
             </div>
             {replacementJob && !file && (
               <p className="field-note" role="status">
-                设计偏好已带入，请选择新的户型图。原任务和原图仍保留。
+                {t("create.replaceHint")}
               </p>
             )}
             {file && (
@@ -597,7 +665,7 @@ export default function GenerationForm({
                   disabled={!imageReady || loadingSample}
                   onClick={() => setPreparing(true)}
                 >
-                  裁剪、旋转与纠偏
+                  {t("create.crop")}
                 </button>
                 <button
                   type="button"
@@ -608,7 +676,7 @@ export default function GenerationForm({
                     setError("");
                   }}
                 >
-                  <X size={14} /> 移除图片
+                  <X size={14} /> {t("create.remove")}
                 </button>
               </div>
             )}
@@ -618,23 +686,26 @@ export default function GenerationForm({
           <section className="generation-options">
             {!whiteModel && (
               <div className="section-heading">
-                <h2>设计偏好</h2>
+                <h2>{t("create.preferences")}</h2>
               </div>
             )}
             <OperationStatus
               active={busy && !completion.completed}
               onIdle={completion.onIdle}
               failed={!!error}
-              successLabel="任务已提交"
-              label={importing ? "正在导入项目" : "正在上传户型并创建任务"}
-              detail="提交成功后会进入任务页，请勿重复提交。"
+              successLabel={t("create.submitted")}
+              label={importing ? t("create.importing") : t("create.submitting")}
+              detail={t("create.submitHint")}
             />
             {whiteModel && (
               <details className="roam-details">
                 <summary>
-                  漫游名称与备注
+                  {t("create.tourDetails")}
                   <small>
-                    {name.trim() || (notes.trim() ? "已填写备注" : "选填")}
+                    {name.trim() ||
+                      (notes.trim()
+                        ? t("create.hasNotes")
+                        : t("create.optional"))}
                   </small>
                   <ChevronDown size={16} aria-hidden="true" />
                 </summary>
@@ -642,171 +713,30 @@ export default function GenerationForm({
                 {notesField}
               </details>
             )}
-            <div className="field" hidden={whiteModel}>
-              <label>
-                空间风格 <small>材质搭配参考</small>
-              </label>
-              <div className="style-options">
-                {[
-                  ["natural", "自然原木", "温润 · 松弛"],
-                  ["cream", "奶油简约", "柔和 · 纯净"],
-                  ["modern", "现代雅致", "克制 · 利落"],
-                  ["custom", "自定义风格", "按你的想法设计"],
-                ].map(([id, title, desc]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    aria-pressed={style === id}
-                    className={`style-choice ${id} ${style === id ? "selected" : ""}`}
-                    onClick={() => setStyle(id)}
-                  >
-                    {id !== "custom" && (
-                      <span className="style-board" aria-hidden="true">
-                        <img
-                          className="board-wood"
-                          src={`/materials/${id}_wood_color.png`}
-                          alt=""
-                        />
-                        <img
-                          className="board-fabric"
-                          src={`/materials/${id}_fabric_color.png`}
-                          alt=""
-                        />
-                        <img
-                          className="board-stone"
-                          src={`/materials/${id}_stone_color.png`}
-                          alt=""
-                        />
-                      </span>
-                    )}
-                    {id === "custom" && (
-                      <SlidersHorizontal
-                        className="style-custom-icon"
-                        size={22}
-                        aria-hidden="true"
-                      />
-                    )}
-                    <span className="style-selected" aria-hidden="true">
-                      {style === id && <Check size={12} />}
-                    </span>
-                    <b>{title}</b>
-                    <small>{desc}</small>
-                  </button>
-                ))}
-              </div>
-              {style === "custom" && (
-                <div className="custom-style-field">
-                  <label htmlFor="custom-space-style">描述你的空间风格</label>
-                  <textarea
-                    id="custom-space-style"
-                    required
-                    maxLength={1000}
-                    value={styleDescription}
-                    onChange={(e) => setStyleDescription(e.target.value)}
-                    placeholder="例如：中古风，胡桃木搭配米白墙面，深绿色点缀，家具线条简洁，避免大面积亮面金属。"
-                    aria-describedby="custom-style-help"
-                  />
-                  <div className="custom-style-examples">
-                    {[
-                      "中古风，胡桃木与米白，深绿色点缀",
-                      "侘寂风，微水泥、浅木色，低矮家具",
-                      "现代工业风，灰色墙面、深木地板、黑色金属",
-                    ].map((text) => (
-                      <button
-                        key={text}
-                        type="button"
-                        onClick={() => setStyleDescription(text)}
-                      >
-                        {text.split("，")[0]}
-                      </button>
-                    ))}
-                  </div>
-                  <p className="field-note" id="custom-style-help">
-                    用于家具选型与墙地面搭配；下方手动选择的材质优先。
-                    {styleDescription.length}/1000
-                  </p>
-                  <p className="field-note">
-                    将从现有素材中搭配接近的效果；特定家具或纹理可先在 DIY
-                    中制作。
-                  </p>
-                  {styleUnsupported && (
-                    <p role="alert">
-                      当前后端尚未更新，请重启本项目服务后再使用自定义风格。
-                    </p>
-                  )}
-                </div>
-              )}
-            </div>
+            {!whiteModel && (
+              <StyleFields
+                style={style}
+                setStyle={setStyle}
+                styleDescription={styleDescription}
+                setStyleDescription={setStyleDescription}
+              />
+            )}
             {!whiteModel && notesField}
             <GenerationModelFields models={models} />
 
-            <details className="creation-materials" hidden={whiteModel}>
-              <summary>
-                <span>墙面与地板</span>
-                <small>
-                  {finishes.walls || finishes.floor
-                    ? "已自选材质"
-                    : "按风格自动搭配"}
-                </small>
-                <ChevronDown size={16} aria-hidden="true" />
-              </summary>
-              <div className="field">
-                {textureStatus.error && (
-                  <p role="alert">
-                    自定义材质暂未同步，请在素材库重试。已有选择已保留。
-                  </p>
-                )}
-                <p className="field-note">
-                  可选择内置样板或在 DIY
-                  页面保存的材质。生成后可按房间、单面墙继续修改。
-                </p>
-                {[
-                  ["walls", "墙面"],
-                  ["floor", "地板"],
-                ].map(([category, label]) => (
-                  <label key={category}>
-                    {label}
-                    <select
-                      aria-label={`生成${label}材质`}
-                      value={finishes[category]}
-                      onChange={(e) =>
-                        setFinishes((v) => ({
-                          ...v,
-                          [category]: e.target.value,
-                        }))
-                      }
-                    >
-                      <option value="">按空间风格自动搭配</option>
-                      {materialCategories[category]
-                        .map((id) => materials.find((m) => m.id === id))
-                        .filter(Boolean)
-                        .map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.recipe ? "DIY · " : ""}
-                            {m.name}
-                          </option>
-                        ))}
-                    </select>
-                    {finishes[category] && (
-                      <MaterialSample
-                        material={materials.find(
-                          (m) => m.id === finishes[category],
-                        )}
-                        className="chip"
-                      />
-                    )}
-                  </label>
-                ))}
-              </div>
-            </details>
+            {!whiteModel && (
+              <FinishFields finishes={finishes} setFinishes={setFinishes} />
+            )}
             <details
               className={
                 whiteModel ? "model-advanced roam-details" : "model-advanced"
               }
             >
               <summary>
-                {whiteModel ? "识别设置" : "高级设置"}
-                <small role="status" data-ready={models.ready}>{modelStatus}</small>
+                {whiteModel ? t("create.recognition") : t("create.advanced")}
+                <small role="status" data-ready={models.ready}>
+                  {modelStatus}
+                </small>
                 <ChevronDown size={16} aria-hidden="true" />
               </summary>
               <SourceField models={models} />
@@ -815,14 +745,12 @@ export default function GenerationForm({
         </fieldset>
         {error && (
           <div className="form-error" role="alert">
-            {error}
+            {displayApiError(error, t)}
           </div>
         )}
-        {(fastOnly || (!whiteModel && libraryUnavailable)) && (
+        {!whiteModel && libraryUnavailable && (
           <p className="field-note" role="status">
-            {fastOnly && "当前服务仅支持整图识别，无法提供原图叠加。"}
-            {!whiteModel && libraryUnavailable &&
-              "家具库暂不可用，本次将使用基础几何家具。"}
+            {t("create.basic")}
           </p>
         )}
         <div className="generation-footer">
@@ -830,12 +758,12 @@ export default function GenerationForm({
             <div
               className="review-modes"
               role="radiogroup"
-              aria-label="建模前的平面图核对方式"
+              aria-label={t("create.reviewMode")}
               aria-describedby="review-before-3d-help"
             >
               {[
-                ["preview", Sparkles, "自动生成"],
-                ["manual", ClipboardCheck, "先核对平面图"],
+                ["preview", Sparkles, t("create.automatic")],
+                ["manual", ClipboardCheck, t("create.manual")],
               ].map(([value, Icon, label]) => (
                 <label key={value}>
                   <input
@@ -854,18 +782,23 @@ export default function GenerationForm({
               ))}
             </div>
             <small id="review-before-3d-help" aria-live="polite">
-              {manualReview ? (
-                <>
-                  可调整墙体、门窗和房间，<span>确认一次后建模。</span>
-                </>
-              ) : (
-                "AI 核对户型后直接建模。"
-              )}
+              <span aria-hidden={manualReview}>
+                {t("create.automaticHint")}
+              </span>
+              <span aria-hidden={!manualReview}>
+                {t("create.editHint")}
+                {i18n.language === "en" ? " " : ""}
+                <span>{t("create.confirmOnce")}</span>
+              </span>
             </small>
           </div>
           {(blockedReason || busy) && (
             <div className="creation-readiness" role="status">
-              {busy ? (importing ? "正在导入，请稍候…" : "正在创建，请稍候…") : blockedReason}
+              {busy
+                ? importing
+                  ? t("create.waitImport")
+                  : t("create.waitCreate")
+                : blockedReason}
             </div>
           )}
           <div className="generation-actions">
@@ -875,7 +808,7 @@ export default function GenerationForm({
               disabled={busy}
               onClick={onCancel}
             >
-              返回工作区
+              {t("create.back")}
             </button>
             <button
               className="primary-button"
@@ -889,13 +822,13 @@ export default function GenerationForm({
               />
               {busy
                 ? importing
-                  ? "正在导入项目"
-                  : "正在创建任务"
+                  ? t("create.importing")
+                  : t("create.creating")
                 : manualReview
-                  ? "开始识别户型"
+                  ? t("create.start")
                   : whiteModel
-                    ? "生成漫游白模"
-                    : "生成 3D 模型"}
+                    ? t("create.white")
+                    : t("create.generate")}
             </button>
           </div>
         </div>

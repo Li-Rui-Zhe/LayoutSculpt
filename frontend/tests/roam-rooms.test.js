@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  canReuseRoom,
   groupPanoramas,
   matchRoomStyles,
   roomLookup,
@@ -23,7 +24,7 @@ function panorama(id, context, status = "ready") {
   };
 }
 
-test("重名房间只按编号匹配，无法定位的旧全景仍可手动查看", () => {
+test("只按编号匹配房间，不从唯一的名称推断房间编号", () => {
   const legacy = panorama("legacy", { roomName: "卧室" });
   const exact = panorama("exact", { roomName: "卧室", roomId: "b" });
   const removed = panorama("removed", { roomName: "客厅", roomId: "old" });
@@ -34,15 +35,53 @@ test("重名房间只按编号匹配，无法定位的旧全景仍可手动查�
   const [first, second, third] = matchRoomStyles(index, brief);
   assert.equal(first.ready, undefined);
   assert.equal(second.ready, exact);
-  assert.equal(third.ready, living);
+  assert.equal(third.ready, undefined);
+  assert.equal(findRoom(living), undefined);
   assert.equal(findRoom(removed), undefined);
 });
 
-test("仅沿用比对通过的祖先全景，同风格优先显示当前方案", () => {
-  const old = rooms.map(({ id }) =>
-    panorama(id, { projectId: "parent", roomId: id }),
+test("房间用途变更或缺失后不沿用已有全景", () => {
+  const currentRooms = rooms.map((room) => ({ ...room, kind: "study" }));
+  const ancestor = (roomId, roomKind) =>
+    panorama(roomId, { projectId: "parent", roomId, roomKind });
+  const candidates = [
+    ancestor("a", "bedroom"),
+    ancestor("b", "study"),
+    ancestor("c"),
+  ];
+  const old = panorama("old", { roomId: "a", roomKind: "bedroom" });
+  const index = groupPanoramas(
+    currentRooms,
+    roomLookup(currentRooms),
+    [old, ...candidates],
+    "current",
+    candidates,
+    candidates,
   );
-  const current = panorama("new", { roomId: "a" });
+  assert.deepEqual(index.versions, [old, candidates[1]]);
+  const [changed, same, missing] = matchRoomStyles(index, brief);
+  assert.equal(changed.outdated, true);
+  assert.equal(changed.needsStyle, true);
+  assert.equal(changed.ready, undefined);
+  assert.equal(same.matching, candidates[1]);
+  assert.equal(missing.matching, undefined);
+  assert.equal(missing.outdated, true);
+});
+
+test("当前模型和历史全景都缺少房间用途时不跨版本复用", () => {
+  const record = panorama("old", { projectId: "parent", roomId: "a" });
+  assert.equal(canReuseRoom(findRoom(record), record), false);
+});
+
+test("仅沿用比对通过的祖先全景，同风格优先显示当前方案", () => {
+  const typedRooms = rooms.map((room) => ({
+    ...room,
+    kind: room.id === "c" ? "living" : "bedroom",
+  }));
+  const old = typedRooms.map(({ id, kind }) =>
+    panorama(id, { projectId: "parent", roomId: id, roomKind: kind }),
+  );
+  const current = panorama("new", { roomId: "a", roomKind: "bedroom" });
   const records = [
     ...old,
     panorama("other", { projectId: "other", roomId: "c" }),
@@ -52,8 +91,8 @@ test("仅沿用比对通过的祖先全景，同风格优先显示当前方案",
   ];
   const inherited = old.slice(0, 2);
   const index = groupPanoramas(
-    rooms,
-    findRoom,
+    typedRooms,
+    roomLookup(typedRooms),
     records,
     "current",
     inherited,
@@ -68,6 +107,18 @@ test("仅沿用比对通过的祖先全景，同风格优先显示当前方案",
   assert.equal(third.ready, undefined);
   assert.equal(third.outdated, true);
   assert.equal(third.needsStyle, true);
+});
+
+test("漫游预设按编号复用，自定义要求和窗景单独匹配", () => {
+  const ready = panorama("ready", { roomId: "a", stylePreset: "woodCream" });
+  const index = groupPanoramas(rooms, findRoom, [ready], "current", [], []);
+  const state = (patch) => matchRoomStyles(index, { ...brief, ...patch })[0];
+  const preset = { stylePreset: "woodCream", prompt: "Updated oak brief" };
+  assert.equal(state(preset).matching, ready);
+  assert.equal(state(preset).needsStyle, false);
+  assert.equal(state({ ...preset, exterior: "trees" }).needsStyle, true);
+  assert.equal(state({ stylePreset: "modernWalnut" }).needsStyle, true);
+  assert.equal(state({}).needsStyle, true);
 });
 
 test("换风格或自定义窗景后可看旧图，同设置排队中不会重复补图", () => {

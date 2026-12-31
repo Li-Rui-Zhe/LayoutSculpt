@@ -1,7 +1,9 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import { ArrowUp } from "lucide-react";
 
 export default function useLibraryPreview(selectedId) {
+  const { t } = useTranslation();
   const cards = useRef(null);
   const inspector = useRef(null);
   const back = useRef(null);
@@ -43,7 +45,7 @@ export default function useLibraryPreview(selectedId) {
       className="text-button library-back"
       onClick={returnToList}
     >
-      <ArrowUp size={15} aria-hidden="true" /> 返回素材列表
+      <ArrowUp size={15} aria-hidden="true" /> {t("library.back")}
     </button>
   );
   return { cards, inspector, showPreview, backButton, previewImport };

@@ -45,6 +45,7 @@ from ..outline_recesses import (
     trim_room_edge_spills,
 )
 from ..parallel_read import independent_reads
+from ..public_errors import diagnostic, message_entry, unique_messages
 from ..recognition_checkpoint import (
     RecognitionCheckpoint,
     checkpoint_candidate,
@@ -64,9 +65,11 @@ from ..source_evidence import (
     opening_findings,
     pixel_wire,
     refine_estimated_scale,
+    save_alignment,
     update_comparison,
     validate_evidence,
 )
+from ..store import message_fields
 from ..wall_evidence import combine_wall_observations
 from .structure_repair import create_repair_steps
 from .structure_review import create_review_steps
@@ -88,12 +91,19 @@ def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_eviden
     prepare_audit, review, automatic_review = create_review_steps(settings, store, run_agent)
 
     async def recover_geometry(state, checkpoint, skill, output_type, validate, context, images=None):
-        await store.update(state["job_id"], stage="自动修复户型几何", agent="AI 几何修复",
-                           message="AI 正对照原图修复无法建模的位置，然后重新校验")
+        await store.update(state["job_id"], stage_code="repair_geometry", agent_code="geometryAgent",
+                           message_code="repair")
         return await run_agent(
             state, "geometry_recovery", skill, output_type,
-            {**context, "candidate": checkpoint.candidate, "issues": checkpoint.attempts,
-             "task": "对照原图修正候选结构中的几何错误，保留图上可辨的房间、墙和开口，返回可建模的完整结构。"},
+            {
+                **context,
+                "candidate": checkpoint.candidate,
+                "issues": checkpoint.attempts,
+                "task": (
+                    "Correct candidate geometry against the image. Preserve recognizable rooms, "
+                    "walls and openings and return a complete buildable layout."
+                ),
+            },
             validate, reference_images=images,
         )
 
@@ -102,16 +112,19 @@ def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_eviden
             return await recognize_precise(state)
         await store.update(
             state["job_id"],
-            stage="识别户型结构",
+            stage_code="recognize_structure",
             progress=12,
-            agent="户型识别",
-            message="正在检查原图可用性，并读取房间、墙体及门窗",
+            agent_code="recognitionAgent",
+            message_code="reading",
         )
         agents = []
         try:
             extracted, trace = await run_agent(
                 state, "recognition", "floorplan-recognition", RecognitionExtraction,
-                {"task": "依据原图识别实际结构，保持原图朝向、比例和全部可辨认墙体门窗"},
+                {"task": (
+                    "Read the actual structure from the image, preserving orientation, "
+                    "proportions and all recognizable walls and openings."
+                )},
                 validate_recognition, artifact="recognition-wire",
             )
         except RecognitionCheckpoint as checkpoint:
@@ -144,11 +157,11 @@ def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_eviden
         source = workspace / "source.png"
         with Image.open(source) as image:
             size = image.size
-        message = "先沿真实墙线读取外轮廓、凹口与尺寸，不根据房间名称补墙"
+        message_code = "trace"
         if needs_download(settings.data_dir):
-            message = "正在读图并准备 LayoutLens，首次使用需下载约 93 MiB 模型和推理依赖"
-        await store.update(state["job_id"], stage="定位原图轮廓与墙线", progress=8,
-                           message=message, agent="原图定位", layoutlens="checking")
+            message_code = "download"
+        await store.update(state["job_id"], stage_code="trace_walls", progress=8,
+                           message_code=message_code, agent_code="sourceAgent", layoutlens="checking")
 
         async def read_local():
             try:
@@ -159,7 +172,7 @@ def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_eviden
                 disabled = not auto_install() and issue.code in {"missing", "runtime"}
                 await store.update(
                     state["job_id"],
-                    message=f"{issue}本次由 AI 继续识别。",
+                    message=diagnostic("continueRecognition", reason=issue.message),
                     agent="LayoutLens",
                     layoutlens="disabled" if disabled else issue.code,
                 )
@@ -167,7 +180,7 @@ def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_eviden
             if result is None:
                 await store.update(
                     state["job_id"], agent="LayoutLens",
-                    message="未能从这张图提取有效的墙体和门窗信息，本次由 AI 继续识别。",
+                    message_code="noMask",
                     layoutlens="inconclusive",
                 )
             return result
@@ -175,7 +188,7 @@ def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_eviden
         evidence_result, local = await independent_reads(
             run_agent(
                 state, "source_evidence", "floorplan-source-evidence", SourceEvidence,
-                {"image_size": list(size), "task": "独立读取原图像素证据；当前没有任何候选结构"},
+                {"image_size": list(size), "task": "Read source pixels independently without a proposed layout."},
                 lambda output: validate_evidence(output, size),
             ),
             read_local(),
@@ -210,7 +223,14 @@ def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_eviden
                 regions = prioritize_recess_crops(regions, outline_conflicts)
                 local_context["local_exterior_recesses"] = {
                     "confirmed_wall_paths": recesses,
-                    "instruction": "分割与原图墙线共同定位到三面凹口。path_px 是整图像素中的有序外墙路径 A→B→C→D，A、D 向两侧外墙连接，B、C 是凹口内端。A、D 之间朝图外的空隙是室外，保留两侧高低差，不能画连接 A、D 的直墙。把三个墙段同时落实到外轮廓、外墙和相邻房间边界；核对裁图后微调墙中心。",
+                    "instruction": (
+                        "Segmentation and source wall lines locate a three-sided recess. "
+                        "path_px follows exterior wall centers A-B-C-D in full-image pixels. "
+                        "A and D meet the outer walls, B and C are the inner corners. "
+                        "The gap between A and D faces outside. Preserve the step on each side "
+                        "and never bridge A to D. Include all three segments in the outline, "
+                        "exterior walls and adjacent room boundaries. Refine centers against the crop."
+                    ),
                 }
                 contrast_regions = [
                     finding["box"] for finding in outline_conflicts
@@ -228,9 +248,10 @@ def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_eviden
                         ],
                     }
                     local_context["local_exterior_recesses"]["faint_plan_rule"] = (
-                        "初读的外轮廓在淡色凹口处偏移，已移除该轮廓。以同坐标灰阶增强裁图"
-                        "和 path_px 给出的墙中心点为准，沿原图接回外轮廓。四点横纵坐标不可"
-                        "被相邻家具、窗台或外轮廓延长线替代。"
+                        "The first outline was misaligned at a faint recess and has been removed. "
+                        "Reconnect the outline using the enhanced grayscale crop in the same "
+                        "coordinates and wall centers from path_px. Keep all four points distinct "
+                        "from nearby furniture, window sills and projected outline extensions."
                     )
             primary_evidence = evidence.model_copy(update={"regions": regions})
             retry_evidence = evidence.model_copy(update={
@@ -250,21 +271,36 @@ def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_eviden
                 retry_evidence = evidence.model_copy(update={"openings_px": []})
                 local_context["local_outline_checks"] = {
                     "scans": outline_context,
-                    "instruction": "第一次读到的外轮廓和洞口坐标与原图像素不一致，已经从本轮输入撤下。请用给定的整图像素位置、原图及裁图重画实际外边界。水平扫描的范围是 x，竖直扫描的范围是 y。扫描和分割框都是定位线索，不能当作最终外轮廓或直接当作墙中心线。",
+                    "instruction": (
+                        "The first outline and openings conflicted with source pixels and were removed. "
+                        "Redraw the exterior boundary using the full-image pixel positions, original "
+                        "image and crops. Horizontal scan ranges use x, vertical ranges use y. "
+                        "Scans and segmentation boxes are location hints, not outlines or wall centers."
+                    ),
                 }
                 local_context["local_aperture_candidates"] = local_report["aperture_candidates"]
-                local_context["local_opening_rule"] = "门窗框是原图整图像素 [left,top,right,bottom]。优先复看每个门候选的门垛或墙端，门扇弧线仅用来判断开向。确认后才在所属墙段添加洞口；对未出现框但原图可见的洞口照常补充。保留开放通路和阳台凹凸边界。"
+                local_context["local_opening_rule"] = (
+                    "Door and window boxes are [left,top,right,bottom] in full-image pixels. "
+                    "Check jambs or wall ends for each door candidate. Use arcs only for swing. "
+                    "Add confirmed openings to their supporting walls, including openings visible "
+                    "outside the boxes. Preserve open passages and balcony recesses and projections."
+                )
             elif decision["selected_count"]:
                 local_context.update({
                     "local_opening_hints": cloud_opening_context(decision),
-                    "local_opening_rule": "局部候选只用于定位复核。分割可能混淆墙、窗和门。以局部原图中的洞口端点、双线、门扇和墙端为准；外轮廓和其他房间照常读取。",
+                    "local_opening_rule": (
+                        "Candidates only locate areas to review. Segmentation can confuse walls, "
+                        "windows and doors. Check opening endpoints, double lines, door leaves and "
+                        "wall ends in the source image. Read the entire outline and other rooms as usual."
+                    ),
                 })
             if provider == "codex" and decision["mixed_openings"] and len(outline_context) != 2:
                 local_context["mixed_openings"] = decision["mixed_openings"]
                 local_context["mixed_opening_rule"] = (
-                    "初读的一个不确定洞口跨越了两类像素。每组框是整图像素 [左,上,右,下]。"
-                    "沿原图核对推拉轨道的完整跨度、重叠扇和相邻独立窗框，"
-                    "不要把推拉门的固定扇拆成窗。分割框仅供定位，以原图为准。"
+                    "An uncertain opening spans two pixel classes. Each box uses [left,top,right,bottom] "
+                    "in full-image pixels. Verify the entire sliding track, overlapping leaves and "
+                    "adjacent independent windows. Keep fixed sliding-door panels with the door. "
+                    "Use segmentation boxes only for location, relying on the source for classification."
                 )
         axes = []
         if provider == "deepseek":
@@ -275,10 +311,10 @@ def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_eviden
                 local_context.pop("local_aperture_candidates", None)
                 local_context["local_geometry"] = skeleton
                 alignment["local_geometry"] = {"status": "guided", **skeleton}
-                await store.update(state["job_id"], message=f"已提取 {len(axes)} 段本地墙线，结合原图核对房间和门窗")
+                await store.update(state["job_id"], message_code="wallSegments", params={"count": len(axes)})
             else:
-                reason = "本地户型模型不可用" if mask is None else "本地实墙线索不足"
-                warning = f"{reason}，已使用原有识别流程，建议核对墙体和门窗。"
+                reason = "localModelUnavailable" if mask is None else "localWallsInsufficient"
+                warning = diagnostic(reason)
                 alignment["local_geometry"] = {"status": "fallback", "reason": reason}
                 alignment["warnings"].append(warning)
                 await store.update(state["job_id"], message=warning)
@@ -292,8 +328,12 @@ def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_eviden
             )
             alignment["audit_views"] = audit_views
         alignment["views"] = views
-        await store.update(state["job_id"], stage="细读房间与门窗", progress=12,
-            message=f"已定位建筑轮廓，结合整图{'和 ' + str(len(images)) + ' 张局部图' if images else ''}读取房间与门窗，再由程序统一换算尺寸", agent="户型识别")
+        await store.update(
+            state["job_id"], stage_code="inspect_rooms", progress=12,
+            message_code="roomsWithCrops" if images else "rooms",
+            params={"count": len(images)} if images else None,
+            agent_code="recognitionAgent",
+        )
 
         def meters(output):
             return validate_recognition(RecognitionExtraction.model_validate(pixel_wire(output, alignment)))
@@ -303,10 +343,10 @@ def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_eviden
             differences = opening_findings(layout.model_dump(), retry_evidence, alignment)
             if differences:
                 regions = "；".join(
-                    f"{f['message']} 整图像素范围 {[round(v) for v in f['box']]}"
+                    f"{f['message']} Full-image pixel bounds: {[round(v) for v in f['box']]}"
                     for f in differences
                 )
-                raise ValueError(f"请重新对照原图检查洞口，仅修改图上有依据的部分。{regions}")
+                raise ValueError(f"Recheck the openings against the original image. Only change features supported by visible evidence. {regions}")
 
         recognition_agents = []
         checkpoint = None
@@ -315,12 +355,12 @@ def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_eviden
             pixel_read = run_agent(
                 state, "recognition_pixels", "floorplan-pixel-recognition", PixelLayoutExtraction,
                 {"image_size": list(size), "source_evidence": structural_prior, "image_views": views,
-                 "meters_per_pixel": alignment["meters_per_pixel"], "task": "固定建筑骨架，再划分净空房间和安装门窗；所有二维点使用整图像素坐标", **local_context},
+                 "meters_per_pixel": alignment["meters_per_pixel"], "task": "Establish the structural frame, then usable rooms and openings. Use full-image pixels for all 2D points.", **local_context},
                 verify_pixel_layout, artifact="recognition-pixels", reference_images=images,
                 transform=lambda output: trim_room_edge_spills(output, recesses, alignment["meters_per_pixel"]),
             )
             if state["options"].get("collaboration"):
-                await store.update(state["job_id"], message="正在细读房间，同时独立核对原图；两次读取互不参考结果")
+                await store.update(state["job_id"], message_code="independent")
                 pixel_result, audit_result = await independent_reads(
                     pixel_read, prepare_audit(state, size, audit_views, audit_images)
                 )
@@ -361,14 +401,14 @@ def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_eviden
                     detailed = PixelLayoutExtraction.model_validate(pixels)
                     candidate = validate_recognition(RecognitionExtraction.model_validate(pixel_wire(detailed, refined)))
                 except ValueError:
-                    alignment["warnings"].append("独立读图尺寸与可建模结构冲突，已保留原比例，请手动校准。")
+                    alignment["warnings"].append(diagnostic("alignmentConflict"))
                 else:
                     layout, alignment = candidate.model_dump(), refined
-                    await store.update(state["job_id"], message="已用独立读图中相互吻合的尺寸标注校准全屋比例")
+                    await store.update(state["job_id"], message_code="calibrated")
         if axes and not checkpoint:
             original = PixelLayoutExtraction.model_validate(pixels)
             if sparse_evidence(original, axes):
-                warning = "本地墙线覆盖不足，已跳过自动校准，请对照原图检查墙体和门窗。"
+                warning = diagnostic("lowWallCoverage")
                 alignment["local_geometry"]["status"] = "sparse"
                 alignment["warnings"].append(warning)
                 await store.update(state["job_id"], message=warning)
@@ -381,7 +421,7 @@ def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_eviden
                     pixels = calibrated.model_dump()
                     layout = meters(calibrated).model_dump()
                     alignment["local_geometry"].update(status="aligned", moves=moves)
-                    await store.update(state["job_id"], message=f"已根据原图校准 {len(moves)} 处墙线或门窗")
+                    await store.update(state["job_id"], message_code="calibratedFeatures", params={"count": len(moves)})
         if not checkpoint and not evidence.dimensions and not (prepared_audit or {}).get("data", {}).get("dimensions"):
             detailed = PixelLayoutExtraction.model_validate(pixels)
             refined = refine_estimated_scale(detailed, alignment)
@@ -391,7 +431,7 @@ def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_eviden
                     wire = RecognitionExtraction.model_validate(pixel_wire(detailed, refined))
                     candidate = validate_recognition(wire)
                 except ValueError:
-                    warning = "多扇门按当前比例估算偏窄，门宽推算的比例与结构校验冲突，建议用已知墙长校准家具尺度。"
+                    warning = diagnostic("doorWidthConflict")
                     alignment["warnings"] = [*alignment["warnings"], warning]
                     layout["warnings"] = [warning, *layout["warnings"]][:30]
                 else:
@@ -481,16 +521,18 @@ def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_eviden
             if local_findings is None:
                 local_findings = compare_floorplan_mask(mask, layout, alignment)
             alignment["local_segmentation"]["findings"] = local_findings
-        layout["warnings"] = list(dict.fromkeys(layout["warnings"] + alignment["warnings"]))[:30]
-        (workspace / "source-alignment.json").write_text(json.dumps(alignment, ensure_ascii=False), encoding="utf-8")
+        messages = unique_messages(message_entry(text) for text in layout["warnings"] + alignment["warnings"])[:30]
+        layout["warnings"] = [entry["message"] for entry in messages]
+        save_alignment(workspace, alignment)
         result = {"layout": layout, "source_alignment": alignment, "source_evidence": evidence_data,
+                  "layout_messages": messages,
                   "agents": [evidence_trace, *recognition_agents, trace, *detail_agents]}
         if prepared_audit:
             result["prepared_audit"] = prepared_audit
         if checkpoint:
             result["recognition_review"] = checkpoint
         elif any(f["blocking"] for f in alignment["findings"]):
-            result["ai_review"] = {"status": "needs_review", "message": "原图证据与当前识别存在差异。"}
+            result["ai_review"] = {"status": "needs_review", **message_fields("sourceMismatch")}
         return result
 
     return recognize, review, automatic_review

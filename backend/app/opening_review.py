@@ -9,8 +9,6 @@ from shapely.geometry import LineString, Polygon, box
 from .floorplan_inference import CLASSES, classify_span, opening_components
 from .source_evidence import DetailRegion
 
-NAMES = {"wall": "墙体", "window": "窗", "door": "门", "passage": "通道"}
-
 
 def opening_box(a, b, image_size, padding=None):
     margin = padding if padding is not None else max(24, dist(a, b) * 0.38)
@@ -212,7 +210,7 @@ def plan_opening_review(evidence, mask, image_size):
             regions.append(
                 DetailRegion(
                     box=candidate["box"],
-                    reason="核对这一区域的墙体与开口，保留墙端和相邻空间作为参照。",
+                    reason="Check walls and openings in this area. Use wall ends and adjacent spaces as references.",
                 )
             )
             occupied.append(extent)
@@ -246,10 +244,8 @@ def cloud_opening_context(summary):
     return [
         {
             "box": candidate["box"],
-            "hypothesis": f"本地像素支持{NAMES[candidate['local']]}",
-            "first_read": NAMES[candidate["cloud"]]
-            if "cloud" in candidate
-            else "此处未定位洞口",
+            "hypothesis": f"Local pixels suggest a {candidate['local']}",
+            "first_read": candidate.get("cloud", "No opening detected here"),
         }
         for candidate in summary["candidates"]
     ]

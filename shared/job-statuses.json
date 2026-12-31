@@ -1,0 +1,5 @@
+{
+  "processing": ["queued", "running"],
+  "review": ["awaiting_review"],
+  "terminal": ["succeeded", "failed", "cancelled"]
+}

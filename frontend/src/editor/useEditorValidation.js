@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useMemo } from "react";
 import { sameArchitecture, deriveOutline } from "./autoOutline.js";
 import { manualDesignChecks, feedbackKey } from "./manualValidation.js";
@@ -12,16 +13,17 @@ export function useEditorValidation({
   error,
   storageError,
 }) {
+  const { i18n } = useTranslation();
   const outlineIssue = useMemo(
     () =>
       !document || !base || sameArchitecture(document.layout, base.layout)
         ? null
         : deriveOutline(document.layout).issue,
-    [document, base],
+    [document, base, i18n.language],
   );
   const { errors: issues, warnings: placementWarnings } = useMemo(
     () => manualDesignChecks(document, outlineIssue),
-    [document, outlineIssue],
+    [document, outlineIssue, i18n.language],
   );
   const serverCheck = useDesignCheck(
     document,

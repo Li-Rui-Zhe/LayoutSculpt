@@ -1,3 +1,4 @@
+import { i18n } from "../i18n/index.js";
 import * as THREE from "three";
 import { buildTour } from "./tourModel.js";
 import { cameraState, restoreCamera } from "./cameraTools.js";
@@ -36,7 +37,7 @@ export class RoomTour {
         (r) => r.id === preferred && this.arrivalFor(r),
       ) ||
       this.data.available.find(
-        (r) => /客厅|客餐|起居/.test(r.name) && this.arrivalFor(r),
+        (r) => r.kind === "living" && this.arrivalFor(r),
       ) ||
       this.data.available.find((r) => this.arrivalFor(r));
     if (!room) return false;
@@ -76,7 +77,7 @@ export class RoomTour {
     this.canvas.tabIndex = 0;
     this.canvas.setAttribute(
       "aria-label",
-      "室内漫游，WASD 或屏幕方向按钮移动，点击地面前往落点，拖动或方向键环顾，Escape 返回鸟瞰",
+      i18n.t("tours.roomTourMoveWithWasdOr"),
     );
     this.events = new AbortController();
     const listen = (type, fn, extra = {}) =>
@@ -284,7 +285,9 @@ export class RoomTour {
     this.clearMoveInputs();
     this.cancelWalking();
     this.applyMovement(movementDelta(new Set([direction]), this.yaw, 0.3));
-    this.publish(this.manualBlocked ? "前方不可通行，请换个方向。" : "");
+    this.publish(
+      this.manualBlocked ? i18n.t("tours.pathBlockedTryAnotherDirection") : "",
+    );
   }
   applyMovement(delta) {
     if (!delta.x && !delta.y) return;
@@ -298,7 +301,8 @@ export class RoomTour {
     );
     const blocked = Math.hypot(next.x - from.x, next.y - from.y) < 1e-6;
     if (blocked) {
-      if (!this.manualBlocked) this.publish("前方不可通行，请换个方向。", true);
+      if (!this.manualBlocked)
+        this.publish(i18n.t("tours.pathBlockedTryAnotherDirection"), true);
     } else {
       this.manualDistance =
         (this.manualDistance ?? 0) +
@@ -373,7 +377,7 @@ export class RoomTour {
       return m?.visible !== false && !(m?.transparent && m.opacity === 0);
     });
     if (!hit) {
-      this.publish("点击房间里的空地，就能移动过去。");
+      this.publish(i18n.t("tours.clickOpenFloorInARoom"));
       return;
     }
     const normal = hit.face?.normal
@@ -387,7 +391,7 @@ export class RoomTour {
     );
     // 部分导入地面是反向法线的双面网格；朝向不能决定地面能否行走。
     if (!room || !normal || Math.abs(normal.y) < 0.7) {
-      this.publish("请点击地面空地；移动途中可以穿过家具。");
+      this.publish(i18n.t("tours.clickOpenFloorYouCanMove"));
       return;
     }
     this.walkTo(point, room);
@@ -428,7 +432,7 @@ export class RoomTour {
     }
     const distance = Math.hypot(point.x - from.x, point.y - from.y);
     if (distance < 0.12) {
-      this.publish("已经在这里了。");
+      this.publish(i18n.t("tours.alreadyHere"));
       return true;
     }
     this.fade?.remove();
@@ -458,7 +462,10 @@ export class RoomTour {
         started: performance.now(),
         duration: Math.max(320, (length / 2) * 1000),
       };
-      this.publish(points.length > 2 ? "正在绕开障碍，前往落点…" : "", true);
+      this.publish(
+        points.length > 2 ? i18n.t("tours.routingAroundObstacles") : "",
+        true,
+      );
     }
     return true;
   }
@@ -501,7 +508,7 @@ export class RoomTour {
     const view = recommended && room ? this.roomViews?.get(room) : null;
     const station = view?.station || (room && this.arrivalFor(room));
     if (!station) {
-      this.publish("这个房间暂时没有合适的落脚位置。");
+      this.publish(i18n.t("tours.noSuitableStandingPositionInThis"));
       return false;
     }
     this.cancelWalking();
@@ -547,9 +554,7 @@ export class RoomTour {
     this.look();
     this.renderHotspots();
     this.publish(
-      recommended && !view
-        ? "已进入房间，可拖动环顾；当前没有无遮挡的推荐角度。"
-        : "",
+      recommended && !view ? i18n.t("tours.roomEnteredDragToLookAround") : "",
     );
     return true;
   }
@@ -562,8 +567,8 @@ export class RoomTour {
       button.className = `tour-hotspot ${kind}`;
       button.textContent = `${label} ›`;
       button.hidden = true;
-      button.setAttribute("aria-label", `快速前往${label}`);
-      button.title = `可直接走过门口，也可点击快速前往${label}`;
+      button.setAttribute("aria-label", i18n.t("tours.goTo", { room: label }));
+      button.title = i18n.t("tours.walkThroughTheDoorOrClick", { room: label });
       button.addEventListener("click", () => {
         run();
         this.canvas.focus({ preventScroll: true });

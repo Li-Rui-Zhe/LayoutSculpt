@@ -1,9 +1,11 @@
+import { useTranslation } from "react-i18next";
 import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { checkConnection } from "../connectionGuard.js";
 import "./connectionNotice.css";
 
 export default function ConnectionNotice({ serviceError = "", onRetry }) {
+  const { t } = useTranslation();
   const [detected, setIssue] = useState(null);
   const [retry, setRetry] = useState(0);
   const [checking, setChecking] = useState(false);
@@ -30,7 +32,7 @@ export default function ConnectionNotice({ serviceError = "", onRetry }) {
             code: error.code || "unavailable",
             message: error.code
               ? error.message
-              : "暂时无法连接工作台服务，请启动工作台后重新检测。",
+              : t("utility.cannotReachTheWorkspaceServiceStart"),
           });
       } finally {
         clearTimeout(timeout);
@@ -59,20 +61,15 @@ export default function ConnectionNotice({ serviceError = "", onRetry }) {
     <aside
       className="connection-notice"
       role="alert"
-      aria-label="工作台连接检查"
+      aria-label={t("utility.workspaceConnection")}
     >
       <div>
         <strong>{issue.message}</strong>
         {issue.code === "origin" ? (
-          <p>
-            可先修复配置再重试；如需换入口，请先备份未同步的修改，浏览器草稿不会跨端口迁移。
-          </p>
+          <p>{t("utility.fixTheConfigurationAndRetryBack")}</p>
         ) : (
           issue.code !== "tasks" && (
-            <p>
-              请双击项目里的「启动工作台」后重试。使用 DeepSeek API
-              也需要工作台运行，以保存任务和生成三维。当前页面的编辑内容会保留，请勿直接刷新。
-            </p>
+            <p>{t("utility.doubleClickTheWorkspaceLauncherIn")}</p>
           )
         )}
       </div>
@@ -83,7 +80,7 @@ export default function ConnectionNotice({ serviceError = "", onRetry }) {
           setRetry((value) => value + 1);
         }}
       >
-        {checking ? "检测中…" : "重新检测"}
+        {checking ? t("utility.checking") : t("utility.checkAgain")}
       </button>
       {issue.code === "origin" && (
         <a
@@ -91,10 +88,13 @@ export default function ConnectionNotice({ serviceError = "", onRetry }) {
           target="_blank"
           rel="noreferrer"
         >
-          在新页面打开工作台
+          {t("utility.openWorkspaceInANewTab")}
         </a>
       )}
-      <button aria-label="关闭连接提示" onClick={() => setDismissed(issueKey)}>
+      <button
+        aria-label={t("utility.dismissConnectionNotice")}
+        onClick={() => setDismissed(issueKey)}
+      >
         <X size={16} aria-hidden="true" />
       </button>
     </aside>

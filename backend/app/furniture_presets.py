@@ -2,8 +2,9 @@
 
 import json
 from uuid import UUID, uuid4
-from fastapi import HTTPException
-from .schemas import Furniture, Furnishing
+
+from .public_errors import ApiError
+from .schemas import Furnishing, Furniture
 from .store import now
 
 
@@ -27,7 +28,7 @@ def install_furniture_presets(app, store, library):
     @app.post("/api/furniture-presets", status_code=201)
     async def save_preset(item: Furniture):
         if not item.name.strip():
-            raise HTTPException(422, "请为这件家具填写名称")
+            raise ApiError(422, "furnitureName")
         resolved = await library.resolve_furnishing(Furnishing(items=[item], notes=[]))
         value = resolved.items[0].model_dump()
         for key in list(value):
@@ -39,9 +40,7 @@ def install_furniture_presets(app, store, library):
             await db.execute("BEGIN IMMEDIATE")
             async with db.execute("SELECT count(*) FROM furniture_presets") as cursor:
                 if (await cursor.fetchone())[0] >= 200:
-                    raise HTTPException(
-                        409, "我的家具已达到 200 件，请先移除不再需要的记录"
-                    )
+                    raise ApiError(409, "furnitureLimit")
             identifier = uuid4().hex
             await db.execute(
                 "INSERT INTO furniture_presets VALUES(?,?,?)",

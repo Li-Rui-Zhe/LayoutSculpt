@@ -26,13 +26,13 @@ def check_yaw(yaw, *, missing=(), pitch=0, camera_angles=None):
 @pytest.mark.parametrize("turns", [0, 2])
 def test_rejects_repeated_headings_with_apparent_full_position_coverage(turns):
     positions = np.arange(24) * 15
-    with pytest.raises(ValueError, match="镜头朝向重复"):
+    with pytest.raises(ValueError, match="Repeated camera headings"):
         check_yaw(turns * positions, camera_angles=positions)
 
 
 def test_uses_original_slots_for_odd_frame_count_with_missing_views():
     angles = np.arange(25) * 360 / 25
-    with pytest.raises(ValueError, match="镜头朝向重复"):
+    with pytest.raises(ValueError, match="Repeated camera headings"):
         check_yaw(2 * angles, missing=(3, 10, 16))
     check_yaw(angles, missing=(3, 10, 16))
 

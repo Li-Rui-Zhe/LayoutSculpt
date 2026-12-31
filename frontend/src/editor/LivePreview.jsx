@@ -1,10 +1,12 @@
+import { furnitureName } from "../library/furnitureName.js";
+import { useTranslation } from "react-i18next";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Info, X } from "lucide-react";
 import RotationControl from "./RotationControl.jsx";
 import DiyPreview from "../diy/DiyPreview.jsx";
 import { createPreviewQueue } from "./previewQueue.js";
 import { selectionFromHit, liveObjects } from "./liveModel.js";
-import { apiErrorMessage } from "../apiErrors.js";
+import { localError, responseError } from "../apiErrors.js";
 import SceneSyncStatus from "./SceneSyncStatus.jsx";
 import { preparePreviewDocument } from "./previewDocument.js";
 import { previewKey, previewFeedback } from "./previewIdentity.js";
@@ -39,6 +41,7 @@ export default function LivePreview({
   savedModelUrl,
   savedDocument,
 }) {
+  const { t } = useTranslation();
   const [cutaway, setCutaway] = useState(true);
   const renderingNoteId = useId();
   const [showRenderingNote, setShowRenderingNote] = useState(false);
@@ -107,18 +110,21 @@ export default function LivePreview({
           response = await guardedFetch(`/api/jobs/${jobId}/preview`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ ...displaySnapshot, name: "三维实时设计" }),
+            body: JSON.stringify({
+              ...displaySnapshot,
+              name: t("live.live3DDesign"),
+            }),
             signal: AbortSignal.any([signal, timeout]),
           });
           if (!response.ok) {
             const value = await response.json().catch(() => ({}));
-            throw Error(apiErrorMessage(value.detail, response.status));
+            throw responseError(value, response.status);
           }
           report({ phase: "downloading" });
           return await response.blob();
         } catch (error) {
           if (timeout.aborted && !signal.aborted)
-            throw Error("模型更新等待超时，可重试同步，当前设计已保留");
+            throw localError("live.modelUpdateTimedOutRetrySync");
           throw error;
         }
       },
@@ -201,10 +207,10 @@ export default function LivePreview({
   );
   const item = selected && liveObjects(document, selected.type)[selected.index];
   const itemLabel =
-    item?.name ||
+    (selected?.type === "furniture" ? furnitureName(item) : item?.name) ||
     (selected
-      ? `${{ furniture: "家具", walls: "墙体", rooms: "地板 / 空间", lights: "灯具", openings: item?.kind === "window" ? "窗户" : item?.kind === "door" ? "门" : "通道" }[selected.type]} ${selected.index + 1}`
-      : "点击模型选择对象");
+      ? `${{ furniture: t("versions.furniture"), walls: t("live.wall"), rooms: t("live.floorSpace"), lights: t("live.light"), openings: item?.kind === "window" ? t("live.window") : item?.kind === "door" ? t("live.door") : t("live.passage") }[selected.type]} ${selected.index + 1}`
+      : t("live.clickTheModelToSelectAn"));
   const dragging = document !== input;
   const feedback = previewFeedback(
     state.phase,
@@ -213,25 +219,32 @@ export default function LivePreview({
   );
   const status =
     state.phase === "error"
-      ? `模型更新失败：${state.message}。${hasVisibleModel ? "当前模型已保留，可继续修改或重试。" : "请重试加载；设计草稿已保留。"}`
+      ? t("live.modelUpdateFailed", {
+          reason: state.message,
+          action: hasVisibleModel
+            ? t("live.currentModelRetainedKeepEditingOr")
+            : t("live.retryLoadingYourDraftIsSaved"),
+        })
       : dragging
-        ? "正在直接修改三维 · 松手完成，Esc 取消"
+        ? t("live.editingIn3DReleaseTo")
         : state.phase === "ready"
-          ? "三维已同步 · 点选后拖动，重复点击切换重叠对象"
+          ? t("live.value3DSyncedSelectAndDrag")
           : !hasVisibleModel
-            ? "正在加载三维模型…"
-            : "正在后台同步模型 · 可继续编辑";
+            ? t("live.loading3DModel")
+            : t("live.syncingInBackgroundKeepEditing");
   return (
     <section
       className="scene-editor-canvas"
-      aria-label="三维设计画布"
+      aria-label={t("live.value3DDesignCanvas")}
       data-content-ready={hasVisibleModel}
     >
       <div className="scene-topbar">
         <div className="live-preview-heading">
-          <strong>{placement ? "选择落点" : itemLabel}</strong>
+          <strong>{placement ? t("live.chooseDestination") : itemLabel}</strong>
           <span className="scene-sync" title={status} role="status">
-            {dragging && state.phase !== "error" ? "调整中" : feedback.label}
+            {dragging && state.phase !== "error"
+              ? t("live.adjusting")
+              : feedback.label}
           </span>
         </div>
         <div className="live-preview-light">
@@ -245,7 +258,7 @@ export default function LivePreview({
                 : setShowRenderingNote(true)
             }
           >
-            画质说明
+            {t("live.previewQuality")}
           </button>
           {!placement &&
             selected?.type === "furniture" &&
@@ -255,11 +268,13 @@ export default function LivePreview({
                 aria-expanded={rotationOpen}
                 onClick={() => setRotationOpen(!rotationOpen)}
               >
-                {rotationOpen ? "收起旋转" : "旋转家具"}
+                {rotationOpen
+                  ? t("live.hideRotation")
+                  : t("live.rotateFurniture")}
               </button>
             )}
           <button aria-pressed={cutaway} onClick={() => setCutaway(!cutaway)}>
-            {cutaway ? "剖切墙体" : "完整墙体"}
+            {cutaway ? t("live.cutawayWalls") : t("live.fullWalls")}
           </button>
           {cutaway && (
             <CutawayHint
@@ -280,19 +295,19 @@ export default function LivePreview({
           <p>
             {whiteModel ? (
               <>
-                白模用简化的家具和材质展示空间比例，方便核对门窗位置、家具尺寸和通道宽度。
-                <span>确认布局后，到「真实漫游」选择装修风格，生成写实全景查看材质与光影。</span>
+                {t("live.theWhiteModelUsesSimplifiedFurniture")}
+                <span>{t("live.onceTheLayoutIsReadyChoose")}</span>
               </>
             ) : (
               <>
-                编辑时会简化光影，让拖动和旋转更流畅。
-                <span>点击「生成最新三维效果」后，回到设计预览查看完整效果。</span>
+                {t("live.simplifiedLightingKeepsDraggingAndRotation")}
+                <span>{t("live.generateTheLatest3DVersion")}</span>
               </>
             )}
           </p>
           <button
             type="button"
-            aria-label="关闭画质说明"
+            aria-label={t("live.closeQualityNotes")}
             onClick={dismissRenderingNote}
           >
             <X size={15} aria-hidden="true" />
@@ -301,16 +316,22 @@ export default function LivePreview({
       )}
       {(editError || state.phase === "error") && (
         <div className="scene-error" role="alert">
-          <span>{editError ? `修改未应用：${editError}` : status}</span>
+          <span>
+            {editError
+              ? t("live.changeNotApplied", { reason: editError })
+              : status}
+          </span>
           {state.phase === "error" && (
-            <button onClick={() => setRetry((n) => n + 1)}>重新同步</button>
+            <button onClick={() => setRetry((n) => n + 1)}>
+              {t("renders.syncAgain")}
+            </button>
           )}
           {editError && (
             <button
               type="button"
               className="scene-error-close"
-              aria-label="关闭修改提示"
-              title="关闭提示"
+              aria-label={t("live.dismissEditNotice")}
+              title={t("live.dismiss")}
               onClick={onDismissEditError}
             >
               <X size={16} aria-hidden="true" />
@@ -332,7 +353,7 @@ export default function LivePreview({
           data-warning={movementFeedback.warning}
         >
           {movementFeedback.text}
-          <small>摆放参考 · 不会自动修改位置</small>
+          <small>{t("live.placementGuidePositionStaysUnderYour")}</small>
         </div>
       )}
       {rotationOpen &&
@@ -414,9 +435,13 @@ export default function LivePreview({
       ) : (
         <div className="live-preview-wait">
           {state.phase === "error" ? (
-            "模型加载失败，请点击重新同步。"
+            t("live.modelLoadingFailedSyncAgain")
           ) : (
-            <span>{whiteModel ? "正在准备布局白模" : "正在准备三维空间"}</span>
+            <span>
+              {whiteModel
+                ? t("live.preparingWhiteModel")
+                : t("live.preparing3DSpace")}
+            </span>
           )}
         </div>
       )}

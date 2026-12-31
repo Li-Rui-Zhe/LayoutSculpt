@@ -46,6 +46,69 @@ def test_backup_download_verifies_contents_and_excludes_live_credentials(tmp_pat
 
 
 @pytest.mark.asyncio
+async def test_damaged_diy_queue_keeps_valid_assets_available(tmp_path):
+    settings = replace(Settings(), data_dir=tmp_path)
+    store = Store(settings.db_path)
+    await store.initialize()
+    diy = DiyService(settings, store, None, None)
+    await diy.initialize()
+    scheduled = []
+    diy.schedule = lambda identifier, request: scheduled.append(identifier)
+    good = await diy.create(DiyGenerate(prompt="Side table"))
+    broken = []
+    for raw in ("{", "{}", '{"prompt":"  "}'):
+        bad = await diy.create(DiyGenerate(prompt="Chair"))
+        broken.append(bad["id"])
+        db = await store.connect()
+        try:
+            await db.execute("UPDATE diy_assets SET request=? WHERE id=?", (raw, bad["id"]))
+            await db.commit()
+        finally:
+            await db.close()
+    scheduled.clear()
+    await diy.resume_queued()
+    assert scheduled == [good["id"]]
+    items = {item["id"]: item for item in await diy.listing()}
+    assert items[good["id"]]["status"] == "queued"
+    assert all(items[key]["error_code"] == "diyQueueLost" for key in broken)
+    assert (await diy.get(broken[0]))["request"] is None
+    db = await store.connect()
+    try:
+        await db.execute("UPDATE diy_assets SET status='ready',design='{' WHERE id=?", (broken[0],))
+        await db.commit()
+    finally:
+        await db.close()
+    damaged = await diy.get(broken[0])
+    assert damaged["status"] == "failed" and damaged["error_code"] == "assetDamaged"
+    assert len(await diy.listing()) == 4
+
+
+@pytest.mark.asyncio
+async def test_surface_restart_order_and_damaged_result(tmp_path):
+    settings = replace(Settings(), data_dir=tmp_path)
+    store = Store(settings.db_path)
+    await store.initialize()
+    service = SurfaceGenerationService(settings, store)
+    await service.initialize()
+    order = []
+    service.schedule = lambda identifier, request: order.append(identifier)
+    walls = await service.create(SurfaceGenerate(category="walls", prompt="cement"))
+    floor = await service.create(SurfaceGenerate(category="floor", prompt="wood"))
+    order.clear()
+    await service.resume_queued()
+    assert order == [walls["id"], floor["id"]]
+    db = await store.connect()
+    try:
+        await db.execute("UPDATE surface_generations SET result='{',status='succeeded' WHERE id=?", (walls["id"],))
+        await db.commit()
+    finally:
+        await db.close()
+    rows = {item["id"]: item for item in await service.rows()}
+    assert rows[walls["id"]]["error_code"] == "generation_failed"
+    assert rows[floor["id"]]["status"] == "queued"
+
+
+@pytest.mark.asyncio
 async def test_only_queued_diy_and_material_requests_resume_after_restart(tmp_path):
     settings = replace(Settings(), data_dir=tmp_path)
     store = Store(settings.db_path)

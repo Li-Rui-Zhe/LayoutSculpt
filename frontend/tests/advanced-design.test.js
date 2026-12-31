@@ -109,6 +109,22 @@ test("三方合并独立对象修改，拒绝同字段与删除编辑冲突", ()
   assert.equal(mergeDraft(base, local, remote).conflicts.length, 1);
 });
 
+test("合并不同房间的用途时，特殊房间编号和普通编号同样保留", () => {
+  for (const id of ["room_1", "卧室", "__proto__", "constructor", "toString"]) {
+    const draft = (room_2, use) => ({
+      layout: { room_uses: use ? { room_2, [id]: use } : { room_2 } },
+    });
+    const base = draft("living");
+    const local = draft("living", "study");
+    const remote = draft("bedroom");
+    const merged = mergeDraft(base, local, remote);
+    assert.deepEqual(merged.conflicts, []);
+    assert.deepEqual(merged.document, draft("bedroom", "study"));
+    const removed = mergeDraft(local, base, merged.document);
+    assert.deepEqual(removed, { document: remote, conflicts: [] });
+  }
+});
+
 test("草稿修订冲突读取远端并重新保存合并结果", async () => {
   let server = { revision: 1, document: { x: 1, y: 1 } },
     last;

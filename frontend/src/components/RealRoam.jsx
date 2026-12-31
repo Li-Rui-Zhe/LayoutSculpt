@@ -1,3 +1,7 @@
+import { usePanoramaQueue } from "./usePanoramaQueue.js";
+import { displayApiError, generationError } from "../apiErrors.js";
+import { useTranslation } from "react-i18next";
+import { furnitureNeedLabel, jobStageLabel } from "../jobStages.js";
 import RoomIcon from "./RoomIcon.jsx";
 import { createPortal } from "react-dom";
 import { ComparisonButton, ReferencePlan } from "./InlineComparison.jsx";
@@ -14,7 +18,6 @@ import {
   Sparkles,
   Square,
 } from "lucide-react";
-import { api } from "../api.js";
 import { showcase } from "../catalog.js";
 import {
   readContext,
@@ -41,8 +44,7 @@ const sample = {
   title: showcase.title,
   url: `${showcase.model_url}?v=${showcase.revision || showcase.id}`,
 };
-const panoramaBatchLimit = 16;
-const modelSteps = ["识别户型", "布置白模", "生成模型"];
+
 export default function RealRoam({
   projectId,
   headingHost,
@@ -54,12 +56,14 @@ export default function RealRoam({
   layoutPreview,
   onProject,
 }) {
+  const { t, i18n } = useTranslation();
+  const edited = job?.operation === "edit";
   const project =
     projectId === "sample"
       ? sample
       : {
           id: projectId,
-          title: job?.name || "当前方案",
+          title: job?.name || t("renders.currentDesign"),
           url: job?.result?.model_url,
         };
   const [previews, setPreviews] = useState(() => new Map());
@@ -70,62 +74,95 @@ export default function RealRoam({
   const roomListToggle = useRef(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [reviewActionsHost, setReviewActionsHost] = useState(null);
-  const [roomError, setRoomError] = useState("");
+  const [roomErrorKey, setRoomError] = useState("");
+  const roomError = roomErrorKey && t(roomErrorKey);
   const [roamView, setRoamView] = useUrlContext("roamView", "room");
-  const [busy, setBusy] = useState("");
-  const [prepared, setPrepared] = useState(0);
-  const [error, setError] = useState("");
   const panoramaProject = useRef(null);
   const [comparison, setComparison] = useState("");
   const linkedPanoramas = useMemo(() => new Set(), []);
-  const live = useRef(false);
-  const request = useRef(null);
-  const stopRequested = useRef(false);
   const lastAutoCapture = useRef(null);
   const room = rooms.find((item) => item.id === roomId);
-  const pendingEdit = !project.url && ["queued", "running"].includes(job?.status) ? layoutPreview : null;
-  const previewUrl = job?.status === "running" ? job.result?.preview?.model_url : null;
+  const pendingEdit =
+    !project.url && ["queued", "running"].includes(job?.status)
+      ? layoutPreview
+      : null;
+  const previewUrl =
+    job?.status === "running" ? job.result?.preview?.model_url : null;
   const browseUrl = project.url || pendingEdit?.url || previewUrl;
-  const layoutUrl = project.id === "sample" ? showcase.layout_url : project.url ? job?.result?.layout_url : job?.result?.preview?.layout_url;
+  const layoutUrl =
+    project.id === "sample"
+      ? showcase.layout_url
+      : project.url
+        ? job?.result?.layout_url
+        : job?.result?.preview?.layout_url;
   const [loadedUrl, setLoadedUrl] = useState(null);
   const {
-    brief, updateBrief, restoreBrief, findRoom, roomStates, versions,
-    queuePause, historyLoaded, historyError, refresh, trackSubmission,
-    checkingHistory, running, otherQueued,
+    brief,
+    updateBrief,
+    restoreBrief,
+    findRoom,
+    roomStates,
+    versions,
+    queuePause,
+    historyLoaded,
+    historyError,
+    refresh,
+    trackSubmission,
+    checkingHistory,
+    running,
+    otherQueued,
   } = useRoamHistory({
     projectId: project.id,
-    parent: job?.edited_of || job?.refine_of,
+    parent: ["edit", "refine"].includes(job?.operation) ? job.parent_id : null,
     model: loadedUrl === project.url ? panoramaProject.current : null,
     rooms,
     initialBrief,
+  });
+  const {
+    busy, error, clearError, perform, prepared,
+    stopPanoramas, resumeQueue, stopWaiting, generateRoom, generateBatch,
+  } = usePanoramaQueue({
+    project, panoramaProject, previews, brief, refresh, trackSubmission, setVersionId,
+    browseUrl, pendingEdit, layoutUrl,
   });
   const { prompt, exterior, exteriorDescription } = brief;
   const historical = versions.find(
     ({ id, status }) =>
       id === versionId && (status === "ready" || status === "failed"),
   );
-  const viewRoom = historical
-    ? findRoom(historical)
-    : room;
+  const viewRoom = historical ? findRoom(historical) : room;
   const viewName = viewRoom?.name || historical?.context.roomName || room?.name;
   const { latest, ready, matching, outdated } =
     roomStates.find((item) => item.room.id === roomId) || {};
-  const roomErrorMessage = error || (historical || latest)?.error;
+  const roomRecord = historical || latest;
+  const roomErrorMessage = error || (roomRecord?.error && roomRecord);
   const source = previews.get(roomId);
   const waiting = versions.filter(
     (item) => item.context.projectId === project.id && item.status === "queued",
   );
-  const generating = running?.context?.framing === "panorama" &&
-    running.context.projectId === project.id ? running : null;
+  const generating =
+    running?.context?.framing === "panorama" &&
+    running.context.projectId === project.id
+      ? running
+      : null;
   const completed = roomStates.filter(({ ready }) => ready).length;
   const matchingCount = roomStates.filter(({ matching }) => matching).length;
   const remaining = roomStates.filter(({ needsStyle }) => needsStyle);
-  const changedRooms = remaining.filter(item => item.outdated && !item.ready);
+  const changedRooms = remaining.filter((item) => item.outdated && !item.ready);
   const batchRooms = changedRooms.length ? changedRooms : remaining;
   const hasBrief =
     !!prompt.trim() && (exterior !== "custom" || !!exteriorDescription.trim());
-  const canGenerateRoom = project.url && room && (!historical || viewRoom?.id === room.id)
-    && hasBrief && historyLoaded && !busy && !queuePause && !running && !otherQueued && !waiting.length;
+  const canGenerateRoom =
+    project.url &&
+    room &&
+    (!historical || viewRoom?.id === room.id) &&
+    hasBrief &&
+    historyLoaded &&
+    !busy &&
+    !queuePause &&
+    !running &&
+    !otherQueued &&
+    !waiting.length;
   const displayed = historical || ready;
   const white = historical
     ? historical.view_url
@@ -135,15 +172,14 @@ export default function RealRoam({
   const viewContext =
     historical?.context ||
     (showingResult ? ready.context : source || (ready || latest)?.context);
-  const compactRoom = /卧|卫生间|厕所|bedroom|toilet/i.test(viewName || "");
+  const compactRoom = ["bedroom", "bathroom", "shower_room", "sauna"].includes(
+    viewRoom?.kind,
+  );
   const heading = viewContext?.heading;
   const pitch = viewContext?.pitch ?? (compactRoom ? -20 : -6);
-  // 仅旧版示例需要用固定朝向反推未保存的接缝角。
-  const preferredHeading = project.id === "sample" && viewRoom?.id === rooms[0]?.id
-    ? Math.PI / 3 : undefined;
   const doors = useMemo(
-    () => panoramaDoors(viewRoom, viewContext, preferredHeading),
-    [viewRoom, viewContext, preferredHeading],
+    () => panoramaDoors(viewRoom, viewContext),
+    [viewRoom, viewContext],
   );
   const awaitingReview = job?.status === "awaiting_review";
   const previewingEdit = !!pendingEdit && loadedUrl === browseUrl;
@@ -153,9 +189,13 @@ export default function RealRoam({
   const building = ["queued", "running"].includes(job?.status);
   const buildingModel = !viewable && !panorama;
   const structureOnly = job?.result?.delivery_status === "structure_ready";
-  const missingItems = structureOnly ? job.result.quality?.functional_gaps ?? [] : [];
+  const missingItems = structureOnly
+    ? (job.result.quality?.functional_gaps ?? [])
+    : [];
   const missingRooms = new Set(missingItems.map((item) => item.room_id));
-  const missingNames = [...new Set(missingItems.map((item) => item.need))].join("、");
+  const missingNames = [
+    ...new Set(missingItems.map((item) => furnitureNeedLabel(item, t))),
+  ].join(i18n.language === "zh" ? "、" : ", ");
   const roomList = useRef(null);
 
   useEffect(() => {
@@ -165,16 +205,10 @@ export default function RealRoam({
     const bounds = list.getBoundingClientRect();
     const button = current.getBoundingClientRect();
     if (button.top < bounds.top) list.scrollTop += button.top - bounds.top;
-    if (button.bottom > bounds.bottom) list.scrollTop += button.bottom - bounds.bottom;
+    if (button.bottom > bounds.bottom)
+      list.scrollTop += button.bottom - bounds.bottom;
   }, [roomId, roomListOpen]);
 
-  useEffect(() => {
-    live.current = true;
-    return () => {
-      live.current = false;
-      request.current?.abort();
-    };
-  }, []);
   useEffect(() => {
     setLoadedUrl(null);
     setRooms([]);
@@ -197,14 +231,13 @@ export default function RealRoam({
         const savedRoomId = readContext("roamRoom");
         const savedRoom = available.find(({ id }) => id === savedRoomId);
         setRoomId(savedRoom?.id || available[0]?.id || "");
-        setRoomError(available.length ? "" : "当前模型里没有可取景的房间。");
+        setRoomError(available.length ? "" : "roam.noRooms");
       })
       .catch(() => {
-        if (current) setRoomError("暂时无法读取房间，请刷新页面重试。");
+        if (current) setRoomError("roam.loadFailed");
       });
     return () => {
       current = false;
-      request.current?.abort();
       panoramaProject.current?.dispose();
       panoramaProject.current = null;
     };
@@ -215,30 +248,6 @@ export default function RealRoam({
       writeContext({ roamRoom: viewRoom.id });
     }
   }, [historical, viewRoom?.id, roomId]);
-
-  async function perform(action, operation) {
-    if (request.current) return;
-    const controller = new AbortController();
-    request.current = controller;
-    setError("");
-    setBusy(action);
-    try {
-      if (action === "capture" || action === "batch") {
-        // Let the progress indicator render before the synchronous WebGL capture.
-        await new Promise((resolve) => setTimeout(resolve, 0));
-        if (controller.signal.aborted) return;
-      }
-      await operation(controller.signal);
-    } catch (err) {
-      if (live.current && !controller.signal.aborted) {
-        setError(err.message);
-        refresh();
-      }
-    } finally {
-      request.current = null;
-      if (live.current) setBusy("");
-    }
-  }
 
   function prepare(target) {
     return perform("capture", async (signal) => {
@@ -279,7 +288,7 @@ export default function RealRoam({
     setRoomId(id);
     writeContext({ roamRoom: id });
     setVersionId("");
-    setError("");
+    clearError();
     lastAutoCapture.current = null;
   }
 
@@ -296,192 +305,133 @@ export default function RealRoam({
     setHistoryOpen(false);
   }
 
-  async function addReference(form, view, signal) {
-    const image = await fetch(view.image, { signal });
-    form.append("view", await image.blob(), "view.jpg");
-    const guide = await panoramaProject.current.captureGuide(view);
-    signal.throwIfAborted();
-    form.append("guide", guide, "guide.png");
-    form.append(
-      "context",
-      JSON.stringify({
-        projectId: project.id,
-        title: Array.from(project.title).slice(0, 120).join(""),
-        framing: "panorama",
-        roomId: view.roomId,
-        roomName: Array.from(view.roomName).slice(0, 80).join(""),
-        landmarks: view.landmarks,
-        anchors: view.anchors,
-        heading: view.heading,
-        pitch: projects.health?.capabilities?.includes("panorama_pitch") ? view.pitch : undefined,
-        rotation: view.rotation,
-        exterior,
-        exteriorDescription:
-          exterior === "custom" ? exteriorDescription.trim() : undefined,
-      }),
-    );
-  }
-
-  async function cancelPanoramas() {
-    await api(`/interior-images/projects/${project.id}/cancel`, { method: "POST" });
-    if (live.current) refresh();
-  }
-
-  function submitPanoramas(action, operation) {
-    return perform(action, async (signal) => {
-      stopRequested.current = false;
-      try {
-        await operation(signal);
-      } finally {
-        // 提交中的请求可能已经入队，等服务器应答后再停止，避免漏掉这一批。
-        if (stopRequested.current) await cancelPanoramas();
-      }
-    });
-  }
-
-  function stopPanoramas() {
-    if (busy === "batch" || busy === "submit") {
-      stopRequested.current = true;
-      setBusy("stop");
-      return;
-    }
-    return perform("stop", cancelPanoramas);
-  }
-
   function roomActionLabel() {
-    if (busy === "submit") return "正在提交…";
+    if (busy === "submit") return t("roam.submitting");
     if (!queuePause && !generating && !waiting.length) {
-      if (running && running.context?.framing !== "panorama") return "效果图生成中，请稍候";
-      if (running || otherQueued) return "其他方案正在生成全景";
+      if (running && running.context?.framing !== "panorama")
+        return t("roam.wait");
+      if (running || otherQueued) return t("roam.other");
     }
-    if (overview && room) return `${ready ? "重新生成" : "生成"}${room.name}全景`;
-    if (ready) return "重新生成本房间";
-    return outdated ? "更新本房间全景" : "生成本房间";
+    if (overview && room)
+      return t(ready ? "roam.redo" : "roam.generate", { name: room.name });
+    if (ready) return t("roam.redoRoom");
+    return outdated ? t("roam.update") : t("roam.generateRoom");
   }
 
   function generate(event) {
     event.preventDefault();
     if (!canGenerateRoom) return;
     if (!overview) setRoamView("room");
-    return submitPanoramas("submit", async (signal) => {
-      const view = source ?? await panoramaProject.current.captureForGeneration(room.id);
-      if (signal.aborted || stopRequested.current) return;
-      const form = new FormData();
-      form.set("prompt", prompt.trim());
-      await addReference(form, view, signal);
-      if (stopRequested.current) return;
-      const value = await api("/interior-image", {
-        method: "POST",
-        body: form,
-        signal,
-      });
-      if (!signal.aborted) {
-        setVersionId("");
-        trackSubmission([value]);
-      }
-    });
+    return generateRoom(room);
   }
 
   function generateRemaining() {
-    if (!project.url || checkingHistory || busy || queuePause || !remaining.length || !hasBrief || !historyLoaded) return;
+    if (
+      !project.url ||
+      checkingHistory ||
+      busy ||
+      queuePause ||
+      !remaining.length ||
+      !hasBrief ||
+      !historyLoaded
+    )
+      return;
     setRoamView("room");
-    setPrepared(0);
-    return submitPanoramas("batch", async (signal) => {
-      const capture = panoramaProject.current;
-      for (
-        let offset = 0;
-        offset < batchRooms.length;
-        offset += panoramaBatchLimit
-      ) {
-        const form = new FormData();
-        form.set("prompt", prompt.trim());
-        for (const { room: target } of batchRooms.slice(
-          offset,
-          offset + panoramaBatchLimit,
-        )) {
-          if (signal.aborted || stopRequested.current) return;
-          const view = previews.get(target.id) ?? await capture.captureForGeneration(target.id);
-          if (signal.aborted || stopRequested.current) return;
-          await addReference(form, view, signal);
-          setPrepared((number) => number + 1);
-          await new Promise((resolve) => setTimeout(resolve, 0));
-        }
-        if (signal.aborted || stopRequested.current) return;
-        const { items } = await api("/interior-images/batch", {
-          method: "POST",
-          body: form,
-          signal,
-        });
-        if (!signal.aborted) trackSubmission(items);
-      }
-    });
-  }
-
-  function resumeQueue() {
-    return perform("resume", async (signal) => {
-      await api("/interior-images/queue/resume", { method: "POST", signal });
-      if (!signal.aborted) refresh();
-    });
-  }
-
-  function stopWaiting() {
-    return perform("stopWaiting", async (signal) => {
-      const batches = new Set(waiting.map((item) => item.batch_id));
-      for (const batch of batches)
-        await api("/interior-images/batches/" + batch + "/cancel", {
-          method: "POST",
-          signal,
-        });
-      if (!signal.aborted) refresh();
-    });
+    return generateBatch(batchRooms);
   }
 
   const stopModelButton = building && (
-    <button type="button" className="secondary-button" disabled={!!busy}
-      onClick={() => perform("stopModel", () => projects.cancel(job.id))}>
-      <Square size={13} /> {busy === "stopModel" ? "正在停止…" : "停止生成"}
+    <button
+      type="button"
+      className="secondary-button"
+      disabled={!!busy}
+      onClick={() => perform("stopModel", () => projects.cancel(job.id))}
+    >
+      <Square size={13} />{" "}
+      {busy === "stopModel" ? t("roam.stopping") : t("roam.stop")}
     </button>
   );
   const stopWaitingButton = waiting.length > 0 && (
-    <button className="text-button" type="button" disabled={!!busy} onClick={stopWaiting}>
-      {generating ? "仅停止排队" : "停止排队"}
+    <button
+      className="text-button"
+      type="button"
+      disabled={!!busy}
+      onClick={() => stopWaiting(waiting)}
+    >
+      {generating ? t("roam.stopPending") : t("roam.stopQueue")}
     </button>
   );
   const pausePanel = queuePause && (
     <section className="roam-batch" aria-labelledby="roam-pause-title">
       <div className="roam-batch-heading">
-        <h2 id="roam-pause-title"><Layers size={16} /> 全景队列已暂停</h2>
+        <h2 id="roam-pause-title">
+          <Layers size={16} /> {t("roam.queuePaused")}
+        </h2>
         {stopWaitingButton}
       </div>
-      <p role="status">{queuePause}</p>
-      <button className="primary-button" type="button" disabled={!!busy} onClick={resumeQueue}>
-        {busy === "resume" ? "正在恢复…" : otherQueued ? "恢复所有方案的全景队列" : "继续生成排队的全景"}
+      <p role="status">{displayApiError(queuePause, t)}</p>
+      <button
+        className="primary-button"
+        type="button"
+        disabled={!!busy}
+        onClick={resumeQueue}
+      >
+        {busy === "resume"
+          ? t("roam.resuming")
+          : otherQueued
+            ? t("roam.resumeAll")
+            : t("roam.resume")}
       </button>
     </section>
   );
-  const waitingText = waiting.length ? waiting.length + (queuePause ? " 间已暂停" : " 间排队") : "";
+  const waitingText = waiting.length
+    ? t(queuePause ? "roam.pausedCount" : "roam.waitingCount", {
+        count: waiting.length,
+      })
+    : "";
   const submitting = busy === "batch" || busy === "submit";
-  const progressText = {
-    batch: "准备白模底图 " + prepared + " 张",
-    submit: "正在提交全景",
-    stop: "正在停止生成…",
-  }[busy] || [
-    generating && (generating.context.roomName || "全景") + "生成中",
-    waitingText,
-  ].filter(Boolean).join(" · ");
+  const progressText =
+    {
+      batch: t("roam.prepare", { count: prepared }),
+      submit: t("roam.submit"),
+      stop: t("roam.stopProgress"),
+    }[busy] ||
+    [
+      generating &&
+        t("roam.generatingRoom", {
+          room: generating.context.roomName || t("roam.fallback"),
+        }),
+      waitingText,
+    ]
+      .filter(Boolean)
+      .join(" · ");
   const progressPanel = progressText && (
     <section className="roam-batch" aria-labelledby="roam-batch-title">
       <div className="roam-batch-heading">
-        <h2 id="roam-batch-title"><Layers size={16} /> 全景进度</h2>
-        <span>{matchingCount} / {rooms.length}</span>
+        <h2 id="roam-batch-title">
+          <Layers size={16} /> {t("roam.progress")}
+        </h2>
+        <span>
+          {matchingCount} / {rooms.length}
+        </span>
       </div>
-      <LoadingProgress compact indeterminate label={progressText}
-        operationKey={project.id} showSlow={false} />
+      <LoadingProgress
+        compact
+        indeterminate
+        label={progressText}
+        operationKey={project.id}
+        showSlow={false}
+      />
       <div className="roam-stop-actions">
         {(generating || submitting || busy === "stop") && (
-          <button type="button" className="secondary-button"
-            disabled={!!busy && !submitting} onClick={stopPanoramas}>
-            <Square size={13} /> {busy === "stop" ? "正在停止…" : "停止生成"}
+          <button
+            type="button"
+            className="secondary-button"
+            disabled={!!busy && !submitting}
+            onClick={stopPanoramas}
+          >
+            <Square size={13} />{" "}
+            {busy === "stop" ? t("roam.stopping") : t("roam.stop")}
           </button>
         )}
         {stopWaitingButton}
@@ -490,19 +440,32 @@ export default function RealRoam({
   );
 
   const compareOverview = comparison === "plan" && !!job?.source_url;
-  const comparePanorama = comparison === "panorama" && showingResult && !!displayed?.view_url;
-  const comparePlanButton = (label) => job?.source_url && (
-    <ComparisonButton label={label} active={compareOverview}
-      onClick={() => setComparison(compareOverview ? "" : "plan")} />
-  );
+  const comparePanorama =
+    comparison === "panorama" && showingResult && !!displayed?.view_url;
+  const comparePlanButton = (label) =>
+    job?.source_url && (
+      <ComparisonButton
+        label={label}
+        active={compareOverview}
+        onClick={() => setComparison(compareOverview ? "" : "plan")}
+      />
+    );
+  const displayTitle =
+    project.id === "sample" ? t("shell.showcase") : project.title;
   const pageHeading = (
     <header className="task-heading">
       <div className="project-title">
-        <h1 id="roam-title" title={project.title}>真实漫游 · {project.title}</h1>
+        <h1 id="roam-title" title={displayTitle}>
+          {t("shell.roam")} · {displayTitle}
+        </h1>
       </div>
       <div className="project-actions">
-        <button type="button" className="secondary-button export-button" onClick={() => setHistoryOpen(true)}>
-          <History size={15} /> 漫游历史
+        <button
+          type="button"
+          className="secondary-button export-button"
+          onClick={() => setHistoryOpen(true)}
+        >
+          <History size={15} /> {t("roam.history")}
         </button>
       </div>
     </header>
@@ -513,16 +476,28 @@ export default function RealRoam({
       {headingHost ? createPortal(pageHeading, headingHost) : pageHeading}
       {structureOnly && (
         <p className="roam-model-status">
-          {missingRooms.size ? `${missingRooms.size} 个房间还缺${missingNames}。` : "户型结构已生成，家具待补齐。"}
-          <button type="button" className="text-button" disabled={!!busy}
-            onClick={() => perform("furnish", () => projects.refine(job.id))}>
-            {busy === "furnish" ? "正在提交…" : "继续布置家具"}
+          {missingRooms.size
+            ? t("roam.missing", {
+                count: missingRooms.size,
+                items: missingNames,
+              })
+            : t("roam.needsFurniture")}
+          <button
+            type="button"
+            className="text-button"
+            disabled={!!busy}
+            onClick={() => perform("furnish", () => projects.refine(job.id))}
+          >
+            {busy === "furnish"
+              ? t("roam.submitting")
+              : t("workspace.continue")}
           </button>
         </p>
       )}
       {previewingEdit && (
         <div className="roam-model-status" role="status">
-          已显示修改后的白模，正在后台保存完整模型。{stopModelButton}
+          {t("roam.saving")}
+          {stopModelButton}
         </div>
       )}
       {buildingModel ? (
@@ -538,78 +513,105 @@ export default function RealRoam({
             />
           ) : previewUrl && panoramaProject.current ? (
             <div className="roam-stage">
-              <div className="roam-compare-tools">{comparePlanButton("原图与结构初稿对照")}</div>
+              <div className="roam-compare-tools">
+                {comparePlanButton(t("roam.compareDraft"))}
+              </div>
               <div className="roam-preview-pair" data-compare={compareOverview}>
                 {compareOverview && <ReferencePlan src={job.source_url} />}
                 <WhiteModelOverview project={panoramaProject.current} />
               </div>
             </div>
-          ) : job?.edited_of && !stopped ? (
-            <div className="roam-stage roam-placeholder"><LoadingProgress indeterminate label="正在载入修改后的白模" /></div>
+          ) : edited && !stopped ? (
+            <div className="roam-stage roam-placeholder">
+              <LoadingProgress indeterminate label={t("roam.loadingEdited")} />
+            </div>
           ) : job?.source_url ? (
             <figure className="roam-build-plan">
               <figcaption>
-                <FileImage size={15} /> 原始户型图
+                <FileImage size={15} /> {t("workspace.originalPlan")}
               </figcaption>
               <a
                 href={job.source_url}
                 target="_blank"
                 rel="noreferrer"
-                aria-label="放大原始户型图"
+                aria-label={t("review.zoom")}
               >
-                <img src={job.source_url} alt="本次上传的户型图" />
+                <img src={job.source_url} alt={t("roam.uploaded")} />
               </a>
             </figure>
           ) : null}
           <WorkspaceSidebar
-            label="漫游进度侧栏"
+            label={t("roam.progressPanel")}
             className="roam-preparation-sidebar"
           >
             <h2>
               {awaitingReview
-                ? "漫游进度"
+                ? t("roam.tourProgress")
                 : stopped
-                  ? "白模未完成"
-                  : job?.edited_of ? "正在保存新版布局" : previewUrl ? "结构初稿已就绪，正在完善白模" : "正在准备漫游白模"}
+                  ? t("roam.unfinished")
+                  : edited
+                    ? t("roam.savingLayout")
+                    : previewUrl
+                      ? t("roam.initial")
+                      : t("roam.preparing")}
             </h2>
             {awaitingReview ? (
               <ol className="roam-steps">
                 <li aria-current="step">
-                  <strong>核对户型</strong>
-                  <span>检查墙体和门窗的位置</span>
+                  <strong>{t("review.heading")}</strong>
+                  <span>{t("roam.check")}</span>
                 </li>
-                <li>生成白模</li>
-                <li>按房间生成全景</li>
+                <li>{t("roam.buildWhite")}</li>
+                <li>{t("roam.perRoom")}</li>
               </ol>
             ) : stopped ? (
-              <p role="status">{job.error || job.stage}</p>
+              <p role="status">
+                {generationError(job, t) || jobStageLabel(job, t)}
+              </p>
             ) : (
               <LoadingProgress
                 compact
-                label={job?.stage || "正在读取任务"}
+                label={jobStageLabel(job, t) || t("roam.loading")}
                 progress={job?.progress}
                 indeterminate={!job}
                 operationKey={project.id}
-                steps={job?.edited_of ? undefined : modelSteps}
+                steps={
+                  edited
+                    ? undefined
+                    : [t("roam.recognize"), t("roam.furnish"), t("roam.build")]
+                }
                 step={job?.progress >= 82 ? 2 : job?.progress >= 58 ? 1 : 0}
               />
             )}
             <LayoutLensNotice events={projects.events} />
-            {error && <p role="alert">{error}</p>}
+            {error && <p role="alert">{displayApiError(error, t)}</p>}
             {awaitingReview && (
               <div className="roam-review-actions" ref={setReviewActionsHost} />
             )}
             {!awaitingReview && (
               <div className="roam-sidebar-actions">
                 {stopModelButton}
-                {stopped && job.result?.failure?.code !== "input_image_rejected" && (
-                  <button type="button" className="primary-button" disabled={!!busy}
-                    onClick={() => perform("continue", () => projects.continue(job.id, { revision: job.updated_at }))}>
-                    {busy === "continue" ? "正在继续…" : "继续生成"}
-                  </button>
-                )}
+                {stopped &&
+                  job.result?.failure?.code !== "input_image_rejected" && (
+                    <button
+                      type="button"
+                      className="primary-button"
+                      disabled={!!busy}
+                      onClick={() =>
+                        perform("continue", () =>
+                          projects.continue(job.id, {
+                            revision: job.updated_at,
+                          }),
+                        )
+                      }
+                    >
+                      {busy === "continue"
+                        ? t("tasks.resuming")
+                        : t("tasks.resume")}
+                    </button>
+                  )}
                 <button className="secondary-button" onClick={onProject}>
-                  查看任务 <ArrowUpRight size={15} />
+                  {t("roam.viewTask")} <ArrowUpRight size={15} />
                 </button>
               </div>
             )}
@@ -618,19 +620,27 @@ export default function RealRoam({
       ) : (
         <div className="roam-layout">
           <div className="roam-stage">
-            <nav className="workspace-tabs roam-tabs" aria-label="漫游视图">
+            <nav
+              className="workspace-tabs roam-tabs"
+              aria-label={t("roam.views")}
+            >
               <button
                 type="button"
                 className={overview ? "active" : ""}
                 aria-pressed={overview}
                 disabled={!viewable}
-                onClick={() => { setComparison(""); setRoamView("overview"); }}
+                onClick={() => {
+                  setComparison("");
+                  setRoamView("overview");
+                }}
               >
-                <Layers size={15} /> 整屋俯视
+                <Layers size={15} /> {t("roam.overview")}
               </button>
               <button
                 type="button"
-                className={!overview && !!white && !showingResult ? "active" : ""}
+                className={
+                  !overview && !!white && !showingResult ? "active" : ""
+                }
                 aria-pressed={!overview && !!white && !showingResult}
                 disabled={(!room || !!busy) && !white}
                 onClick={() => {
@@ -639,62 +649,98 @@ export default function RealRoam({
                   if (!white) void prepare(room);
                 }}
               >
-                <Box size={15} /> 室内白模
+                <Box size={15} /> {t("roam.interior")}
               </button>
               <button
                 type="button"
                 className={!overview && showingResult ? "active" : ""}
                 aria-pressed={!overview && showingResult}
-                title={displayed?.image_url ? "查看已生成的全景" : "请先为这个房间生成写实全景"}
+                title={
+                  displayed?.image_url
+                    ? t("roam.show")
+                    : t("roam.generateFirst")
+                }
                 disabled={!displayed?.image_url}
                 onClick={() => {
                   setComparison("");
                   setRoamView("room");
                 }}
               >
-                <Sparkles size={15} /> 写实全景
+                <Sparkles size={15} /> {t("roam.panoramas")}
               </button>
               <div className="roam-compare-tools">
-                {overview && panoramaProject.current && comparePlanButton("原图与整屋白模对照")}
+                {overview &&
+                  panoramaProject.current &&
+                  comparePlanButton(t("roam.compareHome"))}
                 {!overview && displayed?.view_url && displayed?.image_url && (
-                  <ComparisonButton label="白模与写实全景对照" active={comparePanorama}
+                  <ComparisonButton
+                    label={t("roam.comparePanorama")}
+                    active={comparePanorama}
                     onClick={() => {
                       setComparison(comparePanorama ? "" : "panorama");
                       setRoamView("room");
-                    }}>白模对照</ComparisonButton>
+                    }}
+                  >
+                    {t("roam.compareWhite")}
+                  </ComparisonButton>
                 )}
               </div>
             </nav>
             {!overview && (progressText || roomErrorMessage) && (
               <p className="roam-stage-status" role="status">
-                {roomErrorMessage || progressText}
+                {displayApiError(roomErrorMessage, t) || progressText}
               </p>
             )}
-            <div className="roam-preview-pair" data-compare={overview ? compareOverview : comparePanorama}>
-              {overview && compareOverview && <ReferencePlan src={job.source_url} />}
+            <div
+              className="roam-preview-pair"
+              data-compare={overview ? compareOverview : comparePanorama}
+            >
+              {overview && compareOverview && (
+                <ReferencePlan src={job.source_url} />
+              )}
               {!overview && comparePanorama && (
-                <PanoramaView src={displayed.view_url} label="生成时的白模全景" caption="白模" linkedViews={linkedPanoramas}
-                  initialHeading={heading == null ? preferredHeading : heading * Math.PI / 180}
-                  initialPitch={pitch * Math.PI / 180} />
+                <PanoramaView
+                  src={displayed.view_url}
+                  label={t("roam.reference")}
+                  caption={t("roam.white")}
+                  linkedViews={linkedPanoramas}
+                  initialHeading={
+                    heading == null ? undefined : (heading * Math.PI) / 180
+                  }
+                  initialPitch={(pitch * Math.PI) / 180}
+                />
               )}
               {overview && panoramaProject.current ? (
-                <WhiteModelOverview project={panoramaProject.current} onRoomChange={selectRoom} />
+                <WhiteModelOverview
+                  project={panoramaProject.current}
+                  onRoomChange={selectRoom}
+                />
               ) : overview ? (
                 <div className="roam-placeholder" role="status">
-                  {roomError || "正在读取整屋白模…"}
+                  {roomError || t("roam.loadingWhite")}
                 </div>
               ) : panorama ? (
                 <PanoramaView
                   key={viewRoom?.id || historical?.id || roomId}
                   src={panorama}
                   initialHeading={
-                    heading == null ? preferredHeading : (heading * Math.PI) / 180
+                    heading == null ? undefined : (heading * Math.PI) / 180
                   }
                   initialPitch={(pitch * Math.PI) / 180}
-                  label={showingResult ? "写实全景" : "白模全景"}
+                  label={
+                    showingResult
+                      ? t("roam.panoramas")
+                      : t("roam.whitePanorama")
+                  }
                   smoothSeam={showingResult}
                   linkedViews={showingResult ? linkedPanoramas : undefined}
-                  caption={comparePanorama ? "写实全景" : showingResult ? undefined : "室内白模 · 查看空间布局"}
+                  caption={
+                    comparePanorama
+                      ? t("roam.panoramas")
+                      : showingResult
+                        ? undefined
+                        : t("roam.whiteCaption")
+                  }
                   doors={doors}
                   onRoomChange={selectRoom}
                 />
@@ -702,26 +748,30 @@ export default function RealRoam({
                 <div className="roam-placeholder roam-capture-progress">
                   <LoadingProgress
                     indeterminate
-                    label={busy === "capture" ? "正在取景" : "正在读取房间"}
-                    detail={
+                    label={
                       busy === "capture"
-                        ? "正在从室内站位采集白模全景。"
-                        : undefined
+                        ? t("roam.capture")
+                        : t("roam.loadRoom")
+                    }
+                    detail={
+                      busy === "capture" ? t("roam.capturing") : undefined
                     }
                   />
                 </div>
               ) : (
                 <div className="roam-placeholder">
                   <Compass size={40} />
-                  <strong>{room ? "准备全景" : "暂时无法取景"}</strong>
-                  <p>{roomError || "查看白模，或直接生成写实全景。"}</p>
+                  <strong>
+                    {room ? t("roam.preparePanorama") : t("roam.unavailable")}
+                  </strong>
+                  <p>{roomError || t("roam.choose")}</p>
                   {room && (
                     <button
                       className="secondary-button"
                       disabled={!!busy}
                       onClick={() => prepare(room)}
                     >
-                      <Box size={16} /> 查看白模
+                      <Box size={16} /> {t("roam.viewWhite")}
                     </button>
                   )}
                 </div>
@@ -729,38 +779,69 @@ export default function RealRoam({
             </div>
             <footer className="roam-viewbar">
               <span>
-                <strong>{overview ? "整屋白模" : viewName || project.title}</strong>
-                {overview && <small className="roam-pick-tip">点房间进入</small>}
+                <strong>
+                  {overview ? t("roam.whole") : viewName || displayTitle}
+                </strong>
+                {overview && (
+                  <small className="roam-pick-tip">{t("roam.enter")}</small>
+                )}
                 <small className="roam-gesture">
-                  {overview ? "拖动旋转 · 滚轮缩放" : "拖动环顾 · 点门口切换房间"}
+                  {overview ? t("workspace.rotate") : t("roam.look")}
                 </small>
                 {!overview && viewRoom && rooms.length > 1 && (
-                  <select className="roam-quick-room" aria-label="切换当前房间"
-                    value={viewRoom.id} onChange={(event) => selectRoom(event.target.value)}>
-                    {rooms.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                  <select
+                    className="roam-quick-room"
+                    aria-label={t("roam.current")}
+                    value={viewRoom.id}
+                    onChange={(event) => selectRoom(event.target.value)}
+                  >
+                    {rooms.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.name}
+                      </option>
+                    ))}
                   </select>
                 )}
               </span>
-              {project.url && (project.id === "sample" || job?.status === "succeeded") && (
-                <button type="button" className="secondary-button" disabled={!!busy}
-                  title={project.id === "sample" ? "在独立副本中调整示例布局" : "调整墙体、门窗和家具"}
-                  onClick={() => perform("edit", async signal => {
-                    const target = project.id === "sample" ? await projects.copySample("roam") : job;
-                    if (!signal.aborted) onEditLayout(target, viewRoom?.id || roomId, { prompt, exterior, exteriorDescription });
-                  })}>
-                  <PencilRuler size={15} /> {busy === "edit" ? "正在打开…" : "调整布局"}
-                </button>
-              )}
+              {project.url &&
+                (project.id === "sample" || job?.status === "succeeded") && (
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    disabled={!!busy}
+                    title={
+                      project.id === "sample"
+                        ? t("roam.sampleEdit")
+                        : t("roam.editHint")
+                    }
+                    onClick={() =>
+                      perform("edit", async (signal) => {
+                        const target =
+                          project.id === "sample"
+                            ? await projects.copySample("roam")
+                            : job;
+                        if (!signal.aborted)
+                          onEditLayout(target, viewRoom?.id || roomId, brief);
+                      })
+                    }
+                  >
+                    <PencilRuler size={15} />{" "}
+                    {busy === "edit" ? t("roam.opening") : t("roam.edit")}
+                  </button>
+                )}
             </footer>
             {historical && !overview && (
               <div className="roam-version-bar">
                 <span>
-                  <History size={15} /> 历史版本 ·{" "}
-                  {historyDate.format(new Date(historical.created_at))}
+                  <History size={15} /> {t("roam.version")}{" "}
+                  {historyDate(historical.created_at, i18n.language)}
                 </span>
                 <div>
-                  <button type="button" onClick={() => restoreBrief(historical)}>
-                    沿用设置
+                  <button
+                    type="button"
+                    onClick={() => restoreBrief(historical)}
+                  >
+                    {t("roam.reuse")}
                   </button>
                   <button
                     type="button"
@@ -769,63 +850,86 @@ export default function RealRoam({
                       setRoamView("room");
                     }}
                   >
-                    返回最新
+                    {t("roam.latest")}
                   </button>
                 </div>
               </div>
             )}
           </div>
           <WorkspaceSidebar
-            label="真实漫游侧栏"
-            header={submitting || busy === "stop" ? progressPanel : pausePanel || progressPanel}
+            label={t("roam.sidebar")}
+            header={
+              submitting || busy === "stop"
+                ? progressPanel
+                : pausePanel || progressPanel
+            }
             className="roam-sidebar"
-            compactToggle={`房间与生成 · ${rooms.length} 间`}
+            compactToggle={t("roam.controls", { count: rooms.length })}
             compactExpanded={roomListOpen}
             onCompactChange={setRoomListOpen}
             toggleRef={roomListToggle}
           >
             <div className="roam-room-panel">
               <div className="room-panel-heading">
-                <h2>房间</h2>
-                {rooms.length > 0 && <span>写实全景 {completed} / {rooms.length}</span>}
+                <h2>{t("roam.rooms")}</h2>
+                {rooms.length > 0 && (
+                  <span>
+                    {t("roam.panoramas")} {completed} / {rooms.length}
+                  </span>
+                )}
               </div>
               {rooms.length > 0 && (
-                <div className="roam-rooms" ref={roomList} role="group" aria-label="切换房间">
+                <div
+                  className="roam-rooms"
+                  ref={roomList}
+                  role="group"
+                  aria-label={t("roam.switchRoom")}
+                >
                   {roomStates.map(
                     ({
                       room: item,
                       latest: record,
                       active,
                       ready: complete,
-                      inherited, outdated,
+                      inherited,
+                      outdated,
                     }) => {
-                      const status =
-                        active?.status === "generating"
-                          ? "生成中"
+                      const needsFurniture =
+                        structureOnly && missingRooms.has(item.id) && !active;
+                      const status = needsFurniture
+                        ? "unfurnished"
+                        : active?.status === "generating"
+                          ? "generating"
                           : active?.status === "queued"
-                            ? (queuePause ? "已暂停" : "排队中")
+                            ? queuePause
+                              ? "paused"
+                              : "queued"
                             : record?.status === "failed"
-                              ? "可重试"
+                              ? "retry"
                               : complete
-                                ? (inherited ? "已沿用" : "已生成")
-                                : outdated && !checkingHistory ? "布局已变，待更新" : "白模";
-                      const needsFurniture = structureOnly && missingRooms.has(item.id) && !active;
+                                ? inherited
+                                  ? "inherited"
+                                  : "generated"
+                                : outdated && !checkingHistory
+                                  ? "outdated"
+                                  : "white";
+                      const label = t("roam." + status);
                       return (
                         <button
                           key={item.id}
                           type="button"
-                          aria-label={`${item.name} · ${needsFurniture ? "待布置" : status}`}
+                          aria-label={`${item.name} · ${label}`}
                           aria-pressed={item.id === roomId}
                           onClick={() => selectRoom(item.id)}
                         >
-                          <RoomIcon name={item.name} />
+                          <RoomIcon kind={item.kind} />
                           <span>{item.name}</span>
-                          {needsFurniture ? (
-                            <small data-status="待布置">待布置</small>
-                          ) : status === "已生成" ? (
+                          {status === "generated" ? (
                             <Check size={13} aria-hidden="true" />
-                          ) : status !== "白模" && (
-                            <small data-status={status}>{status}</small>
+                          ) : (
+                            status !== "white" && (
+                              <small data-status={status}>{label}</small>
+                            )
                           )}
                         </button>
                       );
@@ -833,7 +937,6 @@ export default function RealRoam({
                   )}
                 </div>
               )}
-
             </div>
             <div className="roam-generation">
               <form className="roam-form" onSubmit={generate}>
@@ -848,12 +951,26 @@ export default function RealRoam({
                   <button
                     className="primary-button"
                     type="button"
-                    disabled={!project.url || checkingHistory || !!busy || !hasBrief || !historyLoaded}
+                    disabled={
+                      !project.url ||
+                      checkingHistory ||
+                      !!busy ||
+                      !hasBrief ||
+                      !historyLoaded
+                    }
                     onClick={generateRemaining}
                   >
                     <Layers size={16} />{" "}
-                    {checkingHistory ? "正在核对已有全景" : changedRooms.length ? "更新受影响的全景" : matchingCount ? "生成剩余房间" : completed ? "按当前风格生成整屋" : "生成整屋全景"}（
-                    {batchRooms.length}）
+                    {checkingHistory
+                      ? t("roam.checking")
+                      : changedRooms.length
+                        ? t("roam.affected")
+                        : matchingCount
+                          ? t("roam.remaining")
+                          : completed
+                            ? t("roam.restyle")
+                            : t("roam.all")}{" "}
+                    {t("utility.batchSize", { size: batchRooms.length })}
                   </button>
                 )}
                 <button
@@ -865,17 +982,21 @@ export default function RealRoam({
                 >
                   <Sparkles size={16} /> {roomActionLabel()}
                 </button>
-                {overview && roomErrorMessage && <p role="alert" className="roam-error">{roomErrorMessage}</p>}
+                {overview && roomErrorMessage && (
+                  <p role="alert" className="roam-error">
+                    {displayApiError(roomErrorMessage, t)}
+                  </p>
+                )}
                 {historyError && (
                   <button
                     type="button"
                     className="text-button"
                     onClick={refresh}
                   >
-                    重试读取全景记录
+                    {t("roam.retryHistory")}
                   </button>
                 )}
-                <p>生成时会将白模、家具区域图和全屋装修描述一起发送给 ImageGen。</p>
+                <p>{t("roam.disclosure")}</p>
               </form>
             </div>
           </WorkspaceSidebar>
@@ -885,7 +1006,7 @@ export default function RealRoam({
         <RoamHistory
           records={versions}
           projectId={project.id}
-          projectTitle={project.title}
+          projectTitle={displayTitle}
           loading={!historyLoaded && !historyError}
           error={historyError}
           onRetry={refresh}

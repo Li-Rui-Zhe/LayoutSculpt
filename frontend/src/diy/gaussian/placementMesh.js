@@ -1,3 +1,4 @@
+import { localError } from "../../apiErrors.js";
 // Extract a bounded, coloured surface for the GLB furniture editor.
 import {
   Color,
@@ -52,7 +53,8 @@ export async function placementMesh(asset, settings, faces = null) {
     geo.translate(...pose.offset.toArray());
     geo.computeBoundingBox();
     const meshHeight = geo.boundingBox.max.y - geo.boundingBox.min.y;
-    if (meshHeight <= 0) throw Error("无法提取家具高度。");
+    if (meshHeight <= 0)
+      throw localError("gaussian.cannotDetermineFurnitureHeight");
     const correction = settings.height / meshHeight;
     geo.scale(correction, correction, correction);
     return await new GLTFExporter().parseAsync(new Mesh(geo, material), {
@@ -131,7 +133,7 @@ function extractSurface(asset, geo, material) {
     iso.isolation = 0.17;
     iso.update();
     if (!iso.count || iso.count > iso.positionArray.length / 3)
-      throw Error("当前密度无法提取可摆放的表面。");
+      throw localError("gaussian.cannotExtractAPlaceableSurfaceAt");
     for (const name of ["position", "normal"]) {
       const values = iso.geometry
         .getAttribute(name)

@@ -1,7 +1,77 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readContext, writeContext } from "../src/hooks/urlContext.js";
+import { contextValue, readContext, writeContext } from "../src/hooks/urlContext.js";
 import { readArtwork, writeArtwork } from "../src/diy/paintTools.js";
+import { saveGenerationDraft } from "../src/hooks/generationDraft.js";
+import { writeInteriorDraft } from "../src/hooks/interiorDraft.js";
+
+test("户型和取景草稿被阻塞时及时报错，迟到的连接不能再写入旧内容", async (t) => {
+  const original = globalThis.indexedDB;
+  t.after(() => {
+    globalThis.indexedDB = original;
+  });
+  let closed = 0;
+  globalThis.indexedDB = {
+    open() {
+      const request = {
+        result: {
+          close() {
+            closed++;
+          },
+          transaction() {
+            assert.fail("不应启动过期的事务");
+          },
+        },
+      };
+      queueMicrotask(() => {
+        request.onblocked();
+        request.onsuccess();
+      });
+      return request;
+    },
+  };
+  await assert.rejects(saveGenerationDraft({ name: "旧稿" }), /工作台/);
+  await assert.rejects(writeInteriorDraft({ reference: {} }), /工作台/);
+  assert.equal(closed, 2);
+});
+
+test("取景草稿写入同步抛错后释放连接并继续下一次保存", async (t) => {
+  const original = globalThis.indexedDB;
+  t.after(() => {
+    globalThis.indexedDB = original;
+  });
+  let closed = 0;
+  globalThis.indexedDB = {
+    open() {
+      const request = {
+        result: {
+          close() {
+            closed++;
+          },
+          transaction() {
+            const tx = {
+              objectStore: () => ({
+                put(value) {
+                  if (!closed) throw new Error("DataCloneError");
+                  queueMicrotask(() => tx.oncomplete());
+                  return { result: value.prompt };
+                },
+              }),
+            };
+            return tx;
+          },
+        },
+      };
+      queueMicrotask(() => request.onsuccess());
+      return request;
+    },
+  };
+  const first = writeInteriorDraft({ reference: {} });
+  const next = writeInteriorDraft({ reference: {}, prompt: "新稿" });
+  await assert.rejects(first, /DataCloneError/);
+  assert.equal(await next, "新稿");
+  assert.equal(closed, 2);
+});
 
 test("最近更新排序可以写入并从 URL 恢复，无效值回退", () => {
   const originalLocation = globalThis.location,
@@ -21,6 +91,12 @@ test("最近更新排序可以写入并从 URL 恢复，无效值回退", () => 
     assert.equal(new URL(location.href).hash, "#library");
     writeContext({ librarySort: "invalid" });
     assert.equal(readContext("librarySort", "source"), "source");
+    writeContext({ q: "弧形沙发", family: "沙发", room: "主卧" });
+    assert.equal(readContext("q"), "弧形沙发");
+    assert.equal(readContext("family", "all"), "all");
+    assert.equal(readContext("room"), "");
+    assert.equal(contextValue("furnitureStyle", "原木风", "all"), "all");
+    assert.equal(contextValue("libraryAsset", "file:ab12", null), "file:ab12");
   } finally {
     globalThis.location = originalLocation;
     globalThis.history = originalHistory;

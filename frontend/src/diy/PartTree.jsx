@@ -1,9 +1,13 @@
+import { searchKey } from "../text.js";
+import { useTranslation } from "react-i18next";
 import { shapes } from "./design.js";
 
 export function partTree(parts, query = "") {
   const root = { name: "", children: new Map(), parts: [] };
+  const needle = searchKey(query);
   for (const part of parts) {
-    if (!`${part.name} ${part.edit_group || ""}`.includes(query)) continue;
+    if (!searchKey(`${part.name} ${part.edit_group || ""}`).includes(needle))
+      continue;
     let node = root;
     for (const name of (part.edit_group || "")
       .split("/")
@@ -19,6 +23,7 @@ export function partTree(parts, query = "") {
 }
 
 export default function PartTree({ parts, query, selected, onSelect }) {
+  const { t } = useTranslation();
   const render = (node) => (
     <>
       {[...node.children.values()].map((child) => (
@@ -36,8 +41,8 @@ export default function PartTree({ parts, query, selected, onSelect }) {
           <i style={{ background: p.color }} />
           <span>
             {p.name}
-            {p.edit_locked ? " · 锁定" : ""}
-            {p.edit_hidden ? " · 隐藏" : ""}
+            {p.edit_locked ? " " + t("diy.lockedLabel") : ""}
+            {p.edit_hidden ? " " + t("diy.hidden") : ""}
           </span>
           <small>{shapes[p.shape]?.split(" / ")[0]}</small>
         </button>
@@ -46,9 +51,11 @@ export default function PartTree({ parts, query, selected, onSelect }) {
   );
   const tree = partTree(parts, query);
   return (
-    <div className="diy-parts-list" aria-label="部件树">
+    <div className="diy-parts-list" aria-label={t("diy.partTree")}>
       {render(tree)}
-      {!tree.parts.length && !tree.children.size && <p>没有匹配的部件。</p>}
+      {!tree.parts.length && !tree.children.size && (
+        <p>{t("diy.noMatchingParts")}</p>
+      )}
     </div>
   );
 }

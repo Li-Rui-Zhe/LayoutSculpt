@@ -1,4 +1,86 @@
+import rules from "../../../shared/space-rules.json" with { type: "json" };
 import { furnitureCorners, overlapArea } from "./planShapes.js";
+import { whiteFurnitureKey } from "../../../shared/white-model/templates.js";
+
+export function withinFurnitureLimits(items, additions = []) {
+  if (items.length + additions.length > rules.maxFurniture) return false;
+  return (
+    [...items, ...additions].reduce(
+      (count, item) => count + (item.diy?.parts.length || 0),
+      0,
+    ) <= rules.maxDiyParts
+  );
+}
+
+export function validFurnitureDimensions({ width, depth, height }) {
+  return (
+    [width, depth].every(
+      (span) =>
+        Number.isFinite(span) && span >= rules.minSpan && span <= rules.maxSpan,
+    ) &&
+    Number.isFinite(height) &&
+    height >= rules.minHeight &&
+    height <= rules.maxHeight
+  );
+}
+
+export function validFurnitureElevation({ elevation, height }) {
+  const bottom = elevation ?? 0;
+  return (
+    Number.isFinite(bottom) &&
+    bottom >= 0 &&
+    bottom <= rules.maxElevation &&
+    bottom + height <= rules.maxTop
+  );
+}
+
+export function isCountertop(item) {
+  const { kinds, height, excludedTemplates } = rules.countertop;
+  const top = (item.elevation || 0) + item.height;
+  return (
+    !item.edit_hidden &&
+    kinds.includes(item.kind) &&
+    top >= height[0] &&
+    top <= height[1] &&
+    !excludedTemplates.includes(whiteFurnitureKey(item))
+  );
+}
+
+export function supportsDevice(support, device) {
+  if (support.room_id !== device.room_id || !isCountertop(support))
+    return false;
+  const template = whiteFurnitureKey(support);
+  const { width, depth } = support;
+  const angle = ((support.rotation || 0) * Math.PI) / 180;
+  const c = Math.cos(angle),
+    s = Math.sin(angle);
+  const corners = furnitureCorners(device).map((point) => {
+    const dx = point.x - support.x,
+      dy = point.y - support.y;
+    return { x: dx * c + dy * s, y: dy * c - dx * s };
+  });
+  if (template === "roundTable" || template === "ovalTable")
+    return corners.every(({ x, y }) => Math.hypot(x / width, y / depth) <= 0.5);
+  if (
+    !corners.every(
+      ({ x, y }) =>
+        Math.hypot(
+          Math.max(0, Math.abs(x) - width / 2),
+          Math.max(0, Math.abs(y) - depth / 2),
+        ) <= rules.countertop.edgeTolerance,
+    )
+  )
+    return false;
+  if (template !== "cornerDesk") return true;
+  const [x, y] = rules.countertop.cornerCutout;
+  const cutout = [
+    { x: x * width, y: y * depth },
+    { x: width / 2, y: y * depth },
+    { x: width / 2, y: depth / 2 },
+    { x: x * width, y: depth / 2 },
+  ];
+  return overlapArea(corners, cutout) <= 1e-6;
+}
 
 export const heightOverlap = (a, b) =>
   Math.min((a.elevation || 0) + a.height, (b.elevation || 0) + b.height) >
@@ -15,13 +97,14 @@ export function furnitureCollision(a, b) {
   )
     return false;
   const dining =
-    a.kind !== b.kind &&
-    [a.kind, b.kind].every((k) => ["chair", "table", "desk"].includes(k));
+    (a.kind === "chair" && ["table", "desk"].includes(b.kind)) ||
+    (b.kind === "chair" && ["table", "desk"].includes(a.kind));
   return (
     overlapArea(furnitureCorners(a), furnitureCorners(b)) >
     Math.max(
-      0.012,
-      Math.min(a.width * a.depth, b.width * b.depth) * (dining ? 0.35 : 0.06),
+      rules.minOverlapArea,
+      Math.min(a.width * a.depth, b.width * b.depth) *
+        (dining ? rules.tuckedChairRatio : rules.overlapRatio),
     )
   );
 }
@@ -81,10 +164,16 @@ export function structureObstacles(layout) {
           });
     }
     for (const o of openings.filter(
-      (o) => ["door", "passage"].includes(o.kind) && o.width > 0.17,
+      (o) =>
+        ["door", "passage"].includes(o.kind) &&
+        o.width > rules.doorInset * 2 + 0.05,
     ))
       parts.push({
-        polygon: polygon(o.offset + 0.06, o.offset + o.width - 0.06, 0.9),
+        polygon: polygon(
+          o.offset + rules.doorInset,
+          o.offset + o.width - rules.doorInset,
+          rules.doorClearance * 2,
+        ),
         elevation: o.bottom || 0,
         height: o.height ?? 2.1,
         kind: "passage",
@@ -98,6 +187,7 @@ export function structureCollision(item, parts) {
   return parts.find(
     (p) =>
       heightOverlap(item, p) &&
-      overlapArea(corners, p.polygon) > (p.kind === "passage" ? 0.035 : 1e-6),
+      overlapArea(corners, p.polygon) >
+        (p.kind === "passage" ? rules.doorOverlapArea : 1e-6),
   );
 }

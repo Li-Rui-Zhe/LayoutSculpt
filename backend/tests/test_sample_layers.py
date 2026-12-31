@@ -83,6 +83,10 @@ def test_shipped_sample_copy_keeps_all_lights_through_snapshot_and_rebuild(tmp_p
                               cx=4.8, cz=4.8, asset_hashes={})
     add_presentation_layers(builder)
     assert emitters(builder.scene) == expected
+    roles = {edge.get("metadata", {}).get("soft_role")
+             for edge in builder.scene.graph.transforms.edge_data.values()}
+    assert {"curtain", "accent", "keep"} <= roles
+    assert {"coffee_table", "side_table"} <= {item["kind"] for item in data["furniture"]}
     assert all(edge["metadata"].get("presentation_layer_id")
                for edge in builder.scene.graph.transforms.edge_data.values()
                if edge.get("metadata", {}).get("fixture_id"))

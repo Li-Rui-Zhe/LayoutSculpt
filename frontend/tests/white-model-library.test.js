@@ -66,27 +66,38 @@ test("白模规划可直接使用完整目录，改名保留造型，换类和�
   assert.equal(restorableDraft(doc), false);
 });
 
-test("兼容旧户型的名称和安装高度，并能回放原始白模", () => {
-  for (const [kind, name, expected] of [
+test("用途与模板决定造型，标签不影响无模板的基础家具", () => {
+  for (const [kind, name, white_template] of [
     ["sofa", "左贵妃沙发", "chaiseLeft"],
     ["sofa", "客厅右侧沙发", "sofa"],
     ["counter", "面向餐区的备餐半岛", "island"],
-    ["sink", "厨房东窗下水槽地柜", "sinkCounter"],
+    ["counter", "厨房东窗下水槽地柜", "sinkCounter"],
     ["desk", "书房转角书桌", "cornerDesk"],
     ["table", "圆餐桌", "roundTable"],
     ["table", "双柱椭圆餐桌", "ovalTable"],
     ["bookshelf", "五层厨房置物架", "openRack"],
     ["washing_machine", "洗烘一体机", "washer"],
-  ])
-    assert.equal(whiteFurnitureKey({ kind, name }), expected);
+  ]) {
+    assert.equal(
+      whiteFurnitureKey({ kind, name, white_template }),
+      white_template,
+    );
+    assert.equal(
+      whiteFurnitureKey({ kind, name }),
+      whiteFurnitureKey({ kind, name: "Custom" }),
+    );
+  }
   const basin = {
     kind: "sink",
     name: "小洗手盆",
     elevation: 0.69,
     height: 0.16,
   };
-  assert.equal(whiteFurnitureKey(basin), "wallBasin");
-  assert.equal(whiteFurnitureKey(basin, false, true), "basin");
+  assert.equal(
+    whiteFurnitureKey({ ...basin, placement_surface: "wall" }),
+    "wallBasin",
+  );
+  assert.equal(whiteFurnitureKey(basin), "basin");
 });
 
 test("素材库逐款提供白模预览图，包括没有对应零售款的模板", () => {
@@ -151,32 +162,37 @@ test("白模映射唯一且用途一致，新增的未映射款式保留实物�
       asset_id: snap,
       panorama_asset: { snapshot: snap, catalog_kind: entry.kind },
     });
-    if (ids.includes(entry.kind)) assert.equal(whiteFurnitureCatalog[key]?.kind, kind, entry.kind);
+    if (ids.includes(entry.kind))
+      assert.equal(whiteFurnitureCatalog[key]?.kind, kind, entry.kind);
     else assert.equal(key, null, entry.kind);
   }
   for (const { kind, guide } of Object.values(whiteFurnitureCatalog)) {
     assert.match(categories[guide ?? kind], /^#[0-9a-f]{6}$/i);
     if (kind === "model") assert.ok(guide, "内置家电和配件应各有用途标记");
   }
-  for (const kind of new Set(Object.values(whiteFurnitureCatalog).map((item) => item.kind))) {
+  for (const kind of new Set(
+    Object.values(whiteFurnitureCatalog).map((item) => item.kind),
+  )) {
     if (kind !== "model") assert.ok(whiteFurnitureKey({ kind }), kind);
   }
 });
 
-test("保留水槽、灶台和儿童床的用途，可按旧版本复核之前的全景", () => {
-  for (const [kind, name, key] of [
-    ["counter", "水槽地柜", "sinkCounter"],
-    ["counter", "厨房灶台", "hobCounter"],
-    ["counter", "切配工作台", "counter"],
-    ["counter", "水槽旁灶台地柜", "hobCounter"],
-    ["counter", "灶台旁备餐地柜", "counter"],
-    ["bed", "儿童上下铺", "bunk"],
-    ["sink", "小壁挂盆", "wallBasin"],
+test("保留水槽、灶台和儿童床的结构化用途", () => {
+  for (const [kind, name, use_id, key] of [
+    ["counter", "水槽地柜", "counter_sink", "sinkCounter"],
+    ["counter", "厨房灶台", "counter_hob", "hobCounter"],
+    ["counter", "切配工作台", null, "counter"],
+    ["counter", "水槽旁灶台地柜", "counter_hob", "hobCounter"],
+    ["counter", "灶台旁备餐地柜", null, "counter"],
+    ["bed", "成人床", "bed_kids", "bedSingle"],
   ])
-    assert.equal(whiteFurnitureKey({ kind, name }), key);
-  assert.equal(whiteFurnitureKey({ kind: "counter" }, true), null);
+    assert.equal(whiteFurnitureKey({ kind, name, use_id }), key);
   assert.equal(
-    whiteFurnitureKey({ kind: "bed", name: "上下铺", width: 1 }, true),
+    whiteFurnitureKey({ kind: "bed", name: "Twin", white_template: "bunk" }),
+    "bunk",
+  );
+  assert.equal(
+    whiteFurnitureKey({ kind: "bed", name: "上下铺", width: 1 }),
     "bedSingle",
   );
   const pinned = {
@@ -185,7 +201,6 @@ test("保留水槽、灶台和儿童床的用途，可按旧版本复核之前�
     panorama_asset: { snapshot: snap, catalog_kind: "sofa_daybed" },
   };
   assert.equal(whiteFurnitureKey(pinned), "daybed");
-  assert.equal(whiteFurnitureKey(pinned, true), null);
 });
 function fromAbove(key, x, z) {
   const mesh = new Mesh(
@@ -322,6 +337,14 @@ test("取景使用独立网格，保持位置、朝向和语义，释放时恢�
     custom = add(2),
     diy = add(3);
   diy.userData.diy_part_id = "leg";
+  const attached = add(0),
+    unattached = add(1),
+    customPart = add(2);
+  attached.name = "renamed";
+  attached.userData = { decoration_kind: "cushion", attachment_index: 0 };
+  unattached.name = "renamed";
+  unattached.userData = { decoration_kind: "cushion" };
+  customPart.userData = { decoration_kind: "cushion", attachment_index: 2 };
   const controller = whiteFurnitureInstances(
     model,
     {
@@ -353,9 +376,14 @@ test("取景使用独立网格，保持位置、朝向和语义，释放时恢�
   assert.equal(second.userData.furniture_index, 1);
   assert.equal(a.visible, false);
   assert.equal(b.visible, false);
+  assert.equal(attached.visible, false);
+  assert.equal(unattached.visible, true);
+  assert.equal(customPart.visible, true);
   controller.dispose();
-  assert.equal(a.visible, true);
-  assert.equal(model.children.length, 4);
-  for (const m of [a, b, custom, diy]) m.geometry.dispose();
+  assert.equal(model.children.length, 7);
+  for (const mesh of model.children) {
+    assert.equal(mesh.visible, true);
+    mesh.geometry.dispose();
+  }
   material.dispose();
 });

@@ -1,7 +1,7 @@
 """Project-owned Codex configuration; legacy installations keep their opt-in mode."""
 
-import os
 import csv
+import os
 import subprocess
 from pathlib import Path
 
@@ -28,7 +28,7 @@ def private_directory(directory):
                             text=True, timeout=5, creationflags=subprocess.CREATE_NO_WINDOW, check=True)
     sid = next(csv.reader(result.stdout.strip().splitlines()))[-1]
     if not sid.startswith("S-1-"):
-        raise OSError("无法确认当前账户，未创建独立登录环境。")
+        raise OSError("Could not identify the current account to create an isolated login environment.")
     subprocess.run(["icacls", str(directory), "/inheritance:r", "/grant:r", f"*{sid}:(OI)(CI)F"],
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5,
                    creationflags=subprocess.CREATE_NO_WINDOW, check=True)

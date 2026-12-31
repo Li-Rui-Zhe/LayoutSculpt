@@ -6,11 +6,13 @@ from itertools import pairwise
 from shapely.geometry import LineString, Polygon
 from shapely.ops import unary_union
 
+from .spatial.rules import RULES
+
 
 def walls_at_height(layout, bottom, top):
     parts = []
     for wall in layout.walls:
-        if wall.edit_hidden or bottom >= wall.height or top <= 0:
+        if wall.edit_hidden or bottom >= wall.height - 1e-6 or top <= 1e-6:
             continue
         line = LineString([(wall.start.x, wall.start.y), (wall.end.x, wall.end.y)])
         openings = [
@@ -35,7 +37,7 @@ def walls_at_height(layout, bottom, top):
             if (
                 hole
                 and bottom >= hole.bottom - 1e-6
-                and top <= hole.bottom + hole.height + 1e-6
+                and min(top, wall.height) <= hole.bottom + hole.height + 1e-6
             ):
                 continue
             if end - start > 1e-9:
@@ -98,18 +100,18 @@ def door_clearances(layout, *, with_height=False):
         if opening.edit_hidden or opening.kind not in {"door", "passage"}:
             continue
         wall = walls[opening.wall_id]
-        if wall.edit_hidden:
+        # Negative interpolation distances start at the opposite wall end.
+        if wall.edit_hidden or opening.width <= 2 * RULES["doorInset"] + 0.05:
             continue
         line = LineString([(wall.start.x, wall.start.y), (wall.end.x, wall.end.y)])
-        a = line.interpolate(opening.offset + 0.06)
-        b = line.interpolate(opening.offset + opening.width - 0.06)
-        if a.distance(b) > 0.05:
-            entry = (wall.id, LineString([a, b]).buffer(0.45, cap_style=2))
-            result.append(
-                (*entry, opening.bottom, opening.bottom + opening.height)
-                if with_height
-                else entry
-            )
+        a = line.interpolate(opening.offset + RULES["doorInset"])
+        b = line.interpolate(opening.offset + opening.width - RULES["doorInset"])
+        entry = (wall.id, LineString([a, b]).buffer(RULES["doorClearance"], cap_style=2))
+        result.append(
+            (*entry, opening.bottom, opening.bottom + opening.height)
+            if with_height
+            else entry
+        )
     return result
 
 
@@ -119,5 +121,20 @@ def excessive_overlap(item, shape, other, other_shape):
     # 只允许椅子部分收进桌下，两张桌子之间仍按普通家具处理。
     pair = {item.kind, other.kind}
     tucked = "chair" in pair and bool(pair & {"table", "desk"})
-    allowed = min(shape.area, other_shape.area) * (.35 if tucked else .06)
-    return shape.intersection(other_shape).area > max(.012, allowed)
+    allowed = min(shape.area, other_shape.area) * (RULES["tuckedChairRatio"] if tucked else RULES["overlapRatio"])
+    return shape.intersection(other_shape).area > max(RULES["minOverlapArea"], allowed)
+
+
+def blocked_doors(item, shape, doors):
+    for wall_id, clearance, bottom, top in doors:
+        if (min(item.elevation + item.height, top) > max(item.elevation, bottom) + 1e-6
+                and shape.intersection(clearance).area > RULES["doorOverlapArea"]):
+            yield wall_id
+
+
+def furniture_collision(item, shape, other, other_shape):
+    if "rug" in {item.kind, other.kind}:
+        return False
+    if min(item.elevation + item.height, other.elevation + other.height) <= max(item.elevation, other.elevation) + 1e-6:
+        return False
+    return excessive_overlap(item, shape, other, other_shape)

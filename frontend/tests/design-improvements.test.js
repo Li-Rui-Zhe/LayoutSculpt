@@ -10,7 +10,8 @@ import { placementInspector } from "../src/editor/placementFeedback.js";
 import { versionChanges } from "../src/components/versionDiff.js";
 import { bindLiveLayers, syncLiveLayers } from "../src/editor/liveLayers.js";
 import { canSyncLiveScene } from "../src/editor/liveSceneUpdates.js";
-import { lockedChange } from "../src/editor/objectIdentity.js";
+import { identifyObjects, lockedChange } from "../src/editor/objectIdentity.js";
+import { batchFurniture } from "../src/editor/batch.js";
 
 function fixture() {
   return {
@@ -90,6 +91,20 @@ test("父家具平移旋转与高度联动，孩子尺寸不变且不会二次�
   assert.equal(before.furniture.items[1].x, 2.5);
   assert.deepEqual(followAttachments(before, actual), actual);
 });
+test("同时复制桌子和摆件时只跟随副本，单独复制摆件时保留原绑定", () => {
+  const original = fixture();
+  const copied = identifyObjects(batchFurniture(original, [1, 0], "copy"));
+  const moved = structuredClone(copied);
+  moved.furniture.items[3].x += 1;
+  const [table, plant, newPlant, newTable] = followAttachments(copied, moved).furniture.items;
+  assert.equal(plant.parent_furniture_id, table.edit_id);
+  assert.equal(newPlant.parent_furniture_id, newTable.edit_id);
+  close(plant.x, 2.5);
+  close(newPlant.x, 3.7);
+  const single = batchFurniture(original, [1], "copy");
+  assert.equal(single.furniture.items[2].parent_furniture_id, table.edit_id);
+});
+
 test("新绑定与明确移动孩子保持原位，删除父家具解除关系", () => {
   const before = fixture(),
     next = structuredClone(before);
@@ -118,6 +133,36 @@ test("循环禁止、候选过滤与锁定孩子保护", () => {
   next.furniture.items[0].x++;
   assert.match(lockedChange(before, followAttachments(before, next)), /锁定/);
 });
+test("编辑无关属性不会改写锁定摆件的角度或它所在的分区", () => {
+  const before = fixture();
+  Object.assign(before.furniture.items[1], {
+    edit_locked: true,
+    rotation: -15,
+    room_id: "other",
+  });
+  const changed = structuredClone(before);
+  changed.furniture.items[0].name = "书桌";
+  const result = followAttachments(before, changed);
+  assert.equal(lockedChange(before, result), "");
+  assert.deepEqual(result, changed);
+});
+
+test("跨区绑定的摆件移动后按自身位置分配房间，平移保留原角度", () => {
+  const before = fixture();
+  const [room] = before.layout.rooms;
+  const other = { ...structuredClone(room), id: "other" };
+  room.polygon[1].x = room.polygon[2].x = 3.5;
+  other.polygon[0].x = other.polygon[3].x = 3.5;
+  before.layout.rooms.push(other);
+  before.furniture.items[1].rotation = -30;
+  const changed = structuredClone(before);
+  changed.furniture.items[0].x = 3.25;
+  const child = followAttachments(before, changed).furniture.items[1];
+  assert.equal(child.x, 3.75);
+  assert.equal(child.room_id, "other");
+  assert.equal(child.rotation, -30);
+});
+
 test("多级依附与区域陈设随同一父家具移动", () => {
   const before = fixture();
   before.furniture.items.push({
@@ -189,6 +234,31 @@ test("版本差异匹配旧对象，忽略无关编辑元数据，仍显示具�
   b.furniture = [];
   assert.equal(versionChanges(a, b)[0].action, "移除");
 });
+test("版本对比沿用草稿补号规则，移动一件家具只报告一次位置变化", () => {
+  const before = { furniture: [{ name: "桌", edit_id: "furniture-1", x: 2 }, { name: "椅" }] };
+  const draft = identifyObjects({
+    layout: {},
+    furniture: { items: structuredClone(before.furniture) },
+  }, true);
+  const after = { furniture: draft.furniture.items };
+  assert.deepEqual(versionChanges(before, after), []);
+  after.furniture[0].x += 1;
+  const changes = versionChanges(before, after);
+  assert.equal(changes.length, 1);
+  assert.equal(changes[0].name, "桌");
+  assert.deepEqual(changes[0].fields, ["位置"]);
+  assert.equal(before.furniture[1].edit_id, undefined);
+});
+
+test("版本对比记录用途变化，显式指定原用途时忽略等价变更", () => {
+  const base = { rooms: [{ id: "a", name: "南区", kind: "bedroom" }] };
+  const saved = (use) => ({ ...base, room_uses: { a: use } });
+  assert.deepEqual(versionChanges(base, saved("bedroom")), []);
+  const [change] = versionChanges(base, saved("study"));
+  assert.deepEqual(change.fields, ["空间用途"]);
+  assert.equal(change.name, "南区");
+});
+
 test("真实陈设网格绑定保持原位，修改位姿即时同步，缺网格不能假报同步", () => {
   const before = fixture();
   before.layout.presentation_layers = [

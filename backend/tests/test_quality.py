@@ -8,7 +8,7 @@ from backend.app.quality import (
     validate_generated_furnishing,
 )
 from backend.app.schemas import Furnishing, Layout
-from backend.tests.test_workflow import layout_data, furniture_data
+from backend.tests.test_workflow import furniture_data, layout_data
 
 
 def inputs():
@@ -49,6 +49,29 @@ def test_lighting_is_valid_editable_idempotent_and_preserves_manual_darkness():
     finished.lights[0].enabled = False
     assert finish_design(finished, plan)[0].lights[0].enabled is False
     assert not finish_design(layout, plan, automatic=False)[0].lights
+
+
+@pytest.mark.parametrize("room_name", ["A" * 59, "书" * 60])
+def test_generated_lights_fit_long_room_names_and_keep_legacy_ids(room_name):
+    data = layout_data()
+    data["rooms"][0].update(id="旧房间", name=room_name, kind="study")
+    data["lights"] = [
+        {"id": "auto_2", "name": "台灯", "kind": "table_lamp", "x": 6, "y": 4}
+    ]
+    layout = Layout.model_validate(data)
+    furniture = furniture_data()
+    furniture["items"][0].update(room_id="旧房间", kind="desk")
+    plan = Furnishing.model_validate(furniture)
+
+    finished, _, _ = finish_design(layout, plan)
+    assert finished.rooms == layout.rooms
+    assert finished.lights[0] == layout.lights[0]
+    assert len({light.id for light in finished.lights}) == 3
+    assert all(light.id.isascii() for light in finished.lights)
+    assert [light.name for light in finished.lights[1:]] == [
+        room_name[:58] + "主灯", room_name[:55] + "工作区补光",
+    ]
+    assert finish_design(finished, plan)[0].lights == finished.lights
 
 
 def test_chairs_face_table_and_original_plan_is_untouched():

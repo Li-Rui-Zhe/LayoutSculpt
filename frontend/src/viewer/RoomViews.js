@@ -2,34 +2,19 @@ import * as THREE from "three";
 import { arrivalYaw } from "./tourPresentation.js";
 import { insideRoom } from "./tourGeometry.js";
 
-const priority = (name) => {
-  const groups = [
-    /客厅|客餐|起居|living/i,
-    /餐厅|dining/i,
-    /主卧|master/i,
-    /卧室|次卧|bedroom/i,
-    /书房|study/i,
-  ];
-  const index = groups.findIndex((pattern) => pattern.test(name));
-  return index < 0 ? groups.length : index;
-};
+const tourOrder = ["living", "dining", "bedroom", "study"];
+const skipTour = new Set(["bathroom", "shower_room", "sauna", "balcony"]);
+function priority(room) {
+  const index = tourOrder.indexOf(room.kind);
+  return index < 0 ? tourOrder.length : index;
+}
 
 export function recommendedRooms(rooms) {
   return rooms
-    .filter(
-      (r) =>
-        r.stations?.length &&
-        !/卫生|浴室|厕所|阳台|露台|储物|bath|toilet|balcony|terrace|storage/i.test(
-          r.name,
-        ),
-    )
-    .map((room, order) => ({ room, order }))
-    .sort(
-      (a, b) =>
-        priority(a.room.name) - priority(b.room.name) || a.order - b.order,
-    )
+    .filter((room) => room.stations?.length && !skipTour.has(room.kind))
+    .sort((a, b) => priority(a) - priority(b))
     .slice(0, 4)
-    .map(({ room }) => ({ id: room.id, name: room.name }));
+    .map(({ id, name }) => ({ id, name }));
 }
 
 // 每次进入漫游仅构建一次包围盒；房间视角按需计算、缓存，不做逐帧射线检测。
@@ -83,11 +68,11 @@ export class RoomViews {
       ) {
         const c = box.getCenter(new THREE.Vector3());
         if (this.targets.every((p) => Math.hypot(p.x - c.x, p.y - c.z) > 0.8)) {
-          const kind = o.userData.builtin_kind || o.userData.furniture_name || "";
+          const kind = o.userData.furniture_kind || o.userData.builtin_kind;
           this.targets.push({
             x: c.x,
             y: c.z,
-            weight: /toilet|坐便|马桶/i.test(kind) ? 0.25 : 1,
+            weight: kind === "toilet" ? 0.25 : 1,
           });
         }
       }
@@ -166,8 +151,9 @@ export class RoomViews {
         // Favor a recognizable furnishing in the frame over depth into an empty corner.
         const subject = Math.max(
           0,
-          ...subjects.map(({ heading, weight }) =>
-            weight * (Math.cos(yaw - heading) - 0.8) / 0.2,
+          ...subjects.map(
+            ({ heading, weight }) =>
+              (weight * (Math.cos(yaw - heading) - 0.8)) / 0.2,
           ),
         );
         const score =

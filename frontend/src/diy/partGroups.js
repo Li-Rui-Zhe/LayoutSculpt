@@ -1,3 +1,4 @@
+import { i18n } from "../i18n/index.js";
 import { designBounds, designIssues } from "./design.js";
 export const normalizeGroup = (value) =>
   (value || "")
@@ -8,7 +9,7 @@ export const normalizeGroup = (value) =>
 
 export function transformPartGroup(design, group, operation, value) {
   group = normalizeGroup(group);
-  if (!group) throw Error("请先填写部件分组路径");
+  if (!group) throw Error(i18n.t("diy.enterThePartGroupPathFirst"));
   const next = structuredClone(design);
   const parts = next.parts.filter(
     (p) =>
@@ -17,7 +18,7 @@ export function transformPartGroup(design, group, operation, value) {
   );
   if (!parts.length) return design;
   if (parts.some((p) => p.edit_locked))
-    throw Error("分组含锁定部件，请先解锁后整体变换");
+    throw Error(i18n.t("diy.unlockAllPartsInTheGroup"));
   const { low, high } = designBounds({ parts });
   const cx = (low[0] + high[0]) / 2,
     cy = (low[1] + high[1]) / 2;
@@ -34,7 +35,7 @@ export function transformPartGroup(design, group, operation, value) {
     }
   } else if (operation === "scale") {
     if (!Number.isFinite(value) || value <= 0)
-      throw Error("缩放比例必须大于零");
+      throw Error(i18n.t("diy.scaleMustBePositive"));
     for (const p of parts) {
       p.x = cx + (p.x - cx) * value;
       p.y = cy + (p.y - cy) * value;
@@ -47,7 +48,7 @@ export function transformPartGroup(design, group, operation, value) {
       p.y += value.y || 0;
       p.z += value.z || 0;
     }
-  else throw Error("不支持的分组操作");
+  else throw Error(i18n.t("diy.unsupportedGroupOperation"));
   const errors = designIssues(next);
   if (errors.length) throw Error(errors[0]);
   return next;

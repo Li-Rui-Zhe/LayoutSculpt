@@ -71,7 +71,7 @@ test("图库筛选区分归档、项目与历史记录", () => {
     ["b"],
   );
   assert.deepEqual(
-    filterInteriorImages(records, { project: "legacy" }).map((v) => v.id),
+    filterInteriorImages(records, { project: "unlinked" }).map((v) => v.id),
     ["c"],
   );
 });
@@ -101,6 +101,36 @@ test("暂停期间低频同步，其他页面恢复后回到生成进度轮询",
   paused = false;
   await timers[0].fn();
   assert.equal(timers[1].ms, 2000);
+  stop();
+});
+test("未变化的历史跳过渲染，断线恢复后重新取完整记录", async () => {
+  const requests = [], timers = [], received = [];
+  const values = [
+    { revision: "r1", items: [{ status: "queued" }], queue_pause: "paused" },
+    { unchanged: true },
+    new Error("offline"),
+    { revision: "r2", items: [{ status: "ready" }] },
+  ];
+  const stop = pollInteriorHistory({
+    load: async (revision) => {
+      requests.push(revision);
+      const value = values.shift();
+      if (value instanceof Error) throw value;
+      return value;
+    },
+    onData: (value) => received.push(value.revision),
+    onError: (error) => assert.equal(error.message, "offline"),
+    schedule: (fn, ms) => timers.push({ fn, ms }),
+    unschedule() {},
+  });
+  await settle();
+  await timers.shift().fn();
+  assert.equal(timers[0].ms, 10000);
+  await timers.shift().fn();
+  await timers.shift().fn();
+  assert.deepEqual(requests, [undefined, "r1", "r1", undefined]);
+  assert.deepEqual(received, ["r1", "r2"]);
+  assert.equal(timers.length, 0);
   stop();
 });
 test("首次读取失败仍能自动恢复，完成后停止轮询", async () => {

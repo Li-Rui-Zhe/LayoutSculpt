@@ -9,7 +9,10 @@ import {
   furnitureSpace,
   reconcileFurnitureRoom,
 } from "../src/editor/geometry.js";
-import { furnitureCollision } from "../src/editor/placementRules.js";
+import {
+  furnitureCollision,
+  withinFurnitureLimits,
+} from "../src/editor/placementRules.js";
 import { applySurface } from "../src/editor/applySurface.js";
 import {
   lockedPartChange,
@@ -138,6 +141,59 @@ test("门口按高度保留通行区，窗洞按真实上下沿检查，隐藏�
   assert.equal(at({ ...chair, elevation: 1.1, height: 0.3 }, 3), false);
 });
 
+test("台面设备不能自动落在地板、水槽、圆桌外角或转角书桌缺口", () => {
+  const doc = document();
+  const laptop = {
+    ...chair,
+    kind: "model",
+    width: 0.3,
+    depth: 0.2,
+    height: 0.12,
+    placement_surface: "countertop",
+  };
+  const table = {
+    ...chair,
+    kind: "table",
+    white_template: "roundTable",
+    width: 1.6,
+    depth: 1.6,
+    x: 1.5,
+  };
+  assert.throws(() => placeLibraryFurniture(doc, laptop));
+  doc.furniture.items = [table];
+  const at = (x, y) => furniturePlacementAt(doc, laptop, { x, y });
+  assert.equal(at(1.5, 3).item.elevation, table.height);
+  assert.equal(at(2.1, 3.6).valid, false);
+  Object.assign(table, {
+    kind: "desk",
+    white_template: "cornerDesk",
+    rotation: 90,
+  });
+  assert.equal(at(1.2, 3.3).valid, false);
+  assert.equal(at(1.8, 3.3).valid, true);
+  assert.equal(
+    placeLibraryFurniture(doc, laptop).furniture.items[1].elevation,
+    table.height,
+  );
+  Object.assign(table, {
+    kind: "counter",
+    white_template: "sinkCounter",
+    name: "Desk",
+  });
+  assert.equal(at(1.5, 3).valid, false);
+  assert.throws(() => placeLibraryFurniture(doc, laptop));
+});
+
+test("单件或批量复制都计入家具和 DIY 部件上限", () => {
+  const diy = { diy: { parts: Array(128) } };
+  assert.ok(withinFurnitureLimits([diy, diy], [diy, diy]));
+  assert.equal(withinFurnitureLimits([diy, diy, diy, diy], [diy]), false);
+  assert.equal(
+    withinFurnitureLimits(Array(89).fill(chair), [chair, chair]),
+    false,
+  );
+});
+
 test("餐椅浅入桌沿允许，深度重叠拒绝，隐藏和不同高度不误报", () => {
   const table = {
     ...chair,
@@ -150,6 +206,7 @@ test("餐椅浅入桌沿允许，深度重叠拒绝，隐藏和不同高度不�
   };
   const seat = { ...chair, x: 2, y: 2.65 };
   assert.equal(furnitureCollision(table, seat), false);
+  assert.equal(furnitureCollision(table, { ...seat, kind: "desk" }), true);
   assert.equal(furnitureCollision(table, { ...seat, y: 2.4 }), true);
   assert.equal(
     furnitureCollision(table, { ...seat, y: 2, edit_hidden: true }),

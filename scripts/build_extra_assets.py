@@ -7,6 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from backend.app.glb_names import normalize_glb_names
 from backend.app.furniture_details import construct
 from backend.app.glb_builder import Builder
 
@@ -28,7 +29,7 @@ def main():
             builder, dict(kind=kind, width=size[0], depth=size[1], height=size[2])
         )
         (catalog_path.parent / "glb" / f"{kind}.glb").write_bytes(
-            builder.scene.export(file_type="glb")
+            builder.scene.export(file_type="glb", tree_postprocessor=normalize_glb_names)
         )
         catalog["items"] = [item for item in catalog["items"] if item["kind"] != kind]
         catalog["items"].append(

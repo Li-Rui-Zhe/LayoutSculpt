@@ -9,6 +9,8 @@ from uuid import uuid4
 
 from cryptography.fernet import InvalidToken
 
+from .public_errors import diagnostic
+
 
 def atomic_private_write(path: Path, data: bytes):
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -52,7 +54,7 @@ def _dpapi(data: bytes, *, decrypt=False):
     if not function(
         ctypes.byref(incoming), None, None, None, None, 1, ctypes.byref(outgoing)
     ):
-        raise ValueError("本机密钥无法读取或保存，请重新填写连接密钥。")
+        raise ValueError(diagnostic("credentialStorage"))
     try:
         return ctypes.string_at(outgoing.data, outgoing.size)
     finally:
@@ -89,9 +91,7 @@ class ConnectionStore:
                 self.data.update({key: saved[key] for key in self.data if key in saved})
                 self.secret()
             except (ValueError, OSError, KeyError, TypeError):
-                self.error = (
-                    "本机 AI 连接记录无法读取，请重新填写密钥并保存；Codex 仍可使用。"
-                )
+                self.error = diagnostic("credentialRecord")
                 self.data["default_provider"] = "codex"
 
     def _fernet(self):
@@ -125,8 +125,8 @@ class ConnectionStore:
             if value.startswith("fernet:"):
                 return self._fernet().decrypt(value[7:].encode("ascii")).decode("utf-8")
         except (ValueError, OSError, UnicodeError, InvalidToken):
-            raise ValueError("本机密钥无法读取，请重新填写 DeepSeek 密钥。") from None
-        raise ValueError("本机密钥不可用于当前系统，请重新填写 DeepSeek 密钥。")
+            raise ValueError(diagnostic("credentialRead")) from None
+        raise ValueError(diagnostic("credentialPlatform"))
 
     def save(self, *, provider, model=None, secret=None, remove=False):
         updated = {

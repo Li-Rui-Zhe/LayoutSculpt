@@ -18,7 +18,8 @@ from backend.tests.test_workflow import FakeCodex, app_for
 def parameters(**patch):
     return dict(
         name="暖白哑光乳胶漆",
-        kind="paint",
+        material_name="乳胶漆",
+        preset="paint",
         color="#eee9df",
         accent="#eee9df",
         roughness=0.9,
@@ -89,7 +90,7 @@ def test_default_material_uses_codex_without_image_service_and_saves(
 )
 def test_renderer_is_deterministic_and_tiles_without_border_jump(kind):
     spec = MaterialParameters(
-        **{**parameters(), "kind": kind, "intensity": 0.6, "accent": "#c4bbaa"}
+        **{**parameters(), "preset": kind, "intensity": 0.6, "accent": "#c4bbaa"}
     )
     first = render_parameters(spec)
     assert first == render_parameters(spec)
@@ -107,7 +108,7 @@ def test_wood_layouts_render(layout):
     spec = MaterialParameters(
         **{
             **parameters(),
-            "kind": "wood",
+            "preset": "wood",
             "layout": layout,
             "intensity": 0.8,
             "accent": "#706050",
@@ -134,7 +135,7 @@ def test_invalid_parameters_rejected(patch):
 def test_unsupported_and_malformed_do_not_save_or_leak_model_output(tmp_path, kind):
     class BadCodex(FakeCodex):
         async def generate(self, **kwargs):
-            return json.dumps({**parameters(), "kind": kind})
+            return json.dumps({**parameters(), "preset": kind})
 
     app = app_for(tmp_path, BadCodex())
     with TestClient(app) as client:
@@ -168,7 +169,7 @@ def layer(pattern="fibers", **patch):
 def free_parameters(**patch):
     return {
         **parameters(),
-        "kind": "羊毛地毯",
+        "material_name": "羊毛地毯",
         "preset": None,
         "name": "米色羊毛短绒地毯",
         "color": "#baab91",
@@ -196,7 +197,9 @@ def test_open_material_generates_saves_and_preserves_recipe(tmp_path):
         source = job["result"]
         image = Image.open(io.BytesIO(client.get(source["url"]).content))
         assert np.array(image).std(axis=(0, 1)).max() > 1
-        assert json.loads(image.info["surface_parameters"])["kind"] == "羊毛地毯"
+        stored_parameters = json.loads(image.info["surface_parameters"])
+        assert stored_parameters["material_name"] == "羊毛地毯"
+        assert stored_parameters["preset"] is None and "kind" not in stored_parameters
         result = client.post(
             "/api/materials/design",
             json={
@@ -273,7 +276,7 @@ def test_pattern_is_periodic_in_both_axes(pattern, angle):
         {"layers": [layer()] * 9},
         {"layers": [layer(scale_x=10000)]},
         {"layers": [layer(opacity=float("nan"))]},
-        {"kind": "  "},
+        {"material_name": "  "},
         {"layers": [layer(opacity=0)]},
     ],
 )
@@ -284,9 +287,9 @@ def test_free_recipe_budget_and_numeric_validation(patch):
 
 def test_arbitrary_name_does_not_change_rendering_and_presets_still_work():
     first = MaterialParameters(**free_parameters())
-    second = MaterialParameters(**free_parameters(kind="自定义复合肌理-未登记名称"))
+    second = MaterialParameters(**free_parameters(material_name="自定义复合肌理-未登记名称"))
     assert render_parameters(first) == render_parameters(second)
-    glass = MaterialParameters(**free_parameters(kind="细纹艺术玻璃", preset="glass"))
+    glass = MaterialParameters(**free_parameters(material_name="细纹艺术玻璃", preset="glass"))
     assert glass.optics.transmission == 0.95
 
 
@@ -337,6 +340,7 @@ def test_existing_generation_table_migrates_as_image(tmp_path):
         )
     with TestClient(app):
         rows = asyncio.run(service.rows())
+        assert rows[0]["error_code"] == "generation_failed"
         assert (
             rows[0]["method"] == "image"
             and rows[0]["error"] == "材质生成未完成，请调整描述后重试；现有设计已保留。"

@@ -1,7 +1,14 @@
-import { launchReviewBrowser, openInspector } from "./browser.mjs";
+import {
+  developmentUrl,
+  isolateReviewDrafts,
+  launchReviewBrowser,
+  openInspector,
+  selectEnvironment,
+} from "./browser.mjs";
 import { expect } from "@playwright/test";
 import { mkdir, writeFile } from "node:fs/promises";
 
+const base = await developmentUrl(process.env.REVIEW_URL);
 const id = process.argv[2];
 if (!/^[a-f0-9]{32}$/.test(id || ""))
   throw new Error("请提供已有成功任务 ID。");
@@ -11,7 +18,9 @@ const browser = await launchReviewBrowser();
 const errors = [],
   metrics = [];
 try {
-  const page = await browser.newPage();
+  const page = await browser.newPage({ locale: "zh-CN" });
+  await isolateReviewDrafts(page);
+  page.setDefaultTimeout(90000);
   page.on("pageerror", (error) => errors.push(error.message));
   await page.addInitScript(
     (jobId) => localStorage.setItem("habitat-job", jobId),
@@ -24,15 +33,16 @@ try {
     [390, 844],
   ]) {
     await page.setViewportSize({ width, height });
-    await page.goto("http://127.0.0.1:5173/");
+    await page.goto(base + "/");
     const canvas = page.locator("#viewport canvas");
     await expect(canvas).toHaveAttribute(
       "data-model-url",
       `/api/jobs/${id}/artifacts/model.glb`,
-      { timeout: 30000 },
+      { timeout: 120000 },
     );
     if (width > 1000) {
       await expect(page.locator(".inspector")).toBeVisible();
+      await openInspector(page, "概览");
       await expect(
         page.getByRole("heading", { name: "你的空间方案" }),
       ).toBeVisible();
@@ -60,7 +70,7 @@ try {
       await expect(canvas).toHaveAttribute(
         "data-model-url",
         `/api/jobs/${id}/artifacts/model.glb`,
-        { timeout: 30000 },
+        { timeout: 120000 },
       );
       await expect(fullView).toHaveAttribute("aria-pressed", "true");
       await expect(canvas).toHaveAttribute("data-wall-view", "full");
@@ -68,7 +78,7 @@ try {
     await cutView.click();
     await expect(cutView).toHaveAttribute("aria-pressed", "true");
     await expect(canvas).toHaveAttribute("data-wall-view", "cutaway");
-    await page.getByRole("button", { name: "白天", exact: true }).click();
+    await selectEnvironment(page, "midday");
     await expect(canvas).toHaveAttribute("data-lighting-preset", "midday");
     await page
       .getByRole("button", { name: "居中并适配户型", exact: true })
@@ -76,7 +86,10 @@ try {
     await expect(page.locator(".zoom-value")).toHaveText("100%");
     const box = await canvas.boundingBox();
     expect(box.width / width).toBeGreaterThan(width > 1000 ? 0.69 : 0.8);
-    expect(box.height / height).toBeGreaterThan(0.75);
+    // On small screens the app header and bottom navigation sit outside the workspace.
+    const workspace = await page.locator(".task-workspace").boundingBox();
+    expect(box.height / (width > 1000 ? height : workspace.height)).toBeGreaterThan(0.75);
+    expect(box.y + box.height).toBeLessThanOrEqual(workspace.y + workspace.height + 1);
     for (const label of [
       "三维",
       "俯视",
@@ -100,48 +113,26 @@ try {
     ).toBe(true);
     await page.waitForTimeout(350);
     await page.screenshot({ path: `${output}/${width}-day.png` });
-    await page.getByRole("button", { name: "夜晚", exact: true }).click();
+    await selectEnvironment(page, "night");
     await expect(canvas).toHaveAttribute("data-lighting-preset", "night");
     await page.waitForTimeout(350);
     await page.screenshot({ path: `${output}/${width}-night.png` });
     await openInspector(page, "外观");
-    await expect(
-      page.getByRole("button", { name: "应用雾岛绿", exact: true }),
-    ).toBeVisible();
-    await page.getByRole("button", { name: "应用雾岛绿", exact: true }).click();
-    const dayCard = page.getByRole("button", {
-      name: "切换到白天",
-      exact: true,
-    });
-    const nightCard = page.getByRole("button", {
-      name: "切换到夜晚",
-      exact: true,
-    });
+    const swatch = page.locator('.inspector .swatch[aria-pressed="false"]').first();
+    const label = await swatch.getAttribute("aria-label");
+    await swatch.click();
+    await expect(page.getByRole("button", { name: label, exact: true })).toHaveAttribute("aria-pressed", "true");
+    const dayCard = page.locator(".inspector .environment-midday");
+    const nightCard = page.locator(".inspector .environment-night");
     await dayCard.click();
     await expect(dayCard).toHaveAttribute("aria-pressed", "true");
     await expect(nightCard).toHaveAttribute("aria-pressed", "false");
-    await expect(
-      page
-        .locator(".quick-lighting")
-        .getByRole("button", {
-          name: "白天",
-          exact: true,
-          includeHidden: true,
-        }),
-    ).toHaveAttribute("aria-pressed", "true");
+    await expect(canvas).toHaveAttribute("data-lighting-preset", "midday");
     await nightCard.focus();
     await page.keyboard.press("Enter");
     await expect(nightCard).toHaveAttribute("aria-pressed", "true");
     await expect(dayCard).toHaveAttribute("aria-pressed", "false");
-    await expect(
-      page
-        .locator(".quick-lighting")
-        .getByRole("button", {
-          name: "夜晚",
-          exact: true,
-          includeHidden: true,
-        }),
-    ).toHaveAttribute("aria-pressed", "true");
+    await expect(canvas).toHaveAttribute("data-lighting-preset", "night");
     await page.screenshot({ path: `${output}/${width}-settings.png` });
     await page
       .getByRole("button", { name: "收起设置面板", exact: true })

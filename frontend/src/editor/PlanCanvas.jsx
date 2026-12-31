@@ -1,3 +1,5 @@
+import rules from "../../../shared/space-rules.json" with { type: "json" };
+import { useTranslation } from "react-i18next";
 import { createPickCycle, sameTarget } from "./objectPicking.js";
 import { overlapPaths } from "./roomRepair.js";
 import { useMemo, useRef } from "react";
@@ -43,6 +45,7 @@ export function PlanCanvas({
   transform,
   drawingTools,
 }) {
+  const { t } = useTranslation();
   const overlaps = useMemo(
     () => overlapPaths(draft.document.layout.rooms, issues),
     [draft.document, issues],
@@ -238,6 +241,11 @@ export function PlanCanvas({
     drag.current = null;
     if (svg.current.hasPointerCapture(event.pointerId))
       svg.current.releasePointerCapture(event.pointerId);
+    if (!cancel && current && current.document !== draft.document) {
+      setPreview(null);
+      setError({ localKey: "draft.designUpdatedDragCanceledTryAgain" });
+      return;
+    }
     if (
       !cancel &&
       current?.tap &&
@@ -294,11 +302,11 @@ export function PlanCanvas({
         y: round(Math.round(p.y / step) * step),
       };
     if (Math.abs(point.x) > 60 || Math.abs(point.y) > 60) {
-      setError("坐标必须位于 -60～60 米范围。");
+      setError({ localKey: "openings.coordinatesMustBeBetween60And" });
       return;
     }
     if (drawing.points.some((p) => p.x === point.x && p.y === point.y)) return;
-    if (drawing.points.length >= (drawing.type === "walls" ? 2 : 24)) return;
+    if (drawing.points.length >= (drawing.type === "walls" ? 2 : rules.maxRoomCorners)) return;
     const points = [...drawing.points, point];
     setDrawing({ ...drawing, points });
     if (drawing.type === "walls" && points.length === 2) finishDrawing(points);
@@ -309,13 +317,13 @@ export function PlanCanvas({
     >
       {compareSource && (
         <figure className="plan-source-pane">
-          <figcaption>上传原图</figcaption>
+          <figcaption>{t("openings.uploadedPlan")}</figcaption>
           {sourceLoadFailed ? (
-            <p role="status">原图未能加载</p>
+            <p role="status">{t("openings.originalFailedToLoad")}</p>
           ) : (
             <img
               src={sourceUrl}
-              alt="上传的原始户型图"
+              alt={t("openings.originalUploadedFloorPlan")}
               onError={() => setSourceLoadFailed(true)}
             />
           )}
@@ -327,28 +335,32 @@ export function PlanCanvas({
           data-warning={movementFeedback.warning}
         >
           {movementFeedback.text}
-          <small>摆放参考 · 松手后保留检查建议</small>
+          <small>
+            {t("openings.placementGuideSuggestionsRemainAfterRelease")}
+          </small>
         </div>
       )}
       <div className="plan-sheet-head">
         <span>
           <i />
-          {compareSource ? "当前平面" : "俯视设计 · 图纸坐标：米"}
+          {compareSource
+            ? t("openings.currentPlan")
+            : t("openings.topViewCoordinatesInMeters")}
         </span>
         <small>
           {canPick &&
           !installing &&
           !navigation.panMode &&
           !navigation.spaceHeld
-            ? "单击选中 · 再次点击切换重叠对象 · 选中后拖动"
-            : "平面设计 · 修改自动保留为草稿"}
+            ? t("openings.clickToSelectClickAgainTo")
+            : t("openings.planEditorEditsSavedAsA")}
         </small>
       </div>
       <svg
         ref={svg}
         viewBox={viewBox}
         role="application"
-        aria-label="人工设计平面图"
+        aria-label={t("openings.editableFloorPlan")}
         aria-describedby={`plan-navigation-${job.id}`}
         tabIndex={0}
         className={
@@ -484,11 +496,21 @@ export function PlanCanvas({
           active={active}
           bindObject={bindObject}
         />
-        {document === draft.document && overlaps.map((path, i) => (
-          <path key={i} d={path} fill="#f47721" fillOpacity=".6" fillRule="evenodd"
-            stroke="#b84b0c" strokeWidth="1.5" vectorEffect="non-scaling-stroke"
-            pointerEvents="none" aria-label="房间重叠区域" />
-        ))}
+        {document === draft.document &&
+          overlaps.map((path, i) => (
+            <path
+              key={i}
+              d={path}
+              fill="#f47721"
+              fillOpacity=".6"
+              fillRule="evenodd"
+              stroke="#b84b0c"
+              strokeWidth="1.5"
+              vectorEffect="non-scaling-stroke"
+              pointerEvents="none"
+              aria-label={t("openings.roomOverlap")}
+            />
+          ))}
         <PlanHandles
           placement={placement}
           tool={tool}
@@ -505,25 +527,25 @@ export function PlanCanvas({
       </svg>
       <div className="plan-navigation">
         <p className="plan-navigation-hint" id={`plan-navigation-${job.id}`}>
-          滚轮缩放 · 拖空白平移 · 空格拖动
+          {t("openings.scrollToZoomDragEmptySpace")}
         </p>
         <div className="plan-zoom">
           <div
             className="plan-navigation-modes"
             role="group"
-            aria-label="画布操作模式"
+            aria-label={t("openings.canvasMode")}
           >
             <button
-              aria-label="选择并编辑"
-              title="选择／编辑：选择对象，拖动修改布局"
+              aria-label={t("openings.selectAndEdit")}
+              title={t("openings.selectAndEditSelectAnObject")}
               aria-pressed={!navigation.panMode}
               onClick={() => navigation.setPanMode(false)}
             >
               <MousePointer2 size={15} />
             </button>
             <button
-              aria-label="平移画布"
-              title="平移：在任意位置拖动画布"
+              aria-label={t("openings.panCanvas")}
+              title={t("openings.panDragAnywhereOnTheCanvas")}
               aria-pressed={navigation.panMode}
               onClick={() => navigation.setPanMode(true)}
             >
@@ -531,21 +553,21 @@ export function PlanCanvas({
             </button>
           </div>
           <button
-            aria-label="缩小平面图"
+            aria-label={t("openings.zoomOut")}
             onClick={() => navigation.zoomBy(1 / 1.2)}
           >
             <Minus size={15} />
           </button>
           <span className="plan-zoom-value">{Math.round(zoom * 100)}%</span>
           <button
-            aria-label="放大平面图"
+            aria-label={t("openings.zoomIn")}
             onClick={() => navigation.zoomBy(1.2)}
           >
             <Plus size={15} />
           </button>
           <button
-            aria-label="适配平面图"
-            title="适配全图（双击空白处或按 0）"
+            aria-label={t("openings.fitPlan")}
+            title={t("openings.fitPlanDoubleClickEmptySpace")}
             onClick={navigation.reset}
           >
             <Focus size={15} />
@@ -555,17 +577,17 @@ export function PlanCanvas({
       <div className="plan-legend">
         <span>
           <i />
-          墙体
+          {t("versions.walls")}
         </span>
         <span>
           <i className="window" />
-          窗户
+          {t("live.window")}
         </span>
         <span>
           <i className="passage" />
-          开放通道
+          {t("live.openPassage")}
         </span>
-        <span>方向键微移 · Shift 加速</span>
+        <span>{t("openings.arrowsToNudgeShiftForFaster")}</span>
       </div>
     </section>
   );

@@ -1,9 +1,13 @@
+import { displayApiError } from "../apiErrors.js";
+import { limitText } from "../text.js";
+import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api.js";
 import ModelFields from "../components/ModelFields.jsx";
 import { useModels } from "../hooks/useModels.js";
 
 function ReviewForm({ job, document, selected, onApply, onLocate }) {
+  const { t } = useTranslation();
   const models = useModels({
     initialModel: job.options?.model,
     initialEffort: job.options?.reasoning_effort,
@@ -43,7 +47,7 @@ function ReviewForm({ job, document, selected, onApply, onLocate }) {
       });
       if (!controller.signal.aborted) setResult({ ...response, base });
     } catch (e) {
-      if (!controller.signal.aborted) setError(e.message);
+      if (!controller.signal.aborted) setError(e);
     } finally {
       if (request.current === controller) {
         request.current = null;
@@ -53,17 +57,14 @@ function ReviewForm({ job, document, selected, onApply, onLocate }) {
   };
   return (
     <div className="local-review-form">
-      <p className="field-note">
-        使用原图复核所选房间及相邻墙，或单面墙及门窗通道。建议经检查后再应用，可撤销。
-      </p>
+      <p className="field-note">{t("live.reviewARoomAndAdjacentWalls")}</p>
       <ModelFields models={models} idPrefix={`local-${job.id}`} />
       <label className="field">
-        需要重点检查什么
+        {t("live.whatShouldWeCheck")}
         <textarea
-          maxLength={1500}
           value={notes}
-          onChange={(e) => setNotes(e.target.value)}
-          placeholder="例如：这面墙应有一扇窗，核对窗宽和位置"
+          onChange={(e) => setNotes(limitText(e.target.value, 1500))}
+          placeholder={t("live.exampleThisWallNeedsAWindow")}
         />
       </label>
       <button
@@ -71,7 +72,7 @@ function ReviewForm({ job, document, selected, onApply, onLocate }) {
         disabled={busy || !models.selected || target?.edit_locked}
         onClick={run}
       >
-        {busy ? "正在复核所选区域…" : "AI 复核所选区域"}
+        {busy ? t("live.reviewingSelection") : t("live.reviewSelectionWithAi")}
       </button>
       {busy && (
         <button
@@ -82,12 +83,12 @@ function ReviewForm({ job, document, selected, onApply, onLocate }) {
             setBusy(false);
           }}
         >
-          取消等待
+          {t("furnishing.cancelWait")}
         </button>
       )}
       {error && (
         <p className="field-error" role="alert">
-          {error}
+          {displayApiError(error, t)}
         </p>
       )}
       {result && (
@@ -99,13 +100,18 @@ function ReviewForm({ job, document, selected, onApply, onLocate }) {
               key={index}
               onClick={() => onLocate(issue.target_type, issue.target_id)}
             >
-              {index < result.changes.length ? "建议" : "待核对"} · {issue.text}
-              <small>定位 {issue.target_id}</small>
+              {index < result.changes.length
+                ? t("live.suggestions")
+                : t("live.needsReview")}{" "}
+              · {issue.text}
+              <small>
+                {t("editor.locate")} {issue.target_id}
+              </small>
             </button>
           ))}
           {stale && (
             <p className="field-error">
-              草稿已变化，请重新复核后再应用，避免覆盖新的修改。
+              {t("live.theDraftHasChangedReviewAgain")}
             </p>
           )}
           {!!result.changes.length && (
@@ -118,7 +124,7 @@ function ReviewForm({ job, document, selected, onApply, onLocate }) {
                 setResult(null);
               }}
             >
-              应用已校验的局部建议
+              {t("live.applyCheckedLocalSuggestions")}
             </button>
           )}
         </div>
@@ -128,6 +134,7 @@ function ReviewForm({ job, document, selected, onApply, onLocate }) {
 }
 
 export default function LocalReview(props) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   return (
     <details
@@ -135,7 +142,7 @@ export default function LocalReview(props) {
       open={open}
       onToggle={(e) => setOpen(e.currentTarget.open)}
     >
-      <summary>AI 局部复核</summary>
+      <summary>{t("live.aiAreaReview")}</summary>
       {open && <ReviewForm {...props} />}
     </details>
   );

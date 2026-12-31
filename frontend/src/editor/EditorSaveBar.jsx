@@ -1,3 +1,5 @@
+import { limitText } from "../text.js";
+import { useTranslation } from "react-i18next";
 import { Check, Save, Circle, AlertCircle, Eye } from "lucide-react";
 import OperationStatus from "../components/OperationStatus.jsx";
 import { editorSaveStatus } from "./saveStatus.js";
@@ -15,6 +17,7 @@ export default function EditorSaveBar({
   completion,
   proposalPreview = false,
 }) {
+  const { t } = useTranslation();
   const status = editorSaveStatus(draft, proposalPreview);
   const StatusIcon =
     status.kind === "saved"
@@ -29,9 +32,9 @@ export default function EditorSaveBar({
           active={busy && !completion.completed}
           onIdle={completion.onIdle}
           failed={!!error}
-          successLabel="设计版本已提交"
-          label="正在提交设计版本"
-          detail="提交后会在任务列表继续建模，当前草稿保留。"
+          successLabel={t("editor.designVersionSubmitted")}
+          label={t("editor.submittingDesignVersion")}
+          detail={t("editor.modelingWillContinueInTasksYour")}
         />
         <span role="status" data-save-state={status.kind}>
           <StatusIcon size={13} />
@@ -43,16 +46,15 @@ export default function EditorSaveBar({
       </div>
       {!reviewing && draft.dirty && (
         <details className="editor-version">
-          <summary>版本设置</summary>
+          <summary>{t("editor.versionSettings")}</summary>
           <label>
-            版本名称
+            {t("editor.versionName")}
             <input
-              aria-label="设计版本名称"
+              aria-label={t("editor.designVersionName")}
               value={name}
-              maxLength={120}
               disabled={busy}
               onChange={(e) => {
-                onNameChange(e.target.value);
+                onNameChange(limitText(e.target.value, 120));
               }}
             />
           </label>

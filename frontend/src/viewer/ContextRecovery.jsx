@@ -1,8 +1,14 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import "./contextRecovery.css";
 
 // Three.js 负责重建 GPU 资源，设计数据及选中对象仍保留在原场景中。
-export default function ContextRecovery({ target, onRestored, onLost: notifyLost = null }) {
+export default function ContextRecovery({
+  target,
+  onRestored,
+  onLost: notifyLost = null,
+}) {
+  const { t } = useTranslation();
   const [lost, setLost] = useState(false);
   const [message, setMessage] = useState("");
   const canvas = useRef(null),
@@ -20,7 +26,7 @@ export default function ContextRecovery({ target, onRestored, onLost: notifyLost
       event.preventDefault();
       lostCallback.current?.();
       setLost(true);
-      setMessage("三维显示暂时中断，设计内容仍保留。");
+      setMessage(t("tours.value3DDisplayInterruptedYourDesign"));
     };
     const restored = () => {
       clearTimeout(timeout.current);
@@ -35,7 +41,9 @@ export default function ContextRecovery({ target, onRestored, onLost: notifyLost
         return;
       }
       canvas.current = element;
-      extension.current = element.getContext("webgl2")?.getExtension("WEBGL_lose_context");
+      extension.current = element
+        .getContext("webgl2")
+        ?.getExtension("WEBGL_lose_context");
       element.addEventListener("webglcontextlost", onLost);
       element.addEventListener("webglcontextrestored", restored);
     };
@@ -55,12 +63,9 @@ export default function ContextRecovery({ target, onRestored, onLost: notifyLost
     } catch {
       /* 保留提示，可再次尝试。 */
     }
-    setMessage("正在恢复三维显示，设计内容仍保留…");
+    setMessage(t("tours.restoring3DDisplayYourDesign"));
     timeout.current = setTimeout(
-      () =>
-        setMessage(
-          "暂时无法恢复。可关闭其他三维页面后再试；刷新前请先保存设计。",
-        ),
+      () => setMessage(t("tours.cannotRestoreYetCloseOther3")),
       5000,
     );
   };
@@ -68,7 +73,7 @@ export default function ContextRecovery({ target, onRestored, onLost: notifyLost
     <div className="context-recovery" role="alert">
       <p>{message}</p>
       <button className="secondary-button" onClick={recover}>
-        恢复三维预览
+        {t("tours.restore3DPreview")}
       </button>
     </div>
   );

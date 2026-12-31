@@ -1,0 +1,11 @@
+{
+  "bed": { "zh": "床", "en": "Bed" },
+  "seating": { "zh": "座椅", "en": "Seating" },
+  "counter": { "zh": "厨房操作台", "en": "Kitchen counter" },
+  "toilet": { "zh": "坐便器", "en": "Toilet" },
+  "sink": { "zh": "洗手台", "en": "Washbasin" },
+  "dining_table": { "zh": "餐桌", "en": "Dining table" },
+  "dining_chair": { "zh": "餐椅", "en": "Dining chair" },
+  "desk": { "zh": "书桌", "en": "Desk" },
+  "desk_chair": { "zh": "书椅", "en": "Desk chair" }
+}

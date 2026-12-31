@@ -8,6 +8,8 @@ from .consistency import source_hash, structure_hash
 from .floorplan_evidence import MASK_FILE, compare_floorplan_mask
 from .local_structure_repair import same_place, validate_access, validate_repair_extent
 from .outline_recesses import layout_recess_findings
+from .public_errors import diagnostic
+from .review_diagnostics import StructureError
 from .source_evidence import SourceEvidence, compare_source, image_wall_findings
 from .wall_evidence import combine_wall_observations
 
@@ -29,10 +31,12 @@ def combined_review_context(alignment, workspace, candidate):
         "image_views": views,
         "detail_targets": repair["targets"],
         "detail_rule": (
-            "第一张为整图，后续裁图按 image_views 对应。结合整图一次核对墙线、房间和局部疑点。"
-            "斜墙或凹凸转角须沿外侧连续墙线核对端点、邻室隔墙和开口，同步修改房间边界与外轮廓。不能用矩形替代斜边。"
-            "疑点框只标出分歧，可能仅覆盖推拉门的一扇。沿轨道复核完整门洞和独立窗框，"
-            "不要按中间扇框拆门。无门扇或轨道依据时保留开放通道。证据不足时保留原结构。"
+            "The first image is the full plan, followed by crops listed in image_views. Review walls, "
+            "rooms and flagged regions together. Follow continuous exterior walls around angled or "
+            "stepped corners to check endpoints, partitions and openings. Update room boundaries and "
+            "the outline together, preserving diagonal edges. A disputed box may cover only one sliding "
+            "panel. Check the entire track and independent window frames. Keep the full door together. "
+            "Keep passages open without evidence of leaves or tracks. Preserve uncertain geometry."
         ),
     }
 
@@ -43,7 +47,7 @@ def covered_by_local_review(state):
     repair = alignment.get("local_repair") or {}
     if (
         state.get("recognition_review")
-        or state.get("restructure_of")
+        or state.get("operation") == "restructure"
         or not repair.get("attempted")
     ):
         return False
@@ -155,7 +159,7 @@ def apply_evidence_patch(state, workspace, candidate, patch):
         return same_place(a, b) and a.get("expected_kind") == b.get("expected_kind")
 
     if any(not any(same_issue(f, previous) for previous in old) for f in new):
-        raise ValueError("自动修正引入了新的原图分歧")
+        raise StructureError("new_conflict", diagnostic("new_conflict"))
     if old and all(any(same_issue(f, current) for current in new) for f in old):
-        raise ValueError("自动修正没有消除已定位的原图分歧")
+        raise StructureError("source_conflict_unresolved", diagnostic("source_conflict_unresolved"))
     return proposed, updated

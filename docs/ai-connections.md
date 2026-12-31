@@ -1,4 +1,4 @@
-[项目首页](../README.md) / [文档中心](README.md)
+[项目首页](../README.zh-CN.md) / [文档中心](README.md) · [English](ai-connections.en.md)
 
 # AI 接入
 
@@ -111,4 +111,4 @@ DeepSeek 的文字模型适合无参考图的家具、墙面和地板材质设�
 
 ---
 
-[← 文档中心](README.md) · [返回项目首页](../README.md)
+[← 文档中心](README.md) · [返回项目首页](../README.zh-CN.md)

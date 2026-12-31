@@ -32,6 +32,7 @@ function doorway() {
     frame.name = "门套";
     frame.userData = {
       wall_id: "w",
+      opening_part: "fixed",
       opening_index: 0,
       opening_kind: "door",
       wall_normal: [1, 0],
@@ -110,6 +111,7 @@ test("地板接通后，关着的门板和玻璃仍受真实几何阻挡", () =>
   panel.name = "门扇";
   panel.userData = {
     wall_id: "w",
+    opening_part: "fixed",
     opening_index: 0,
     opening_kind: "door",
     wall_normal: [1, 0],

@@ -1,23 +1,23 @@
+import { useTranslation } from "react-i18next";
 import { RotateCcw } from "lucide-react";
 import { materials, materialCategories } from "../catalog.js";
 import MaterialSample from "./MaterialSample.jsx";
 import { resolveMaterial } from "../materials/custom.js";
-
-const categories = { walls: "墙面", floor: "地板" };
+import { materialLabel } from "../materials/labels.js";
 export function Swatch({ material, selected, onSelect }) {
+  const { t, i18n } = useTranslation();
+  const label = materialLabel(material, i18n.language);
   return (
     <button
       className={`swatch ${selected ? "active" : ""}`}
-      title={`${material.name} · ${material.sub}`}
-      aria-label={`应用${material.name}`}
+      title={`${label.name} · ${label.sub}`}
+      aria-label={t("finishes.apply", { name: label.name })}
       aria-pressed={selected}
       onClick={() => onSelect(material)}
     >
       <MaterialSample material={material} className="chip" />
-      <span className="label">{material.name}</span>
-      <small>
-        {`${material.family} · ${material.finish}`}
-      </small>
+      <span className="label">{label.name}</span>
+      <small>{`${label.family} · ${label.finish}`}</small>
     </button>
   );
 }
@@ -29,6 +29,8 @@ export function MaterialDock({
   onRoom,
   onSaveFloors,
 }) {
+  const { t, i18n } = useTranslation();
+  const categories = { walls: t("finishes.walls"), floor: t("finishes.floor") };
   const ids = materialCategories[state.category] || [];
   const roomId = rooms.some((r) => r.id === state.floorTarget)
     ? state.floorTarget
@@ -39,7 +41,7 @@ export function MaterialDock({
         ? state.roomFloors[roomId]
         : state.selected.floor
       : state.selected[state.category];
-  const chosen = resolveMaterial(selected);
+  const chosen = materialLabel(resolveMaterial(selected), i18n.language);
   return (
     <section className="material-dock glass">
       <div className="dock-head">
@@ -69,18 +71,18 @@ export function MaterialDock({
           onClick={() => onSelect({ id: null }, state.category)}
         >
           <RotateCcw size={11} />
-          还原材质
+          {t("finishes.reset")}
         </button>
       </div>
       {state.category === "floor" && (
         <label className="floor-room-picker">
-          地板应用区域
+          {t("finishes.area")}
           <select
-            aria-label="地板应用区域"
+            aria-label={t("finishes.area")}
             value={roomId}
             onChange={(e) => onRoom?.(e.target.value)}
           >
-            <option value="all">全屋地板（统一替换）</option>
+            <option value="all">{t("finishes.all")}</option>
             {rooms.map((room) => (
               <option key={room.id} value={room.id}>
                 {room.name}
@@ -89,19 +91,21 @@ export function MaterialDock({
           </select>
           <small>
             {roomId === "all"
-              ? "选择房间可单独铺设；全屋替换会统一各房间的地板。"
-              : "仅更改所选区域，其他房间不受影响。"}
+              ? t("finishes.chooseRoom")
+              : t("finishes.onlyRoom")}
           </small>
         </label>
       )}
       <div className="material-guide">
         <strong>
-          {state.category === "walls" ? "墙面饰面" : "地板与铺法"}
+          {state.category === "walls"
+            ? t("finishes.wallsGuide")
+            : t("finishes.floorGuide")}
         </strong>
         <p>
           {state.category === "walls"
-            ? "选择漆面、木饰面或墙布，预览表面纹理与光泽。"
-            : "选择木地板、瓷砖或石材，纹理与铺装样式一起应用。"}
+            ? t("finishes.wallsTip")
+            : t("finishes.floorTip")}
         </p>
       </div>
       <div id="dock-materials">
@@ -117,18 +121,15 @@ export function MaterialDock({
           ))}
       </div>
       <div className="material-current" aria-live="polite">
-        <span>当前材质</span>
-        <strong>{chosen?.name || "模型原始材质"}</strong>
+        <span>{t("finishes.current")}</span>
+        <strong>{chosen?.name || t("finishes.original")}</strong>
         <p>
-          {chosen?.usage ||
-            (chosen
-              ? "已保留的配色，可选择上方材质替换。"
-              : "点击样板应用，可撤销或还原。")}
+          {chosen?.usage || (chosen ? t("finishes.keep") : t("finishes.click"))}
         </p>
       </div>
       {onSaveFloors && (
         <button className="secondary-button floor-save" onClick={onSaveFloors}>
-          保存墙面与地板到设计版本
+          {t("finishes.saveToDesign")}
         </button>
       )}
     </section>

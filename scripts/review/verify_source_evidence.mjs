@@ -181,32 +181,8 @@ try {
   expect(automaticConfirmations).toBe(0);
   await automatic.close();
   checks.push("同一处门窗分歧，手动核对只确认一次，默认零次确认交付真实模型");
-  const old = await browser.newPage({
-    viewport: { width: 1440, height: 1000 },
-  });
-  old.on("pageerror", (e) => errors.push(e.message));
-  await old.route("**/api/health", (route) =>
-    route.fulfill({
-      json: {
-        status: "ok",
-        codex: { connected: true },
-        capabilities: ["custom_style"],
-        furniture_library: { available: true },
-      },
-    }),
-  );
-  await old.goto(base + "/#new-model");
-  await old.locator("summary").filter({ hasText: "高级设置" }).click();
-  await old.getByRole("button", { name: /使用示例户型/ }).click();
-  await expect(old.getByText(/当前服务仅支持整图识别/)).toBeVisible();
-  const submitted = old.waitForResponse(
-    (response) => response.url().endsWith("/api/jobs") && response.request().method() === "POST",
-  );
-  await old.getByRole("button", { name: "生成 3D 模型", exact: true }).click();
-  const fast = await submitted;
-  expect(fast.status()).toBe(201);
-  expect((await fast.json()).options.recognition_mode).toBe("fast");
-  checks.push("仅支持快速识别时自动降级，直接提交可用模式");
+  expect(direct.options.recognition_mode).toBe("precise");
+  checks.push("默认提交精细识别任务");
   expect(errors).toEqual([]);
   await writeFile(
     output + "/report.json",

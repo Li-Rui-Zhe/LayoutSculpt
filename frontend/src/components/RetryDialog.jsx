@@ -1,3 +1,5 @@
+import { displayApiError } from "../apiErrors.js";
+import { useTranslation } from "react-i18next";
 import { useRef, useState } from "react";
 import Modal from "./Modal.jsx";
 import ModelFields from "./ModelFields.jsx";
@@ -9,6 +11,7 @@ export default function RetryDialog({
   onClose,
   reidentify = false,
 }) {
+  const { t } = useTranslation();
   const models = useModels({
     initialModel: job.options.model,
     initialEffort: job.options.reasoning_effort,
@@ -29,7 +32,7 @@ export default function RetryDialog({
       });
       onClose();
     } catch (e) {
-      setError(e.message);
+      setError(e);
     } finally {
       locked.current = false;
       setBusy(false);
@@ -37,21 +40,25 @@ export default function RetryDialog({
   };
   return (
     <Modal
-      title={reidentify ? "更换模型重新识别" : "更换模型重新生成"}
+      title={
+        reidentify
+          ? t("renders.recognizeWithAnotherModel")
+          : t("renders.regenerateWithAnotherModel")
+      }
       onClose={() => !busy && onClose()}
       className="retry-dialog"
     >
       <p className="field-note">
         {reidentify
-          ? "使用所选模型重新读取同一张原图，识别结果保存为新版本。"
-          : "沿用原图和设计要求，使用所选模型建立新版本。原任务与人工修改保留；只想接着完成时，请使用“继续生成”。"}
+          ? t("renders.readTheSameSourceImageWith")
+          : t("renders.useTheOriginalImageAndRequirements")}
       </p>
       <fieldset disabled={busy} className="retry-model-fields">
         <ModelFields models={models} idPrefix="retry" />
       </fieldset>
       {error && (
         <p className="field-error" role="alert">
-          {error}
+          {displayApiError(error, t)}
         </p>
       )}
       <button
@@ -61,10 +68,10 @@ export default function RetryDialog({
         onClick={submit}
       >
         {busy
-          ? "正在创建新版本…"
+          ? t("renders.creatingVersion")
           : reidentify
-            ? "使用所选模型重新识别"
-            : "使用所选模型生成新版本"}
+            ? t("renders.recognizeWithSelectedModel")
+            : t("renders.createVersionWithSelectedModel")}
       </button>
     </Modal>
   );

@@ -13,6 +13,13 @@ export function readSnapshots(history, present, valid) {
   return { past: read(history?.past), present, future: read(history?.future) };
 }
 
+// A different tab can take ownership of the cached draft during a save.
+export function acknowledgeDraft(storage, key, editorId, updates) {
+  const saved = JSON.parse(storage.getItem(key));
+  if (saved?.editorId !== editorId) return;
+  storage.setItem(key, JSON.stringify({ ...saved, ...updates }));
+}
+
 export function saveHistory(storage, key, record, history) {
   // Never sacrifice the active draft to keep undo snapshots.
   for (const count of [8, 1]) {

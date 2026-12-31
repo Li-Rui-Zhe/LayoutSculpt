@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { displayApiError, localError } from "../apiErrors.js";
 import { useEffect, useRef, useState } from "react";
 import {
   PAINT_SIZE,
@@ -42,7 +44,10 @@ function restoreLayer(layer, copy) {
 const png = (sheet) =>
   new Promise((resolve, reject) =>
     sheet.toBlob(
-      (blob) => (blob ? resolve(blob) : reject(Error("画布编码失败"))),
+      (blob) =>
+        blob
+          ? resolve(blob)
+          : reject(localError("surfaces.canvasEncodingFailed")),
       "image/png",
     ),
   );
@@ -54,6 +59,7 @@ export default function SurfacePainter({
   onError,
   disabled,
 }) {
+  const { t } = useTranslation();
   const canvas = useRef(null),
     base = useRef(null),
     gesture = useRef(null),
@@ -95,7 +101,7 @@ export default function SurfacePainter({
       );
       void writeArtwork(category, record).catch(() => {
         if (current === version.current)
-          setMessage("浏览器草稿保存失败，请及时保存到素材库。");
+          setMessage({ localKey: "surfaces.browserDraftSaveFailedSaveTo" });
       });
     } else {
       // The parent reports encoding errors when synchronizing the preview.
@@ -137,8 +143,8 @@ export default function SurfacePainter({
         setReady(true);
       } catch (e) {
         if (live) {
-          setMessage(e.message);
-          onError?.(e.message);
+          setMessage(e);
+          onError?.(e);
           setReady(true);
         }
       }
@@ -221,14 +227,20 @@ export default function SurfacePainter({
     publish(true);
   };
   return (
-    <section className="surface-painter" aria-label="材质绘制画布">
-      <div className="surface-paint-toolbar" aria-label="绘图工具">
+    <section
+      className="surface-painter"
+      aria-label={t("surfaces.materialDrawingCanvas")}
+    >
+      <div
+        className="surface-paint-toolbar"
+        aria-label={t("surfaces.drawingTools")}
+      >
         {[
-          ["brush", "画笔"],
-          ["eraser", "橡皮擦"],
-          ["line", "直线"],
-          ["rect", "矩形"],
-          ["ellipse", "椭圆"],
+          ["brush", t("surfaces.brush")],
+          ["eraser", t("surfaces.eraser")],
+          ["line", t("surfaces.line")],
+          ["rect", t("surfaces.rectangle")],
+          ["ellipse", t("surfaces.ellipse")],
         ].map(([id, label]) => (
           <button
             key={id}
@@ -242,20 +254,20 @@ export default function SurfacePainter({
           disabled={!history.current.past.length || disabled}
           onClick={() => undo()}
         >
-          撤销笔画
+          {t("surfaces.undoStroke")}
         </button>
         <button
           disabled={!history.current.future.length || disabled}
           onClick={() => undo(true)}
         >
-          重做笔画
+          {t("surfaces.redoStroke")}
         </button>
       </div>
       <div className="surface-paint-options">
         <label>
-          画笔颜色
+          {t("surfaces.brushColor")}
           <input
-            aria-label="画笔颜色"
+            aria-label={t("surfaces.brushColor")}
             type="color"
             value={color}
             onInput={(e) => setColor(e.target.value)}
@@ -263,9 +275,9 @@ export default function SurfacePainter({
           />
         </label>
         <label>
-          笔宽 {width}
+          {t("surfaces.width")} {width}
           <input
-            aria-label="画笔宽度"
+            aria-label={t("surfaces.brushWidth")}
             type="range"
             min="1"
             max="100"
@@ -274,9 +286,9 @@ export default function SurfacePainter({
           />
         </label>
         <label>
-          不透明度 {Math.round(opacity * 100)}%
+          {t("surfaces.opacity")} {Math.round(opacity * 100)}%
           <input
-            aria-label="画笔不透明度"
+            aria-label={t("surfaces.brushOpacity")}
             type="range"
             min=".1"
             max="1"
@@ -291,14 +303,14 @@ export default function SurfacePainter({
             checked={wrap}
             onChange={(e) => setWrap(e.target.checked)}
           />
-          跨边续画
+          {t("surfaces.wrapStrokes")}
         </label>
       </div>
       <canvas
         ref={canvas}
         width={PAINT_SIZE}
         height={PAINT_SIZE}
-        aria-label="手绘材质画布"
+        aria-label={t("surfaces.freehandTextureCanvas")}
         onPointerDown={start}
         onPointerMove={updateStroke}
         onPointerUp={end}
@@ -316,7 +328,7 @@ export default function SurfacePainter({
             publish(true);
           }}
         >
-          铺满画笔颜色
+          {t("surfaces.fillWithBrushColor")}
         </button>
         <button
           disabled={!ready || disabled}
@@ -328,15 +340,14 @@ export default function SurfacePainter({
             publish(true);
           }}
         >
-          清空笔画
+          {t("surfaces.clearStrokes")}
         </button>
       </div>
       <small>
-        1024 × 1024 · 鼠标或触屏绘制 · 橡皮擦恢复底图 ·
-        每次落笔自动同步到右侧预览 · 草稿保存在此浏览器
-        {revision > 0 ? " · 已更新" : ""}
+        {t("surfaces.value10241024DrawWithMouseOr")}
+        {revision > 0 ? " " + t("surfaces.updated") : ""}
       </small>
-      {message && <p role="status">{message}</p>}
+      {message && <p role="status">{displayApiError(message, t)}</p>}
     </section>
   );
 }

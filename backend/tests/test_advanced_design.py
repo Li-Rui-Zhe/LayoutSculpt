@@ -95,6 +95,19 @@ def test_local_review_protects_locked_and_rejects_bad_geometry():
         validate_proposal(request, LocalProposal(summary="已核对"))
 
 
+def test_local_opening_proposal_cannot_set_editor_fields():
+    request = body()
+    opening = request.layout.openings[0].model_dump()
+    opening.update(edit_id="门一", edit_locked=True, edit_hidden=True, edit_group="客厅")
+    proposal = LocalProposal(
+        summary="开口核对",
+        openings=[{"wall_id": "w0", "values": [opening], "evidence": "图中标注"}],
+    )
+    result = validate_proposal(request, proposal)["layout"]["openings"][0]
+    assert result["wall_id"] == "w0"
+    assert not any(key.startswith("edit_") for key in result)
+
+
 def test_tile_joints_texture_and_physical_uv(tmp_path):
     original = trimesh.visual.material.PBRMaterial(
         name="test",

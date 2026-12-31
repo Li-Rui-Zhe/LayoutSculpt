@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import LanguageSwitch from "./i18n/LanguageSwitch.jsx";
 import ApplySurfaceDialog from "./diy/ApplySurfaceDialog.jsx";
 import ProjectTargetSelect from "./library/ProjectTargetSelect.jsx";
 import ProgressBoundary from "./components/ProgressBoundary.jsx";
@@ -33,25 +35,25 @@ import {
 } from "./hooks/urlContext.js";
 
 const surfaceTitles = {
-  diy: "DIY 创作",
-  effects: "效果图 · 三维取景",
-  library: "素材库",
-  ai: "AI 接入 · 模型与连接",
-  help: "帮助",
-  roam: "真实漫游 · 实验",
+  diy: "shell.diy",
+  effects: "shell.effectsHeading",
+  library: "shell.library",
+  ai: "shell.connectionsHeading",
+  help: "shell.help",
+  roam: "shell.roamHeading",
 };
 
 const creationRoute = /^new-(model|roam)(?:\/([a-f0-9]{32}))?$/;
 
 function surfaceFromHash() {
   const hash = location.hash.slice(1);
-  return creationRoute.test(hash) ||
-    Object.hasOwn(surfaceTitles, hash)
+  return creationRoute.test(hash) || Object.hasOwn(surfaceTitles, hash)
     ? hash
     : "workspace";
 }
 
 export default function App() {
+  const { t, i18n } = useTranslation();
   useCustomTextures();
   const projects = useProjects();
   const [surface, setSurface] = useState(surfaceFromHash);
@@ -119,7 +121,8 @@ export default function App() {
   const creating = !!creation;
   const creationMode = creation?.[1] || "model";
   const replacementId = creation?.[2];
-  const replacementJob = replacementId && projects.jobs.find((job) => job.id === replacementId);
+  const replacementJob =
+    replacementId && projects.jobs.find((job) => job.id === replacementId);
   useEffect(() => {
     const job = projects.job;
     if (
@@ -156,13 +159,14 @@ export default function App() {
     ? projects.job
     : projects.jobs.find((job) => job.result?.model_url);
   const workspaceLabel = !sampleSelected
-    ? "3D 设计"
+    ? t("shell.design")
     : importedModel
-      ? "模型预览"
-      : "示例空间";
-  const aiReady = projects.health?.ai?.provider === "deepseek"
-    ? projects.health.ai.deepseek_configured
-    : projects.health?.codex?.connected;
+      ? t("shell.preview")
+      : t("shell.sample");
+  const aiReady =
+    projects.health?.ai?.provider === "deepseek"
+      ? projects.health.ai.deepseek_configured
+      : projects.health?.codex?.connected;
   const sampleActive =
     surface === "workspace" && sampleSelected && !importedModel;
   useEffect(() => {
@@ -212,7 +216,7 @@ export default function App() {
         ref={modelPicker}
         type="file"
         accept=".glb"
-        aria-label="导入三维模型"
+        aria-label={t("shell.import")}
         hidden
         onChange={(event) => {
           const file = event.target.files?.[0];
@@ -229,7 +233,7 @@ export default function App() {
       <header className="factory-header">
         <a
           className="factory-brand"
-          aria-label="造个家 LayoutSculpt · 返回示例空间"
+          aria-label={t("shell.home")}
           href="#"
           onClick={(e) => {
             e.preventDefault();
@@ -238,46 +242,53 @@ export default function App() {
         >
           <img className="brand-symbol" src="/favicon.svg" alt="" />
           <strong>
-            造个家<span>LayoutSculpt</span>
+            {i18n.language === "zh" ? (
+              <>
+                造个家<span>LayoutSculpt</span>
+              </>
+            ) : (
+              "LayoutSculpt"
+            )}
           </strong>
         </a>
         <div className="project-heading-host" ref={setHeadingHost}>
           {surface !== "roam" && surfaceTitles[surface] && (
-            <strong>{surfaceTitles[surface]}</strong>
+            <strong>{t(surfaceTitles[surface])}</strong>
           )}
         </div>
+        <LanguageSwitch />
         <div className="header-meta">
           <button
             className={`connection ${projects.health ? "online" : ""}`}
             data-ready={!!aiReady}
-            title="查看 AI 连接与配置"
+            title={t("shell.connectionStatus")}
             onClick={() => navigate("ai")}
           >
             <i />
             {projects.health
               ? projects.health.ai?.provider === "deepseek"
                 ? aiReady
-                  ? "工作台在线 · DeepSeek 已配置"
-                  : "工作台在线 · DeepSeek 待配置"
+                  ? t("shell.deepseekReady")
+                  : t("shell.deepseekSetup")
                 : aiReady
-                  ? "工作台在线 · Codex 已连接"
-                  : "工作台在线 · Codex 待连接"
+                  ? t("shell.codexReady")
+                  : t("shell.codexSetup")
               : projects.error
-                ? "工作台未连接"
-                : "正在连接工作台"}
+                ? t("shell.offline")
+                : t("shell.connecting")}
           </button>
         </div>
       </header>
       {furnitureDestination && (
         <Modal
-          title="把家具放进哪个家？"
+          title={t("shell.destination")}
           onClose={() => setFurnitureDestination(null)}
         >
-          <p>家具已保存到素材库。选择一个方案，再到画布上决定摆放位置。</p>
+          <p>{t("shell.destinationHint")}</p>
           <ProjectTargetSelect
             jobs={projects.jobs}
             value={furnitureDestination.targetId}
-            label="家具放入目标户型"
+            label={t("shell.target")}
             currentId={projects.job?.id || ""}
             onChange={(targetId) =>
               setFurnitureDestination((v) => ({ ...v, targetId }))
@@ -288,7 +299,7 @@ export default function App() {
               className="secondary-button"
               onClick={() => setFurnitureDestination(null)}
             >
-              暂不放入
+              {t("shell.later")}
             </button>
             <button
               className="primary-button"
@@ -319,7 +330,7 @@ export default function App() {
                 select(job);
               }}
             >
-              去选择摆放位置
+              {t("shell.choosePosition")}
             </button>
           </div>
         </Modal>
@@ -375,14 +386,17 @@ export default function App() {
           />
           {surface === "help" && <WorkspaceHelp />}
           {surface === "ai" && (
-            <ProgressBoundary label="正在打开 AI 接入…">
+            <ProgressBoundary label={t("shell.openingAI")}>
               <AiConnections
-                lastLensStatus={projects.events.findLast((event) => event.layoutlens)?.layoutlens}
+                lastLensStatus={
+                  projects.events.findLast((event) => event.layoutlens)
+                    ?.layoutlens
+                }
               />
             </ProgressBoundary>
           )}
           {surface === "roam" && projectAvailable && (
-            <ProgressBoundary label="正在打开真实漫游…">
+            <ProgressBoundary label={t("shell.openingRoam")}>
               <RealRoam
                 key={projects.selectedId}
                 projectId={projects.selectedId}
@@ -403,15 +417,15 @@ export default function App() {
           {(surface === "diy" || furnitureVisited) && (
             <div className="diy-workspace-layout" hidden={surface !== "diy"}>
               <WorkspaceSidebar
-                label="DIY 创作侧栏"
+                label={t("shell.diySidebar")}
                 className="diy-mode-sidebar"
               >
-                <nav aria-label="DIY 设计类型">
+                <nav aria-label={t("shell.diyTypes")}>
                   {[
-                    ["furniture", "家具 DIY", Armchair],
-                    ["walls", "墙面 DIY", Layers],
-                    ["floor", "地板 DIY", Grid2X2],
-                    ["gaussian", "高斯溅射 DIY", Scan],
+                    ["furniture", t("shell.furniture"), Armchair],
+                    ["walls", t("shell.walls"), Layers],
+                    ["floor", t("shell.floor"), Grid2X2],
+                    ["gaussian", t("shell.gaussian"), Scan],
                   ].map(([id, title, Icon]) => (
                     <button
                       type="button"
@@ -427,7 +441,7 @@ export default function App() {
               </WorkspaceSidebar>
               <div className="diy-workspace-body">
                 {surface === "diy" && diyMode === "gaussian" && (
-                  <ProgressBoundary label="正在打开高斯家具工作台…">
+                  <ProgressBoundary label={t("shell.openingGaussian")}>
                     <GaussianStudio
                       onLibrary={(name) => {
                         writeContext({
@@ -445,7 +459,7 @@ export default function App() {
                   </ProgressBoundary>
                 )}
                 {surfaceDiy && (
-                  <ProgressBoundary label="正在打开材质设计…">
+                  <ProgressBoundary label={t("shell.openingMaterial")}>
                     <SurfaceStudio
                       key={diyMode}
                       category={diyMode}
@@ -464,13 +478,13 @@ export default function App() {
                 )}
                 {(furnitureDiy || furnitureVisited) && (
                   <div className="studio-page-host" hidden={!furnitureDiy}>
-                    <ProgressBoundary label="正在打开家具设计…">
+                    <ProgressBoundary label={t("shell.openingFurniture")}>
                       <DiyStudio
                         active={furnitureDiy}
                         openAssetRequest={diyAssetId}
                         saveBeforeUse
                         closeAfterUse={false}
-                        useLabel="保存并选择放置位置"
+                        useLabel={t("shell.saveAndPlace")}
                         onLibrary={(assetId) => {
                           try {
                             sessionStorage.setItem(
@@ -517,7 +531,7 @@ export default function App() {
             </div>
           )}
           {surface === "library" && (
-            <ProgressBoundary label="正在打开素材库…">
+            <ProgressBoundary label={t("shell.openingLibrary")}>
               <AssetLibrary
                 architectureJob={projects.job}
                 onSelectArchitectureProject={(id) => {
@@ -554,7 +568,7 @@ export default function App() {
                     ? materialContext.rooms
                     : []
                 }
-                materialTargetName={projects.job?.name || "林间光庭 · 示例空间"}
+                materialTargetName={projects.job?.name || t("shell.sampleName")}
                 onApplyMaterial={
                   !projects.job || projects.job.status === "succeeded"
                     ? (request) => {
@@ -575,7 +589,7 @@ export default function App() {
                   const job = projects.jobs.find(
                     (j) => j.id === jobId && j.status === "succeeded",
                   );
-                  if (!job) throw Error("请先选择已完成的目标方案。");
+                  if (!job) throw Error(t("shell.chooseCompleted"));
                   setPlacementRequest({
                     id: crypto.randomUUID(),
                     jobId,
@@ -609,14 +623,14 @@ export default function App() {
                 <div className="empty-state">
                   <p role="status">
                     {projects.loading
-                      ? "正在读取原任务…"
-                      : "暂时无法读取原任务。"}
+                      ? t("shell.readingTask")
+                      : t("shell.unavailable")}
                   </p>
                   <button
                     className="secondary-button"
                     onClick={() => newFloorPlan(creationMode)}
                   >
-                    打开新建草稿
+                    {t("shell.draft")}
                   </button>
                 </div>
               ) : (
@@ -711,28 +725,34 @@ export default function App() {
                 const rejected =
                   source?.result?.failure?.code === "input_image_rejected";
                 newFloorPlan(
-                  rejected && taskMode(source) === "roam"
-                    ? "roam"
-                    : "model",
+                  rejected && taskMode(source) === "roam" ? "roam" : "model",
                   rejected ? source : null,
                 );
               }}
             />
-          ) : (surface === "workspace" || surface === "roam") && (
-            <div className="empty-state" role="status">
-              <Boxes size={38} />
-              <h2>{projects.detailError || "正在读取方案…"}</h2>
-              {projects.detailError && (
-                <>
-                  <button className="primary-button" onClick={projects.retryDetail}>
-                    重新读取方案
-                  </button>
-                  <button className="secondary-button" onClick={() => setRailOpen(true)}>
-                    从我的方案中选择
-                  </button>
-                </>
-              )}
-            </div>
+          ) : (
+            (surface === "workspace" || surface === "roam") && (
+              <div className="empty-state" role="status">
+                <Boxes size={38} />
+                <h2>{projects.detailError || t("shell.loading")}</h2>
+                {projects.detailError && (
+                  <>
+                    <button
+                      className="primary-button"
+                      onClick={projects.retryDetail}
+                    >
+                      {t("shell.reload")}
+                    </button>
+                    <button
+                      className="secondary-button"
+                      onClick={() => setRailOpen(true)}
+                    >
+                      {t("shell.chooseProject")}
+                    </button>
+                  </>
+                )}
+              </div>
+            )
           )}
         </section>
       </div>

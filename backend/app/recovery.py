@@ -4,6 +4,7 @@ import json
 
 from .architecture import validate_generated_structure
 from .consistency import source_hash, structure_hash
+from .project_ids import require_stable_ids
 from .schemas import Layout
 
 
@@ -18,14 +19,14 @@ def recoverable_recognition(settings, job):
         if not source.is_file():
             return None
         layout = Layout.model_validate_json((workspace / "recognition.json").read_text(encoding="utf-8"))
+        require_stable_ids(layout)
         validate_generated_structure(layout)
         if not layout.rooms or not layout.walls:
             return None
         proof = workspace / "recognition-meta.json"
-        if proof.exists():
-            provenance = json.loads(proof.read_text(encoding="utf-8"))
-            if provenance.get("source_sha256") != source_hash(source) or provenance.get("structure_hash") != structure_hash(layout):
-                return None
+        provenance = json.loads(proof.read_text(encoding="utf-8"))
+        if provenance.get("source_sha256") != source_hash(source) or provenance.get("structure_hash") != structure_hash(layout):
+            return None
         return layout
     except (OSError, ValueError, TypeError, KeyError):
         return None

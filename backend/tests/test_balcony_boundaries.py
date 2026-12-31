@@ -82,7 +82,9 @@ def test_export_keeps_glass_transparent_and_base_solid_without_raising_guards(
     assert verify_export(doc, tmp_path / "model.glb")["geometry_verified"]
     scene = trimesh.load(tmp_path / "model.glb", force="scene")
     glass = [
-        m for m in scene.geometry.values() if m.visual.material.name == "阳台_清透玻璃"
+        scene.geometry[scene.graph[node][1]]
+        for (_, node), edge in scene.graph.transforms.edge_data.items()
+        if edge.get("metadata", {}).get("boundary_glass")
     ]
     assert glass and all(m.visual.material.alphaMode == "BLEND" for m in glass)
     assert all(m.visual.material.baseColorFactor[3] < 80 for m in glass)

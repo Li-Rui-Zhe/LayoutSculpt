@@ -1,3 +1,5 @@
+import { searchKey } from "../text.js";
+import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import {
   Armchair,
@@ -22,24 +24,26 @@ export function DiyLibrary({
   open,
   startTemplate,
 }) {
+  const { t } = useTranslation();
   const [search, setSearch] = useState("");
   const [archivedItems, setArchivedItems] = useState([]);
-  const filteredItems = items.filter((i) => i.name.includes(search.trim()));
+  const needle = searchKey(search);
+  const filteredItems = items.filter((item) => searchKey(item.name).includes(needle));
   return (
     <>
       <div className="diy-templates">
         <h4>
-          从模板开始 <span>无需等待</span>
+          {t("diy.startWithATemplate")} <span>{t("diy.readyNow")}</span>
         </h4>
         <div>
           {[
-            ["table", "餐桌", Table2],
-            ["cabinet", "玄关柜", PanelsTopLeft],
-            ["chair", "餐椅", Armchair],
-            ["bed", "双人床", BedDouble],
-            ["sofa", "沙发", Sofa],
-            ["desk", "书桌", Table2],
-            ["shelf", "书架", Library],
+            ["table", t("furnitureKinds.table"), Table2],
+            ["cabinet", t("diy.entryCabinet"), PanelsTopLeft],
+            ["chair", t("diy.diningChair"), Armchair],
+            ["bed", t("diy.doubleBed"), BedDouble],
+            ["sofa", t("furnitureKinds.sofa"), Sofa],
+            ["desk", t("furnitureKinds.desk"), Table2],
+            ["shelf", t("diy.bookshelf"), Library],
           ].map(([id, title, Icon]) => (
             <button
               key={id}
@@ -53,13 +57,13 @@ export function DiyLibrary({
         </div>
       </div>
       <div className="diy-personal-heading">
-        <h3>我的素材</h3>
+        <h3>{t("diy.myAssets")}</h3>
         <span>{items.length}</span>
       </div>
       <input
         type="search"
-        aria-label="搜索 DIY 素材"
-        placeholder="搜索已保存的素材"
+        aria-label={t("diy.searchDiyAssets")}
+        placeholder={t("diy.searchSavedAssets")}
         value={search}
         onChange={(e) => setSearch(e.target.value)}
       />
@@ -83,21 +87,21 @@ export function DiyLibrary({
       {!items.length && (
         <p className="diy-library-empty">
           <Box size={20} />
-          保存后的家具会出现在这里，随时继续创作。
+          {t("diy.savedFurnitureWillAppearHereFor")}
         </p>
       )}
       {!!items.length && !filteredItems.length && (
-        <p>没有匹配的素材，试试其他名称。</p>
+        <p>{t("diy.noMatchesTryAnotherName")}</p>
       )}
       <details
         onToggle={(e) => {
           if (e.currentTarget.open)
             api("/diy/assets?archived=true")
               .then((v) => setArchivedItems(v.items))
-              .catch((e) => setError(e.message));
+              .catch((e) => setError(e));
         }}
       >
-        <summary>已移出素材 · 可恢复</summary>
+        <summary>{t("diy.removedRestorable")}</summary>
         {archivedItems.map((i) => (
           <div key={i.id}>
             <span>{i.name}</span>
@@ -113,7 +117,7 @@ export function DiyLibrary({
                 })
               }
             >
-              恢复
+              {t("renders.restore")}
             </button>
           </div>
         ))}

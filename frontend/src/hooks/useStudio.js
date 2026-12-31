@@ -1,3 +1,4 @@
+import { i18n } from "../i18n/index.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api.js";
 import { useDraftSync } from "./useDraftSync.js";
@@ -37,12 +38,14 @@ export function useStudio(taskId = "sample") {
   }));
   const modified = useRef(false);
   const [storageError, setStorageError] = useState("");
-  const [serverRevision, setServerRevision] = useState(null);
+  const [snapshot, setSnapshot] = useState(null);
+  const serverRevision = snapshot?.revision ?? null;
   const sync = useDraftSync(
     `studio:${taskId}`,
     history.present,
     serverRevision,
     (merged) => setHistory({ past: [], present: merged, future: [] }),
+    { baseDocument: snapshot?.document ?? initialStudio },
   );
   useEffect(() => {
     let alive = true;
@@ -71,11 +74,11 @@ export function useStudio(taskId = "sample") {
               },
               future: [],
             });
-          setServerRevision(value.revision);
+          setSnapshot(value);
         })
         .catch(() => {
           if (alive) {
-            setStorageError("外观设置尚未同步，正在重试…");
+            setStorageError(i18n.t("draft.appearanceSyncPendingRetrying"));
             retryTimer = setTimeout(read, 5000);
           }
         })
@@ -101,7 +104,7 @@ export function useStudio(taskId = "sample") {
       setStorageError("");
     } catch {
       setStorageError(
-        "浏览器存储不可用，外观调整仅在本次打开时保留；已生成模型不受影响。",
+        i18n.t("draft.browserStorageUnavailableAppearanceChangesLast"),
       );
     }
   }, [storageKey, history.present, serverRevision]);

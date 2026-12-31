@@ -4,19 +4,32 @@ import math
 
 from shapely.geometry import LineString, Point, Polygon
 
-from .architecture import structure_issues
-from .furnishing_quality import functional_gaps, supports_device
+from .architecture import visible_document, visible_structure_issues
+from .furnishing_quality import (
+    allow_local_changes,
+    functional_gaps,
+    room_use,
+    supports_device,
+)
+from .lighting_quality import (
+    add_task_lighting,
+    generated_light_id,
+    generated_light_name,
+)
 from .placement_geometry import (
+    blocked_doors,
     door_clearances,
-    excessive_overlap,
     footprint,
+    furniture_collision,
     solid_walls,
     walls_at_height,
 )
+from .public_errors import diagnostic, diagnostic_language, unique_messages
 from .schemas import LightFixture, validate_furnishing
 from .shower_layout import SHOWER_KINDS, entrance
 from .shower_layout import placement_issues as shower_issues
-from .spatial.constraints import furnishing_issues
+from .spatial.constraints import blocks_shower, furnishing_issues
+from .spatial.rules import RULES, bed_minimum
 from .usability import (
     access_issues,
     door_sweeps,
@@ -25,17 +38,21 @@ from .usability import (
     nearby_table,
     plant_clearances,
 )
+from .white_furniture import furniture_template
 
 
 def validate_generated_furnishing(plan, layout):
     validate_furnishing(plan, layout)
     issues = furnishing_issues(plan, layout)
     if issues:
-        raise ValueError("；".join(issues[:12]))
+        separator = "；" if diagnostic_language.get() == "zh" else " "
+        raise ValueError(separator.join(issues[:12]))
     return plan
 
 
-def prepare_generated_furnishing(plan, layout, *, assets=None, fixed_items=(), preserve_rooms=False):
+def prepare_generated_furnishing(
+    plan, layout, *, assets=None, fixed_items=(), preserve_rooms=False, room_intents=None, omissions=None,
+):
     """Fit generated furniture locally without changing any confirmed structure.
 
     This is deliberately not used for manual edits. Missing space omits only the
@@ -82,7 +99,7 @@ def prepare_generated_furnishing(plan, layout, *, assets=None, fixed_items=(), p
             heights = [
                 other.elevation + other.height
                 for other, other_shape in accepted
-                if supports_device(other, item, other_shape, shape)
+                if supports_device(other, item, other_shape, shape, assets=assets)
             ]
             if not heights:
                 return False
@@ -91,7 +108,7 @@ def prepare_generated_furnishing(plan, layout, *, assets=None, fixed_items=(), p
             return False
         if (
             item.kind in SHOWER_KINDS
-            and entrance(item).intersection(solids).area > 0.012
+            and entrance(item).intersection(solids).area > RULES["showerWallArea"]
         ):
             return False
         if not shapes[item.room_id].covers(shape):
@@ -104,28 +121,14 @@ def prepare_generated_furnishing(plan, layout, *, assets=None, fixed_items=(), p
                 wall_cache[span] = walls_at_height(layout, *span)
             if shape.intersection(wall_cache[span]).area > 1e-6:
                 return False
-            if any(
-                min(item.elevation + item.height, top)
-                > max(item.elevation, bottom) + 1e-6
-                and shape.intersection(door).area > 0.035
-                for _, door, bottom, top in doors
-            ):
+            if any(blocked_doors(item, shape, doors)):
                 return False
         for other, other_shape in accepted:
-            if (
-                item.kind in SHOWER_KINDS
-                and other.kind != "rug"
-                and other.elevation < 1.8
-                and entrance(item).intersection(other_shape).area > 0.025
-            ):
+            if item.kind in SHOWER_KINDS and blocks_shower(entrance(item), other, other_shape):
                 return False
-            if other.kind in SHOWER_KINDS and item.kind != "rug" and item.elevation < 1.8 and entrance(other).intersection(shape).area > .025:
+            if other.kind in SHOWER_KINDS and blocks_shower(entrance(other), item, shape):
                 return False
-            if min(item.elevation + item.height, other.elevation + other.height) <= max(item.elevation, other.elevation) + 1e-6:
-                continue
-            if "rug" in {item.kind, other.kind}:
-                continue
-            if excessive_overlap(item, shape, other, other_shape):
+            if furniture_collision(item, shape, other, other_shape):
                 return False
         return True
 
@@ -175,16 +178,20 @@ def prepare_generated_furnishing(plan, layout, *, assets=None, fixed_items=(), p
             room_id = next((key for key, shape in shapes.items() if shape.covers(Point(item.x, item.y))), None)
             if room_id and room_id != item.room_id:
                 item.room_id = room_id
-                notes.append(f"已将{label}归属到{rooms[room_id].name}，保留原位置")
+                notes.append(diagnostic("furniture_reassigned", label=label, room=rooms[room_id].name))
+        # 纠正房间归属后再检查排除项，避免丢弃的物件占用其他家具的位置。
+        intent = (room_intents or {}).get(item.room_id)
+        if intent and item.kind in intent.excluded_furniture:
+            continue
         placed = None
         scales = (1,) if item.asset_id or item.kind == "model" else (1, 0.95, 0.9)
         for scale in scales:
-            if min(item.width * scale, item.depth * scale) < 0.1:
+            if min(item.width * scale, item.depth * scale) < RULES["minSpan"]:
                 continue
-            if item.kind == "bed" and scale < 1 and (
-                item.width * scale < .85 or item.depth * scale < 1.8
-            ):
-                continue
+            if item.kind == "bed" and scale < 1:
+                width, depth = bed_minimum(item)
+                if item.width * scale < width or item.depth * scale < depth:
+                    continue
             # 紧凑白模再缩一轮会挤入淋浴入口，交给同室洁具重排。
             if item.white_template == "toilet" and scale < 1 and (
                 item.width * scale < .36 or item.depth * scale < .55
@@ -212,22 +219,30 @@ def prepare_generated_furnishing(plan, layout, *, assets=None, fixed_items=(), p
             fitted[index] = placed
             accepted.append((placed, footprint(placed)))
             if placed.model_dump() != item.model_dump():
-                notes.append(f"已微调{label}的位置、尺寸或朝向，避让墙体、门窗及相邻家具（平移不超过 0.25 米，缩小不超过 10%）")
+                notes.append(diagnostic("furniture_adjusted", label=label))
         else:
-            reason = "局部空间不足或缺少合适的安装支撑 / 入口" if item.kind in SHOWER_KINDS or item.placement_surface in {"wall", "countertop"} else "局部空间不足"
-            notes.append(f"暂未放置{label}：{reason}，已保留完整户型，可在人工设计中补充")
+            needs_support = item.kind in SHOWER_KINDS or item.placement_surface in {"wall", "countertop"}
+            reason = diagnostic("furniture_support_constraint" if needs_support else "furniture_space_constraint")
+            message = diagnostic("furniture_omitted", label=label, reason=reason)
+            if omissions is None:
+                notes.append(message)
+            else:
+                omissions.append((item.room_id, item.kind, message))
     result.items = [fitted[index] for index in sorted(fitted)]
     validate_furnishing(result, layout)
     # Unusual furniture dimensions are advice, not a reason to discard a house.
     advice = furnishing_issues(result, layout)
-    combined = list(dict.fromkeys([*notes, *advice, *result.notes]))
-    result.notes = combined if len(combined) <= 20 else [*combined[:19], f"另有 {len(combined) - 19} 条家具调整记录，请检查家具布置"]
+    combined = unique_messages([*notes, *advice, *result.notes])
+    if len(combined) > 20:
+        combined = [*combined[:19], diagnostic("adjustments_more", quantity=len(combined) - 19)]
+    result.notes = combined
     return result
 
 
-def finish_design(layout, plan, *, automatic=True, requirements=""):
+def finish_design(layout, plan, *, automatic=True, requirements="", intent=None):
     """Add editable lighting and face chairs toward nearby tables; preserve manual work."""
     layout, plan = layout.model_copy(deep=True), plan.model_copy(deep=True)
+    room_intents = intent.by_room(layout) if intent else {}
     changes = []
     if automatic:
         walls = solid_walls(layout)
@@ -253,7 +268,7 @@ def finish_design(layout, plan, *, automatic=True, requirements=""):
             item.rotation = min(candidates, key=back_distance)
             item.width, item.depth = item.depth, item.width
             changes.append(
-                f"{item.name or '厨房地柜'} 校正局部宽深与柜门朝向，保留占地"
+                diagnostic("cabinet_adjusted", label=item.name or diagnostic("cabinet_label"))
             )
         previous_issues = None
         for index, chair in enumerate(plan.items):
@@ -275,7 +290,7 @@ def finish_design(layout, plan, *, automatic=True, requirements=""):
                 else (0, -math.copysign(1, ly))
             )
             angle = math.degrees(math.atan2(-(fx * c - fy * s), fx * s + fy * c))
-            if table.white_template == "roundTable":
+            if furniture_template(table) == "roundTable":
                 angle = math.degrees(math.atan2(dx, -dy))
             if abs(math.remainder(angle - chair.rotation, 360)) < .005:
                 continue
@@ -297,14 +312,16 @@ def finish_design(layout, plan, *, automatic=True, requirements=""):
             else:
                 previous_issues = current_issues
                 if abs(math.remainder(original - chair.rotation, 360)) > 1:
-                    changes.append(f"{chair.name or '餐椅'} 朝向桌面")
+                    label = chair.name or diagnostic("dining_chair_label")
+                    changes.append(diagnostic("chair_facing_table", label=label))
         for room in layout.rooms:
+            use = room_use(room, room_intents)
             polygon = Polygon([(p.x, p.y) for p in room.polygon])
-            if len(layout.lights) >= 12 or any(
+            if len(layout.lights) >= RULES["maxLights"] or any(
                 polygon.covers(Point(l.x, l.y)) and l.kind in {"ceiling", "pendant", "downlight", "bulb"} for l in layout.lights
             ):
                 continue
-            if room.kind in {"other", "balcony"} or polygon.area < 1:
+            if use in {"other", "balcony"} or polygon.area < 1:
                 continue
             # 栏板、窗台矮墙不能当作室内层高，否则全屋吊灯会落到人腰部。
             nearby = [w.height for w in layout.walls if w.height >= 2.0
@@ -318,52 +335,44 @@ def finish_design(layout, plan, *, automatic=True, requirements=""):
                 safe = free.buffer(-.10)
                 kind = "downlight"
             if safe.is_empty:
-                changes.append(f"{room.name}顶部净空不足，未强行放置主灯")
+                changes.append(diagnostic("light_no_clearance", room=room.name))
                 continue
             regions = [safe] if safe.geom_type == "Polygon" else list(safe.geoms)
             region = max(regions, key=lambda part: part.area)
             point = polygon.centroid if region.covers(polygon.centroid) else region.representative_point()
-            used = {light.id for light in layout.lights}
-            identifier = f"auto_{len(layout.lights) + 1}"
-            while identifier in used:
-                identifier += "_"
             layout.lights.append(
                 LightFixture(
-                    id=identifier,
-                    name=f"{room.name}主灯",
+                    id=generated_light_id(layout, "auto"),
+                    name=generated_light_name(room.name, diagnostic("light_main_suffix")),
                     kind=kind,
                     x=round(point.x, 3),
                     y=round(point.y, 3),
                     elevation=max(0.5, ceiling - 0.12),
                     lumens=min(2400, max(500, round(polygon.area * 160))),
                     temperature=4000
-                    if room.kind in {"kitchen", "bathroom", "study"}
+                    if use in {"kitchen", "bathroom", "shower_room", "study"}
                     else 3000,
                 )
             )
-            changes.append(f"为{room.name}配置可编辑主灯")
+            changes.append(diagnostic("light_added", room=room.name))
     sweeps = list(door_sweeps(layout))
     if automatic:
-        # A standalone style label carries no placement constraint. For free
-        # text keep the conservative policy, including explicit angle requests.
-        style_only = requirements.strip() in {
-            "", "中式", "新中式", "现代", "简约", "现代简约", "北欧", "日式", "原木", "自然原木", "奶油风",
-        }
-        changes.extend(improve_access(plan, layout, allow_relayout=style_only, sweeps=sweeps))
-        from .lighting_quality import add_task_lighting
-        changes.extend(add_task_lighting(layout, plan))
+        allow_relayout = allow_local_changes(intent, requirements)
+        changes.extend(improve_access(plan, layout, allow_relayout=allow_relayout, sweeps=sweeps))
+        changes.extend(add_task_lighting(layout, plan, room_intents))
     access = access_issues(plan, layout, sweeps=sweeps)
+    visible = visible_document(layout.model_dump())
     report = {
         "version": 1,
         "changes": changes,
-        "issues": furnishing_issues(plan, layout) + structure_issues(layout) + [issue["text"] for issue in access],
+        "issues": furnishing_issues(plan, layout) + visible_structure_issues(visible) + [issue["text"] for issue in access],
         "access_issues": access,
-        "room_count": len(layout.rooms),
-        "wall_count": len(layout.walls),
-        "opening_count": len(layout.openings),
-        "furniture_count": len(plan.items),
-        "light_count": len(layout.lights),
+        "room_count": len(visible["rooms"]),
+        "wall_count": len(visible["walls"]),
+        "opening_count": len(visible["openings"]),
+        "furniture_count": sum(not item.edit_hidden for item in plan.items),
+        "light_count": len(visible["lights"]),
         "scale_note": layout.scale_note,
-        "functional_gaps": functional_gaps(layout, plan, requirements),
+        "functional_gaps": functional_gaps(layout, plan, room_intents),
     }
     return layout, plan, report

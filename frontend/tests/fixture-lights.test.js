@@ -68,10 +68,9 @@ test("落地灯只对自身灯罩使用柔光近似，保留其他光源与墙�
     shade.name = metadata ? "重命名灯罩" : "落地灯顶罩_42";
     shade.position.set(2, 1.66, 3);
     shade.castShadow = true;
-    if (metadata)
-      shade.userData = { fixture_owner_id: "lamp", fixture_soft_shadow: true };
+    shade.userData = { fixture_owner_id: "lamp", fixture_soft_shadow: true };
     const unrelated = shade.clone();
-    unrelated.position.x += 2;
+    unrelated.name = "落地灯顶罩_42";
     unrelated.userData = metadata
       ? { fixture_owner_id: "other", fixture_soft_shadow: true }
       : {};
@@ -110,8 +109,8 @@ test("落地灯只对自身灯罩使用柔光近似，保留其他光源与墙�
 
 test("三种环境光照，灯具位置、强度、开关独立且安装幂等", () => {
   assert.deepEqual(
-    presets.map((p) => p.name),
-    ["晴天", "日落", "夜晚"],
+    presets.map((p) => p.id),
+    ["midday", "sunset", "night"],
   );
   const model = new THREE.Group();
   model.position.set(3, 0, 2);
@@ -187,12 +186,12 @@ test("示例模型的灯罩在夜晚点亮，且不改变共享材质或普通�
   const shared = new THREE.MeshStandardMaterial({ color: "#eee8dc" });
   for (const name of ["床头灯罩", "床头灯罩.001", "落地灯灯罩"]) {
     const shade = new THREE.Mesh(new THREE.SphereGeometry(0.1), shared);
-    // GLTFLoader sanitizes punctuation, including Blender's .001 suffix.
-    shade.name = THREE.PropertyBinding.sanitizeNodeName(name);
+    shade.name = name;
+    shade.userData = { fixture_id: String(model.children.length), fixture_lumens: 350 };
     shade.position.set(1, 1.5, 2);
     model.add(shade);
   }
-  installFixtureLights(model, { sample: true });
+  installFixtureLights(model);
   assert.equal(model.userData.designLights.length, 3);
   assert.equal(shared.emissiveIntensity, 1);
   assert.notEqual(model.children[0].material, shared);
@@ -213,7 +212,7 @@ test("示例模型的灯罩在夜晚点亮，且不改变共享材质或普通�
   assert.equal(ordinary.userData.designLights.length, 0);
 });
 
-test("隐藏新旧裸灯泡及吊线，保留实际灯具与独立光源", () => {
+test("只隐藏带标记的灯泡和吊线，保留实际灯具与独立光源", () => {
   const model = new THREE.Group();
   const mesh = (name, data, x = 0) => {
     const item = new THREE.Mesh(
@@ -234,9 +233,10 @@ test("隐藏新旧裸灯泡及吊线，保留实际灯具与独立光源", () =>
     fixture_enabled: true,
     ...extra,
   });
-  const legacy = mesh("灯泡_old_1", source("old", "pendant"));
-  const wire = mesh("吊灯吊线_2", {});
-  const holder = mesh("吊灯灯座_3", {});
+  const pendant = mesh("灯泡_1", source("pendant", "pendant", { fixture_visual_placeholder: true }));
+  const wire = mesh("吊灯吊线_2", { fixture_visual_placeholder: true });
+  const holder = mesh("吊灯灯座_3", { fixture_visual_placeholder: true });
+  const unmarked = mesh("吊灯灯座_4", {});
   const bulb = mesh(
     "自定义标记",
     source("new", "bulb", { fixture_visual_placeholder: true }),
@@ -254,7 +254,7 @@ test("隐藏新旧裸灯泡及吊线，保留实际灯具与独立光源", () =>
   );
   const before = structuredClone(bulb.userData);
   installFixtureLights(model);
-  for (const item of [legacy, wire, holder, bulb, base])
+  for (const item of [pendant, wire, holder, bulb, base])
     assert.equal(item.visible, false);
   assert.equal(model.userData.hiddenFixtureVisualCount, 5);
   assert.equal(floorLamp.visible, true);
@@ -274,11 +274,12 @@ test("隐藏新旧裸灯泡及吊线，保留实际灯具与独立光源", () =>
   const intensities = model.userData.designLights.map(({ light }) => light.intensity);
   for (const visible of [true, false]) {
     setOverheadLightsVisible(model, visible);
-    for (const item of [legacy, wire, holder, bulb, base])
+    for (const item of [pendant, wire, holder, bulb, base])
       assert.equal(item.visible, visible);
     assert.equal(model.userData.hiddenFixtureVisualCount, visible ? 0 : 5);
     assert.equal(floorLamp.visible, true);
     assert.equal(realPendant.visible, true);
+    assert.equal(unmarked.visible, true);
     assert.deepEqual(
       model.userData.designLights.map(({ light }) => light.intensity),
       intensities,

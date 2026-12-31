@@ -39,9 +39,9 @@ def selected_tool(data_dir, name, *, entry=_DEFAULT):
 
 def architecture_label(value):
     return {
-        "amd64": "x64（64 位）",
-        "x86_64": "x64（64 位）",
+        "amd64": "x64 (64-bit)",
+        "x86_64": "x64 (64-bit)",
         "arm64": "ARM64",
         "aarch64": "ARM64",
-        "x86": "x86（32 位）",
+        "x86": "x86 (32-bit)",
     }.get(value.lower(), value)

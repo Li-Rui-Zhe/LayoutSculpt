@@ -1,15 +1,8 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { Box, Trash2 } from "lucide-react";
 import Modal from "../../components/Modal.jsx";
 import { listAssets } from "./storage.js";
-
-const savedAt = new Intl.DateTimeFormat("zh-CN", {
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-});
 
 export default function GaussianHistory({
   sample,
@@ -20,6 +13,14 @@ export default function GaussianHistory({
   onRemove,
   onClose,
 }) {
+  const { t, i18n } = useTranslation();
+  const savedAt = new Intl.DateTimeFormat(i18n.language, {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
   const [items, setItems] = useState(null);
   const [failed, setFailed] = useState(false);
   const [confirmId, setConfirmId] = useState(null);
@@ -48,14 +49,19 @@ export default function GaussianHistory({
     onOpen(item);
   }
   return (
-    <Modal className="gs-history" title="历史记录" onClose={onClose} focusTitle>
+    <Modal
+      className="gs-history"
+      title={t("gaussian.history")}
+      onClose={onClose}
+      focusTitle
+    >
       {failed ? (
-        <p role="alert">无法读取历史记录，请检查此浏览器的存储权限。</p>
+        <p role="alert">{t("gaussian.cannotReadHistoryCheckBrowserStorage")}</p>
       ) : !items ? (
-        <p role="status">正在读取历史记录…</p>
+        <p role="status">{t("gaussian.loadingHistory")}</p>
       ) : items.length === 0 ? (
         <p className="gs-history-empty">
-          暂无作品。生成的模型和参考照片会自动保存在此浏览器。
+          {t("gaussian.noDesignsYetGeneratedModelsAnd")}
         </p>
       ) : (
         <div className="gs-history-list">
@@ -78,15 +84,20 @@ export default function GaussianHistory({
                   <strong title={item.name}>{item.name}</strong>
                   <small className="gs-history-meta">
                     <span>{savedAt.format(item.updated)}</span>
-                    <span>{item.count.toLocaleString()} 个高斯</span>
+                    <span>
+                      {item.count.toLocaleString(i18n.language)}{" "}
+                      {t("gaussian.splats")}
+                    </span>
                   </small>
                 </span>
-                {item.id === currentId && <small>当前</small>}
+                {item.id === currentId && (
+                  <small>{t("versions.current")}</small>
+                )}
               </button>
               {confirmId === item.id ? (
                 <div className="gs-remove">
                   <button type="button" onClick={() => setConfirmId(null)}>
-                    取消
+                    {t("gaussian.cancel")}
                   </button>
                   <button
                     type="button"
@@ -97,15 +108,15 @@ export default function GaussianHistory({
                       onRemove(item);
                     }}
                   >
-                    确认移除
+                    {t("gaussian.confirmRemoval")}
                   </button>
                 </div>
               ) : (
                 <button
                   type="button"
                   disabled={working}
-                  aria-label={`移除 ${item.name}`}
-                  title="从历史记录移除"
+                  aria-label={t("gaussian.remove", { name: item.name })}
+                  title={t("gaussian.removeFromHistory")}
                   onClick={() => setConfirmId(item.id)}
                 >
                   <Trash2 size={16} />
@@ -123,7 +134,7 @@ export default function GaussianHistory({
       )}
       <div className="gs-demo">
         <button type="button" disabled={working} onClick={() => select(sample)}>
-          打开{sample.name}
+          {t("gaussian.openSample", { name: sample.name })}
         </button>
       </div>
     </Modal>

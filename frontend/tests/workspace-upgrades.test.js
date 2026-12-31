@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createDraftSession } from "../src/hooks/draftSession.js";
 import { batchFurniture } from "../src/editor/batch.js";
+import { selectionFromHit } from "../src/editor/liveModel.js";
 import {
   calibrate,
   wallSides,
@@ -142,7 +143,9 @@ test("批量操作保留锁定家具，组合与删除不改原文档", () => {
 });
 test("尺寸校准缩放平面且保留高度；墙A面按房间归属显示", () => {
   const source = document();
-  source.furniture.items.forEach((item) => { item.edit_locked = false; });
+  source.furniture.items.forEach((item) => {
+    item.edit_locked = false;
+  });
   const next = calibrate(source, 5, 10);
   assert.equal(next.layout.walls[0].end.x, 10);
   assert.equal(next.layout.walls[0].height, 2.8);
@@ -170,6 +173,37 @@ test("稳定对象身份防止复制冲突，锁定保护联动编辑，编辑�
   unlocked.furniture.items[1].edit_locked = false;
   assert.equal(lockedChange(source, unlocked), "");
   assert.deepEqual(designFingerprint(source), designFingerprint(unlocked));
+});
+
+test("恢复旧草稿时补齐编号，保留已有联动目标和模型选中位置", () => {
+  const draft = document();
+  draft.furniture.items = [
+    {},
+    { edit_id: "furniture-0" },
+    { edit_id: "furniture-0-1" },
+    { parent_furniture_id: "furniture-0", edit_id: "furniture-4" },
+    {},
+    { edit_id: "furniture-4" },
+  ];
+  draft.layout.rooms = [{ id: "卧室" }, { id: "0" }];
+  const loaded = identifyObjects(structuredClone(draft), true);
+  assert.deepEqual(identifyObjects(structuredClone(draft), true), loaded);
+  const items = loaded.furniture.items;
+  assert.equal(items[1].edit_id, items[3].parent_furniture_id);
+  assert.equal(items[2].edit_id, "furniture-0-1");
+  assert.equal(items[3].edit_id, "furniture-4");
+  assert.equal(new Set(items.map((item) => item.edit_id)).size, items.length);
+  for (const [index] of items.entries())
+    assert.equal(selectionFromHit({ furniture_index: index }, loaded, loaded).index, index);
+  assert.equal(loaded.layout.rooms[0].id, "卧室");
+  assert.doesNotMatch(loaded.layout.rooms[0].edit_id, /卧室/);
+  assert.notEqual(loaded.layout.rooms[0].edit_id, loaded.layout.rooms[1].edit_id);
+});
+
+test("房间标识以 edit_ 开头时仍能检测到用途变更", () => {
+  const fingerprint = (use) =>
+    designFingerprint({ layout: { room_uses: { edit_id: use } } });
+  assert.notDeepEqual(fingerprint("study"), fingerprint("bedroom"));
 });
 
 test("同材质匹配区分不同材质的相同颜色，斜墙吸附保留沿墙坐标", () => {

@@ -2,6 +2,7 @@
 
 from contextlib import contextmanager
 from datetime import datetime
+from http.client import HTTPException
 import json
 import os
 from pathlib import Path
@@ -14,6 +15,9 @@ from urllib.request import build_opener, ProxyHandler, HTTPRedirectHandler
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from backend.app.instance_lock import DataDirectoryInUse, instance_lock
+
+DATA_BUSY = "同一数据目录已有服务运行，请先关闭旧服务。"
 BASE = "http://127.0.0.1:8000"
 _inherited_env = set(os.environ)
 _dotenv_keys = set()
@@ -32,7 +36,7 @@ def read_json(url):
     try:
         with build_opener(ProxyHandler({}), NoRedirect()).open(url, timeout=2) as response:
             return json.loads(response.read(65536))
-    except (OSError, ValueError):
+    except (HTTPException, OSError, ValueError):
         return None
 
 
@@ -166,8 +170,8 @@ class Launcher:
                 tail = self.logs[-1].read_text(encoding="utf-8", errors="replace")[-16000:]
                 if "ModuleNotFoundError" in tail:
                     reason = "缺少依赖，请在项目环境安装 backend/requirements.txt。"
-                elif "已有服务运行" in tail:
-                    reason = "同一数据目录已有服务运行，请先关闭旧服务。"
+                elif DataDirectoryInUse.__name__ + ":" in tail:
+                    reason = DATA_BUSY
                 elif "address already in use" in tail.lower() or "10048" in tail:
                     reason = "端口刚刚被其他程序占用，请重新检查。"
                 raise StartupError(f"{label}启动失败（退出码 {process.returncode}）。{reason} 点击查看日志获取详情。")
@@ -199,10 +203,12 @@ class Launcher:
                 self.reused = backend_state == "ready"
                 if not self.reused:
                     self.notify("正在检查数据备份，首次升级可能需要稍候…")
-                    from backend.app.instance_lock import instance_lock
                     from backend.app.data_maintenance import prepare_data
-                    with instance_lock(settings.data_dir):
-                        prepare_data(settings.data_dir)
+                    try:
+                        with instance_lock(settings.data_dir):
+                            prepare_data(settings.data_dir)
+                    except DataDirectoryInUse as exc:
+                        raise StartupError(DATA_BUSY) from exc
                     self.notify("正在启动后端，等待服务就绪…")
                     python = Path(sys.executable)
                     if os.name == "nt" and python.name.lower() == "pythonw.exe":

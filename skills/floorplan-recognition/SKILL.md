@@ -1,28 +1,22 @@
 ---
 name: floorplan-recognition
-description: 将上传的住宅二维户型图转为可校验的房间、墙体和门窗结构，供造个家三维建模使用。
+description: Extract verifiable rooms, walls and openings from a residential floor plan for 3D modeling.
 ---
 
-先在同一次读图中判断原图可用性，填写 input_check，再识别户型外轮廓及比例、房间邻接和门窗。保持原图的左右和朝向，不做空间重排。
+Assess input_check and read the plan in one pass. Establish outline and scale, then adjacency, walls and openings. Preserve orientation and handedness. Use the visible structure even when a design preference suggests another layout.
 
-原图门禁：仅当明确非二维户型图（not_floorplan，例如人物照、风景照）、严重模糊到主要墙线无法辨认（severe_blur）、关键住宅结构被裁断且无法恢复完整边界（cropped_structure），或主要结构确实无法辨认（unreadable）时，input_check.status=rejected。evidence 用简短中文指出原图中具体可见的问题。拒绝时 outline、rooms、walls、openings 都返回空数组，title 填“请更换户型图”，scale_note 留空，warnings 可为空；不要猜测或编造墙体以满足几何格式，也不要生成补图。本条优先于下文对完整几何的要求。
+## Input check
 
-结构可辨认时 input_check.status=usable、reason=none，evidence 说明可见结构依据，继续识别。不因手绘、黑白、拍照、无尺寸、个别文字模糊或置信度低直接拒绝。缺尺寸继续估算并在 scale_note 说明；局部不确定写 warnings。轻微裁掉广告或空白不算关键结构缺失。拒绝必须基于可见证据，不使用自报置信度阈值。
+- Reject only a clearly unrelated image (not_floorplan, such as a portrait or landscape), blur that obscures main walls (severe_blur), irrecoverably cropped residential boundaries (cropped_structure), or genuinely unreadable main structure (unreadable). Give specific visual evidence. For status=rejected, return empty outline, rooms, walls and openings, a short title asking for another plan, empty scale_note and optionally empty warnings. This overrides completeness requirements. Do not invent geometry or generate an image to fill gaps.
+- For legible structure use status=usable, reason=none and describe visible evidence. Accept sketches, monochrome plans, photographs, plans without dimensions, minor cropping of ads or margins, and isolated unclear labels. Explain estimates in scale_note and local doubts in warnings. Reduce confidence for blur, cuts or missing dimensions and explain why. Never use confidence as the acceptance threshold.
 
-完整输出 outline、rooms、walls、openings。优先保留真实墙厚、阳台凹凸和门洞。非轴对齐结构可以直接用端点表达，不必强行规整为矩形。
+## Structure
 
-本步骤使用 LayoutExtraction 紧凑传输格式：outline 与 rooms.polygon 的点为 [x,y] 数组，单位和精度不变。walls 中 a=start、b=end、t=thickness、h=height、ext=exterior。其余字段以 outputSchema 为准。程序负责无损展开成最终 Layout，不要输出重复的 x/y 对象、长字段墙体或另一份 Layout。保持足够坐标精度，不为缩短输出省略真实转折、门窗或非矩形边界。没有图像依据的装修要求不得改动原图结构。
+Return one compact LayoutExtraction with complete outline, rooms, walls and openings. Points in outline and rooms.polygon are [x,y] in meters. Walls use a=start, b=end, t=thickness, h=height, ext=exterior. The app expands this representation. Keep precise coordinates, true wall thickness, turns, diagonal edges, openings and balcony recesses. Omit editor locks, textures, tiling settings and lights.
 
-墙体坐标表示中心线，共享墙只输出一次。L/T 转角的中心线必须在同一交点连接，不用两道贴近的平行墙分别表示相邻房间边界。房间功能分区不是实体墙：开放客餐厅、玄关与过道之间没有原图墙线时，不添加隔墙。门洞必须真正连接对应房间与走廊，检查入口、卧室、卫生间和阳台通行关系。房间净空边界应贴合墙面，不能形成无意义的细长黑色地面缝隙。
-
-外轮廓用一条简单多边形表示，房间多边形表示可用地面边界。没有证据的门窗不要添加。窗通常 bottom=0.9、height=1.4；仅在无法读出尺寸时用这些估算值。门 bottom=0，按常见高度估算时说明。
-
-confidence 反映识别证据充分程度；模糊、截断或尺寸缺失都需要降低置信度并说明。
-
-区分普通层高墙、阳台外侧低栏板与封闭阳台窗下矮墙，h 必须表达实际高度，不能把低栏板抬高到普通墙高度。明确为开放阳台且无高度标注时，外侧栏板可用 1.1 米作展示估算，并在 warnings 写明需核对实际防护高度；这不是施工或安全合规结论。室内与阳台的分隔墙、侧面实墙及封窗应依据原图保留，禁止仅凭房间名称降低所有相邻墙。原图无法确定开放或封闭时保留证据支持的结构并提示疑问。高度不同的连续墙段应拆分，门窗引用对应墙段，顶部不得超过所属墙高。
-
-阳台房间必须 kind=balcony；balcony_type 按原图填 open（开放）、enclosed（封闭）或 unknown（无法确认），未知时在 warnings 列明待核对内容，不因放置洗衣机而猜成封闭阳台。逐段填写 walls.boundary_type：wall 是普通实墙，parapet 是实体低栏板，glass_railing 是玻璃栏板，glazing 是封闭阳台玻璃。玻璃的 h 是包含下方实体基座的总高度，sill_height 只表示该基座高度；没有基座填 0。玻璃栏板不用普通 window 代替，也不能再在同段栏板添加门窗。封闭阳台外侧大面玻璃应表达为 glazing 或按原图拆分的窗洞，不能画成只开一扇小窗的整面高实墙；封窗与低栏板的总高不同，不能统一改成 1.1 米。栏板线、窗线或材质看不清时保留 unknown/已有证据结构并说明疑问，不能凭空添加玻璃。
-
-有清晰图像依据时记录原图铺装：木纹可用 floor_finish=oak 或 walnut，瓷砖用 tile，石材用 stone；看不清或仅有黑白结构线时使用 default，不按房间用途猜测原图材质。
-
-本阶段只返回 outputSchema 中的结构字段，不生成编辑器锁定状态、材质贴图、铺贴参数或建议灯位。照明与装修由后续设计阶段处理。
+- Use a simple outline polygon and usable floor polygons aligned to wall faces, avoiding sliver gaps. Connect wall centerlines at the same L/T junction. Avoid parallel duplicates along a shared boundary. Do not add partition walls between open living/dining areas, entries and corridors without visible wall lines.
+- Confirm that openings connect the right rooms and corridors. Check the entrance, bedrooms, bathrooms and balconies. Only add openings supported by the image. Estimate window bottom=0.9 and height=1.4 m only if unreadable. Explain any assumed door height.
+- Use kind=balcony and balcony_type=open, enclosed or unknown according to the drawing. Explain unknowns in warnings. Appliances do not determine enclosure. Preserve interior dividers, solid sides and windows. Split continuous walls of different heights and attach openings to the correct segment.
+- Set boundary_type per segment: wall for solid walls, parapet for solid low guards, glass_railing for glass guards and glazing for enclosed balcony glass. h is total height. sill_height is only the solid glass base, zero if absent. Glass guards carry no ordinary openings. Represent broad glass enclosures with glazing or the windows shown, preserving the full span. Do not guess glass where lines are unclear.
+- Distinguish full walls, open balcony guards and low walls below enclosed windows. Use actual heights. For a clearly open balcony with no dimensions, an outer guard may be estimated at 1.1 m for display. Flag the need to verify actual height in warnings. Make no compliance claims. Do not lower all adjacent walls or assign guard height to a full enclosure.
+- Preserve visible floor_finish: oak or walnut for readable wood grain, tile for tiles and stone for stone. Use default when unclear or shown only by structural lines. Never infer materials from room use.

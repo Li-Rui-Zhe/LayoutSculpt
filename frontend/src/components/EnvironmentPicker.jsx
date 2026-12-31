@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState, useId } from "react";
 import { Sun, Sunset, Moon, ChevronDown, Check } from "lucide-react";
 import { normalizeEnvironment, presets } from "../catalog.js";
@@ -11,6 +12,7 @@ export default function EnvironmentPicker({
   inline = false,
   thumbnails = {},
 }) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const host = useRef(null),
     trigger = useRef(null),
@@ -45,13 +47,18 @@ export default function EnvironmentPicker({
           ref={trigger}
           type="button"
           className="environment-trigger"
-          aria-label={`环境：${selected.name}`}
+          aria-label={t("canvas.environment", {
+            name: t("canvas." + selected.id),
+          })}
           aria-expanded={open}
           aria-controls={panelId}
           onClick={() => setOpen(!open)}
         >
           <Icon size={15} />
-          <span><span className="environment-prefix">环境 · </span>{selected.name}</span>
+          <span>
+            <span className="environment-prefix">{t("canvas.prefix")} </span>
+            {t("canvas." + selected.id)}
+          </span>
           <ChevronDown size={12} />
         </button>
       )}
@@ -59,13 +66,13 @@ export default function EnvironmentPicker({
         <div
           id={panelId}
           className="environment-panel"
-          aria-label="环境氛围"
+          aria-label={t("canvas.mood")}
           role="group"
         >
           {!inline && (
             <header>
-              <strong>此刻的光</strong>
-              <span>给空间换一种心情</span>
+              <strong>{t("canvas.light")}</strong>
+              <span>{t("canvas.hint")}</span>
             </header>
           )}
           <div className="environment-options">
@@ -77,7 +84,7 @@ export default function EnvironmentPicker({
                   type="button"
                   className={`environment-option environment-${p.id}`}
                   aria-pressed={p.id === selected.id}
-                  aria-label={`切换到${p.name}`}
+                  aria-label={t("canvas.switch", { name: t("canvas." + p.id) })}
                   onClick={() => {
                     onChange(p.id);
                     setOpen(false);
@@ -102,17 +109,17 @@ export default function EnvironmentPicker({
                   </span>
                   <span className="environment-name">
                     <OptionIcon size={13} />
-                    {p.name}
+                    {t("canvas." + p.id)}
                   </span>
-                  <small>{p.description}</small>
+                  <small>{t("canvas." + p.id + "Hint")}</small>
                 </button>
               );
             })}
           </div>
           <p className="environment-caption">
             {selected.id === "night"
-              ? "顶部灯具默认隐藏外形以免遮挡，照明仍生效。效果仅供预览。"
-              : "氛围预览 · 不改变设计，不代表真实采光分析"}
+              ? t("canvas.nightNote")
+              : t("canvas.preview")}
           </p>
         </div>
       )}

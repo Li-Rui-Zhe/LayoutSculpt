@@ -37,7 +37,7 @@ def read_photo(path):
             or max(image.size) > 16384
             or image.width * image.height > 36_000_000
         ):
-            raise ValueError("图片尺寸无效")
+            raise ValueError("Invalid photo dimensions")
         image.thumbnail((1536, 1536), Image.Resampling.LANCZOS)
         return np.asarray(ImageOps.exif_transpose(image).convert("RGBA"))
 
@@ -46,7 +46,7 @@ def prepare_image(path):
     try:
         rgba = read_photo(path)
     except (OSError, Image.DecompressionBombError) as exc:
-        raise ValueError("无法读取照片") from exc
+        raise ValueError("Cannot read the photo") from exc
     rgb, alpha = rgba[:, :, :3].copy(), rgba[:, :, 3]
     if (alpha < 64).mean() > 0.03:
         mask = alpha >= 128
@@ -58,26 +58,26 @@ def prepare_image(path):
         low, high = np.percentile(border, [2, 98], axis=0)
         uniform = (high - low).max() < 12
         if uniform and not mask.any():
-            raise ValueError("没有可辨认的家具轮廓")
+            raise ValueError("No recognizable furniture silhouette")
         if not uniform or not 0.08 < mask.mean() < 0.94:
             report("segment")
             predicted = segment_foreground(rgb, reuse=False)
             if predicted is not None:
                 mask = predicted
             elif not uniform:
-                raise ValueError("需要纯色背景")
+                raise ValueError("A solid background is required")
     # Keep separated feet and rails but discard speckles far from the object.
     labels, count = ndimage.label(mask, np.ones((3, 3)))
     if not count:
-        raise ValueError("没有主体")
+        raise ValueError("No subject detected")
     areas = np.bincount(labels.ravel())
     areas[0] = 0
     mask = areas[labels] >= max(10, areas.max() * 0.001)
     if not 0.01 < mask.mean() < 0.98:
-        raise ValueError("无法分离主体")
+        raise ValueError("Could not isolate the subject")
     x, y, w, h = cv2.boundingRect(mask.astype(np.uint8))
     if min(w, h) < 32:
-        raise ValueError("主体太小")
+        raise ValueError("Subject is too small")
     # TripoSR expects a centred subject on neutral grey at 85% occupancy.
     size = round(max(w, h) / 0.85)
     canvas = np.full((size, size, 3), 128, np.uint8)
@@ -114,7 +114,7 @@ def extract_surface(query):
     density = query(grid * (2 * RADIUS / (side - 1)) - RADIUS, "density")
     field = density.reshape((side,) * 3)
     if not np.isfinite(field).all() or field.max() <= LEVEL:
-        raise ValueError("未找到有效表面")
+        raise ValueError("No valid surface found")
     inside = field > LEVEL
     band = ndimage.maximum_filter(inside, 3) ^ ndimage.minimum_filter(inside, 3)
     resolution = 4 * (side - 1) + 1
@@ -127,7 +127,7 @@ def extract_surface(query):
     # Suppress floating fragments without erasing thin legs.
     labels, count = ndimage.label(fine > LEVEL, np.ones((3, 3, 3)))
     if not count:
-        raise ValueError("没有可用物体")
+        raise ValueError("No usable object found")
     sizes = np.bincount(labels.ravel())
     sizes[0] = 0
     small = sizes < max(24, sizes.max() * 0.002)
@@ -137,12 +137,12 @@ def extract_surface(query):
         np.log(np.maximum(fine, 1e-6)), np.log(LEVEL), gradient_direction="ascent"
     )
     if not 500 <= len(vertices) <= 500_000:
-        raise ValueError("表面复杂度无效")
+        raise ValueError("Invalid surface complexity")
     points = vertices * step - RADIUS
     report("color")
     colors = query(points, "color")
     if not np.isfinite(colors).all():
-        raise ValueError("颜色无效")
+        raise ValueError("Invalid color")
     # TripoSR is Z-up. Rotate the camera-facing +X axis to Three.js +Z.
     return (
         points[:, [1, 2, 0]],

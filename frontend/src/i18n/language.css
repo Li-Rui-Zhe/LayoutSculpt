@@ -1,0 +1,57 @@
+.factory-header .language-switch {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 0 8px;
+  font-size: 12px;
+  border-radius: 6px;
+  color: inherit;
+  white-space: nowrap;
+}
+
+.factory-header .language-switch:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+
+html:lang(en) .studio-shell .navigation-strip button {
+  min-width: 0;
+  white-space: normal;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+html:lang(en) .studio-shell .task-mode-tabs {
+  grid-template-columns: 1fr 1fr;
+}
+
+html:lang(en) .studio-shell .task-filters button {
+  flex-direction: column;
+  gap: 2px;
+}
+
+html:lang(en) .studio-shell .review-modes label span,
+html:lang(en) .studio-shell .generation-actions button {
+  white-space: normal;
+  text-wrap: balance;
+  line-height: 1.25;
+}
+
+@media (max-width: 700px) {
+  html:lang(en) .new-task-page .file-caption > span {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  html:lang(en) .studio-shell .navigation-strip button {
+    padding-block: 2px;
+    font-size: 10px;
+  }
+}
+
+@media (max-width: 760px) {
+  .factory-header .language-switch svg {
+    display: none;
+  }
+}

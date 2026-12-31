@@ -1,46 +1,27 @@
-"""任务列表、变更游标与新旧版本的公开信息。"""
+"""任务列表、变更游标与版本关系。"""
 
 import asyncio
 
-from fastapi import HTTPException
-
-from ..public_errors import public_message
+from ..public_errors import ApiError, diagnostic, public_message
 from ..recognition_checkpoint import has_saved_candidate
 from ..recovery import recoverable_recognition
-from ..source_provenance import PARENT_FIELDS, parent_id, read_origin, source_kind
+from ..source_provenance import read_origin
 
 
 def public_job(settings, job):
-    if (
-        job.get("status") == "succeeded"
-        and job.get("result")
-        and not job["result"].get("consistency", {}).get("source_kind")
-    ):
-        kind = source_kind(settings, job)
-        if kind == "authored_sample":
-            job = {
-                **job,
-                "result": {
-                    **job["result"],
-                    "consistency": {
-                        **job["result"].get("consistency", {}),
-                        "source_kind": kind,
-                    },
-                },
-            }
     origin = read_origin(settings.workspace(job["id"]))
     warning = None
     if origin is None:
         origin = {}
-        warning = (
-            "此任务的版本关联记录损坏，原图和成果仍保留，请从成果包恢复为独立项目。"
-        )
+        warning = diagnostic("corruptOrigin")
     return {
         **job,
         "error": public_message(job["error"]) if job.get("error") else None,
         "record_warning": warning,
+        "record_warning_code": warning.code if warning else None,
         "source_url": f"/api/jobs/{job['id']}/artifacts/source.png",
-        **{key: origin.get(key) for key in PARENT_FIELDS},
+        "parent_id": origin.get("parent_id"),
+        "operation": origin.get("operation"),
         "can_recover_structure": recoverable_recognition(settings, job) is not None,
         "can_review_recognition": job["status"] == "failed"
         and has_saved_candidate(settings.workspace(job["id"])),
@@ -56,7 +37,7 @@ def install_job_pages(app, store, public):
     async def page(before: str = ""):
         parts = before.split("|", 1) if before else None
         if before and (len(before) > 100 or len(parts) != 2):
-            raise HTTPException(422, "历史任务游标无效")
+            raise ApiError(422, "historyCursor")
         db = await store.connect()
         try:
             await db.execute("BEGIN")
@@ -94,7 +75,7 @@ def install_job_pages(app, store, public):
                 parents = []
                 for item in await asyncio.to_thread(render_rows, pending):
                     items.append(item)
-                    parent = parent_id(item)
+                    parent = item["parent_id"]
                     if parent and parent not in visited:
                         visited.add(parent)
                         parents.append(parent)
@@ -119,7 +100,7 @@ def install_job_pages(app, store, public):
     async def changed_jobs(cursor: str = ""):
         parts = cursor.split("|", 1) if cursor else ["", ""]
         if len(parts) != 2 or len(cursor) > 100:
-            raise HTTPException(422, "任务游标无效")
+            raise ApiError(422, "jobCursor")
         db = await store.connect()
         try:
             async with db.execute(

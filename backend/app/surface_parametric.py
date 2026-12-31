@@ -12,19 +12,6 @@ from .structured_ai import generate_structured
 from .surface_optics import SurfaceOptics
 from .surface_patterns import TextureLayer, composite_layers
 
-PRESETS = {
-    "paint",
-    "plaster",
-    "tiles",
-    "wood",
-    "terrazzo",
-    "linen",
-    "panel",
-    "stone",
-    "glass",
-    "metal",
-}
-
 
 class MaterialDesignError(ValueError):
     """可直接呈现给用户的设计限制；不包含模型的原始响应。"""
@@ -33,10 +20,10 @@ class MaterialDesignError(ValueError):
 class MaterialParameters(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
     name: str = Field(min_length=1, max_length=60)
-    kind: str = Field(
+    material_name: str = Field(
         min_length=1,
         max_length=60,
-        description="自由材质名称，例如羊毛地毯、软木、藤编；不限定类别",
+        description="Free-form material name, such as wool carpet, cork or rattan",
     )
     preset: (
         Literal[
@@ -66,32 +53,27 @@ class MaterialParameters(BaseModel):
 
     @model_validator(mode="after")
     def valid_layout(self):
-        self.kind = self.kind.strip()
-        if not self.kind:
-            raise ValueError("请提供材质名称")
-        base = self.base_preset
+        self.material_name = self.material_name.strip()
+        if not self.material_name:
+            raise ValueError("Provide a material name")
+        base = self.preset
         if not base and not any(layer.opacity > 0 for layer in self.layers):
             raise ValueError(
-                "自由材质需要有效纹理图层；请根据需求组合纤维、噪声、编织等特征，不能仅返回名称"
+                "Custom materials need visible texture layers such as fibers, noise or weave"
             )
         if base == "glass" and self.optics is None:
             self.optics = SurfaceOptics(transmission=0.95)
         if base == "metal" and self.optics is None:
             self.optics = SurfaceOptics(metalness=1)
         if self.layout == "herringbone" and base != "wood":
-            raise ValueError("人字拼仅适用于木地板")
+            raise ValueError("Herringbone layout requires wood flooring")
         if self.layout == "brick" and base not in {"wood", "tiles"}:
-            raise ValueError("错缝仅适用于木地板或瓷砖")
+            raise ValueError("Brick layout requires wood or tiles")
         return self
-
-    @property
-    def base_preset(self):
-        # 旧数据仍按 kind 选样板；新材质名称与绘制样板分离。
-        return self.preset or (self.kind if self.kind in PRESETS else None)
 
 
 def render_parameters(spec: MaterialParameters) -> bytes:
-    kind = spec.base_preset
+    kind = spec.preset
     size = 1024
     y, x = np.mgrid[:size, :size] / size
     rng = np.random.default_rng(42)
@@ -184,10 +166,10 @@ def render_parameters(spec: MaterialParameters) -> bytes:
 async def generate_material(service, identifier, request):
     workspace = service.settings.data_dir / "material_jobs" / identifier
     workspace.mkdir(parents=True, exist_ok=True)
-    instructions, _ = service.registry.compose("surface-material")
+    instructions, _ = service.registry.compose("surface-material", output_language=request.output_language)
     (workspace / "skills.md").write_text(instructions, encoding="utf-8")
 
-    prompt = f"用途：{request.category}\n材质要求：{request.prompt}\n"
+    prompt = f"Surface: {request.category}\nMaterial requirements: {request.prompt}\n"
     repair = ""
     for attempt in range(2):
         try:
@@ -204,11 +186,11 @@ async def generate_material(service, identifier, request):
         except ValueError as exc:
             if attempt:
                 raise MaterialDesignError(
-                    "材质配方未完成，请重试；现有设计已保留。"
+                    "The material recipe failed validation after retry"
                 ) from exc
             repair = (
-                "上次配方未通过校验，请重新返回完整合法 JSON。材质名称不限类别；"
-                "新材质必须提供有效 layers，不能只写 unsupported 或返回空图层。"
-                "每层参数遵守 schema 范围；人字拼样板用 wood，错缝用 wood/tiles，其他用 straight。"
+                "The previous recipe failed validation. Return complete valid JSON. "
+                "Accept any material name. Set preset explicitly or use preset=null with visible layers. "
+                "Respect all schema bounds. Use wood for herringbone, wood or tiles for brick, otherwise straight."
             )
     return await asyncio.to_thread(render_parameters, spec), spec

@@ -14,7 +14,7 @@ from ..white_furniture import WHITE_FURNITURE
 def mesh_array(encoded):
     values = np.frombuffer(base64.b64decode(encoded, validate=True), dtype=np.float32)
     if not values.size or values.size % 9 or not np.isfinite(values).all():
-        raise ValueError("三角形数据无效")
+        raise ValueError("Invalid triangle data")
     return values
 
 
@@ -44,14 +44,14 @@ def white_meshes(items):
         )
     except (OSError, subprocess.SubprocessError) as exc:
         # 独立 Python 环境仍可交付基础模型，网页按布局中的模板重新取景。
-        print(f"白模网格导出不可用，使用基础几何：{exc}")
+        print(f"White model mesh export unavailable, using basic geometry: {exc}")
         return {}
     try:
         meshes = json.loads(output.stdout)
         if not isinstance(meshes, list) or len(meshes) != len(requests):
-            raise ValueError("网格数量与请求不符")
+            raise ValueError("Mesh count does not match the request")
     except ValueError as exc:
-        print(f"白模网格响应无效，使用基础几何：{exc}")
+        print(f"Invalid white model mesh response, using basic geometry: {exc}")
         return {}
 
     result = {}
@@ -62,9 +62,9 @@ def white_meshes(items):
             vertices = mesh_array(data["positions"])
             normals = mesh_array(data["normals"])
             if vertices.size != normals.size:
-                raise ValueError("顶点与法线数量不符")
+                raise ValueError("Vertex and normal counts do not match")
         except (KeyError, TypeError, ValueError) as exc:
-            print(f"白模 {spec[0]} 网格无效，使用基础几何：{exc}")
+            print(f"Invalid mesh for white model {spec[0]}, using basic geometry: {exc}")
             continue
         mesh = trimesh.Trimesh(
             vertices=vertices.reshape(-1, 3),

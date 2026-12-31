@@ -1,6 +1,8 @@
+import { i18n } from "./i18n/index.js";
 export class ConnectionGuardError extends Error {
-  constructor(message, code) {
-    super(message);
+  constructor(localKey, code) {
+    super(i18n.t(localKey));
+    this.localKey = localKey;
     this.code = code;
     // Temporary environment problems must not permanently block draft retries.
     this.status = 503;
@@ -21,10 +23,13 @@ async function probeConnection({ signal, origin }) {
   } catch (error) {
     if (signal?.aborted)
       throw new ConnectionGuardError(
-        "连接检测超时，请稍后重试。",
+        "utility.connectionTimedOutTryAgainLater",
         "unavailable",
       );
-    throw new ConnectionGuardError("暂时无法连接工作台服务。", "unavailable");
+    throw new ConnectionGuardError(
+      "utility.workspaceServiceUnavailable",
+      "unavailable",
+    );
   }
   if (
     !response.ok ||
@@ -33,13 +38,13 @@ async function probeConnection({ signal, origin }) {
     body?.origin !== origin
   ) {
     throw new ConnectionGuardError(
-      "服务版本或连接不匹配，暂时无法提交。请重启本项目后重试。",
+      "utility.serviceVersionOrConnectionMismatchRestart",
       "service",
     );
   }
   if (body.write_allowed !== true) {
     throw new ConnectionGuardError(
-      "当前页面端口与服务配置不一致，暂时无法保存。请统一配置并重启，或打开工作台入口。",
+      "utility.thePageAndServicePortsDiffer",
       "origin",
     );
   }
@@ -117,6 +122,11 @@ export async function guardedFetch(url, options = {}) {
     await checkConnection({ signal: options.signal });
   }
   try {
+    if (typeof url === "string" && url.startsWith("/api/")) {
+      const headers = new Headers(options.headers);
+      headers.set("Accept-Language", i18n.language);
+      options = { ...options, headers };
+    }
     const response = await fetch(url, options);
     if (
       [401, 403, 404, 405].includes(response.status) ||

@@ -1,6 +1,40 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { canvasPoint, paintMark } from "../src/diy/paintTools.js";
+import { canvasPoint, paintMark, writeArtwork } from "../src/diy/paintTools.js";
+
+test("中间一笔 PNG 编码失败时，更早的慢写入也不能覆盖最新画稿", async (t) => {
+  const original = globalThis.indexedDB;
+  t.after(() => { globalThis.indexedDB = original; });
+  const writes = [];
+  globalThis.indexedDB = {
+    open() {
+      const request = {
+        result: {
+          close() {},
+          transaction() {
+            const tx = {
+              objectStore: () => ({ put: (record) => writes.push(record) }),
+            };
+            queueMicrotask(() => tx.oncomplete());
+            return tx;
+          },
+        },
+      };
+      queueMicrotask(() => request.onsuccess());
+      return request;
+    },
+  };
+  let finish;
+  const slow = new Promise((resolve) => { finish = resolve; });
+  const first = writeArtwork("floor", slow);
+  const failed = writeArtwork("floor", Promise.reject(Error("编码失败")));
+  const handled = assert.rejects(failed, /编码失败/);
+  const last = writeArtwork("floor", "最新画稿");
+  await new Promise((resolve) => setImmediate(resolve));
+  finish("初稿");
+  await Promise.all([first, handled, last]);
+  assert.deepEqual(writes, ["初稿", "最新画稿"]);
+});
 
 test("缩放画布坐标按真实纹理尺寸映射并限制边界", () => {
   const rect = { left: 100, top: 50, width: 512, height: 512 };

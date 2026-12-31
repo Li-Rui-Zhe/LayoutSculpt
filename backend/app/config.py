@@ -14,7 +14,7 @@ load_dotenv(ROOT / ".env")
 def frontend_port() -> int:
     port = int(os.getenv("STUDIO_FRONTEND_PORT", "5173"))
     if not 1 <= port <= 65535 or port == 8000:
-        raise ValueError("STUDIO_FRONTEND_PORT 必须是 1 到 65535 的整数，且不能与后端 8000 相同")
+        raise ValueError("STUDIO_FRONTEND_PORT must be an integer from 1 to 65535 other than backend port 8000")
     return port
 
 

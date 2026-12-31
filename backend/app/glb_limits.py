@@ -7,6 +7,8 @@ from urllib.parse import unquote_to_bytes
 
 from PIL import Image
 
+from .public_errors import diagnostic
+
 
 def validate_glb_budget(document, data, json_size):
     nodes = document.get("nodes", [])
@@ -18,17 +20,17 @@ def validate_glb_budget(document, data, json_size):
         or len(images) > 128
         or len(document.get("materials", [])) > 256
     ):
-        raise ValueError("模型对象或材质过多，请先合并简化")
+        raise ValueError(diagnostic("glbObjectLimit"))
     accessors = document.get("accessors", [])
     if any(not isinstance(a.get("count"), int) or a["count"] < 0 for a in accessors):
-        raise ValueError("模型顶点计数无效")
+        raise ValueError(diagnostic("glbInvalidCount"))
     if sum(a.get("count", 0) for a in accessors) > 20_000_000:
-        raise ValueError("模型几何数据过多，请先减面")
+        raise ValueError(diagnostic("glbGeometryLimit"))
     geometry = []
     for mesh in meshes:
         vertices = indices = 0
         if len(mesh.get("primitives", [])) > 256:
-            raise ValueError("模型分块过多，请先合并")
+            raise ValueError(diagnostic("glbPrimitiveLimit"))
         for primitive in mesh.get("primitives", []):
             references = [
                 primitive["attributes"]["POSITION"],
@@ -38,7 +40,7 @@ def validate_glb_budget(document, data, json_size):
                 not isinstance(index, int) or not 0 <= index < len(accessors)
                 for index in references
             ):
-                raise ValueError("模型几何引用无效")
+                raise ValueError(diagnostic("glbGeometryReference"))
             vertices += accessors[primitive["attributes"]["POSITION"]]["count"]
             if "indices" in primitive:
                 indices += accessors[primitive["indices"]]["count"]
@@ -48,27 +50,27 @@ def validate_glb_budget(document, data, json_size):
         and (not isinstance(n["mesh"], int) or not 0 <= n["mesh"] < len(meshes))
         for n in nodes
     ):
-        raise ValueError("模型网格引用无效")
+        raise ValueError(diagnostic("glbMeshReference"))
     if (
         sum(geometry[n["mesh"]][0] for n in nodes if "mesh" in n) > 2_000_000
         or sum(geometry[n["mesh"]][1] for n in nodes if "mesh" in n) > 6_000_000
     ):
-        raise ValueError("模型展开后过于复杂，请减面后导入（最多 200 万顶点）")
+        raise ValueError(diagnostic("glbExpandedLimit"))
     visited = set()
     parents = set()
     for node in nodes:
         for child in node.get("children", []):
             if child in parents:
-                raise ValueError("模型对象被多个父级重复引用，请展开实例后导入")
+                raise ValueError(diagnostic("glbMultipleParents"))
             parents.add(child)
 
     def visit(index, ancestors):
         if index in ancestors or len(ancestors) > 128:
-            raise ValueError("模型层级循环或过深，请整理对象层级")
+            raise ValueError(diagnostic("glbHierarchyDepth"))
         if index in visited:
             return
         if not isinstance(index, int) or index < 0 or index >= len(nodes):
-            raise ValueError("模型层级引用无效")
+            raise ValueError(diagnostic("glbHierarchyReference"))
         for child in nodes[index].get("children", []):
             visit(child, ancestors | {index})
         visited.add(index)
@@ -93,11 +95,11 @@ def validate_glb_budget(document, data, json_size):
         else:
             view = document["bufferViews"][item["bufferView"]]
             if view.get("buffer", 0) != 0:
-                raise ValueError("贴图必须使用 GLB 内嵌数据")
+                raise ValueError(diagnostic("glbEmbeddedTexture"))
             start = view.get("byteOffset", 0)
             raw = binary[start : start + view["byteLength"]]
         with Image.open(io.BytesIO(raw)) as image:
             pixels = image.width * image.height
             total_pixels += pixels
             if pixels > 16_000_000 or total_pixels > 64_000_000:
-                raise ValueError("模型贴图像素过大，请压缩贴图后导入")
+                raise ValueError(diagnostic("glbTextureLimit"))

@@ -3,72 +3,48 @@
 import argparse
 import hashlib
 import json
-from pathlib import Path
 import shutil
 import sys
 import tempfile
+from pathlib import Path
 
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from tools.home_collection import SPECS, LEGACY, VERSION, construct
-from tools.household_essentials import PLACEMENT
-from tools.everyday_furniture import ALIASES
+from backend.app.glb_names import normalize_glb_names
 from backend.app.library_models import load_glb
 from scripts.render_asset_thumbnails import render
+from tools.everyday_furniture import ALIASES
+from tools.home_collection import AUTHORED_VARIANTS, SPECS, VERSION, construct
+from tools.household_essentials import PLACEMENT
 
-FAMILY_BY_KIND = {
-    **dict.fromkeys(["coffee_table", "coffee_round", "coffee_nested"], "茶几"),
-    **dict.fromkeys(["side_table", "side_c_table"], "边几"),
-    **dict.fromkeys(["nightstand", "nightstand_slim"], "床头柜"),
-    **dict.fromkeys(["washing_machine", "laundry_tower"], "洗衣机"),
-    **dict.fromkeys(["shoe_cabinet", "entry_tall"], "鞋柜"),
-    "chest_drawers": "斗柜",
-    "cleaning_cabinet": "家政柜",
-    "utility_sink": "洗衣柜",
-    "drying_rack": "晾衣架",
-    "drying_rack_single": "晾衣架",
-    "coat_rack": "衣帽架",
-    "floor_mirror": "穿衣镜",
-    "plant": "绿植",
-    "rug": "地毯",
-    "bench": "换鞋凳",
-    "entry_console": "玄关台",
-    "dishwasher": "洗碗机",
-    "oven": "烤箱",
-    "bar_stool": "吧椅",
-    "dining_bench": "餐凳",
-    "kids_table": "儿童桌",
-    "kids_chair": "儿童椅",
-    "balcony_table": "户外桌",
-    "balcony_chair": "户外椅",
-    "ottoman": "脚凳",
-}
+FACETS = json.loads((ROOT / "shared/furniture-facets.json").read_text(encoding="utf-8"))
+TAGS = json.loads((ROOT / "shared/furniture-tags.json").read_text(encoding="utf-8"))
 
 
 def enrich(entry, room, family, variant, role="oak"):
-    family = FAMILY_BY_KIND.get(entry["kind"], family)
+    room_label = FACETS[room]["zh"]
     entry.update(
         category=room,
         family=family,
         variant=variant,
         style={
-            "walnut": "胡桃木质",
-            "cream": "奶油简约",
-            "steel": "现代简约",
-            "charcoal": "现代简约",
-            "sage": "自然清新",
-        }.get(role, "原木自然"),
+            "walnut": "walnut",
+            "cream": "cream",
+            "steel": "modern",
+            "charcoal": "modern",
+            "sage": "fresh",
+        }.get(role, "natural"),
         tags=[room, family, variant],
         rooms=[room],
     )
-    if family in {"床", "衣柜"} and room == "儿童房":
-        entry["rooms"].append("卧室")
-    if family == "休闲座椅":
-        entry["rooms"].append("卧室")
+    if family in {"bed", "wardrobe"} and room == "kids":
+        entry["rooms"].append("bedroom")
+    if family == "loungeChair":
+        entry["rooms"].append("bedroom")
     entry["description"] = (
-        f"{variant}，适合{room}空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。"
+        f"{TAGS[variant]['zh']}，适合{room_label}空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。"
     )
     details = {
         "crib": "四面通透圆杆围栏、暖白框架与浅木扶手，床内仅保留贴合床垫。",
@@ -86,28 +62,28 @@ def enrich(entry, room, family, variant, role="oak"):
         entry["description"] += details[entry["kind"]]
     if entry["kind"] in {"desktop_computer", "laptop"}:
         entry["default_elevation"] = 0.75
-        entry["tags"].extend(["电脑", "计算机", "办公设备", "桌面摆件"])
-        entry["tags"].extend(["台式机", "显示器", "主机", "键盘", "鼠标"]
-                             if entry["kind"] == "desktop_computer" else ["笔记本", "手提电脑"])
+        entry["tags"].extend(["computer", "computing", "office_equipment", "desk_accessory"])
+        entry["tags"].extend(["desktop_pc", "monitor", "pc_tower", "keyboard", "mouse"]
+                             if entry["kind"] == "desktop_computer" else ["notebook_pc", "laptop_pc"])
     placement, elevation = PLACEMENT.get(entry["kind"], ("floor", 0))
     entry.update(placement_surface=placement, default_elevation=elevation)
     if placement != "floor":
         entry["description"] += "需安装在完整实墙上，避开门窗。" if placement == "wall" else "需放在合适台面上，离地高度随台面调整。"
     if entry["kind"] == "aircon_wall":
-        entry["rooms"] = ["客厅", "卧室", "书房"]
-    if family == "床":
+        entry["rooms"] = ["living", "bedroom", "study"]
+    if family == "bed":
         entry["description"] += "床体尺寸不等同于床垫采购规格。"
-    if room == "儿童房":
+    if room == "kids":
         entry["description"] += "用于空间布局展示，护栏、间距及承重需以实物产品为准。"
     if entry["kind"] == "floor_mirror":
         entry["description"] += "镜面为材质近似，实时预览不提供真实镜像反射。"
-    if "贵妃" in variant:
+    if entry["kind"] in {"sofa_chaise_left", "sofa_chaise_right"}:
         entry["description"] += "左右以面对沙发时为准。"
     if entry["kind"] == "desk_standing":
         entry["description"] += "当前展示为坐姿高度，不含升降动画。"
     if entry["kind"] == "sofa_daybed":
-        entry["rooms"] = ["客厅", "卧室", "书房"]
-        entry["tags"].extend(["日床", "躺卧", "整张软垫", "后倾木靠背"])
+        entry["rooms"] = ["living", "bedroom", "study"]
+        entry["tags"].extend(["daybed", "lounging", "full_cushion", "angled_back"])
         entry["description"] = (
             "低矮实木框承托整张织物软垫，搭配后倾木靠背、两只靠垫和鼠尾草绿腰枕。"
             "整体尺寸 210 × 95 × 78 cm，可在人工设计中调整。"
@@ -115,11 +91,11 @@ def enrich(entry, room, family, variant, role="oak"):
     if entry["kind"] in ALIASES:
         entry["tags"].extend(ALIASES[entry["kind"]])
         if entry["kind"] in {"sofa_sleeper", "armchair_recliner", "bookshelf_cube"}:
-            entry["rooms"] = list(dict.fromkeys([room, "卧室", "客厅", "书房"]))
+            entry["rooms"] = list(dict.fromkeys([room, "bedroom", "living", "study"]))
         if entry["kind"] == "counter_sink":
             entry["description"] += "台面高 90 cm，含龙头总高 120 cm。"
         if entry["kind"] == "shelf_kitchen":
-            entry["rooms"].append("阳台")
+            entry["rooms"].append("balcony")
         if entry["kind"] in {"sofa_sleeper", "sofa_recliner", "armchair_recliner", "table_gateleg"}:
             entry["description"] += "模型为固定姿态，展开使用时需另留空间。"
     return entry
@@ -139,7 +115,7 @@ def build(only=None, metadata_only=False):
         for spec in selected:
             key, name, base, room, family, variant, dimensions, shape, role = spec
             scene = construct(spec)
-            payload = scene.export(file_type="glb", include_normals=True)
+            payload = scene.export(file_type="glb", include_normals=True, tree_postprocessor=normalize_glb_names)
             check = load_glb(payload)
             if not np.allclose(
                 check.extents, np.array(dimensions)[[0, 2, 1]], atol=1e-5
@@ -153,19 +129,19 @@ def build(only=None, metadata_only=False):
             (stage / f"{key}.glb").write_bytes(payload)
             render(stage / f"{key}.glb", stage / f"{key}.png")
             existing[key] = enrich(
-                dict(
-                    id=f"habitat_{key}",
-                    kind=key,
-                    furniture_kind=base,
-                    name=name,
-                    dimensions=list(dimensions),
-                    revision=VERSION,
-                    generator="python",
-                    source="tools/home_collection.py",
-                    format="glb",
-                    triangles=triangles,
-                    sha256=hashlib.sha256(payload).hexdigest(),
-                ),
+                {
+                    "id": f"habitat_{key}",
+                    "kind": key,
+                    "furniture_kind": base,
+                    "name": name,
+                    "dimensions": list(dimensions),
+                    "revision": VERSION,
+                    "generator": "python",
+                    "source": "tools/home_collection.py",
+                    "format": "glb",
+                    "triangles": triangles,
+                    "sha256": hashlib.sha256(payload).hexdigest(),
+                },
                 room,
                 family,
                 variant,
@@ -175,13 +151,13 @@ def build(only=None, metadata_only=False):
         for key, name, base, room, family, variant, dimensions, shape, role in SPECS:
             if key in existing:
                 enrich(existing[key], room, family, variant, role)
-        for key, (room, family, variant) in LEGACY.items():
+        for key, (room, family, variant) in AUTHORED_VARIANTS.items():
             if key in existing:
                 role = (
                     "steel"
-                    if room in {"厨房", "卫浴", "阳台"}
+                    if room in {"kitchen", "bathroom", "balcony"}
                     and key != "counter"
-                    or family == "电视"
+                    or family == "tv"
                     else "sage"
                     if key == "plant"
                     else "oak"

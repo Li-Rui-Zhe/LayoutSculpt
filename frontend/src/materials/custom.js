@@ -1,3 +1,4 @@
+import { i18n } from "../i18n/index.js";
 import { materials } from "../catalog.js";
 
 export function normalizeHex(value) {
@@ -10,7 +11,7 @@ export function normalizeHex(value) {
 // Store the color in the identifier so task snapshots and room drafts are self-contained.
 export function customMaterial(color) {
   const normalized = normalizeHex(color);
-  if (!normalized) throw Error("请输入有效的六位 HEX 色号");
+  if (!normalized) throw Error(i18n.t("validation.hexColor"));
   return {
     id: `color:${normalized}`,
     color: normalized,

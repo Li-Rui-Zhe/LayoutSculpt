@@ -6,21 +6,17 @@ function faucet({ bar }, top, outlet, back = -0.41) {
   bar([0, outlet, back], [0, outlet, -0.19], 0.033);
   bar([0, outlet, -0.19], [0, outlet - (outlet - top) * 0.25, -0.19], 0.033);
 }
-export function basin(s, kind, height, fittings = s) {
+export function basin(s, kind, fittings = s) {
   const { block, bowl, basinTop } = s;
-  const kitchen = kind === "sinkCounter",
-    wall = kind === "wallBasin";
-  const top = kitchen ? 1 : 0.8,
-    bottom = wall ? 0 : top - 0.25;
-  if (!wall) cupboard(s, kitchen ? 2 : 1, 1, bottom + 0.008);
-  const width = kitchen ? 0.63 : 0.92,
-    depth = kitchen ? 0.68 : 0.84;
+  const wall = kind === "wallBasin";
+  const top = 0.8, bottom = wall ? 0 : top - 0.25;
+  if (!wall) cupboard(s, 1, 1, bottom + 0.008);
+  const width = 0.92, depth = 0.84;
   bowl(0, bottom, 0, width, top - bottom, depth);
   basinTop(top - 0.008, 1, 1, width * 0.94, depth * 0.94);
   for (const x of [-0.49, 0.49]) block(x, bottom, 0, 0.02, top - bottom, 1);
   for (const z of [-0.49, 0.49]) block(0, bottom, z, 1, top - bottom, 0.02);
-  // 地柜的 height 量到台面，与相邻备餐台齐平。龙头独立伸出台面。
-  faucet(fittings, top, kitchen ? 1 + Math.min(0.28 / height, 0.35) : 0.98);
+  faucet(fittings, top, 0.98);
 }
 function washingUnit({ block, hoop }, bottom, height) {
   block(0, bottom, -0.04, 1, height, 0.92, 0.028);
@@ -120,39 +116,23 @@ function refrigerator({ block }, columns) {
   }
 }
 
-export function fixtureFurniture(
-  key,
-  s,
-  width,
-  depth,
-  height,
-  previousWorktops,
-) {
+export function fixtureFurniture(key, s, width, depth, height) {
   const { block, oval, bowl, bar } = s;
-  if (!previousWorktops && key === "sinkCounter") {
-    cupboard(s, 2, 1, kitchenSink(s, width, depth, height));
-    return true;
-  }
-  if (!previousWorktops && key === "hobCounter") {
-    cupboard(s, 2, 1, cooktop(s, width, depth, height));
-    return true;
-  }
   switch (key) {
+    case "sinkCounter":
+      cupboard(s, 2, 1, kitchenSink(s, width, depth, height));
+      break;
+    case "hobCounter":
+      cupboard(s, 2, 1, cooktop(s, width, depth, height));
+      break;
     case "counter":
     case "island":
-    case "hobCounter":
       cupboard(s, 2, 1, 0.94);
       block(0, 0.94, 0, 1, 0.06, 1, 0.012);
-      if (key === "hobCounter")
-        for (const x of [-0.22, 0.22]) {
-          oval(x, 1, 0, 0.27, 0.023, 0.52);
-          oval(x, 1.023, 0, 0.16, 0.008, 0.3);
-        }
       break;
     case "basin":
-    case "sinkCounter":
     case "wallBasin":
-      basin(s, key, height);
+      basin(s, key);
       break;
     case "tub":
       bowl(0, 0, 0, 1, 1, 1, 0.73);

@@ -1,6 +1,8 @@
+import { displayApiError, localError } from "../apiErrors.js";
+import { useTranslation } from "react-i18next";
 import { useEffect, useId, useState } from "react";
 import { api } from "../api.js";
-import { openingNames, openingPoints } from "../editor/geometry.js";
+import { openingPoints } from "../editor/geometry.js";
 import DoorLeafLines from "./DoorLeafLines.jsx";
 import {
   sourcePixel,
@@ -9,6 +11,7 @@ import {
 import "./sourceOverlay.css";
 
 export default function SourceOverlay({ job, layout: reviewLayout }) {
+  const { t } = useTranslation();
   const [comparison, setComparison] = useState(null);
   const wallMask = useId();
   const [error, setError] = useState("");
@@ -30,24 +33,20 @@ export default function SourceOverlay({ job, layout: reviewLayout }) {
     ])
       .then(([alignment, layout]) => {
         if (!validSourceAlignment(alignment))
-          throw new Error("原图定位记录无效，无法显示叠加线。");
+          throw localError("review.invalid");
         if (!controller.signal.aborted) setComparison({ alignment, layout });
       })
       .catch((e) => {
-        if (!controller.signal.aborted) setError(e.message);
+        if (!controller.signal.aborted) setError(e);
       });
     return () => controller.abort();
   }, [job.id, job.result?.source_alignment_url, reviewLayout]);
   if (!job.result?.source_alignment_url)
-    return (
-      <p className="field-note">
-        此任务没有原图定位记录，可使用上方并排对照；重新识别后可查看叠加图。
-      </p>
-    );
+    return <p className="field-note">{t("review.missing")}</p>;
   if (!comparison)
     return (
       <p className="field-note" role="status">
-        {error || "正在准备原图叠加对照…"}
+        {displayApiError(error, t) || t("review.preparing")}
       </p>
     );
   const { alignment, layout } = comparison;
@@ -55,6 +54,8 @@ export default function SourceOverlay({ job, layout: reviewLayout }) {
     alignment.local_segmentation?.artifact === "local-floorplan-mask.png"
       ? alignment.local_segmentation
       : null;
+  const findingText = (finding) =>
+    finding.error_code ? displayApiError(finding, t) : finding.message;
   const px = (p) => sourcePixel(p, alignment);
   const walls = new Map(layout.walls.map((w) => [w.id, w]));
   const openings = layout.openings.flatMap((opening) => {
@@ -65,21 +66,25 @@ export default function SourceOverlay({ job, layout: reviewLayout }) {
   });
   const boundary = alignment.audit_outline || alignment.evidence_outline || [];
   return (
-    <section className="source-overlay" aria-label="原图叠加对照">
+    <section className="source-overlay" aria-label={t("review.compare")}>
       <header>
         <div>
-          <h3>把识别线叠在原图上看</h3>
+          <h3>{t("review.overlayHeading")}</h3>
           <p>
-            绿色是墙线，蓝色是窗，紫色实线是门，玫红色短虚线是无门通道。橙色虚线是
-            {alignment.independent_review ? "独立" : "初步"}
-            读图的边界。红框是需要核对的位置。
+            {t("review.lines", {
+              scan: t(
+                alignment.independent_review
+                  ? "review.independent"
+                  : "review.initial",
+              ),
+            })}
           </p>
         </div>
         <div className="source-overlay-controls">
           <label>
-            线条透明度
+            {t("review.opacity")}
             <input
-              aria-label="识别线透明度"
+              aria-label={t("review.lineOpacity")}
               type="range"
               min="0"
               max="1"
@@ -94,7 +99,7 @@ export default function SourceOverlay({ job, layout: reviewLayout }) {
               checked={labels}
               onChange={(e) => setLabels(e.target.checked)}
             />
-            显示房间名称
+            {t("review.names")}
           </label>
           {local && (
             <label>
@@ -103,12 +108,12 @@ export default function SourceOverlay({ job, layout: reviewLayout }) {
                 checked={showLocal}
                 onChange={(event) => setShowLocal(event.target.checked)}
               />
-              本地墙、门、窗分割
+              {t("review.local")}
             </label>
           )}
         </div>
       </header>
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{displayApiError(error, t)}</p>}
       <div
         className="source-overlay-stage"
         style={{
@@ -120,24 +125,24 @@ export default function SourceOverlay({ job, layout: reviewLayout }) {
       >
         <img
           src={job.source_url}
-          alt="用于叠加对照的原始户型图"
+          alt={t("review.overlaySource")}
           onLoad={(e) => {
             const matched =
               e.currentTarget.naturalWidth === alignment.image_width &&
               e.currentTarget.naturalHeight === alignment.image_height;
             setMatchedImage(matched);
-            setError(matched ? "" : "定位记录与原图尺寸不一致，已隐藏叠加线。");
+            setError(matched ? "" : { localKey: "review.mismatch" });
           }}
           onError={() => {
             setMatchedImage(false);
-            setError("原图暂时无法加载，识别结果仍保留。");
+            setError({ localKey: "review.loadFailed" });
           }}
         />
         {matchedImage && (
           <svg
             viewBox={`0 0 ${alignment.image_width} ${alignment.image_height}`}
             role="img"
-            aria-label="原图上的识别墙线和对照位置"
+            aria-label={t("review.overlayLabels")}
           >
             {local && showLocal && (
               <image
@@ -222,7 +227,7 @@ export default function SourceOverlay({ job, layout: reviewLayout }) {
                           : "#a343b7"
                     }
                   >
-                    <title>{openingNames[o.kind]}</title>
+                    <title>{t("review." + o.kind)}</title>
                     <line
                       x1={a.x}
                       y1={a.y}
@@ -256,7 +261,7 @@ export default function SourceOverlay({ job, layout: reviewLayout }) {
                     stroke="#cb3e25"
                     strokeWidth="2"
                   >
-                    <title>{f.message}</title>
+                    <title>{findingText(f)}</title>
                   </rect>
                 ))}
               {labels &&
@@ -292,22 +297,18 @@ export default function SourceOverlay({ job, layout: reviewLayout }) {
       {!!alignment.findings?.length && (
         <ul>
           {alignment.findings.map((f, i) => (
-            <li key={i}>{f.message}</li>
+            <li key={i}>{findingText(f)}</li>
           ))}
         </ul>
       )}
       {showLocal && local?.findings?.length > 0 && (
-        <ul aria-label="本地识别差异">
+        <ul aria-label={t("review.localDiff")}>
           {local.findings.map((finding, index) => (
-            <li key={index}>{finding.message}</li>
+            <li key={index}>{findingText(finding)}</li>
           ))}
         </ul>
       )}
-      {reviewLayout && (
-        <p className="field-note">
-          请对照原图判断标出的位置，发现偏差时可选择“调整识别结构”。
-        </p>
-      )}
+      {reviewLayout && <p className="field-note">{t("review.check")}</p>}
     </section>
   );
 }

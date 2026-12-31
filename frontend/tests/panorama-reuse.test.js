@@ -52,7 +52,7 @@ test("相同视角的历史风格只渲染一次，逐张核对区域图并识�
   assert.deepEqual([views, guides], [1, 1]);
   assert.equal(await check("moved"), false);
   assert.equal(await check("missing"), false);
-  assert.equal(await check("missing", false), true);
+  assert.equal(await check("missing", false), false);
 });
 
 test("全景比对容忍 JPEG 尾差，并能发现只在门洞内出现的局部移动", () => {
@@ -62,16 +62,26 @@ test("全景比对容忍 JPEG 尾差，并能发现只在门洞内出现的局�
   for (let x = 32; x < 36; x++) similar[4 * (64 * 10 + x)] += 20;
   assert.equal(samePanoramaPixels(original, similar, 64), false);
 });
+test("只有来源和创建阶段均匹配的示例副本可以继承示例全景", async () => {
+  const job = { stage_code: "sample_copy" };
+  const ancestors = () => editAncestors("copy", async () => job);
+  assert.deepEqual([...(await ancestors())], ["copy"]);
+  job.result = { consistency: { source_kind: "authored_sample" } };
+  assert.deepEqual([...(await ancestors())], ["copy", "sample"]);
+  job.stage_code = "complete";
+  assert.deepEqual([...(await ancestors())], ["copy"]);
+});
+
 test("相同房间编号只能从直接编辑的祖先版本沿用", async () => {
   const jobs = {
-    c: { edited_of: "b" },
-    b: { edited_of: "a" },
-    a: { rebuild_of: "other" },
+    c: { operation: "edit", parent_id: "b" },
+    b: { operation: "edit", parent_id: "a" },
+    a: { operation: "rebuild", parent_id: "other" },
   };
   assert.deepEqual(
     [...(await editAncestors("c", async (id) => jobs[id]))],
     ["c", "b", "a"],
   );
-  jobs.a.edited_of = "b";
+  jobs.a = { operation: "edit", parent_id: "b" };
   assert.equal((await editAncestors("c", async (id) => jobs[id])).size, 3);
 });

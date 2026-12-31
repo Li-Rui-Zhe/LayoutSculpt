@@ -1,3 +1,5 @@
+import { jobStageCode } from "../jobStages.js";
+
 // Compare the same eye and seam. A local difference matters even when it covers
 // only a small part of the panorama (for example, through an open doorway).
 const width = 512,
@@ -44,43 +46,28 @@ async function readPixels(blob) {
 
 export async function matchesSavedView(project, roomId, record, signal, rendered = new Map()) {
   const rotation = record.context.rotation;
-  if (!Number.isFinite(rotation)) return false;
+  if (!record.has_guide || !record.view_url || !Number.isFinite(rotation)) return false;
   const reference = await fetch(record.view_url, { signal });
   if (!reference.ok) return false;
   const old = await readPixels(await reference.blob());
   signal.throwIfAborted();
   if (!old) return false;
-  // 历史文件没有模板版本。白模和区域图必须在同一种表示下同时匹配。
-  let guidePixels;
-  for (const templates of [true, "v4", "v3", "v2", false, "v1"]) {
-    const matches = (shaded) => {
-      const key = `view:${templates}:${shaded}`;
-      if (!rendered.has(key)) {
-        const view = project.referenceForComparison(roomId, rotation, templates, shaded);
-        rendered.set(key, pixels(view));
-      }
-      return samePanoramaPixels(old, rendered.get(key));
-    };
-    // 上一版使用相同家具几何，但未叠加接触阴影。
-    if (!matches(templates === true) && !(templates === true && matches(false))) continue;
-    if (!guidePixels) {
-      const guide = await fetch(`/api/interior-images/${record.id}/guide.png`, { signal });
-      if (guide.status === 404) return !record.has_guide;
-      if (!guide.ok) return false;
-      guidePixels = await readPixels(await guide.blob());
-      if (!guidePixels) return false;
-      signal.throwIfAborted();
-    }
-    const key = `guide:${templates}`;
-    if (!rendered.has(key)) {
-      const blob = await project.captureGuide({ roomId, rotation, templates });
-      rendered.set(key, await readPixels(blob));
-    }
-    signal.throwIfAborted();
-    const current = rendered.get(key);
-    if (current && samePanoramaPixels(guidePixels, current)) return true;
+  if (!rendered.has("view")) {
+    rendered.set("view", pixels(project.referenceForComparison(roomId, rotation)));
   }
-  return false;
+  if (!samePanoramaPixels(old, rendered.get("view"))) return false;
+  const guide = await fetch(`/api/interior-images/${record.id}/guide.png`, { signal });
+  if (!guide.ok) return false;
+  const savedGuide = await readPixels(await guide.blob());
+  signal.throwIfAborted();
+  if (!savedGuide) return false;
+  if (!rendered.has("guide")) {
+    const blob = await project.captureGuide({ roomId, rotation });
+    rendered.set("guide", await readPixels(blob));
+  }
+  signal.throwIfAborted();
+  const current = rendered.get("guide");
+  return !!current && samePanoramaPixels(savedGuide, current);
 }
 
 export async function editAncestors(parent, loadJob) {
@@ -88,10 +75,10 @@ export async function editAncestors(parent, loadJob) {
   while (parent && !ids.has(parent)) {
     ids.add(parent);
     const job = await loadJob(parent);
-    parent = job.edited_of;
+    parent = job.operation === "edit" ? job.parent_id : null;
     if (
       !parent &&
-      job.stage === "示例副本已准备" &&
+      jobStageCode(job) === "sample_copy" &&
       job.result?.consistency?.source_kind === "authored_sample"
     )
       ids.add("sample");

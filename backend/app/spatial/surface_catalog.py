@@ -10,12 +10,7 @@ ROOT = Path(__file__).resolve().parents[3]
 CATALOG = json.loads(
     (ROOT / "assets/materials/catalog.json").read_text(encoding="utf-8")
 )
-FLOOR_MATERIALS = tuple(
-    dict.fromkeys(
-        CATALOG["categories"]["floor"]
-        + CATALOG.get("legacy_categories", {}).get("floor", [])
-    )
-)
+FLOOR_MATERIALS = tuple(CATALOG["categories"]["floor"])
 WALL_MATERIALS = tuple(CATALOG["categories"]["walls"])
 MATERIALS = {item["id"]: item for item in CATALOG["items"]}
 TEXTURE_PATTERN = r"^texture:[a-f0-9]{64}$"

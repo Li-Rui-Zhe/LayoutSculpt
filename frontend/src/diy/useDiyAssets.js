@@ -24,7 +24,7 @@ export function useDiyAssets(asset, setError) {
   }, []);
 
   useEffect(() => {
-    refresh().catch((error) => setError(error.message));
+    refresh().catch((error) => setError(error));
     return () => pending.current?.abort();
   }, [refresh, setError]);
 

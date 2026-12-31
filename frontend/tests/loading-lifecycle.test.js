@@ -41,6 +41,11 @@ test("锁定和对象标识不触发重复建模，隐藏、材质和尺寸修�
   }
 });
 
+test("房间 ID 与元数据字段重名时，修改用途仍触发预览更新", () => {
+  const key = (use) => previewKey({ layout: { room_uses: { name: use } } });
+  assert.notEqual(key("bedroom"), key("study"));
+});
+
 test("恢复已显示版本时取消旧生成，迟到结果不能重新打开加载状态", async () => {
   const states = [],
     published = [];

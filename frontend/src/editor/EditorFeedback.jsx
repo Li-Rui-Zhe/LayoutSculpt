@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useMemo } from "react";
 import { roomRepairs } from "./roomRepair.js";
 import { problems } from "./geometry.js";
@@ -18,6 +19,7 @@ function RoomConflict({
   locate,
   commitParameter,
 }) {
+  const { t } = useTranslation();
   const doc = draft.document;
   const choices = useMemo(
     () => roomRepairs(doc, issue, issues),
@@ -28,12 +30,17 @@ function RoomConflict({
     <div className="room-conflict">
       <div>
         <strong>
-          {names[issue.index].name}与{names[issue.otherIndex].name}重叠
+          {t("editor.overlap", {
+            first: names[issue.index].name,
+            second: names[issue.otherIndex].name,
+          })}
         </strong>
         <small>
           {choices.length
-            ? `重叠约 ${Number(choices[0].area.toFixed(3)) || "<0.001"} ㎡。选择归属后会自动裁剪另一侧边界，可撤销。`
-            : "无法安全裁剪。可回退修改，或定位房间调整边界、检查锁定状态。"}
+            ? t("editor.overlapOfAboutMAssignIt", {
+                area: Number(choices[0].area.toFixed(3)) || "<0.001",
+              })
+            : t("editor.cannotTrimSafelyUndoTheEdit")}
         </small>
       </div>
       {choices.map(({ next, name, cut }, index) => (
@@ -41,10 +48,13 @@ function RoomConflict({
           key={index}
           type="button"
           disabled={disabled}
-          title={`裁剪${cut}，保留${name}边界`}
+          title={t("editor.trimKeepTheBoundaryOf", {
+            trimmed: cut,
+            kept: name,
+          })}
           onClick={() => commitParameter(next)}
         >
-          修复并保留给{name}
+          {t("editor.fixAndAssignTo", { name })}
         </button>
       ))}
       {[issue.index, issue.otherIndex].map((index) => (
@@ -54,7 +64,7 @@ function RoomConflict({
           className="room-locate"
           onClick={() => locate("rooms", index)}
         >
-          定位{names[index].name} ↗
+          {t("editor.locateRoom", { name: names[index].name })} ↗
         </button>
       ))}
     </div>
@@ -83,6 +93,7 @@ export function EditorFeedback({
   locate,
   commitParameter,
 }) {
+  const { t } = useTranslation();
   const rollback = useMemo(() => {
     if (!issues.length) return 0;
     const past = draft.past || [];
@@ -111,21 +122,31 @@ export function EditorFeedback({
         >
           {validationOpen && hasFeedback
             ? issues.length
-              ? `${issues.length} 处布局问题，请修复后保存`
-              : error || draft.storageError || "布局检查详情 · 建议不影响保存"
+              ? t("editor.layoutIssuesToFixBeforeSaving", {
+                  issues: issues.length,
+                })
+              : error ||
+                draft.storageError ||
+                t("editor.layoutChecksSuggestionsAllowSaving")
             : error ||
               draft.storageError ||
               (issues.length
-                ? `${issues.length} 处布局问题，请调整后保存`
+                ? t("editor.layoutIssuesToResolveBeforeSaving", {
+                    issues: issues.length,
+                  })
                 : adviceCount
-                  ? `${adviceCount} 项布局建议，可继续保存`
+                  ? t("editor.layoutSuggestionsYouCanSave", {
+                      suggestions: adviceCount,
+                    })
                   : serverCheck.status === "checking"
-                    ? "基础检查通过 · 正在检查碰撞与通行"
+                    ? t("editor.basicChecksPassedCheckingCollisionsAnd")
                     : serverCheck.status === "done"
                       ? serverCheck.issues.length
-                        ? `${serverCheck.issues.length} 项设计建议`
-                        : "几何与通行检查通过"
-                      : "基础检查通过")}
+                        ? t("editor.designSuggestions", {
+                            suggestions: serverCheck.issues.length,
+                          })
+                        : t("editor.geometryAndAccessChecksPassed")
+                      : t("editor.basicChecksPassed"))}
         </p>
         {issues.length > 0 && (rollback || draft.dirty) ? (
           <button
@@ -134,32 +155,40 @@ export function EditorFeedback({
             disabled={busy || editing || draft.restoreConflict}
             title={
               rollback
-                ? `撤销最近 ${rollback} 步，可重做`
-                : "撤回全部草稿修改，可撤销"
+                ? t("editor.undoTheLastStepsRedoAvailable", { steps: rollback })
+                : t("editor.revertAllDraftEditsYouCan")
             }
             onClick={() =>
               rollback ? applyHistory(false, rollback) : resetDesign()
             }
           >
-            {rollback ? "回退到上次正常布局" : "还原原方案"}
+            {rollback
+              ? t("editor.lastValidLayout")
+              : t("editor.restoreOriginalDesign")}
           </button>
         ) : null}
         <button
           type="button"
-          aria-label={validationOpen ? "收起布局问题" : "查看布局问题"}
+          aria-label={
+            validationOpen
+              ? t("editor.hideLayoutIssues")
+              : t("editor.viewLayoutIssues")
+          }
           aria-expanded={validationOpen && hasFeedback}
           aria-controls={`edit-feedback-${job.id}`}
           disabled={!hasFeedback}
           onClick={() => setValidationOpen((value) => !value)}
         >
-          {validationOpen && hasFeedback ? "收起详情" : "查看详情"}
+          {validationOpen && hasFeedback
+            ? t("editor.hideDetails")
+            : t("editor.details")}
         </button>
       </div>
       {hasFeedback && validationOpen && (
         <div
           className="edit-issues"
           role="region"
-          aria-label="布局检查详情"
+          aria-label={t("editor.layoutCheckDetails")}
           id={`edit-feedback-${job.id}`}
         >
           <div>
@@ -170,12 +199,12 @@ export function EditorFeedback({
                 {draft.restoreConflict && (
                   <div>
                     <button onClick={() => draft.resolveRestore(true)}>
-                      保留本地修改并同步
+                      {t("editor.keepAndSyncLocalEdits")}
                     </button>
                     <button onClick={() => draft.resolveRestore(false)}>
-                      使用服务端草稿
+                      {t("editor.useServerDraft")}
                     </button>
-                    <small>选择前会备份两份草稿，避免丢失修改。</small>
+                    <small>{t("editor.bothDraftsWillBeBackedUp")}</small>
                   </div>
                 )}
                 <button
@@ -187,14 +216,16 @@ export function EditorFeedback({
                     const url = URL.createObjectURL(blob);
                     const a = globalThis.document.createElement("a");
                     a.href = url;
-                    a.download = "人工设计草稿备份.json";
+                    a.download = t("editor.designDraftBackupJson");
                     a.click();
                     setTimeout(() => URL.revokeObjectURL(url), 1000);
                   }}
                 >
-                  备份当前草稿
+                  {t("editor.backUpCurrentDraft")}
                 </button>
-                <button onClick={draft.reload}>读取后端最新草稿</button>
+                <button onClick={draft.reload}>
+                  {t("editor.loadLatestServerDraft")}
+                </button>
               </div>
             )}
             {issues.slice(0, 5).map((issue, index) =>
@@ -213,7 +244,7 @@ export function EditorFeedback({
                   key={index}
                   onClick={() => locate(issue.type, issue.index)}
                 >
-                  {issue.text} <span>定位 ↗</span>
+                  {issue.text} <span>{t("editor.locateLabel")}</span>
                 </button>
               ),
             )}
@@ -223,15 +254,15 @@ export function EditorFeedback({
                 key={`height-${change.index}`}
               >
                 <small>
-                  {change.label} 的预览已按墙高显示，原始尺寸未修改。
+                  {change.label} {t("editor.isPreviewedAtWallHeightOriginal")}
                 </small>
                 <button
                   type="button"
                   disabled={busy || change.locked}
                   title={
                     change.locked
-                      ? "该对象已锁定，请先解锁"
-                      : "修正尺寸，可撤销"
+                      ? t("editor.unlockThisObjectFirst")
+                      : t("editor.correctDimensionsYouCanUndo")
                   }
                   onClick={() => {
                     try {
@@ -239,30 +270,37 @@ export function EditorFeedback({
                         applyOpeningHeightFix(draft.document, change.index),
                       );
                     } catch (e) {
-                      setError(e.message);
+                      setError(e);
                     }
                   }}
                 >
-                  按墙高修正{change.label}
+                  {t("editor.matchWallHeight", { label: change.label })}
                 </button>
               </div>
             ))}
             {issues.length > 5 && (
-              <p>另有 {issues.length - 5} 处问题，调整后会继续提示。</p>
+              <p>
+                {t("editor.plus")} {issues.length - 5}{" "}
+                {t("editor.moreIssuesChecksContinueAfterEditing")}
+              </p>
             )}
             {adviceCount > 0 && (
-              <p>以下为布局建议，不影响保存和生成三维，可按需要继续调整。</p>
+              <p>{t("editor.theseSuggestionsAllowSavingAnd3")}</p>
             )}
             {placementWarnings.slice(0, 5).map((issue, index) => (
               <button
                 key={`advice-${index}`}
                 onClick={() => locate(issue.type, issue.index)}
               >
-                建议：{issue.text} <span>定位 ↗</span>
+                {t("editor.suggestion", { text: issue.text })}{" "}
+                <span>{t("editor.locateLabel")}</span>
               </button>
             ))}
             {placementWarnings.length > 5 && (
-              <p>另有 {placementWarnings.length - 5} 项淋浴布局建议。</p>
+              <p>
+                {t("editor.plus")} {placementWarnings.length - 5}{" "}
+                {t("editor.showerLayoutSuggestions")}
+              </p>
             )}
             {feedbackSuggestions.slice(0, 8).map((issue, index) =>
               issue.type && Number.isInteger(issue.index) ? (
@@ -270,15 +308,19 @@ export function EditorFeedback({
                   key={`server-${index}`}
                   onClick={() => locate(issue.type, issue.index)}
                 >
-                  建议：{issue.text} <span>定位 ↗</span>
+                  {t("editor.suggestion", { text: issue.text })}{" "}
+                  <span>{t("editor.locateLabel")}</span>
                 </button>
               ) : (
-                <p key={`server-${index}`}>建议：{issue.text}</p>
+                <p key={`server-${index}`}>
+                  {t("editor.suggestion", { text: issue.text })}
+                </p>
               ),
             )}
             {feedbackSuggestions.length > 8 && (
               <p>
-                另有 {feedbackSuggestions.length - 8} 项建议，调整后继续检查。
+                {t("editor.plus")} {feedbackSuggestions.length - 8}{" "}
+                {t("editor.suggestionsRecheckAfterEditing")}
               </p>
             )}
           </div>

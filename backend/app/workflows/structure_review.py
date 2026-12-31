@@ -7,6 +7,7 @@ from ..ai_contracts import (
     LayoutReviewPatch,
     apply_review_patch,
 )
+from ..ai_failures import require_account_access
 from ..ai_requests import layout_input
 from ..architecture import structure_issues, validate_generated_structure
 from ..automatic_review import (
@@ -15,10 +16,11 @@ from ..automatic_review import (
     covered_by_local_review,
     merged_findings,
 )
-from ..ai_failures import require_account_access
 from ..codex import CodexError
 from ..consistency import source_hash, structure_hash
+from ..public_errors import diagnostic, message_entry, message_list, unique_messages
 from ..resilience import transient_ai_error
+from ..review_diagnostics import StructureError
 from ..schemas import (
     Layout,
 )
@@ -26,10 +28,25 @@ from ..source_evidence import (
     SourceEvidence,
     alignment_from_evidence,
     compare_source,
+    save_alignment,
     update_comparison,
     validate_evidence,
 )
+from ..store import message_fields
 from ..timeouts import timeout_scope
+from .warnings import document_messages, review_message
+
+
+def review_summary(code, count=None):
+    fields = message_fields(code, count)
+    fields["summary"] = fields.pop("message")
+    return fields
+
+
+def review_notes(notes, leading=None):
+    entries = [review_message(leading)] if leading else []
+    entries.extend(notes)
+    return message_list("notes", unique_messages(entries))
 
 
 def create_review_steps(settings, store, run_agent):
@@ -41,10 +58,10 @@ def create_review_steps(settings, store, run_agent):
             return await independent_review(state)
         await store.update(
             state["job_id"],
-            stage="复核空间关系",
+            stage_code="review_spaces",
             progress=40,
-            agent="空间复核",
-            message="独立 Agent 正在对照原图检查结构",
+            agent_code="reviewAgent",
+            message_code="review",
         )
         candidate = Layout.model_validate(state["layout"])
         payload = {
@@ -70,17 +87,16 @@ def create_review_steps(settings, store, run_agent):
                 raise
             validate_generated_structure(candidate)
             status = "timed_out" if isinstance(exc, TimeoutError) else "incomplete"
-            reason = "AI 结构复核超时" if status == "timed_out" else "AI 结构复核未完成"
-            warning = f"{reason}，已保留通过几何校验的识别结构。"
-            if len(candidate.warnings) < 30 and warning not in candidate.warnings:
-                candidate.warnings.append(warning)
-            await store.update(state["job_id"], agent="空间复核", message=warning)
+            code = "reviewTimeout" if status == "timed_out" else "reviewIncomplete"
+            event = message_fields(code)
+            messages = document_messages(candidate.warnings, state.get("layout_messages", []))
+            messages = unique_messages([*messages, event])[:30]
+            candidate.warnings = [entry["message"] for entry in messages]
+            await store.update(state["job_id"], agent_code="reviewAgent", message_code=code)
             return {
                 "layout": candidate.model_dump(),
-                "ai_review": {
-                    "status": status,
-                    "message": warning,
-                },
+                "layout_messages": messages,
+                "ai_review": {"status": status, **event},
             }
         layout = apply_review_patch(candidate, patch)
         (settings.workspace(state["job_id"]) / "review.json").write_text(
@@ -88,6 +104,7 @@ def create_review_steps(settings, store, run_agent):
         )
         return {
             "layout": layout.model_dump(),
+            "layout_messages": document_messages(layout.warnings, state.get("layout_messages", [])),
             "agents": [trace],
             "ai_review": {
                 "status": "completed",
@@ -106,7 +123,13 @@ def create_review_steps(settings, store, run_agent):
                 {
                     "image_size": list(size),
                     "image_views": views,
-                    "task": "独立读取原图像素证据；不参考之前的识别结果或结论。第一张是整图，局部图按 image_views 对应裁切矩形，局部点需加左上角回到整图。所有输出仍用整图像素坐标。尺寸标注必须对应真实尺寸线的两个端点，英寸按每英寸 0.0254 米换算。读不清则留空。",
+                    "task": (
+                        "Read source pixels independently, without relying on previous results. "
+                        "The first image is the full plan, followed by crops listed in image_views. "
+                        "Add each crop's top-left offset to its local coordinates and return all points "
+                        "in full-image pixels. Match dimensions to the two endpoints of actual dimension "
+                        "lines. Convert inches at 0.0254 m per inch. Omit illegible dimensions."
+                    ),
                 },
                 lambda output: validate_evidence(output, size),
                 reference_images=images,
@@ -120,7 +143,7 @@ def create_review_steps(settings, store, run_agent):
                 if not transient_ai_error(exc):
                     raise
                 await store.update(
-                    state["job_id"], message="原图复核连接中断，正在单独重试"
+                    state["job_id"], message_code="retryReview"
                 )
                 data, trace = await read()
         return {"status": "completed", "data": data, "trace": trace}
@@ -133,10 +156,10 @@ def create_review_steps(settings, store, run_agent):
         )
         await store.update(
             state["job_id"],
-            stage="独立对照原图",
+            stage_code="compare_source",
             progress=40,
-            message="正在对照独立读图结果，核对外轮廓、房间与门窗洞口",
-            agent="原图复核",
+            message_code="audit",
+            agent_code="auditAgent",
         )
         prepared = state.get("prepared_audit")
         try:
@@ -153,9 +176,9 @@ def create_review_steps(settings, store, run_agent):
             if saved_alignment.get("source_sha256") != source_hash(
                 workspace / "source.png"
             ):
-                raise CodexError("原图已变化，不能复用独立复核")
+                raise CodexError(diagnostic("sourceChanged"))
             if prepared and prepared.get("exhausted"):
-                raise CodexError("本次原图复核已结束")
+                raise CodexError("Source review already completed")
             if not prepared or prepared["status"] != "completed":
                 prepared = await prepare_audit(state, size, views, images)
             audit = SourceEvidence.model_validate(prepared["data"])
@@ -189,7 +212,7 @@ def create_review_steps(settings, store, run_agent):
                 alignment["findings"].append(
                     {
                         "code": "dimension_disagreement",
-                        "message": "两次独立读图得到的尺寸比例不一致，请先核对尺寸。",
+                        "message": diagnostic("scaleDisagreement"),
                         "blocking": True,
                     }
                 )
@@ -199,9 +222,7 @@ def create_review_steps(settings, store, run_agent):
             report = {
                 "status": "needs_review" if needs_resolution else "completed",
                 "method": "independent_source_comparison",
-                "summary": "；".join(issues)
-                if issues
-                else "已完成独立读图对照，未发现达到提示阈值的结构差异；仍建议查看原图叠加结果。",
+                **({"summary": "；".join(issues)} if issues else review_summary("sourceCompared")),
             }
             agents = [prepared["trace"]]
         except (TimeoutError, ValueError, CodexError, ConnectionError) as exc:
@@ -210,12 +231,10 @@ def create_review_steps(settings, store, run_agent):
             report = {
                 "status": "incomplete",
                 "method": "independent_source_comparison",
-                "message": "独立读图复核未完成，已保留通过几何校验的识别结构。",
+                **message_fields("sourceIncomplete"),
             }
             agents = []
-        (workspace / "source-alignment.json").write_text(
-            json.dumps(alignment, ensure_ascii=False), encoding="utf-8"
-        )
+        save_alignment(workspace, alignment)
         result = {
             "source_alignment": alignment,
             "ai_review": report,
@@ -225,43 +244,44 @@ def create_review_steps(settings, store, run_agent):
 
         if any(f["code"] == "dimension_disagreement" for f in alignment["findings"]):
             layout = state["layout"]
-            note = "两次读图的比例不一致，面积和尺寸为估算，请用已知墙长校准。"
+            note = diagnostic("scaleEstimate")
+            existing = document_messages(layout.get("warnings", []), state.get("layout_messages", []))
+            messages = unique_messages([message_entry(note), *existing])[:30]
             result["layout"] = {
                 **layout,
                 "scale_note": note,
-                "warnings": list(dict.fromkeys([note, *layout.get("warnings", [])]))[:30],
+                "warnings": [entry["message"] for entry in messages],
                 "dimension_basis": {**(layout.get("dimension_basis") or {}), "inconsistent": True},
             }
+            result["layout_messages"] = messages
         return result
 
     async def automatic_review(state):
         workspace = settings.workspace(state["job_id"])
         candidate = Layout.model_validate(state["layout"])
         if not candidate.rooms or not candidate.walls:
-            raise ValueError("AI 修复后仍缺少可建模的房间或墙体")
+            raise ValueError(diagnostic("unbuildableRepair"))
         checkpoint = state.get("recognition_review") or {}
         previous = state.get("ai_review") or {}
         await store.update(
             state["job_id"],
-            stage="AI 自动定稿",
+            stage_code="finalize_structure",
             progress=42,
-            agent="AI 结构定稿",
-            message="正在综合原图和已完成的校验，确定本次建模结构",
+            agent_code="structureAgent",
+            message_code="finalize",
         )
         alignment = state.get("source_alignment")
         findings = (alignment or {}).get("findings", [])
         if covered_by_local_review(state):
             retained = alignment["local_repair"]["status"] == "retained"
             incomplete = not retained or previous.get("status") == "incomplete"
-            notes = [f["message"] for f in findings if f["blocking"]]
-            if previous.get("message"):
-                notes.insert(0, previous["message"])
+            notes = [message_entry(f["message"]) for f in findings if f["blocking"]]
             return {
                 "ai_review": {
                     "status": "incomplete" if incomplete else "estimated",
                     "method": "automatic_resolution",
-                    "summary": "局部复核未能确认修正，已保留原结构并标注疑点。",
-                    "notes": list(dict.fromkeys(notes)),
+                    **review_summary("uncertain"),
+                    **review_notes(notes, previous if previous.get("message") else None),
                 },
                 "recognition_review": {},
                 "agents": [],
@@ -281,7 +301,7 @@ def create_review_steps(settings, store, run_agent):
             if (not patch.warnings and structure_hash(selected) == structure_hash(candidate)
                     and any(f["blocking"] and f["code"] == "outline_mismatch" and f.get("box")
                             for f in findings)):
-                raise ValueError("未说明局部外轮廓分歧")
+                raise StructureError("outline_unresolved", diagnostic("outlineUnresolved"))
 
         try:
             async with timeout_scope(settings.review_timeout, settings.codex_timeout):
@@ -291,7 +311,11 @@ def create_review_steps(settings, store, run_agent):
                     "floorplan-review",
                     LayoutReviewPatch,
                     {
-                        "task": "根据原图裁定剩余疑点。有明确依据时作最小修正；证据不足时保留可建模结构，将估算写入 warnings。",
+                        "task": (
+                            "Resolve remaining doubts against the source. Make minimal changes only "
+                            "with clear evidence. Otherwise keep the buildable structure and record "
+                            "estimates in warnings."
+                        ),
                         "layout": layout_input(candidate),
                         "base_revision": structure_hash(candidate),
                         "local_findings": findings,
@@ -312,34 +336,35 @@ def create_review_steps(settings, store, run_agent):
                 f for f in (alignment or {}).get("findings", []) if f["blocking"]
             ]
             if previous.get("status") in {"incomplete", "timed_out"}:
-                summary = "独立复核未完成，已结合现有原图证据定稿。"
+                summary_fields = review_summary("partial")
             elif unresolved or patch["warnings"]:
                 status = "estimated"
-                summary = ("已修正部分结构。" if changed else "本轮未修改结构。") + (
-                    f"仍有 {len(unresolved)} 项读图分歧，请对照原图核实。"
-                    if unresolved else "部分结构为估算，请对照原图核实。"
-                )
+                if unresolved:
+                    summary_fields = review_summary(
+                        "correctedWithDifferences" if changed else "keptWithDifferences",
+                        len(unresolved),
+                    )
+                else:
+                    summary_fields = review_summary("correctedEstimate" if changed else "keptEstimate")
             else:
                 status = "completed"
-                summary = patch["summary"]
+                summary_fields = {"summary": patch["summary"]}
         except (TimeoutError, ValueError, CodexError, ConnectionError) as exc:
             require_account_access(exc)
             status = "incomplete"
-            summary = "AI 未得到通过校验的进一步修正，已保留当前可建模结构。"
-        notes = list(checkpoint.get("adjustments", []))
+            summary_fields = review_summary("unchanged")
+        notes = list(checkpoint.get("adjustments_entries", []))
         notes.extend(
-            f["message"] for f in (alignment or {}).get("findings", []) if f["blocking"]
+            message_entry(f["message"]) for f in (alignment or {}).get("findings", []) if f["blocking"]
         )
-        if status != "completed":
-            notes.insert(0, summary)
         report = {
             "status": status,
             "method": "automatic_resolution",
             "blocking_before": sum(bool(f["blocking"]) for f in findings),
             "blocking_after": sum(bool(f["blocking"]) for f in (alignment or {}).get("findings", [])),
             "structure_changed": structure_hash(candidate) != structure_hash(state["layout"]),
-            "summary": summary,
-            "notes": list(dict.fromkeys(notes)),
+            **summary_fields,
+            **review_notes(notes, summary_fields if status != "completed" else None),
         }
         layout = candidate.model_dump()
         (workspace / "recognition.json").write_text(
@@ -355,11 +380,10 @@ def create_review_steps(settings, store, run_agent):
             encoding="utf-8",
         )
         if alignment:
-            (workspace / "source-alignment.json").write_text(
-                json.dumps(alignment, ensure_ascii=False), encoding="utf-8"
-            )
+            save_alignment(workspace, alignment)
         return {
             "layout": layout,
+            "layout_messages": document_messages(candidate.warnings, state.get("layout_messages", [])),
             "ai_review": report,
             "recognition_review": {},
             "agents": agents,

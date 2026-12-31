@@ -1,7 +1,12 @@
+import { limitText } from "../text.js";
+import { displayApiError, localError, responseError } from "../apiErrors.js";
+import { useTranslation } from "react-i18next";
+import { i18n } from "../i18n/index.js";
 import { Paintbrush, Sparkles } from "lucide-react";
 import ImageCompare from "../components/ImageCompare.jsx";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { surfaceHistory, surfacePixelKey } from "./surfaceHistory.js";
+import { materialLabel } from "../materials/labels.js";
 import { materials, materialCategories } from "../catalog.js";
 import { api } from "../api.js";
 import {
@@ -34,13 +39,15 @@ const dataUrl = (blob) =>
   new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result);
-    reader.onerror = () => reject(Error("底图读取失败"));
+    reader.onerror = () =>
+      reject(localError("surfaces.couldNotReadTheBaseImage"));
     reader.readAsDataURL(blob);
   });
 
 export default function SurfaceStudio({ category, onLibrary, onApply }) {
+  const { t } = useTranslation();
   useCustomTextures();
-  const label = category === "walls" ? "墙面" : "地板";
+  const label = category === "walls" ? t("diy.wall") : t("diy.floor");
   const bases = materials.filter(
     (m) =>
       materialCategories[category].includes(m.id) &&
@@ -51,7 +58,6 @@ export default function SurfaceStudio({ category, onLibrary, onApply }) {
       category,
       bases,
       readJson(`surface-workspace:v2:${category}`),
-      readJson(`surface-draft:${category}`),
     ),
   );
   const [mode, setMode] = useState(initial.mode);
@@ -105,7 +111,9 @@ export default function SurfaceStudio({ category, onLibrary, onApply }) {
       mounted.current = false;
     };
   }, []);
-  const own = materials.filter((m) => m.recipe?.category === category);
+  const own = materials.filter(
+    (m) => m.recipe?.category === category && materialCategories[category].includes(m.id),
+  );
   const hasSource =
     !!draft.base_id &&
     (mode !== "ai" || aiSelection?.result?.id === draft.base_id);
@@ -145,9 +153,7 @@ export default function SurfaceStudio({ category, onLibrary, onApply }) {
       );
       setStorageError("");
     } catch {
-      setStorageError(
-        "材质参数暂未保存到浏览器，请及时保存到素材库；当前调整仍保留在页面中。",
-      );
+      setStorageError({ localKey: "surfaces.materialSettingsCouldNotBeSaved" });
     }
   }, [category, mode, drafts]);
 
@@ -162,7 +168,7 @@ export default function SurfaceStudio({ category, onLibrary, onApply }) {
         const blob = await paintImage;
         if (!live || latestPaint.current !== paintImage) return;
         const form = new FormData();
-        form.append("file", blob, "手绘材质.png");
+        form.append("file", blob, t("surfaces.handDrawnPng"));
         form.append("category", category);
         form.append("origin", "draw");
         const source = await api("/materials/source", {
@@ -180,7 +186,7 @@ export default function SurfaceStudio({ category, onLibrary, onApply }) {
       } catch (e) {
         if (live) {
           setPaintStatus("failed");
-          setPaintError(e.message);
+          setPaintError(e);
         }
       }
     }, 350);
@@ -209,18 +215,16 @@ export default function SurfaceStudio({ category, onLibrary, onApply }) {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             ...JSON.parse(pixelKey),
-            name: "材质预览",
+            name: t("surfaces.materialPreview"),
             origin: "preset",
           }),
           signal: controller.signal,
         });
         if (!response.ok) {
           const body = await response.json().catch(() => ({}));
-          throw Error(
-            typeof body.detail === "string"
-              ? body.detail
-              : "材质预览失败，请重试",
-          );
+          if (!body?.detail && !body?.error_code && !body?.issues)
+            throw localError("surfaces.previewFailedTryAgain");
+          throw responseError(body, response.status);
         }
         const blob = await response.blob();
         if (controller.signal.aborted) return;
@@ -229,7 +233,7 @@ export default function SurfaceStudio({ category, onLibrary, onApply }) {
         setPreviewBusy(false);
       } catch (e) {
         if (!controller.signal.aborted) {
-          setPreviewError(e.message);
+          setPreviewError(e);
           setPreviewBusy(false);
         }
       }
@@ -263,7 +267,7 @@ export default function SurfaceStudio({ category, onLibrary, onApply }) {
               roughness: job.result.roughness ?? 0.8,
               name:
                 job.result.parameters?.name ||
-                `${job.prompt.slice(0, 34)} · ${label}`,
+                `${limitText(job.prompt, 34)} · ${label}`,
             },
           },
     );
@@ -296,7 +300,7 @@ export default function SurfaceStudio({ category, onLibrary, onApply }) {
         if (apply) onApply?.(result);
       }
     } catch (e) {
-      if (mounted.current) setError(e.message);
+      if (mounted.current) setError(e);
     } finally {
       if (mounted.current) setBusy(false);
       saveLock.current = false;
@@ -335,13 +339,13 @@ export default function SurfaceStudio({ category, onLibrary, onApply }) {
         upload: {
           ...sourceRecipe(all.upload, source),
           name:
-            file.name.replace(/\.[^.]+$/, "").slice(0, 60) ||
-            `我的${label}贴图`,
+            limitText(file.name.replace(/\.[^.]+$/, ""), 60) ||
+            t("surfaces.myTexture", { surface: label }),
         },
       }));
       selectMode("upload");
     } catch (e) {
-      if (mounted.current) setError(e.message);
+      if (mounted.current) setError(e);
     } finally {
       if (mounted.current) setUploading(false);
     }
@@ -389,10 +393,7 @@ export default function SurfaceStudio({ category, onLibrary, onApply }) {
       if (previous?.image || paintImage) setPendingSeed(seed);
       else startPainting(seed);
     } catch (e) {
-      if (mounted.current)
-        setContinueError(
-          `无法打开手绘：${e.message}。当前材质已保留，可重试。`,
-        );
+      if (mounted.current) setContinueError(e);
     } finally {
       paintTransfer.current = false;
       if (mounted.current) setPreparingPaint(false);
@@ -407,14 +408,16 @@ export default function SurfaceStudio({ category, onLibrary, onApply }) {
       <header>
         <h1>{label} DIY</h1>
         <div className="surface-save-actions">
-          <button onClick={onLibrary}>查看素材库</button>
+          <button onClick={onLibrary}>{t("surfaces.viewLibrary")}</button>
           {onApply && (
             <button
               type="button"
               disabled={!!saveReason}
               onClick={() => (currentSaved ? onApply(saved) : save(null, true))}
             >
-              {currentSaved ? "选择应用位置" : "保存并选位置"}
+              {currentSaved
+                ? t("surfaces.choosePlacement")
+                : t("surfaces.saveAndPlace")}
             </button>
           )}
           <button
@@ -422,28 +425,26 @@ export default function SurfaceStudio({ category, onLibrary, onApply }) {
             type="submit"
             className="primary-button"
             disabled={!!saveReason || currentSaved}
-            title={saveReason || "保存当前预览的材质"}
+            title={saveReason || t("surfaces.savePreviewedMaterial")}
           >
             {busy
-              ? "正在保存…"
+              ? t("surfaces.saving")
               : currentSaved
-                ? "已保存到素材库"
-                : "保存为新材质"}
+                ? t("diy.savedToLibrary")
+                : t("surfaces.saveAsNewMaterial")}
           </button>
         </div>
       </header>
-      {error && <p role="alert">{error}</p>}
-      {storageError && <p role="status">{storageError}</p>}
+      {error && <p role="alert">{displayApiError(error, t)}</p>}
+      {storageError && <p role="status">{displayApiError(storageError, t)}</p>}
       {currentSaved && (
-        <p role="status">
-          「{saved.name}」已保存，可在素材库和户型生成页面选择。
-        </p>
+        <p role="status">{t("surfaces.savedMaterial", { name: saved.name })}</p>
       )}
       <div className="surface-workflow-bar">
         <div
           className="surface-creation-modes"
           role="tablist"
-          aria-label="材质创作方式"
+          aria-label={t("surfaces.materialCreationMethod")}
         >
           {SURFACE_MODES.map((id) => (
             <button
@@ -469,25 +470,25 @@ export default function SurfaceStudio({ category, onLibrary, onApply }) {
       />
       {pendingSeed && (
         <Modal
-          title="用当前材质开始绘画？"
+          title={t("surfaces.drawOnThisMaterial")}
           className="surface-replace-dialog"
           onClose={() => setPendingSeed(null)}
         >
-          <p>这会替换此用途的手绘草稿。已保存到素材库的材质不受影响。</p>
+          <p>{t("surfaces.thisReplacesYourDrawingDraftFor")}</p>
           <div className="surface-replace-actions">
             <button
               type="button"
               className="secondary-button"
               onClick={() => setPendingSeed(null)}
             >
-              保留原画布
+              {t("surfaces.keepCanvas")}
             </button>
             <button
               type="button"
               className="primary-button"
               onClick={() => startPainting(pendingSeed)}
             >
-              使用新底图
+              {t("surfaces.useNewBase")}
             </button>
           </div>
         </Modal>
@@ -495,7 +496,7 @@ export default function SurfaceStudio({ category, onLibrary, onApply }) {
       <div className={`surface-studio-layout creation-${mode}`}>
         {mode === "preset" && (
           <aside className="surface-base-list">
-            <h2>从样板开始</h2>
+            <h2>{t("surfaces.startWithASample")}</h2>
             <div className="surface-base-grid">
               {bases.map((m) => (
                 <button
@@ -504,7 +505,9 @@ export default function SurfaceStudio({ category, onLibrary, onApply }) {
                   aria-pressed={draft.base_id === m.id}
                   onClick={() =>
                     change({
-                      name: `${m.name} · 自定义`,
+                      name: t("surfaces.custom", {
+                        name: materialLabel(m, i18n.language).name,
+                      }),
                       origin: "preset",
                       base_id: m.id,
                       color: m.color,
@@ -516,8 +519,8 @@ export default function SurfaceStudio({ category, onLibrary, onApply }) {
                   }
                 >
                   <MaterialSample material={m} />
-                  <strong>{m.name}</strong>
-                  <small>{m.family}</small>
+                  <strong>{materialLabel(m, i18n.language).name}</strong>
+                  <small>{materialLabel(m, i18n.language).family}</small>
                 </button>
               ))}
             </div>
@@ -530,9 +533,9 @@ export default function SurfaceStudio({ category, onLibrary, onApply }) {
             tabIndex={-1}
             hidden={mode !== "draw"}
           >
-            <h2>绘制你的纹理</h2>
+            <h2>{t("surfaces.drawATexture")}</h2>
             <p className="field-note">
-              画布自动同步，可直接调整右侧属性和保存。
+              {t("surfaces.theCanvasSyncsAutomaticallyAdjustProperties")}
             </p>
             <SurfacePainter
               key={paintSession}
@@ -547,10 +550,10 @@ export default function SurfaceStudio({ category, onLibrary, onApply }) {
             />
             <p role="status" className="surface-sync-status">
               {paintStatus === "ready"
-                ? "画布已同步"
+                ? t("surfaces.canvasSynced")
                 : paintStatus === "failed"
-                  ? paintError
-                  : "正在同步画布…"}
+                  ? displayApiError(paintError, t)
+                  : t("surfaces.syncingCanvas")}
               {paintStatus === "failed" && (
                 <button
                   onClick={() => {
@@ -559,39 +562,37 @@ export default function SurfaceStudio({ category, onLibrary, onApply }) {
                     if (!paintImage) setPaintSession((n) => n + 1);
                   }}
                 >
-                  重试同步
+                  {t("surfaces.retrySync")}
                 </button>
               )}
             </p>
           </div>
         )}
         <div className="surface-creation-panel" hidden={mode !== "ai"}>
-          <h2>描述你想要的{label}</h2>
+          <h2>{t("surfaces.describeSurface", { surface: label })}</h2>
           <SurfaceAiCreator category={category} onSelection={onAiSelection} />
         </div>
         {mode === "upload" && (
           <div className="surface-creation-panel surface-upload-panel">
-            <h2>上传纹理图片</h2>
-            <p>使用自己的纹理、扫描图或拍摄的材质照片。</p>
+            <h2>{t("surfaces.uploadTexture")}</h2>
+            <p>{t("surfaces.useYourOwnTextureScanOr")}</p>
             <button
               className="primary-button"
               disabled={uploading || busy}
               onClick={() => importPicker.current.click()}
             >
               {uploading
-                ? "正在导入…"
+                ? t("surfaces.importing")
                 : draft.base_id
-                  ? "更换图片"
-                  : "选择图片"}
+                  ? t("surfaces.changeImage")
+                  : t("surfaces.chooseImage")}
             </button>
             <small>
-              PNG / JPG / WebP · 最大 10 MB
+              {t("surfaces.pngJpgWebpUpTo10")}
               <br />
-              图片居中裁成方形；透明部分合成白底。
+              {t("surfaces.croppedToACenteredSquareTransparent")}
             </small>
-            {draft.base_id && (
-              <p>已导入，右侧可直接调整和保存，也可以继续手绘。</p>
-            )}
+            {draft.base_id && <p>{t("surfaces.importedAdjustAndSaveOnThe")}</p>}
           </div>
         )}
         <div
@@ -601,13 +602,15 @@ export default function SurfaceStudio({ category, onLibrary, onApply }) {
           }
         >
           <div className="surface-preview-heading">
-            <strong>{MODE_LABELS[mode]} · 效果预览</strong>
+            <strong>
+              {MODE_LABELS[mode]} {t("surfaces.preview")}
+            </strong>
             {hasSource && (
               <button
                 onClick={() => setTileView(!tileView)}
                 aria-pressed={tileView}
               >
-                {tileView ? "三维效果" : "平铺检查"}
+                {tileView ? t("surfaces.value3DView") : t("surfaces.tiling")}
               </button>
             )}
           </div>
@@ -618,7 +621,7 @@ export default function SurfaceStudio({ category, onLibrary, onApply }) {
                   <div
                     className="surface-tile-check"
                     role="img"
-                    aria-label="材质三乘三平铺检查"
+                    aria-label={t("surfaces.value33TilingCheck")}
                     style={{ backgroundImage: `url(${preview})` }}
                   />
                 ) : (
@@ -632,23 +635,39 @@ export default function SurfaceStudio({ category, onLibrary, onApply }) {
                 )}{" "}
                 {(previewBusy ||
                   (mode === "draw" && paintStatus !== "ready")) && (
-                  <span className="surface-preview-loading">正在更新材质…</span>
+                  <span className="surface-preview-loading">
+                    {t("surfaces.updatingMaterial")}
+                  </span>
                 )}
               </div>
-              {!tileView && <ImageCompare title="贴图与铺贴效果对照" sources={[preview]} sourceLabel="当前材质贴图"
-                result={() => snapshotRef.current?.()} resultLabel="三维铺贴效果" disabled={previewBusy || !!previewError} />}
-              {draft.base_id.startsWith("source:") && (
-                <ImageCompare title="原始纹理与当前贴图对照" sources={[`/api/materials/sources/${draft.base_id.slice(7)}.png`]}
-                  sourceLabel="原始纹理" result={preview} resultLabel="调整后的材质贴图" disabled={previewBusy || !!previewError} />
+              {!tileView && (
+                <ImageCompare
+                  title={t("surfaces.compareTextureAndTiling")}
+                  sources={[preview]}
+                  sourceLabel={t("surfaces.currentTexture")}
+                  result={() => snapshotRef.current?.()}
+                  resultLabel={t("surfaces.value3DTilingPreview")}
+                  disabled={previewBusy || !!previewError}
+                />
               )}
-              <h2>{draft.name || `我的${label}材质`}</h2>
-              <small>
-                拖动旋转，滚轮缩放 · 轻量预览，保存使用 2160 像素高清贴图
-              </small>
+              {draft.base_id.startsWith("source:") && (
+                <ImageCompare
+                  title={t("surfaces.compareOriginalAndCurrentTextures")}
+                  sources={[
+                    `/api/materials/sources/${draft.base_id.slice(7)}.png`,
+                  ]}
+                  sourceLabel={t("surfaces.originalTexture")}
+                  result={preview}
+                  resultLabel={t("surfaces.adjustedTexture")}
+                  disabled={previewBusy || !!previewError}
+                />
+              )}
+              <h2>
+                {draft.name || t("surfaces.myMaterial", { surface: label })}
+              </h2>
+              <small>{t("surfaces.dragToRotateScrollToZoom")}</small>
               {draft.optics?.transmission > 0 && (
-                <small>
-                  后方色块用于观察透光。整墙应用可作为玻璃隔断；单侧饰面仍有实体墙背衬。
-                </small>
+                <small>{t("surfaces.theColorPanelsBehindShowLight")}</small>
               )}
               {mode !== "draw" && (
                 <button
@@ -657,10 +676,10 @@ export default function SurfaceStudio({ category, onLibrary, onApply }) {
                   aria-busy={preparingPaint}
                   title={
                     previewBusy
-                      ? "正在更新材质预览，请稍候"
+                      ? t("surfaces.updatingMaterialPreviewPleaseWait")
                       : !preview
-                        ? "请先生成材质预览"
-                        : "使用当前预览作为手绘底图"
+                        ? t("surfaces.generateAPreviewFirst")
+                        : t("surfaces.drawOnTheCurrentPreview")
                   }
                   disabled={
                     !preview ||
@@ -671,44 +690,52 @@ export default function SurfaceStudio({ category, onLibrary, onApply }) {
                   }
                   onClick={continuePainting}
                 >
-                  {preparingPaint ? "正在准备手绘画布…" : "在此基础上手绘"}
+                  {preparingPaint
+                    ? t("surfaces.preparingCanvas")
+                    : t("surfaces.drawOnThis")}
                 </button>
               )}
               {continueError && (
                 <p role="alert" className="surface-continue-error">
-                  {continueError}
+                  {t("surfaces.cannotStartDrawingMaterialRetainedTry", {
+                    reason: displayApiError(continueError, t),
+                  })}
                 </p>
               )}
             </>
           ) : (
             <div className="surface-preview-empty">
               <span aria-hidden="true">
-                {mode === "ai" ? <Sparkles size={30} /> : <Paintbrush size={30} />}
+                {mode === "ai" ? (
+                  <Sparkles size={30} />
+                ) : (
+                  <Paintbrush size={30} />
+                )}
               </span>
               <h2>
                 {mode === "ai"
                   ? aiSelection?.status === "running" ||
                     aiSelection?.status === "queued"
-                    ? "正在生成你的材质"
-                    : "让纹理从想法开始"
+                    ? t("surfaces.generatingMaterial")
+                    : t("surfaces.startWithATextureIdea")
                   : mode === "draw"
-                    ? "正在准备画布"
-                    : "上传一张纹理图片"}
+                    ? t("surfaces.preparingCanvasLabel")
+                    : t("surfaces.uploadATexture")}
               </h2>
               <p>
                 {mode === "ai"
-                  ? "在左侧描述材质，完成后将在这里自动展示三维效果。"
+                  ? t("surfaces.describeTheMaterialOnTheLeft")
                   : mode === "draw"
-                    ? "笔画会自动同步到这里。"
-                    : "导入后可查看三维铺贴效果。"}
+                    ? t("surfaces.strokesSyncHereAutomatically")
+                    : t("surfaces.importToPreview3DTiling")}
               </p>
             </div>
           )}
           {previewError && (
             <p role="alert">
-              {previewError}
+              {displayApiError(previewError, t)}
               <button onClick={() => setPreviewRetry((n) => n + 1)}>
-                重试预览
+                {t("surfaces.retryPreview")}
               </button>
             </p>
           )}
@@ -718,38 +745,37 @@ export default function SurfaceStudio({ category, onLibrary, onApply }) {
           className="surface-design-controls"
           onSubmit={save}
         >
-          <h2>材质属性</h2>
+          <h2>{t("surfaces.materialProperties")}</h2>
           <div className="surface-history-actions">
             <button
               type="button"
               disabled={busy || !history.past.length}
               onClick={() => dispatchHistory({ type: "undo" })}
             >
-              撤销属性调整
+              {t("surfaces.undoPropertyChanges")}
             </button>
             <button
               type="button"
               disabled={busy || !history.future.length}
               onClick={() => dispatchHistory({ type: "redo" })}
             >
-              重做
+              {t("surfaces.redo")}
             </button>
           </div>
           <fieldset disabled={busy}>
             <label>
-              材质名称
+              {t("surfaces.materialName")}
               <input
-                aria-label="材质名称"
+                aria-label={t("surfaces.materialName")}
                 required
-                maxLength={60}
                 value={draft.name}
-                onChange={(e) => change({ name: e.target.value })}
+                onChange={(e) => change({ name: limitText(e.target.value, 60) })}
               />
             </label>
             <label>
-              表面光泽
+              {t("surfaces.surfaceGloss")}
               <select
-                aria-label="表面光泽"
+                aria-label={t("surfaces.surfaceGloss")}
                 value={draft.roughness}
                 onChange={(e) => change({ roughness: Number(e.target.value) })}
               >
@@ -758,20 +784,21 @@ export default function SurfaceStudio({ category, onLibrary, onApply }) {
                   .map((n) => (
                     <option key={n} value={n}>
                       {{
-                        0.03: "高光",
-                        0.25: "亮面",
-                        0.45: "柔光",
-                        0.8: "哑光",
-                        0.95: "细磨砂",
-                      }[n] || `自定义（${n}）`}
+                        0.03: t("surfaces.highGloss"),
+                        0.25: t("surfaces.glossy"),
+                        0.45: t("surfaces.satin"),
+                        0.8: t("surfaces.matte"),
+                        0.95: t("surfaces.frosted"),
+                      }[n] || t("surfaces.customLabel", { roughness: n })}
                     </option>
                   ))}
               </select>
             </label>
             <label>
-              纹理密度 · {draft.repeat} 倍
+              {t("surfaces.textureDensity")} {draft.repeat}{" "}
+              {t("surfaces.factor")}
               <input
-                aria-label="纹理密度"
+                aria-label={t("surfaces.textureDensityLabel")}
                 type="range"
                 min="1"
                 max="6"
@@ -781,9 +808,9 @@ export default function SurfaceStudio({ category, onLibrary, onApply }) {
               />
             </label>
             <label>
-              铺设方向
+              {t("surfaces.layingDirection")}
               <select
-                aria-label="铺设方向"
+                aria-label={t("surfaces.layingDirection")}
                 value={draft.rotation}
                 onChange={(e) => change({ rotation: Number(e.target.value) })}
               >
@@ -795,9 +822,9 @@ export default function SurfaceStudio({ category, onLibrary, onApply }) {
               </select>
             </label>
             <label>
-              材质光学效果
+              {t("surfaces.opticalEffects")}
               <select
-                aria-label="材质光学效果"
+                aria-label={t("surfaces.opticalEffects")}
                 value={
                   draft.optics?.transmission > 0
                     ? "glass"
@@ -831,19 +858,19 @@ export default function SurfaceStudio({ category, onLibrary, onApply }) {
                   )
                 }
               >
-                <option value="solid">不透光饰面</option>
-                <option value="glass">玻璃透光</option>
-                <option value="metal">金属反射</option>
+                <option value="solid">{t("surfaces.opaqueFinish")}</option>
+                <option value="glass">{t("surfaces.glassTransmission")}</option>
+                <option value="metal">{t("surfaces.metalReflection")}</option>
               </select>
             </label>
             {draft.optics && (
               <details open className="surface-optical-controls">
-                <summary>光学参数</summary>
+                <summary>{t("surfaces.opticalSettings")}</summary>
                 {[
-                  ["transmission", "透光率", 0, 1, 0.01],
-                  ["metalness", "金属度", 0, 1, 0.01],
-                  ["ior", "折射率", 1, 2.5, 0.01],
-                  ["thickness", "光学厚度（米）", 0, 0.5, 0.001],
+                  ["transmission", t("surfaces.transmission"), 0, 1, 0.01],
+                  ["metalness", t("surfaces.metallic"), 0, 1, 0.01],
+                  ["ior", t("surfaces.indexOfRefraction"), 1, 2.5, 0.01],
+                  ["thickness", t("surfaces.opticalThicknessM"), 0, 0.5, 0.001],
                 ].map(([key, title, min, max, step]) => (
                   <label key={key}>
                     {title} · {draft.optics[key]}
@@ -865,55 +892,57 @@ export default function SurfaceStudio({ category, onLibrary, onApply }) {
                     />
                   </label>
                 ))}
-                <small>光学厚度仅影响渲染，不会更改墙体几何厚度。</small>
+                <small>
+                  {t("surfaces.opticalThicknessAffectsRenderingOnlyWall")}
+                </small>
               </details>
             )}
             <details className="surface-tint-options">
-              <summary>可选：调整染色</summary>
+              <summary>{t("surfaces.optionalTint")}</summary>
               <label>
-                饰面基色
+                {t("surfaces.baseColor")}
                 <input
-                  aria-label="饰面基色"
+                  aria-label={t("surfaces.baseColor")}
                   type="color"
                   value={draft.color}
                   onInput={(e) => change({ color: e.target.value })}
                   onChange={(e) => change({ color: e.target.value })}
                 />
-                <small>白色保留原图；其他颜色叠加在纹理上。</small>
+                <small>
+                  {t("surfaces.whitePreservesTheOriginalOtherColors")}
+                </small>
               </label>
               <button
                 type="button"
                 onClick={() => change({ color: "#ffffff" })}
               >
-                还原原色
+                {t("surfaces.resetColor")}
               </button>
             </details>
           </fieldset>
           <p className="surface-save-hint">
-            {saveReason || "保存后可用于户型生成和人工设计。"}
+            {saveReason || t("surfaces.saveToUseInGenerationAnd")}
           </p>
-          <small>
-            调整完成后，使用页面上方的保存按钮。旧方案引用的材质会保留。
-          </small>
+          <small>{t("surfaces.useSaveAtTheTopWhen")}</small>
         </form>
       </div>
       <section className="surface-saved">
         <h2>
-          我的{label}材质 · {own.length}
+          {t("surfaces.myMaterials", { surface: label })} {own.length}
         </h2>
-        <p>选中素材继续修改，保存为新材质；已使用的方案保持原样。</p>
+        <p>{t("surfaces.selectAnAssetToEditAnd")}</p>
         <div className="surface-base-grid">
           {own.map((m) => (
             <button key={m.id} disabled={busy} onClick={() => openSaved(m)}>
               <MaterialSample material={m} />
-              <strong>{m.name}</strong>
+              <strong>{materialLabel(m, i18n.language).name}</strong>
               <small>
-                {m.finish} · {m.recipe.repeat} 倍纹理
+                {materialLabel(m, i18n.language).finish} · {m.recipe.repeat} {t("surfaces.texture")}
               </small>
             </button>
           ))}
         </div>
-        {!own.length && <p>还没有保存的材质，从上方制作第一款吧。</p>}
+        {!own.length && <p>{t("surfaces.noSavedMaterialsYetMakeYour")}</p>}
       </section>
     </section>
   );

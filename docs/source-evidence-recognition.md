@@ -1,4 +1,4 @@
-[项目首页](../README.md) / [文档中心](README.md)
+[项目首页](../README.zh-CN.md) / [文档中心](README.md) · [English](source-evidence-recognition.en.md)
 
 # 原图定位、精细识别与叠加对照
 
@@ -112,4 +112,4 @@ DeepSeek 和 Codex 遇到登录或额度问题时中断复核。恢复账户后�
 
 ---
 
-[← 文档中心](README.md) · [返回项目首页](../README.md)
+[← 文档中心](README.md) · [返回项目首页](../README.zh-CN.md)

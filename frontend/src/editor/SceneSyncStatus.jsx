@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useState } from "react";
 import LoadingProgress from "../components/LoadingProgress.jsx";
 import { previewProgress, previewStages } from "./previewProgress.js";
@@ -13,6 +14,7 @@ export default function SceneSyncStatus({
   hasContent,
   fallback,
 }) {
+  const { t } = useTranslation();
   const { phase, revision } = state;
   const complete = hasContent || phase === "ready";
   // 保存版本的读取与后台重建是两条流程，不能用后台的生成百分比代表画布加载。
@@ -54,11 +56,11 @@ export default function SceneSyncStatus({
         label={
           complete
             ? fallback
-              ? "保存版本已载入"
-              : "三维模型已就绪"
+              ? t("structure.savedVersionLoaded")
+              : t("structure.value3DModelReady")
             : fallback
-              ? "正在载入保存版本"
-              : previewStages[displayPhase] || "正在同步"
+              ? t("structure.loadingSavedVersion")
+              : previewStages[displayPhase] || t("structure.syncing")
         }
         progress={previewProgress(displayPhase)}
         estimateKey={`${revision}:${displayPhase}`}
@@ -77,8 +79,12 @@ export default function SceneSyncStatus({
         onComplete={finish}
         steps={
           fallback
-            ? ["读取保存版本", "载入场景"]
-            : ["生成模型", "接收模型", "载入场景"]
+            ? [t("structure.readSavedVersion"), t("structure.loadScene")]
+            : [
+                t("structure.generateModel"),
+                t("structure.receiveModel"),
+                t("structure.loadScene"),
+              ]
         }
         step={
           fallback
@@ -92,9 +98,9 @@ export default function SceneSyncStatus({
         detail={
           complete
             ? fallback
-              ? "可查看空间，最新修改仍在后台同步。"
-              : "空间已显示，可以开始调整。"
-            : "正在准备三维编辑画布"
+              ? t("structure.viewTheSpaceWhileChangesSync")
+              : t("structure.spaceReadyForEditing")
+            : t("structure.preparing3DCanvas")
         }
       />
     </div>

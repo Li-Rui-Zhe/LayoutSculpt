@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import { RotateCcw, RotateCw } from "lucide-react";
 import NumberField from "./NumberField.jsx";
@@ -13,6 +14,7 @@ export default function RotationControl({
   compact = false,
   disabled = false,
 }) {
+  const { t } = useTranslation();
   const [sliding, setSliding] = useState(null);
   const gesture = useRef(null);
   const latest = useRef({ onCancel });
@@ -40,7 +42,11 @@ export default function RotationControl({
   return (
     <section
       className={`rotation-control ${compact ? "rotation-compact" : ""}`}
-      aria-label={compact ? "快捷旋转家具" : "家具旋转"}
+      aria-label={
+        compact
+          ? t("structure.quickFurnitureRotation")
+          : t("structure.furnitureRotation")
+      }
     >
       <div className="rotation-presets">
         {[-90, -45, 45, 90].map((delta) => (
@@ -48,17 +54,26 @@ export default function RotationControl({
             key={delta}
             type="button"
             disabled={disabled}
-            aria-label={`${delta < 0 ? "向左" : "向右"}旋转 ${Math.abs(delta)} 度`}
+            aria-label={t("structure.rotateByDegrees", {
+              direction: delta < 0 ? t("structure.left") : t("structure.right"),
+              degrees: Math.abs(delta),
+            })}
             onClick={() => onChange(value + delta)}
           >
-            {delta < 0 ? <RotateCcw size={13} aria-hidden="true" /> : <RotateCw size={13} aria-hidden="true" />}
+            {delta < 0 ? (
+              <RotateCcw size={13} aria-hidden="true" />
+            ) : (
+              <RotateCw size={13} aria-hidden="true" />
+            )}
             {Math.abs(delta)}°
           </button>
         ))}
       </div>
       <label className="rotation-slider">
         <span>
-          {compact ? "朝向" : "拖动滑条调整朝向"}{" "}
+          {compact
+            ? t("structure.orientation")
+            : t("structure.dragSliderToAdjustOrientation")}{" "}
           <output>{Math.round(angle)}°</output>
         </span>
         <input
@@ -68,8 +83,14 @@ export default function RotationControl({
           step="1"
           value={angle}
           disabled={disabled}
-          aria-label={compact ? "快捷旋转角度" : "滑动调整旋转角度"}
-          aria-valuetext={`${Math.round(angle)} 度`}
+          aria-label={
+            compact
+              ? t("structure.rotationIncrement")
+              : t("structure.slideToRotate")
+          }
+          aria-valuetext={t("structure.degrees", {
+            degrees: Math.round(angle),
+          })}
           onPointerDown={(e) => {
             e.currentTarget.setPointerCapture(e.pointerId);
           }}
@@ -110,9 +131,9 @@ export default function RotationControl({
       {!compact && (
         <>
           <details className="rotation-exact">
-            <summary>输入精确角度</summary>
+            <summary>{t("structure.enterExactAngle")}</summary>
             <NumberField
-              label="旋转角度"
+              label={t("structure.rotationAngle")}
               value={normalizeRotation(value)}
               min={-360}
               max={360}
@@ -125,13 +146,13 @@ export default function RotationControl({
               disabled={disabled}
               onClick={() => onChange(0)}
             >
-              恢复 0°
+              {t("structure.resetTo0")}
             </button>
           </details>
           <p className="field-note">
             {scene
-              ? "点击箭头转向，或拖动滑条实时预览；松手保存，Esc 取消。"
-              : "点击箭头或拖动滑条调整，松手保存。"}
+              ? t("structure.clickArrowsToTurnOrDrag")
+              : t("structure.clickArrowsOrDragToAdjust")}
           </p>
         </>
       )}

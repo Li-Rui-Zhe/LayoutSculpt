@@ -24,11 +24,11 @@ def test_curtain_is_one_closed_fabric_panel_with_gathered_header(mirror):
 
 def test_shipped_curtains_have_connected_cloth_and_tracks_in_both_rooms():
     scene = trimesh.load(ROOT / f"public/models/{SHOWCASE_ID}.glb", force="scene")
-    curtains = [name for name in scene.geometry if "连续亚麻窗帘" in name]
+    curtains = [name for name in scene.geometry if "_curtain_panel" in name]
     assert len(curtains) == 4
-    assert not any("亚麻窗帘褶皱" in name or "客厅落地亚麻帘" in name for name in scene.geometry)
-    for room in ["主卧", "客厅"]:
-        assert any(name.startswith(f"{room}窗帘细轨道_") for name in scene.geometry)
+    assert not any("curtain_fold" in name or "living_floor_drape" in name for name in scene.geometry)
+    for room in ["bedroom", "living"]:
+        assert any(name.startswith(f"{room}_curtain_track_") for name in scene.geometry)
     for name in curtains:
         transform, geometry = scene.graph[name]
         mesh = scene.geometry[geometry].copy()
@@ -45,9 +45,9 @@ def test_curtains_follow_supporting_wall_cut_and_restore_full_height():
     parts = {
         node: edge.get("metadata", {})
         for (_, node), edge in scene.graph.transforms.edge_data.items()
-        if "窗帘" in node
+        if "_curtain_" in node
     }
-    lower = [name for name in parts if "剖切窗帘" in name]
+    lower = [name for name in parts if "_curtain_cutaway" in name]
     assert len(lower) == 2
     for name in lower:
         assert parts[name]["cutaway_only"] is True
@@ -60,16 +60,16 @@ def test_curtains_follow_supporting_wall_cut_and_restore_full_height():
         assert mesh.bounds[1, 1] == pytest.approx(CUT_HEIGHT, abs=1e-5)
         assert mesh.bounds[0, 1] == pytest.approx(.075, abs=.002)
     for name, meta in parts.items():
-        if "剖切窗帘" in name:
+        if "_curtain_cutaway" in name:
             continue
         # Full curtains, rails and every tab share the wall's visibility rule.
-        assert meta["cutaway_upper"] is name.startswith("主卧")
-        assert meta["wall_id"] == ("east" if name.startswith("主卧") else "west")
+        assert meta["cutaway_upper"] is name.startswith("bedroom_")
+        assert meta["wall_id"] == ("east" if name.startswith("bedroom_") else "west")
 
 
 def test_throw_has_thickness_smooth_normals_and_clears_sofa():
     scene = trimesh.load(ROOT / f"public/models/{SHOWCASE_ID}.glb", force="scene")
-    cloth = scene.geometry["沙发垂落针织毯"]
+    cloth = scene.geometry["sofa_throw"]
     assert cloth.is_watertight and cloth.volume > 0
     assert len(cloth.vertices) < len(cloth.faces)  # Shared, smoothly shaded vertices.
     assert np.isfinite(cloth.visual.uv).all()
@@ -107,7 +107,7 @@ def test_shipped_soft_surfaces_include_normals_for_smooth_gltf_shading():
     length = struct.unpack_from("<I", blob, 12)[0]
     gltf = json.loads(blob[20:20 + length])
     soft = [mesh for mesh in gltf["meshes"] if any(
-        term in mesh.get("name", "") for term in ("织物靠枕", "坐垫", "靠背软垫", "苔绿腰枕", "脚凳亚麻软包", "沙发垂落针织毯")
+        term in mesh.get("name", "") for term in ("_pillow", "_seat_cushion", "_back_cushion", "ottoman_cushion", "sofa_throw")
     )]
     assert len(soft) == 12
     for mesh in soft:
@@ -126,7 +126,7 @@ def test_shipped_sofa_cushions_rest_on_seat_and_clear_end_armrests():
     support = sofa_triangles(scene)
     sofa_bounds = np.array([support.reshape(-1, 3).min(axis=0), support.reshape(-1, 3).max(axis=0)])
     end_margin = (sofa_bounds[1, 2] - sofa_bounds[0, 2]) * .09
-    for name in ("苔绿织物靠枕", "陶土织物靠枕"):
+    for name in ("olive_pillow", "clay_pillow"):
         transform, geometry = scene.graph[name]
         mesh = scene.geometry[geometry].copy()
         mesh.apply_transform(transform)

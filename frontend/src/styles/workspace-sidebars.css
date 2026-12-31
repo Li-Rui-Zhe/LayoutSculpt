@@ -125,6 +125,14 @@
 .asset-sidebar-body {
   min-width: 0;
 }
+html:lang(en) .library-workspace.asset-library-page .asset-filter-sidebar .library-type-tabs button {
+  flex-direction: column;
+  white-space: normal;
+  text-wrap: balance;
+  line-height: 1.2;
+  text-align: center;
+  gap: 4px;
+}
 .asset-filter-sidebar .library-navigation,
 .asset-filter-sidebar .library-type-tabs {
   width: 100%;

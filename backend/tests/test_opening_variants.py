@@ -70,24 +70,24 @@ def test_variant_is_preserved_and_exported_with_verified_cutouts(tmp_path, varia
     scene = trimesh.load(tmp_path / "model.glb", force="scene")
     names = list(scene.geometry)
     expected = (
-        "双开门扇"
+        "double_door"
         if variant.get("door_style") == "double"
-        else "推拉门扇"
+        else "sliding_door"
         if variant.get("door_style") == "sliding"
-        else "单开门扇"
+        else "hinged_door"
         if variant["kind"] == "door"
-        else "平开窗扇"
+        else "casement_window"
         if variant.get("window_style") == "casement"
-        else "推拉窗扇"
+        else "sliding_window"
         if variant.get("window_style") == "sliding"
-        else "固定窗玻璃"
+        else "fixed_window"
     )
     assert any(name.startswith(expected) for name in names)
     if variant.get("glass_type") == "frosted":
         material = next(
             mesh.visual.material
             for mesh in scene.geometry.values()
-            if mesh.visual.material.name == "磨砂窗玻璃"
+            if mesh.visual.material.name == "frosted_glass"
         )
         assert (
             material.alphaMode == "BLEND"
@@ -123,6 +123,7 @@ def test_live_preview_and_export_use_identical_parts(variant):
     for actual, expected in zip(js, py, strict=True):
         assert (
             actual["name"] == expected["name"]
+            and actual["role"] == expected["role"]
             and actual["material"] == expected["material"]
         )
         for key in ["position", "size", "angle"]:
@@ -139,7 +140,7 @@ def test_double_door_closed_leaves_stay_inside_the_opening_and_styles_affect_has
             "angle": 0,
         }
     )
-    leaves = [p for p in parts if p["name"] == "双开门扇"]
+    leaves = [p for p in parts if p["role"] == "leaf"]
     assert len(leaves) == 2
     for part in leaves:
         assert part["position"][0] - part["size"][0] / 2 >= 0

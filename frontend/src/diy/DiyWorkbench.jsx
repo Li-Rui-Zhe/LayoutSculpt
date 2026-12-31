@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import ImageCompare from "../components/ImageCompare.jsx";
 import { Sparkles, Plus, Armchair, Box } from "lucide-react";
 import DiyPreview from "./DiyPreview.jsx";
@@ -26,33 +27,34 @@ export function DiyWorkbench({
   dimensions,
   startTemplate,
 }) {
+  const { t } = useTranslation();
   return (
     <section ref={workbench} className="diy-workbench">
       <div className="diy-canvas-heading">
         <span>
           <Box size={16} />
-          三维预览
+          {t("diy.value3DPreview")}
         </span>
         <small>
           <i />
-          {design ? "实时编辑" : "你的创作空间"}
+          {design ? t("diy.liveEditing") : t("diy.yourDesignSpace")}
         </small>
       </div>
       {recoverable && (
         <details className="diy-draft-choice">
-          <summary>有另一份未保存草稿 · 查看选择</summary>
-          <p>当前内容与草稿不同。选择后继续自动保存，未选择前保留原草稿。</p>
+          <summary>{t("diy.anotherUnsavedDraftReviewOptions")}</summary>
+          <p>{t("diy.thisDraftDiffersFromYourCurrent")}</p>
           <button
             disabled={busy || generating}
             onClick={() => resolveRecovery(true)}
           >
-            恢复草稿继续编辑
+            {t("diy.restoreDraftAndEdit")}
           </button>
           <button
             disabled={busy || generating || !design}
             onClick={() => resolveRecovery(false)}
           >
-            保留当前内容
+            {t("diy.keepCurrentWork")}
           </button>
           {recoverable.remoteDocument &&
             !sameDesign(recoverable.document, recoverable.remoteDocument) &&
@@ -61,13 +63,13 @@ export function DiyWorkbench({
                 disabled={busy || generating}
                 onClick={() => resolveRecovery(true, true)}
               >
-                恢复服务端草稿
+                {t("diy.restoreServerDraft")}
               </button>
             )}
         </details>
       )}
       {draftOffline && (
-        <p role="status">连接暂时中断，可继续编辑；恢复后自动同步。</p>
+        <p role="status">{t("diy.disconnectedKeepEditingSyncResumesWhen")}</p>
       )}
       {draftSync.error && <p role="alert">{draftSync.error}</p>}
       {asset?.request?.base && (
@@ -75,16 +77,16 @@ export function DiyWorkbench({
           aria-pressed={compareBase}
           onClick={() => setCompareBase(!compareBase)}
         >
-          {compareBase ? "返回 AI 修改后" : "查看 AI 修改前"}
+          {compareBase ? t("diy.backToAiEdit") : t("diy.beforeAiEdit")}
         </button>
       )}
       {design && !compareBase && asset?.request?.reference_id && (
         <ImageCompare
-          title="参考图与家具对照"
+          title={t("diy.compareReferenceAndFurniture")}
           sources={[`/api/diy/references/${asset.request.reference_id}.png`]}
-          sourceLabel="生成时的家具参考图"
+          sourceLabel={t("diy.originalFurnitureReference")}
           result={() => snapshotRef.current?.()}
-          resultLabel="当前家具"
+          resultLabel={t("diy.currentFurniture")}
         />
       )}
       <DiyPreview
@@ -95,22 +97,22 @@ export function DiyWorkbench({
               <Armchair size={42} strokeWidth={1.3} />
               <Sparkles size={16} />
             </div>
-            <h2>想做一件什么家具？</h2>
-            <p>描述外形、尺寸和材质，或从模板开始调整。</p>
+            <h2>{t("diy.whatWouldYouLikeToMake")}</h2>
+            <p>{t("diy.describeTheShapeDimensionsAndMaterials")}</p>
             <div className="diy-start-options">
               <button
                 className="primary-button"
                 disabled={busy || generating}
                 onClick={focusPrompt}
               >
-                <Sparkles size={15} /> 描述家具
+                <Sparkles size={15} /> {t("diy.describeFurniture")}
               </button>
               <button
                 className="secondary-button"
                 disabled={busy || generating}
                 onClick={() => startTemplate("cabinet")}
               >
-                试试玄关柜模板 <Plus size={14} />
+                {t("diy.tryAnEntryCabinet")} <Plus size={14} />
               </button>
             </div>
           </div>
@@ -142,16 +144,19 @@ export function DiyWorkbench({
             )
           )
             setPartId(id);
-          else setError("请先修正当前部件的数值，再选择其他部件。");
+          else setError({ localKey: "diy.correctTheCurrentPartValuesBefore" });
         }}
       />
       <div className="diy-status">
         <span>
           {dimensions
-            ? `${design.parts.length} 个部件 · ${dimensions.map((n) => n.toFixed(2)).join(" × ")} m`
-            : "等待生成或选择素材"}
+            ? t("diy.partsM", {
+                parts: design.parts.length,
+                size: dimensions.map((n) => n.toFixed(2)).join(" × "),
+              })
+            : t("diy.generateOrSelectAnAsset")}
         </span>
-        <span>圆角、面板、圆柱与软包部件</span>
+        <span>{t("diy.roundedPanelCylindricalAndUpholsteredParts")}</span>
       </div>
     </section>
   );

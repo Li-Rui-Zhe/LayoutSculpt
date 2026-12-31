@@ -12,19 +12,15 @@ const centerOf = (room) =>
 
 export function arrivalYaw(room, station, data, furnitureTargets = []) {
   // 露台默认看向相连室内空间，不再看着栏杆或户外空白。
-  if (/阳台|露台|庭院|balcony|terrace|patio/i.test(room.name || "")) {
+  if (room.kind === "balcony") {
     const neighbors = data.portals
       .filter((p) => p.rooms.includes(room.id))
       .flatMap((p) => p.rooms)
       .filter((id) => id !== room.id);
     const inside = data.rooms.filter(
-      (r) =>
-        neighbors.includes(r.id) &&
-        !/阳台|露台|庭院|balcony|terrace|patio/i.test(r.name || ""),
+      (r) => neighbors.includes(r.id) && r.kind !== "balcony",
     );
-    const targetRoom =
-      inside.find((r) => /客厅|客餐|起居|living/i.test(r.name || "")) ||
-      inside[0];
+    const targetRoom = inside.find((r) => r.kind === "living") || inside[0];
     if (targetRoom) {
       const center = centerOf(targetRoom);
       const target = insideRoom(center, targetRoom.polygon)

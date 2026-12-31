@@ -162,6 +162,7 @@ def test_ai_cancel_conflict_failure_and_shutdown(tmp_path, monkeypatch):
         )
         cancelled = client.post(f"/api/materials/generations/{first['id']}/cancel")
         assert cancelled.json()["status"] == "cancelled"
+        assert cancelled.json()["error_code"] == "cancelled"
         assert not client.portal.call(
             app.state.surface_generations.update, first["id"], "succeeded", {"late": True}
         )
@@ -177,6 +178,7 @@ def test_ai_cancel_conflict_failure_and_shutdown(tmp_path, monkeypatch):
         second = client.post("/api/materials/generations", json=request).json()
         task = wait_surface(client, second["id"])
         assert task["status"] == "failed" and "secret" not in task["error"]
+        assert task["error_code"] == "generation_failed"
         monkeypatch.setattr(surface_ai, "generate_material", delayed)
         third = client.post("/api/materials/generations", json=request).json()
         # 运行中请求不自动重发；尚未执行的排队任务由新恢复用例单独覆盖。
@@ -244,6 +246,14 @@ def test_interrupted_task_does_not_restart_paid_generation(tmp_path):
             0
         ]
         assert item["status"] == "failed" and "重启" in item["error"]
+        assert item["error_code"] == "interrupted"
+        english = client.get(
+            "/api/materials/generations?category=walls",
+            headers={"Accept-Language": "en-US"},
+        ).json()["items"][0]
+        assert english["error_code"] == item["error_code"]
+        assert "restarted" in english["error"]
+        assert english["prompt"] == item["prompt"]
 
 
 def test_removed_image_requests_cannot_run_and_history_hides_provider(

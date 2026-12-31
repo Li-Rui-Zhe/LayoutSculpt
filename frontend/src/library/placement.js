@@ -1,8 +1,15 @@
+import { roomUse } from "../roomUse.js";
+import rules from "../../../shared/space-rules.json" with { type: "json" };
+import { i18n } from "../i18n/index.js";
 import {
   furnitureCollision,
   structureObstacles,
   structureCollision,
   heightOverlap,
+  withinFurnitureLimits,
+  validFurnitureDimensions,
+  validFurnitureElevation,
+  supportsDevice,
 } from "../editor/placementRules.js";
 import { placementSuggestions } from "./placementSuggestions.js";
 import {
@@ -10,44 +17,24 @@ import {
   center,
   itemFits,
   furnitureSpace,
-  furnitureCorners,
   round,
 } from "../editor/geometry.js";
 import { wallPlacement, isWallMounted } from "./wallPlacement.js";
 import {
+  showerEntranceBlocked,
   showerKinds,
   showerPlacementIssues,
 } from "../editor/showerPlacement.js";
 
 export function validateFurnitureTemplate(document, template) {
-  if (document.furniture.items.length >= 90)
-    throw Error("最多可放置 90 件家具。");
-  if (
-    document.furniture.items.reduce(
-      (n, f) => n + (f.diy?.parts.length || 0),
-      0,
-    ) +
-      (template.diy?.parts.length || 0) >
-    512
-  )
-    throw Error("单个户型最多容纳 512 个 DIY 部件。");
-  if (
-    !Number.isFinite(template.elevation ?? 0) ||
-    (template.elevation ?? 0) < 0 ||
-    (template.elevation ?? 0) > 3 ||
-    (template.elevation ?? 0) + template.height > 4.5
-  )
-    throw Error("家具离地高度应为 0～3 米，顶部不能超过 4.5 米。");
-  if (
-    ![template.width, template.depth, template.height].every(Number.isFinite) ||
-    template.width < 0.1 ||
-    template.depth < 0.1 ||
-    template.height < 0.02 ||
-    template.width > 6 ||
-    template.depth > 6 ||
-    template.height > 3
-  )
-    throw Error("家具尺寸超出范围：宽、深 0.1–6 米，高 0.02–3 米。");
+  if (document.furniture.items.length >= rules.maxFurniture)
+    throw Error(i18n.t("placement.furnitureLimit"));
+  if (!withinFurnitureLimits(document.furniture.items, [template]))
+    throw Error(i18n.t("placement.totalPartLimit"));
+  if (!validFurnitureElevation(template))
+    throw Error(i18n.t("validation.furnitureElevationMustBe03"));
+  if (!validFurnitureDimensions(template))
+    throw Error(i18n.t("placement.widthAndDepthMustBe0"));
 }
 
 function mountingWalls(structure, template) {
@@ -63,7 +50,8 @@ function blockedByFurniture(document, item) {
 }
 
 function blocksExistingShower(document, item) {
-  if (item.kind === "rug" || (item.elevation || 0) >= 1.8) return false;
+  if (item.kind === "rug" || (item.elevation || 0) >= rules.showerClearHeight)
+    return false;
   const next = {
     ...document,
     furniture: {
@@ -73,10 +61,7 @@ function blocksExistingShower(document, item) {
   };
   return document.furniture.items.some((f) => {
     if (f.edit_hidden || !showerKinds.includes(f.kind)) return false;
-    const before = showerPlacementIssues(f, document);
-    return showerPlacementIssues(f, next).some(
-      (message) => !before.includes(message),
-    );
+    return showerEntranceBlocked(f, next) && !showerEntranceBlocked(f, document);
   });
 }
 
@@ -88,13 +73,15 @@ export function placeLibraryFurniture(document, template, preferredRoomId) {
       (a, b) =>
         Number(b.id === preferredRoomId) - Number(a.id === preferredRoomId),
     );
-  if (!rooms.length) throw Error("请先创建空间，再放置家具。");
+  if (!rooms.length)
+    throw Error(i18n.t("draft.createASpaceBeforePlacingFurniture"));
   if (showerKinds.includes(template.kind)) {
     rooms = preferredRoomId
       ? rooms.filter((room) => room.id === preferredRoomId)
-      : rooms.filter((room) => room.kind === "bathroom");
-    if (!rooms.length)
-      throw Error("请先选择淋浴区所属空间，或创建卫生间空间，再添加淋浴素材。");
+      : rooms.filter((room) =>
+          ["bathroom", "shower_room"].includes(roomUse(document.layout, room)),
+        );
+    if (!rooms.length) throw Error(i18n.t("placement.selectARoomForTheShower"));
   }
   const structure = structureObstacles(document.layout);
   if (isWallMounted(template)) {
@@ -128,6 +115,7 @@ export function placeLibraryFurniture(document, template, preferredRoomId) {
         return next;
       }
     }
+    if (template.placement_surface === "countertop") continue;
     const minX = Math.min(...room.polygon.map((p) => p.x)),
       maxX = Math.max(...room.polygon.map((p) => p.x));
     const minY = Math.min(...room.polygon.map((p) => p.y)),
@@ -169,10 +157,12 @@ export function placeLibraryFurniture(document, template, preferredRoomId) {
         return next;
       }
   }
+  if (template.placement_surface === "countertop")
+    throw Error(i18n.t("placement.placeOnALargeEnoughTabletop"));
   throw Error(
     showerKinds.includes(template.kind)
-      ? "未找到同时满足实墙安装、窗户避让与入口净空的淋浴位置。请调整卫生间布局或淋浴形式。"
-      : "没有找到足够的空位。请先移动已有家具，或在素材库调小放置比例后重试。",
+      ? i18n.t("placement.noShowerPositionMeetsSolidWall")
+      : i18n.t("placement.insufficientSpaceMoveFurnitureOrReduce"),
   );
 }
 
@@ -187,7 +177,7 @@ export function furniturePlacementAt(document, template, point, rotation = 0) {
   try {
     validateFurnitureTemplate(document, template);
     if (![point.x, point.y, rotation].every(Number.isFinite))
-      throw Error("放置坐标无效。");
+      throw Error(i18n.t("placement.invalidPlacementCoordinates"));
     const structure = structureObstacles(document.layout);
     if (isWallMounted(template)) {
       item = wallPlacement(
@@ -202,30 +192,32 @@ export function furniturePlacementAt(document, template, point, rotation = 0) {
       );
     }
     const room = furnitureSpace(document.layout)(item);
-    if (!room) throw Error("家具超出空间边界，请移入房间或旋转后放置。");
+    if (!room)
+      throw Error(i18n.t("placement.furnitureExtendsBeyondTheRoomMove"));
     item.room_id = room.id;
     if (template.placement_surface === "countertop") {
       const support = document.furniture.items.find((other) =>
-        !other.edit_hidden && other.room_id === room.id &&
-        ["desk", "table", "counter", "cabinet", "tv_console"].includes(other.kind) &&
-        (other.elevation || 0) + other.height >= .45 &&
-        (other.elevation || 0) + other.height <= 1.25 &&
-        itemFits(item, {polygon: furnitureCorners(other)})
+        supportsDevice(other, item),
       );
-      if (!support) throw Error("请放在尺寸足够的桌面或台面上，设备会自动贴合台面高度。");
+      if (!support)
+        throw Error(i18n.t("placement.placeOnALargeEnoughTabletop"));
       item.elevation = round((support.elevation || 0) + support.height);
     }
     if (
       structureCollision(item, structure) ||
       blockedByFurniture(document, item)
     )
-      throw Error("此处与家具、墙体或门口通道重叠，请换一个位置。");
+      throw Error(i18n.t("placement.overlapsFurnitureWallOrDoorwayChoose"));
     const issues = showerPlacementIssues(item, document);
     if (issues.length) throw Error(issues[0]);
     // 新家具也不能挡住已有淋浴区的入口。
     if (blocksExistingShower(document, item))
-      throw Error("此处会挡住淋浴区入口，请留出通行空间。");
-    return { item, valid: true, message: "位置可用，点击画布放下" };
+      throw Error(i18n.t("placement.leaveTheShowerEntranceClear"));
+    return {
+      item,
+      valid: true,
+      message: i18n.t("placement.validLocationClickToPlace"),
+    };
   } catch (error) {
     return { item, valid: false, message: error.message };
   }

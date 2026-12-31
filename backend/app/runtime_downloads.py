@@ -15,12 +15,17 @@ from urllib.parse import urlparse
 import httpx
 
 from .network import windows_system_proxies
+from .public_errors import diagnostic
 
 HOSTS = {"registry.npmjs.org"}
 
 
 class InstallError(RuntimeError):
-    """An already-curated message safe for the local UI."""
+    """Only expose codes from the local message catalog."""
+
+    def __init__(self, code):
+        self.code = code
+        super().__init__(diagnostic(code))
 
 
 def trusted_url(url, hosts=HOSTS):
@@ -32,7 +37,7 @@ def trusted_url(url, hosts=HOSTS):
         or parsed.password
         or parsed.port not in (None, 443)
     ):
-        raise InstallError("下载地址不在受信任的软件源中，已停止安装。")
+        raise InstallError("installSource")
     return url
 
 
@@ -73,9 +78,9 @@ class Downloads:
                 continue
             if response.status_code != 200:
                 await response.aclose()
-                raise InstallError("软件源暂时不可用，请检查网络与代理后重试。")
+                raise InstallError("installNetwork")
             return response
-        raise InstallError("软件下载发生过多重定向，请稍后重试。")
+        raise InstallError("installRedirects")
 
     async def metadata(self, url, *, limit=2 * 1024 * 1024, raw=False):
         async with asyncio.timeout(30), self.client() as client:
@@ -85,7 +90,7 @@ class Downloads:
                 async for chunk in response.aiter_bytes():
                     content.extend(chunk)
                     if len(content) > limit:
-                        raise InstallError("软件版本信息超过预期大小，已停止操作。")
+                        raise InstallError("installMetadata")
                 return bytes(content).decode("utf-8") if raw else json.loads(content)
             finally:
                 await response.aclose()
@@ -93,13 +98,13 @@ class Downloads:
     async def archive(self, url, integrity, progress, *, limit=300 * 1024 * 1024):
         algorithm, _, encoded = integrity.partition("-")
         if algorithm not in {"sha256", "sha512"}:
-            raise InstallError("软件包缺少可靠的完整性校验信息，已停止下载。")
+            raise InstallError("installNoChecksum")
         try:
             expected = base64.b64decode(encoded, validate=True)
         except ValueError:
-            raise InstallError("软件包校验信息无效。") from None
+            raise InstallError("installChecksum") from None
         if len(expected) != hashlib.new(algorithm).digest_size:
-            raise InstallError("软件包校验信息无效。")
+            raise InstallError("installChecksum")
         identity = hashlib.sha256((url + integrity).encode()).hexdigest()
         folder = self.root / "downloads"
         folder.mkdir(parents=True, exist_ok=True)
@@ -124,20 +129,18 @@ class Downloads:
                 try:
                     total = int(response.headers.get("content-length", "0")) or None
                     if total and total > limit:
-                        raise InstallError("软件包超过下载大小限制。")
+                        raise InstallError("installSize")
                     count = 0
                     with partial.open("wb") as stream:
                         async for chunk in response.aiter_bytes(256 * 1024):
                             count += len(chunk)
                             if count > limit:
-                                raise InstallError("软件包超过下载大小限制。")
+                                raise InstallError("installSize")
                             stream.write(chunk)
                             digest.update(chunk)
                             await progress(count, total)
                     if digest.digest() != expected:
-                        raise InstallError(
-                            "软件包完整性校验失败，已保留原环境，请重试。"
-                        )
+                        raise InstallError("installIntegrity")
                     os.replace(partial, final)
                     return final
                 finally:
@@ -160,14 +163,14 @@ def extract_archive(archive, target, *, archive_type="tar", limit=1024 * 1024 * 
             or ".." in path.parts
             or any(":" in p for p in path.parts)
         ):
-            raise InstallError("软件包包含不安全的路径，已停止解压。")
+            raise InstallError("installUnsafePath")
         result = (target / Path(*path.parts)).resolve()
         if not result.is_relative_to(target):
-            raise InstallError("软件包路径超出安装目录。")
+            raise InstallError("installOutsidePath")
         size += length
         count += 1
         if size > limit or count > 20000:
-            raise InstallError("软件包解压大小超过限制。")
+            raise InstallError("installExtractSize")
         result.parent.mkdir(parents=True, exist_ok=True)
         return result
 
@@ -177,7 +180,7 @@ def extract_archive(archive, target, *, archive_type="tar", limit=1024 * 1024 * 
                 if member.is_dir():
                     continue
                 if stat.S_ISLNK(member.external_attr >> 16):
-                    raise InstallError("软件包包含不安全的文件链接。")
+                    raise InstallError("installLink")
                 output = destination(member.filename, member.file_size)
                 with source.open(member) as incoming, output.open("wb") as outgoing:
                     shutil.copyfileobj(incoming, outgoing)
@@ -187,7 +190,7 @@ def extract_archive(archive, target, *, archive_type="tar", limit=1024 * 1024 * 
                 if member.isdir() or member.issym() or member.islnk():
                     continue
                 if not member.isfile():
-                    raise InstallError("软件包包含不支持的特殊文件。")
+                    raise InstallError("installFile")
                 output = destination(member.name, member.size)
                 with (
                     source.extractfile(member) as incoming,

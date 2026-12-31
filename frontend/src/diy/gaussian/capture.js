@@ -1,9 +1,10 @@
+import { localError, responseError } from "../../apiErrors.js";
 import { guardedFetch } from "../../connectionGuard.js";
 import { maxSplats } from "./asset.js";
 
 export async function reconstructPhoto(photo, signal, progressId) {
   if (!photo.size || photo.size > 20 * 1024 * 1024)
-    throw Error("请选择 20 MB 以内的家具照片。");
+    throw localError("gaussian.chooseAFurniturePhotoUpTo");
   const form = new FormData();
   form.append("photo", photo);
   if (progressId) form.append("progress_id", progressId);
@@ -26,7 +27,9 @@ export async function reconstructPhoto(photo, signal, progressId) {
   }
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
-    throw Error(body.detail || "单图生成未完成，请重试。");
+    if (!body?.detail && !body?.error_code && !body?.issues)
+      throw localError("gaussian.singlePhotoGenerationFailedRetry");
+    throw responseError(body, response.status);
   }
   const data = await response.arrayBuffer();
   const count = Number(response.headers.get("X-Splat-Count"));
@@ -38,10 +41,10 @@ export async function reconstructPhoto(photo, signal, progressId) {
     offset >= data.byteLength ||
     (data.byteLength - offset) % 12
   )
-    throw Error("模型数据不完整，请重新生成。");
+    throw localError("gaussian.incompleteModelDataRegenerate");
   const faces = new Uint32Array(data.slice(offset));
   if (faces.some((index) => index >= count))
-    throw Error("家具网格无效，请重新生成。");
+    throw localError("gaussian.invalidFurnitureMeshRegenerate");
   return {
     buffer: data.slice(0, offset),
     capture: { kind: "single", photos: [photo], faces },
@@ -146,7 +149,7 @@ async function frame(
         0.97,
       ),
     );
-    if (!blob) throw Error("无法保存环拍帧，请重新选择素材。");
+    if (!blob) throw localError("gaussian.cannotSaveOrbitFramesSelectThe");
     const ext =
       blob.type === "image/jpeg"
         ? "jpg"
@@ -183,7 +186,7 @@ function videoEvent(video, event, signal, change) {
       reject(
         signal.aborted
           ? signal.reason
-          : Error("视频无法解码或取帧，请使用浏览器支持的 MP4 或 WebM。"),
+          : localError("gaussian.cannotDecodeVideoOrExtractFrames"),
       );
     };
     const timer = setTimeout(failed, 15000);
@@ -205,7 +208,8 @@ export async function captureFrames(
   const isVideo = (f) =>
     f.type.startsWith("video/") || /\.(mp4|mov|webm)$/i.test(f.name);
   if (files.some(isVideo)) {
-    if (files.length !== 1) throw Error("请单独选择一段完整环拍视频。");
+    if (files.length !== 1)
+      throw localError("gaussian.selectOneCompleteOrbitVideo");
     const url = URL.createObjectURL(files[0]),
       video = document.createElement("video");
     video.muted = true;
@@ -216,7 +220,7 @@ export async function captureFrames(
         video.src = url;
       });
       if (!Number.isFinite(video.duration) || video.duration < 1)
-        throw Error("视频需要包含至少 1 秒的完整环拍，且带有有效时长。");
+        throw localError("gaussian.theVideoMustHaveAValid");
       for (let i = 0; i < 24; i++) {
         signal.throwIfAborted();
         await videoEvent(video, "seeked", signal, () => {
@@ -241,7 +245,7 @@ export async function captureFrames(
     }
   } else {
     if (files.length < 8 || files.length > 48)
-      throw Error("请选择同一件家具的 8 至 48 张环拍照片。");
+      throw localError("gaussian.choose8To48OrbitPhotos");
     const sorted = [...files].sort((a, b) =>
       a.name.localeCompare(b.name, undefined, { numeric: true }),
     );
@@ -262,7 +266,7 @@ export async function captureFrames(
           ),
         );
       } catch {
-        throw Error("无法读取照片，请使用 JPG、PNG 或 WebP。");
+        throw localError("gaussian.cannotReadPhotoUseJpgPng");
       } finally {
         bitmap?.close();
       }
@@ -289,7 +293,9 @@ export function buildCapture(frames, options, signal, onProgress) {
     signal.addEventListener("abort", cancel, { once: true });
     worker.onerror = () => {
       stop();
-      reject(Error("环拍重建未完成，请重新选择素材。"));
+      reject(
+        localError("gaussian.orbitReconstructionFailedSelectTheSource"),
+      );
     };
     worker.onmessage = ({ data }) => {
       if (data.progress != null) {
@@ -297,7 +303,12 @@ export function buildCapture(frames, options, signal, onProgress) {
         return;
       }
       stop();
-      if (data.error) reject(Error(data.error));
+      if (data.error)
+        reject(
+          data.code
+            ? localError("gaussian." + data.code, { defaultValue: data.error })
+            : Error(data.error),
+        );
       else resolve(data.buffer);
     };
     worker.postMessage(
@@ -321,7 +332,8 @@ export async function reconstructCapture(
   const frames = await captureFrames(
     previous ? photos : files,
     signal,
-    (n, total) => onStatus(`正在读取视角 ${n} / ${total}`),
+    (n, total) =>
+      onStatus({ key: "gaussian.readingView", values: { current: n, total } }),
     previous ? null : detail,
     strategy === "default" ? 240 : 420,
     previous?.borders,
@@ -350,7 +362,7 @@ export async function reconstructCapture(
         const form = new FormData();
         photos.forEach((photo) => form.append("frames", photo));
         form.append("strategy", strategy);
-        onStatus("正在本机 CPU 上对齐环拍视角并重建高清表面…");
+        onStatus({ key: "gaussian.aligningViewsAndReconstructingADetailed" });
         const response = await guardedFetch("/api/diy/gaussian/reconstruct", {
           method: "POST",
           body: form,
@@ -374,7 +386,7 @@ export async function reconstructCapture(
             return {
               buffer,
               views,
-              source: "COLMAP 环拍重建",
+              source: "colmapOrbitReconstruction",
               capture: { ...capture, registered: views },
             };
         }
@@ -384,14 +396,23 @@ export async function reconstructCapture(
     }
   }
   if (previous?.registered > 0)
-    throw Error("本次 COLMAP 优化未完成，请稍后重试。当前版本仍可预览和保存。");
+    throw localError("gaussian.colmapRefinementFailedRetryLaterYou");
   const buffer = await buildCapture(
     frames,
     { ...options, strategy },
     signal,
-    (n) => onStatus(`正在重建环拍轮廓 ${n}%`),
+    (n) =>
+      onStatus({
+        key: "gaussian.reconstructingSilhouette",
+        values: { percent: n },
+      }),
   );
-  return { buffer, views: frames.length, source: "环拍轮廓重建", capture };
+  return {
+    buffer,
+    views: frames.length,
+    source: "orbitSilhouetteReconstruction",
+    capture,
+  };
 }
 
 export function reviewEvidence(asset, capture, feedback) {

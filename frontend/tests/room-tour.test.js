@@ -155,6 +155,7 @@ test("模型世界变换、床体遮挡和门窗元数据共同参与导航", ()
   frame.name = "门套";
   frame.userData = {
     opening_kind: "door",
+    opening_part: "fixed",
     opening_index: 0,
     wall_id: "w",
     wall_normal: [1, 0],

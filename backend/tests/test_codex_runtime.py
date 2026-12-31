@@ -47,7 +47,7 @@ async def test_diagnostics_records_only_platform_version_and_never_calls_inferen
     "error,code,action",
     [
         (FileNotFoundError("private-path"), "not_installed", "install"),
-        (CodexError("未登录 private-token"), "authentication", "login"),
+        (CodexError("未登录 private-token", code="authentication"), "authentication", "login"),
         (CodexError("method not found private-token"), "incompatible", "upgrade"),
         (TimeoutError("private-token"), "timeout", "retry"),
         (PermissionError("private-token"), "permission", "configure"),
@@ -72,16 +72,16 @@ async def test_failures_are_actionable_redacted_and_preserve_last_verified(
 async def test_catalog_retries_once_only_for_transient_failures(runtime):
     catalog = await runtime.local.list_models()
     runtime.local.list_models = AsyncMock(
-        side_effect=[CodexError("Codex 连接中断"), catalog]
+        side_effect=[CodexError("Codex 连接中断", code="connection_lost"), catalog]
     )
     result = await runtime.inspect()
     assert result["diagnostics"]["retry_count"] == 1
     assert result["diagnostics"]["status"] == "ready"
     assert runtime.local.list_models.await_count == 2
-    runtime.local.list_models = AsyncMock(side_effect=CodexError("Codex 连接中断"))
+    runtime.local.list_models = AsyncMock(side_effect=CodexError("Codex 连接中断", code="connection_lost"))
     assert (await runtime.inspect())["diagnostics"]["status"] == "error"
     assert runtime.local.list_models.await_count == 2
-    runtime.local.list_models = AsyncMock(side_effect=CodexError("未登录"))
+    runtime.local.list_models = AsyncMock(side_effect=CodexError("未登录", code="authentication"))
     await runtime.inspect()
     assert runtime.local.list_models.await_count == 1
 
@@ -147,6 +147,18 @@ async def test_unlogged_cli_is_not_reported_ready_and_does_not_read_catalog():
     with pytest.raises(CodexError, match="尚未登录"):
         await local.list_models()
     assert local.auth_status == "required"
+
+
+@pytest.mark.asyncio
+async def test_invalid_proxy_configuration_returns_actionable_errors(runtime, monkeypatch):
+    from backend.app.ai_providers import DeepSeekClient
+
+    monkeypatch.setattr(httpx, "AsyncClient", Mock(side_effect=httpx.InvalidURL("bad proxy")))
+    result = await runtime.check_update()
+    assert result["update"]["status"] == "unavailable"
+    with pytest.raises(CodexError) as failure:
+        await DeepSeekClient(Settings(), None).request("GET", "/models", key="test")
+    assert failure.value.code == "connection_lost"
 
 
 @pytest.mark.asyncio
@@ -233,7 +245,7 @@ def test_runtime_endpoints_do_not_change_default_or_credentials(tmp_path, monkey
 async def test_catalog_router_retries_without_switching_provider(tmp_path):
     local = FakeCodex()
     catalog = await local.list_models()
-    local.list_models = AsyncMock(side_effect=[CodexError("Codex 连接中断"), catalog])
+    local.list_models = AsyncMock(side_effect=[CodexError("Codex 连接中断", code="connection_lost"), catalog])
     router = AIClientRouter(replace(Settings(), data_dir=tmp_path), local)
     router.remote.list_models = AsyncMock(side_effect=AssertionError("no fallback"))
     assert (await router.list_models(provider="codex"))["provider"] == "codex"
@@ -284,7 +296,7 @@ async def test_cancelled_initialization_closes_owned_app_server(monkeypatch):
 async def test_rejected_startup_flags_are_reported_as_incompatible(runtime):
     runtime.local.alive = False
     runtime.local.stderr = ["unexpected argument --removed-option private-token"]
-    runtime.local.list_models = AsyncMock(side_effect=CodexError("本地 Codex 连接中断"))
+    runtime.local.list_models = AsyncMock(side_effect=CodexError("本地 Codex 连接中断", code="connection_lost"))
     result = await runtime.inspect()
     assert result["diagnostics"]["code"] == "incompatible"
     assert "private-token" not in json.dumps(result)

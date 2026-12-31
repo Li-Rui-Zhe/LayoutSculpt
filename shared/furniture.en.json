@@ -1,0 +1,389 @@
+{
+  "aircon_tower": {
+    "name": "Cylindrical tower air conditioner"
+  },
+  "aircon_wall": {
+    "name": "Wall-mounted split air conditioner",
+    "detail": "Mount on a solid wall clear of doors and windows."
+  },
+  "armchair": {
+    "name": "Wood-arm lounge chair"
+  },
+  "armchair_recliner": {
+    "name": "Reclining lounge chair",
+    "detail": "The model has a fixed pose. Allow extra space for extension."
+  },
+  "balcony_chair": {
+    "name": "Slatted wooden balcony chair"
+  },
+  "balcony_table": {
+    "name": "Small round outdoor coffee table",
+    "detail": "Slim round top, three splayed wooden legs and braces."
+  },
+  "bar_stool": {
+    "name": "Upholstered solid wood bar stool"
+  },
+  "bath_tall": {
+    "name": "Slim bathroom storage tower"
+  },
+  "bathroom_mirror_cabinet": {
+    "name": "Two-door bathroom mirror cabinet",
+    "detail": "Mount on a solid wall clear of doors and windows."
+  },
+  "bathtub": {
+    "name": "Freestanding oval bathtub"
+  },
+  "bed": {
+    "name": "Qimu panel-upholstered double bed",
+    "detail": "Bed dimensions differ from mattress sizing."
+  },
+  "bed_bunk": {
+    "name": "Natural wood bunk bed with guardrails",
+    "detail": "Separate mattresses, side ladder opening, wide steps and rounded guardrails. Bed dimensions differ from mattress sizing. For layout visualization. Check the actual product for guardrails, spacing and load capacity."
+  },
+  "bed_kids": {
+    "name": "Rounded children's grow-with-me bed",
+    "detail": "Bed dimensions differ from mattress sizing. For layout visualization. Check the actual product for guardrails, spacing and load capacity."
+  },
+  "bed_platform": {
+    "name": "Low natural wood tatami bed",
+    "detail": "Bed dimensions differ from mattress sizing."
+  },
+  "bed_queen": {
+    "name": "Warm gray upholstered double bed",
+    "detail": "Bed dimensions differ from mattress sizing."
+  },
+  "bed_single": {
+    "name": "Natural wood upholstered single bed",
+    "detail": "Bed dimensions differ from mattress sizing."
+  },
+  "bed_spindle": {
+    "name": "Solid wood spindle double bed",
+    "detail": "Bed dimensions differ from mattress sizing."
+  },
+  "bed_storage": {
+    "name": "Four-drawer double storage bed",
+    "detail": "Bed dimensions differ from mattress sizing."
+  },
+  "bench": {
+    "name": "Upholstered storage shoe bench"
+  },
+  "bench_shoes": {
+    "name": "Two-tier shoe rack bench"
+  },
+  "bookcase_low": {
+    "name": "Open children's picture book cabinet",
+    "detail": "For layout visualization. Check the actual product for guardrails, spacing and load capacity."
+  },
+  "bookcase_wide": {
+    "name": "Full-height cubby bookcase"
+  },
+  "bookshelf": {
+    "name": "Open cubby bookcase"
+  },
+  "bookshelf_cube": {
+    "name": "Eight-cube open shelf"
+  },
+  "cabinet": {
+    "name": "Two-door natural wood wardrobe with panel gaps"
+  },
+  "chair": {
+    "name": "Curved upholstered solid wood dining chair"
+  },
+  "chair_windsor": {
+    "name": "Natural wood Windsor dining chair"
+  },
+  "chest_drawers": {
+    "name": "Walnut five-drawer chest"
+  },
+  "cleaning_cabinet": {
+    "name": "Tall balcony cleaning cabinet"
+  },
+  "coat_rack": {
+    "name": "Solid wood tree coat stand"
+  },
+  "coffee_nested": {
+    "name": "Round nesting coffee tables"
+  },
+  "coffee_round": {
+    "name": "Round natural wood coffee table"
+  },
+  "coffee_table": {
+    "name": "Rounded two-tier sintered stone coffee table",
+    "detail": "Rounded sintered stone top, inset shelf and four solid wood supports."
+  },
+  "counter": {
+    "name": "Stone-top kitchen base cabinet"
+  },
+  "counter_hob": {
+    "name": "Kitchen cabinet with built-in double hob"
+  },
+  "counter_sink": {
+    "name": "Kitchen cabinet with single sink and drainer",
+    "detail": "The counter is 90 cm high, or 120 cm including the faucet."
+  },
+  "crib": {
+    "name": "Warm white and light wood open crib",
+    "detail": "Round rails on all four sides, a warm white frame, light wood handrails and only a fitted mattress inside. Bed dimensions differ from mattress sizing. For layout visualization. Check the actual product for guardrails, spacing and load capacity."
+  },
+  "desk": {
+    "name": "Two-drawer natural wood desk"
+  },
+  "desk_compact": {
+    "name": "Slim desk for small spaces"
+  },
+  "desk_corner": {
+    "name": "L-shaped corner desk",
+    "detail": "A single wood top with a curved inner corner, two steel trestles, a corner leg, a shallow side drawer and a rear cable channel."
+  },
+  "desk_drawers": {
+    "name": "Computer desk with integrated drawers"
+  },
+  "desk_standing": {
+    "name": "Dual-motor standing desk",
+    "detail": "Shown at seated height without a lifting animation."
+  },
+  "desktop_computer": {
+    "name": "Desktop PC with monitor, keyboard and mouse",
+    "detail": "Slim monitor with wallpaper, metal stand, transparent PC panel, fans, graphics card, motherboard, vents, USB ports, labeled keyboard and curved mouse. The base starts 75 cm above the floor and can be adjusted to the tabletop. Place on a suitable surface and adjust the height to match."
+  },
+  "dining_bench": {
+    "name": "Two-seat upholstered solid wood dining bench"
+  },
+  "dishwasher": {
+    "name": "Freestanding dishwasher"
+  },
+  "dresser_wide": {
+    "name": "Wide walnut six-drawer dresser"
+  },
+  "drying_rack": {
+    "name": "Stainless steel X-frame double drying rack",
+    "detail": "X-shaped supports at both ends, two top rails, a center brace and non-slip feet for hanging long clothes."
+  },
+  "drying_rack_single": {
+    "name": "Telescoping single-rail drying rack",
+    "detail": "A thick rail, telescoping uprights, locking collars and non-slip T-feet leave room for hanging clothes."
+  },
+  "entry_console": {
+    "name": "Entryway console with drawer"
+  },
+  "entry_tall": {
+    "name": "Shallow tall entryway shoe cabinet"
+  },
+  "floor_mirror": {
+    "name": "Rounded full-length floor mirror",
+    "detail": "The mirror uses a simulated finish. Live preview does not show true reflections."
+  },
+  "fridge_four": {
+    "name": "Four-door zoned refrigerator"
+  },
+  "kids_chair": {
+    "name": "Solid wood children's chair with backrest",
+    "detail": "For layout visualization. Check the actual product for guardrails, spacing and load capacity."
+  },
+  "kids_table": {
+    "name": "Rounded children's activity table",
+    "detail": "For layout visualization. Check the actual product for guardrails, spacing and load capacity."
+  },
+  "kitchen_cart": {
+    "name": "Two-tier kitchen cart"
+  },
+  "kitchen_island": {
+    "name": "Sintered stone kitchen island with storage"
+  },
+  "kitchen_wall_cabinet": {
+    "name": "Two-door kitchen wall cabinet",
+    "detail": "Mount on a solid wall clear of doors and windows."
+  },
+  "laptop": {
+    "name": "Thin and light laptop (open)",
+    "detail": "Slim rounded aluminum case, narrow-bezel screen with wallpaper, separate hinge, staggered labeled keyboard, glass trackpad, speaker holes, vents, USB-C, USB-A, HDMI and a camera. The base starts 75 cm above the floor and can be adjusted to the tabletop. Place on a suitable surface and adjust the height to match."
+  },
+  "laundry_basket": {
+    "name": "Fabric laundry basket"
+  },
+  "laundry_tower": {
+    "name": "Stacked washer and dryer"
+  },
+  "lounge_chair": {
+    "name": "Cream wraparound lounge chair"
+  },
+  "microwave": {
+    "name": "Countertop microwave",
+    "detail": "Place on a suitable surface and adjust the height to match."
+  },
+  "nightstand": {
+    "name": "Two-drawer natural wood nightstand"
+  },
+  "nightstand_open": {
+    "name": "Single-drawer open nightstand"
+  },
+  "nightstand_slim": {
+    "name": "Narrow nightstand for small rooms"
+  },
+  "office_chair": {
+    "name": "Ergonomic mesh office chair"
+  },
+  "ottoman": {
+    "name": "Rounded fabric ottoman"
+  },
+  "oven": {
+    "name": "Built-in undercounter oven"
+  },
+  "pantry": {
+    "name": "Tall kitchen pantry with shelves"
+  },
+  "ph_dining_chair_02": {
+    "name": "High-back upholstered dining chair",
+    "description": "High upholstered back with full textures and true proportions. Overall dimensions are for layout reference. Check actual product specifications before purchase."
+  },
+  "ph_modern_arm_chair_01": {
+    "name": "High-back upholstered lounge chair with wood arms",
+    "description": "High back and wood arms with full textures and true proportions. Overall dimensions are for layout reference. Check actual product specifications before purchase."
+  },
+  "ph_modern_wooden_cabinet": {
+    "name": "Long slatted solid wood TV console",
+    "description": "Long slatted cabinet with full textures and true proportions. Overall dimensions are for layout reference. Check actual product specifications before purchase."
+  },
+  "ph_side_table_01": {
+    "name": "Square two-tier solid wood side table",
+    "description": "Square two-tier design with full textures and true proportions. Overall dimensions are for layout reference. Check actual product specifications before purchase."
+  },
+  "plant": {
+    "name": "Olive tree in a clay pot"
+  },
+  "range_hood": {
+    "name": "Slim T-shaped overhead range hood",
+    "detail": "Mount on a solid wall clear of doors and windows."
+  },
+  "refrigerator": {
+    "name": "Silver-gray two-door refrigerator"
+  },
+  "rug": {
+    "name": "Woven fringed rug"
+  },
+  "shelf_kitchen": {
+    "name": "Five-tier kitchen shelving"
+  },
+  "shoe_cabinet": {
+    "name": "Louvered entryway shoe cabinet"
+  },
+  "shoe_flip": {
+    "name": "Slim tilt-out shoe cabinet"
+  },
+  "shower": {
+    "name": "Minimal black-framed glass shower enclosure"
+  },
+  "shower_open": {
+    "name": "Open shower system"
+  },
+  "shower_walk_in": {
+    "name": "Single-screen walk-in shower"
+  },
+  "side_c_table": {
+    "name": "C-shaped sofa side table",
+    "detail": "Thin rounded wooden top and an open steel tube base for use beside a sofa."
+  },
+  "side_table": {
+    "name": "Round solid wood side table"
+  },
+  "sideboard": {
+    "name": "Natural wood and sintered stone sideboard"
+  },
+  "sink": {
+    "name": "Bathroom vanity with basin"
+  },
+  "sofa": {
+    "name": "Yunyu three-seat upholstered panel sofa"
+  },
+  "sofa_chaise_left": {
+    "name": "Yunyu left-chaise sectional sofa",
+    "detail": "Left and right are defined facing the sofa."
+  },
+  "sofa_chaise_right": {
+    "name": "Yunyu right-chaise sectional sofa",
+    "detail": "Left and right are defined facing the sofa."
+  },
+  "sofa_compact": {
+    "name": "Compact cream loveseat"
+  },
+  "sofa_daybed": {
+    "name": "Natural wood cushioned daybed",
+    "description": "A low solid wood frame supports a full-length fabric cushion with an angled wooden back, two cushions and a sage lumbar pillow. Overall dimensions are 210 × 95 × 78 cm, adjustable in the editor."
+  },
+  "sofa_modular": {
+    "name": "Cloud four-seat modular sofa"
+  },
+  "sofa_recliner": {
+    "name": "High-back three-seat reclining sofa",
+    "detail": "The model has a fixed pose. Allow extra space for extension."
+  },
+  "sofa_sleeper": {
+    "name": "Three-seat pull-out sofa bed",
+    "detail": "The model has a fixed pose. Allow extra space for extension."
+  },
+  "table": {
+    "name": "Rounded solid wood dining table for four"
+  },
+  "table_compact": {
+    "name": "Compact square dining table for two"
+  },
+  "table_gateleg": {
+    "name": "Double drop-leaf dining table",
+    "detail": "The model has a fixed pose. Allow extra space for extension."
+  },
+  "table_oval": {
+    "name": "Twin-pedestal oval dining table"
+  },
+  "table_round": {
+    "name": "Round pedestal dining table for four"
+  },
+  "table_six": {
+    "name": "Long walnut dining table for six"
+  },
+  "television": {
+    "name": "55-inch TV on a floor stand"
+  },
+  "toilet": {
+    "name": "One-piece skirted soft-close toilet"
+  },
+  "towel_rail": {
+    "name": "Double towel rail",
+    "detail": "Mount on a solid wall clear of doors and windows."
+  },
+  "toy_storage": {
+    "name": "Rounded toy storage cabinet",
+    "detail": "For layout visualization. Check the actual product for guardrails, spacing and load capacity."
+  },
+  "tv_console": {
+    "name": "Floating-style slatted TV console"
+  },
+  "tv_console_compact": {
+    "name": "Compact slatted TV console"
+  },
+  "tv_console_long": {
+    "name": "Long mist-white TV console"
+  },
+  "utility_sink": {
+    "name": "Laundry sink cabinet with storage"
+  },
+  "vanity": {
+    "name": "Dressing table with round mirror and drawers"
+  },
+  "wall_television": {
+    "name": "55-inch slim wall-mounted TV",
+    "detail": "Mount on a solid wall clear of doors and windows."
+  },
+  "wardrobe_sliding": {
+    "name": "Mist-white two-panel sliding wardrobe"
+  },
+  "wardrobe_three": {
+    "name": "Three-door natural wood wardrobe"
+  },
+  "washing_machine": {
+    "name": "Front-loading washer-dryer"
+  },
+  "waste_bin": {
+    "name": "Pedal trash can"
+  }
+}

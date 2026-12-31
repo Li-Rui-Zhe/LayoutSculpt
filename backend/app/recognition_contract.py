@@ -4,26 +4,24 @@ from typing import Literal
 
 from pydantic import ConfigDict, Field
 
-from .ai_contracts import XY, WallWire, LayoutExtraction, unpack_layout
+from .ai_contracts import (
+    XY,
+    LayoutExtraction,
+    WallWire,
+    unpack_layout,
+)
 from .input_quality import InputCheck, SourceImageRejected
-from .schemas import Positive, StrictModel
+from .project_ids import normalize_generated_ids
+from .public_errors import diagnostic
+from .schemas import MAX_ROOMS, Positive, RoomKind, StrictModel
+from .spatial.rules import RULES
 
 
 class RecognitionRoom(StrictModel):
     id: str = Field(min_length=1, max_length=40)
     name: str = Field(min_length=1, max_length=60)
-    kind: Literal[
-        "living",
-        "dining",
-        "bedroom",
-        "kitchen",
-        "bathroom",
-        "balcony",
-        "hall",
-        "study",
-        "other",
-    ]
-    polygon: list[XY] = Field(min_length=3, max_length=24)
+    kind: RoomKind
+    polygon: list[XY] = Field(min_length=3, max_length=RULES["maxRoomCorners"])
     balcony_type: Literal["unknown", "open", "enclosed"] = "unknown"
     floor_finish: Literal["default", "oak", "walnut", "tile", "stone"] = "default"
 
@@ -50,16 +48,16 @@ class RecognitionContract(StrictModel):
     confidence: float = Field(ge=0, le=1)
     scale_note: str = Field(max_length=800)
     warnings: list[str] = Field(max_length=30)
-    outline: list[XY] = Field(max_length=512, description="原图可用时至少三个顶点；拒绝时为空，不编造结构")
-    rooms: list[RecognitionRoom] = Field(max_length=35)
-    walls: list[WallWire] = Field(max_length=120)
-    openings: list[RecognitionOpening] = Field(max_length=80)
+    outline: list[XY] = Field(max_length=RULES["maxOutlinePoints"], description="At least three vertices for usable inputs. Leave empty when rejected.")
+    rooms: list[RecognitionRoom] = Field(max_length=MAX_ROOMS)
+    walls: list[WallWire] = Field(max_length=RULES["maxWalls"])
+    openings: list[RecognitionOpening] = Field(max_length=RULES["maxOpenings"])
 
 
 class RecognitionExtraction(LayoutExtraction):
     model_config = ConfigDict(title="LayoutExtraction")
     input_check: InputCheck
-    outline: list[XY] = Field(max_length=512)
+    outline: list[XY] = Field(max_length=RULES["maxOutlinePoints"])
 
 
 def validate_recognition(output):
@@ -67,5 +65,6 @@ def validate_recognition(output):
         raise SourceImageRejected(output.input_check)
     layout = unpack_layout(output.model_dump(exclude={"input_check"}))
     if not layout.rooms or not layout.walls:
-        raise ValueError("识别结果缺少可建模的房间或墙体")
+        raise ValueError(diagnostic("recognition_structure_missing"))
+    normalize_generated_ids(layout)
     return layout

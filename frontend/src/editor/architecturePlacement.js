@@ -1,8 +1,12 @@
+import rules from "../../../shared/space-rules.json" with { type: "json" };
+import { architectureLabel } from "../library/architectureLabels.js";
+import lights from "../library/lights.en.json" with { type: "json" };
+import { i18n } from "../i18n/index.js";
 import {
   applyArchitecture,
   architecturePreset,
 } from "../library/architectureCatalog.js";
-import { problems, round, wallLength, contains } from "./geometry.js";
+import { firstNewProblem, problems, round, wallLength, contains } from "./geometry.js";
 import { fitOutline } from "./autoOutline.js";
 import lightingCatalog from "../library/lightingCatalog.json" with { type: "json" };
 
@@ -20,13 +24,22 @@ export function placementPreset(configuration) {
   return preset ? { ...preset, light: true } : null;
 }
 
+export function placementName(preset) {
+  if (preset.light)
+    return i18n.language === "en"
+      ? lights[preset.kind]?.name || preset.name
+      : preset.name;
+  return architectureLabel(preset, i18n.language).name;
+}
+
 function lightPlacementAt(document, configuration, point) {
   const preset = placementPreset(configuration);
-  if (!preset?.light) return { valid: false, message: "请选择有效灯具。" };
+  if (!preset?.light)
+    return { valid: false, message: i18n.t("placement.chooseAValidLight") };
   if (!point)
     return {
       valid: false,
-      message: "移动到落点查看位置，点击放置；Esc 取消。",
+      message: i18n.t("placement.moveToPreviewClickToPlace"),
     };
   const fixture = {
     id: "__light_candidate__",
@@ -43,12 +56,15 @@ function lightPlacementAt(document, configuration, point) {
     ![fixture.x, fixture.y, fixture.elevation, fixture.lumens].every(
       Number.isFinite,
     ) ||
-    fixture.elevation < 0.1 ||
+    fixture.elevation < 0.3 ||
     fixture.elevation > 4.5 ||
     fixture.lumens < 0 ||
     fixture.lumens > 3000
   )
-    return { valid: false, message: "请检查光源高度和亮度。" };
+    return {
+      valid: false,
+      message: i18n.t("placement.checkLightHeightAndBrightness"),
+    };
   const item = {
     x: fixture.x,
     y: fixture.y,
@@ -58,10 +74,14 @@ function lightPlacementAt(document, configuration, point) {
     elevation: Math.max(0, fixture.elevation - 0.09),
     rotation: 0,
   };
-  if (document.layout.lights.length >= 12)
-    return { valid: false, item, message: "最多支持 12 盏灯具。" };
+  if (document.layout.lights.length >= rules.maxLights)
+    return { valid: false, item, message: i18n.t("placement.lightLimit") };
   if (!contains(fixture, document.layout.outline))
-    return { valid: false, item, message: "请将灯具放在户型范围内。" };
+    return {
+      valid: false,
+      item,
+      message: i18n.t("placement.placeLightsInsideTheLayout"),
+    };
   const next = structuredClone(document);
   next.layout.lights.push(fixture);
   return {
@@ -69,7 +89,9 @@ function lightPlacementAt(document, configuration, point) {
     item,
     next,
     selection: { type: "lights", index: next.layout.lights.length - 1 },
-    message: `${preset.name} · 点击放置，放好后可拖动和调整高度、亮度。`,
+    message: i18n.t("placement.clickToPlaceDragOrAdjust", {
+      name: placementName(preset),
+    }),
   };
 }
 
@@ -110,22 +132,23 @@ export function architecturePlacementAt(
   const preset = architecturePreset(configuration);
   let item = null;
   try {
-    if (!preset) throw Error("请选择有效的建筑构件。");
+    if (!preset)
+      throw Error(i18n.t("placement.chooseAValidArchitecturalElement"));
     if (!point)
       return {
         valid: false,
         message: preset.opening
-          ? "移动到安装墙面，点击确认位置。"
-          : "移动到落点，点击放置；R 旋转，Esc 取消。",
+          ? i18n.t("placement.moveToAWallAndClick")
+          : i18n.t("placement.moveToPositionClickToPlace"),
       };
     if (![point.x, point.y, rotation].every(Number.isFinite))
-      throw Error("位置或角度无效。");
+      throw Error(i18n.t("placement.invalidPositionOrAngle"));
     let next, selection;
     if (preset.opening) {
-      if (document.layout.openings.length >= 80)
-        throw Error("最多可放置 80 个门窗或通道。");
+      if (document.layout.openings.length >= rules.maxOpenings)
+        throw Error(i18n.t("live.openingLimit"));
       const target = nearestArchitectureWall(document.layout, point);
-      if (!target) throw Error("请靠近或点击要安装的墙面。");
+      if (!target) throw Error(i18n.t("placement.moveNearOrClickTheMounting"));
       const { wall, along, dx, dy } = target;
       const width = configuration.width ?? preset.opening.width;
       const offset = round(
@@ -150,9 +173,9 @@ export function architecturePlacementAt(
     } else {
       const length = configuration.length ?? DEFAULT_WALL_LENGTH;
       if (!Number.isFinite(length) || length < 0.1 || length > 30)
-        throw Error("新墙段长度需为 0.10–30 米。");
-      if (document.layout.walls.length >= 120)
-        throw Error("最多支持 120 面墙。");
+        throw Error(i18n.t("placement.newWallSegmentsMustBe0"));
+      if (document.layout.walls.length >= rules.maxWalls)
+        throw Error(i18n.t("live.wallLimit"));
       const angle = (rotation * Math.PI) / 180,
         dx = (Math.cos(angle) * length) / 2,
         dy = (Math.sin(angle) * length) / 2;
@@ -171,7 +194,7 @@ export function architecturePlacementAt(
         end: { x: round(point.x + dx), y: round(point.y + dy) },
         height: item.height,
         thickness: item.depth,
-        exterior: preset.category === "阳台",
+        exterior: preset.category === "balconies",
         finish: "default",
       };
       if (
@@ -179,26 +202,23 @@ export function architecturePlacementAt(
           (v) => Math.abs(v) > 60,
         )
       )
-        throw Error("墙体端点需位于 -60～60 米范围。");
+        throw Error(i18n.t("placement.wallEndpointsMustLieBetween60"));
       next = structuredClone(document);
       next.layout.walls.push(wall);
       next = applyArchitecture(next, wall.id, configuration);
       selection = { type: "walls", index: next.layout.walls.length - 1 };
     }
     next = fitOutline(document, next);
-    const previous = new Set(
-      problems(document).map((p) => `${p.type}:${p.index}:${p.text}`),
-    );
-    const issue = problems(next).find(
-      (p) => !previous.has(`${p.type}:${p.index}:${p.text}`),
-    );
+    const issue = firstNewProblem(problems(document), problems(next));
     if (issue) throw Error(issue.text);
     return {
       valid: true,
       item,
       next,
       selection,
-      message: `${preset.name} · 点击放置，放好后可拖动和修改参数。`,
+      message: i18n.t("placement.clickToPlaceDragOrEdit", {
+        name: placementName(preset),
+      }),
     };
   } catch (error) {
     if (
@@ -220,7 +240,10 @@ export function architecturePlacementAt(
 }
 
 export function commitArchitecturePlacement(result) {
-  if (!result?.valid) throw Error(result?.message || "请先选择有效位置。");
+  if (!result?.valid)
+    throw Error(
+      result?.message || i18n.t("placement.chooseAValidLocationFirst"),
+    );
   const next = structuredClone(result.next);
   const object = next.layout[result.selection.type][result.selection.index];
   if (result.selection.type === "walls")

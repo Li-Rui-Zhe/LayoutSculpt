@@ -1,7 +1,8 @@
 import { expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
-import { launchReviewBrowser } from "./browser.mjs";
+import { developmentUrl, launchReviewBrowser } from "./browser.mjs";
 const catalog = JSON.parse(await readFile("frontend/src/library/lightingCatalog.json", "utf8"));
+const base = await developmentUrl(process.env.STUDIO_BASE_URL);
 const browser = await launchReviewBrowser();
 try {
   const page = await browser.newPage({viewport:{width:1600,height:1050},deviceScaleFactor:2});
@@ -11,7 +12,7 @@ try {
     if (["GET","HEAD"].includes(route.request().method())) return route.continue();
     return route.fulfill({status:409,json:{detail:"缩略图生成不写入任务"}});
   });
-  await page.goto(`${process.env.STUDIO_BASE_URL || "http://127.0.0.1:5176"}/?project=sample&assetType=lighting#library`);
+  await page.goto(`${base}/?project=sample&assetType=lighting#library`);
   await expect(page.getByLabel("灯具素材列表").getByRole("button")).toHaveCount(6);
   for (const item of catalog) {
     await page.getByLabel("灯具素材列表").getByRole("button",{name:new RegExp(item.name)}).click();

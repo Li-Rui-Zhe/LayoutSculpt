@@ -1,3 +1,5 @@
+import { i18n } from "../i18n/index.js";
+import { reconcileFurnitureRoom } from "./geometry.js";
 // 按稳定对象 ID 联动；新绑定保持当前位置，解除或删除父物体也不改变位置。
 import { followWallAttachments } from "./wallAttachments.js";
 const poseKeys = ["x", "y", "elevation", "rotation"];
@@ -14,10 +16,10 @@ export function attachmentError(document) {
     let id = item.parent_furniture_id;
     const seen = new Set(item.edit_id ? [item.edit_id] : []);
     while (id) {
-      if (seen.has(id)) return "联动关系不能形成循环。";
+      if (seen.has(id)) return i18n.t("placement.linksCannotFormACycle");
       seen.add(id);
       const parent = byId.get(id);
-      if (!parent) return "联动的家具已不存在，请解除后重新选择。";
+      if (!parent) return i18n.t("placement.linkedFurnitureIsMissingUnlinkAnd");
       id = parent.parent_furniture_id;
     }
   }
@@ -61,24 +63,31 @@ export function followAttachments(previous, changed) {
     const parent = current.get(id),
       prior = old.get(id);
     visit(parent);
-    if (!prior) return;
+    if (!prior || (unchangedPose(parent, prior) && parent.height === prior.height))
+      return;
     const angle =
       (((parent.rotation || 0) - (prior.rotation || 0)) * Math.PI) / 180;
     const dx = before.x - prior.x,
       dy = before.y - prior.y;
-    item.x = parent.x + dx * Math.cos(angle) - dy * Math.sin(angle);
-    item.y = parent.y + dx * Math.sin(angle) + dy * Math.cos(angle);
-    item.rotation =
-      ((((before.rotation || 0) + (angle * 180) / Math.PI) % 360) + 360) % 360;
+    if (angle) {
+      item.x = parent.x + dx * Math.cos(angle) - dy * Math.sin(angle);
+      item.y = parent.y + dx * Math.sin(angle) + dy * Math.cos(angle);
+      item.rotation =
+        ((((before.rotation || 0) + (angle * 180) / Math.PI) % 360) + 360) % 360;
+    } else {
+      item.x += parent.x - prior.x;
+      item.y += parent.y - prior.y;
+    }
     // 物品放在父家具顶面时随顶面升降；孩子的自身尺寸保持不变。
     const onTop =
       (before.elevation || 0) >= (prior.elevation || 0) + prior.height - 0.08;
-    item.elevation =
-      (before.elevation || 0) +
-      (parent.elevation || 0) -
-      (prior.elevation || 0) +
+    const rise =
+      (parent.elevation || 0) - (prior.elevation || 0) +
       (onTop ? parent.height - prior.height : 0);
-    if (item.room_id) item.room_id = parent.room_id;
+    if (rise) item.elevation = (before.elevation || 0) + rise;
+    // 父子家具可能分处不同功能区，按子物品的新坐标判断归属。
+    if (item.room_id && (item.x !== before.x || item.y !== before.y))
+      reconcileFurnitureRoom(next, item);
   };
   const visit = (item) => {
     if (!item || done.has(item.edit_id)) return;

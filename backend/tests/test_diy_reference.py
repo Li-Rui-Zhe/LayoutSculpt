@@ -32,6 +32,7 @@ def test_reference_image_reaches_codex_and_survives_reopen(tmp_path):
         assert upload(client)["id"] == ref["id"]
         response = client.post(
             "/api/diy/generate",
+            headers={"Accept-Language": "en-US,zh-CN;q=0.9"},
             json={
                 "reference_id": ref["id"],
                 "model": "test-chosen",
@@ -42,8 +43,12 @@ def test_reference_image_reaches_codex_and_survives_reopen(tmp_path):
         asset = wait_asset(client, response.json()["id"])
         assert asset["status"] == "ready", asset
         assert asset["request"]["reference_id"] == ref["id"]
+        assert asset["request"]["prompt"] == ""
+        assert asset["request"]["output_language"] == "en"
         assert len(codex.calls) == 2
         for call in codex.calls:
+            assert "output_language=en" in call["instructions"]
+            assert "Reference image: attached" in call["prompt"]
             assert call["image"] == tmp_path / "diy" / asset["id"] / "reference.png"
             assert call["image"].read_bytes() == normalized
             assert call["model"] == "test-chosen"
@@ -94,6 +99,12 @@ def test_reference_can_modify_existing_design(tmp_path):
         assert asset["status"] == "ready"
         assert asset["design"]["parts"][1] == base["parts"][1]
         assert codex.calls[-1]["image"] is not None
+        assert asset["request"]["prompt"] == "参考图片修改桌面"
+        for call in codex.calls:
+            assert "output_language=zh" in call["instructions"]
+            assert "参考图片修改桌面" in call["prompt"]
+            assert "Edit only part top." in call["prompt"]
+            assert "Keep total width, depth and height within 5 mm" in call["prompt"]
 
 
 @pytest.mark.parametrize(

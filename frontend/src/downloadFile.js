@@ -1,5 +1,5 @@
 import { guardedFetch } from "./connectionGuard.js";
-import { apiErrorMessage } from "./apiErrors.js";
+import { localError, responseError } from "./apiErrors.js";
 
 // 先确认服务端完成打包和传输，才把文件交给浏览器；不宣称已写入磁盘。
 export async function downloadFile(path, filename, { signal = null } = {}) {
@@ -12,11 +12,13 @@ export async function downloadFile(path, filename, { signal = null } = {}) {
     const response = await guardedFetch(path, { signal: controller.signal });
     if (!response.ok) {
       const body = await response.json().catch(() => ({}));
-      throw Error(apiErrorMessage(body.detail, response.status));
+      throw responseError(body, response.status);
     }
     const blob = await response.blob();
-    if (controller.signal.aborted) throw Error("下载已取消，设计仍保留。");
-    if (!blob.size) throw Error("成果包内容为空，请重新准备。");
+    if (controller.signal.aborted)
+      throw localError("utility.downloadCanceledDesignRetained");
+    if (!blob.size)
+      throw localError("utility.emptyExportPackagePrepareAgain");
     const url = URL.createObjectURL(blob);
     try {
       const link = document.createElement("a");
@@ -30,9 +32,9 @@ export async function downloadFile(path, filename, { signal = null } = {}) {
     }
   } catch (error) {
     if (controller.signal.aborted)
-      throw Error("下载等待超时或已取消，原设计仍保留，可以重试。");
+      throw localError("utility.downloadTimedOutOrWasCanceled");
     if (error instanceof TypeError)
-      throw Error("下载连接中断，原设计仍保留，请重试。");
+      throw localError("utility.downloadInterruptedYourDesignIsSafe");
     throw error;
   } finally {
     clearTimeout(timer);

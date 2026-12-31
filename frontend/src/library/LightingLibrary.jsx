@@ -1,3 +1,5 @@
+import { displayApiError } from "../apiErrors.js";
+import { useTranslation } from "react-i18next";
 import ProjectTargetSelect from "./ProjectTargetSelect.jsx";
 import { useState } from "react";
 import useLibraryPreview from "./useLibraryPreview.jsx";
@@ -6,11 +8,17 @@ import catalog from "./lightingCatalog.json";
 import { isOverheadLight } from "../viewer/fixtureLights.js";
 import "./architecture.css";
 import "./lighting.css";
+import english from "./lights.en.json";
+import { matchesTerms } from "../text.js";
 
 function filterLights(query) {
-  const term = query.trim();
   return catalog.filter((item) =>
-    `${item.name} ${item.description}`.includes(term),
+    matchesTerms(query, [
+      item.name,
+      item.description,
+      english[item.kind].name,
+      english[item.kind].description,
+    ]),
   );
 }
 
@@ -20,6 +28,9 @@ export default function LightingLibrary({
   onSelectProject,
   onApply,
 }) {
+  const { t, i18n } = useTranslation();
+  const labelFor = (item) =>
+    i18n.language === "en" ? english[item.kind] : item;
   const [kind, setKind] = useState(catalog[0].kind);
   const { cards, inspector, showPreview, backButton } = useLibraryPreview();
   const [query, setQuery] = useState("");
@@ -36,7 +47,7 @@ export default function LightingLibrary({
     try {
       await onApply({ lightPreset: kind, view });
     } catch (e) {
-      setError(e.message);
+      setError(e);
     } finally {
       setBusy(false);
     }
@@ -47,8 +58,8 @@ export default function LightingLibrary({
         <input
           className="lighting-search"
           type="search"
-          aria-label="搜索灯具"
-          placeholder="搜索落地灯、台灯、吊灯…"
+          aria-label={t("library.searchLights")}
+          placeholder={t("library.lightHint")}
           value={query}
           onChange={(event) => {
             const next = event.target.value;
@@ -61,7 +72,11 @@ export default function LightingLibrary({
             }
           }}
         />
-        <div ref={cards} className="architecture-cards" aria-label="灯具素材列表">
+        <div
+          ref={cards}
+          className="architecture-cards"
+          aria-label={t("library.lightList")}
+        >
           {visible.map((item) => (
             <button
               key={item.kind}
@@ -76,21 +91,27 @@ export default function LightingLibrary({
               <img
                 className="architecture-thumbnail"
                 src={item.thumbnail_url}
-                alt={`${item.name}模型`}
+                alt={t("library.lightModel", { name: labelFor(item).name })}
               />
-              <strong>{item.name}</strong>
-              <small>{item.lumens} lm · 3000 K</small>
+              <strong>{labelFor(item).name}</strong>
+              <small>
+                {item.lumens} lm · {item.temperature} K
+              </small>
             </button>
           ))}
         </div>
-        {!visible.length && <p className="library-empty">没有匹配的灯具，请换个关键词。</p>}
-        <p className="library-note">
-          这六款灯具与人工设计、保存生成共用模型，可调整位置、高度、亮度、色温和开关。
-        </p>
+        {!visible.length && (
+          <p className="library-empty">{t("library.noLights")}</p>
+        )}
+        <p className="library-note">{t("library.lightNote")}</p>
       </div>
-      <aside ref={inspector} className="lighting-inspector" hidden={!visible.length}>
+      <aside
+        ref={inspector}
+        className="lighting-inspector"
+        hidden={!visible.length}
+      >
         {backButton}
-        <h2>{selected.name}</h2>
+        <h2>{labelFor(selected).name}</h2>
         <div
           className="lighting-model"
           data-ready={readyUrl === selected.model_url}
@@ -101,27 +122,27 @@ export default function LightingLibrary({
             onModelReady={setReadyUrl}
           />
         </div>
-        <p>{selected.description}</p>
+        <p>{labelFor(selected).description}</p>
         <p className="library-note">
           {isOverheadLight(kind)
-            ? "在三维设计的「灯具」面板勾选「显示顶部灯具」，即可查看全屋顶部灯具外形。隐藏外形时仍保留夜间照明。"
-            : "设计时显示真实灯具。生成后切换夜晚，可查看照明效果。"}
+            ? t("library.ceiling")
+            : t("library.lightView")}
         </p>
         {!!onSelectProject && (
           <ProjectTargetSelect
             jobs={jobs}
             value={job?.id || ""}
             currentId={job?.id}
-            caption="放入方案"
-            label="灯具目标方案"
+            caption={t("library.insert")}
+            label={t("library.lightTarget")}
             allowReview
             onChange={onSelectProject}
           />
         )}
         <div className="architecture-entry-actions">
           {[
-            ["plan", "在平面中放置"],
-            ["scene", "在三维中放置"],
+            ["plan", t("library.placePlan")],
+            ["scene", t("library.placeScene")],
           ].map(([view, name]) => (
             <button
               key={view}
@@ -134,16 +155,12 @@ export default function LightingLibrary({
           ))}
         </div>
         {!eligible && (
-          <p className="library-note">
-            选择已识别或已完成的方案后即可添加，示例仅供浏览。
-          </p>
+          <p className="library-note">{t("library.lightChoose")}</p>
         )}
-        <p className="library-note">
-          进入设计页后点击落点放置，添加后可拖动及精调；最多 12 盏灯。
-        </p>
+        <p className="library-note">{t("library.lightPlace")}</p>
         {error && (
           <p role="alert" className="form-error">
-            {error}
+            {displayApiError(error, t)}
           </p>
         )}
       </aside>

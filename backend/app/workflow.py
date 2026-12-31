@@ -3,27 +3,32 @@
 import asyncio
 import json
 import operator
-from typing import Annotated, TypedDict
+from typing import Annotated, Literal, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
 from .ai_cache import read_metrics
+from .ai_contracts import LayoutReviewPatch
+from .ai_requests import recognition_request
 from .architecture import structure_issues, validate_generated_structure
 from .codex import CodexError
 from .consistency import source_hash, structure_hash
 from .floorplan_evidence import run_floorplan_evidence
 from .modeling import build_model
 from .opening_review import outline_pixel_context
+from .public_errors import diagnostic
 from .quality import finish_design
 from .schemas import (
     Layout,
     signed_area,
 )
+from .source_provenance import Operation
 from .workflows.agent_runner import create_agent_runner
 from .workflows.delivery import create_delivery_nodes
 from .workflows.furnishing_node import create_furnishing_node
 from .workflows.recognition_nodes import create_recognition_nodes
 from .workflows.runner import JobRunner
+from .workflows.warnings import job_warnings
 
 __all__ = ["JobRunner", "State", "create_graph"]
 
@@ -32,32 +37,30 @@ class State(TypedDict, total=False):
     job_id: str
     options: dict
     layout: dict
+    layout_messages: list[dict]
     furniture: dict
+    furnishing_messages: list[dict]
     agents: Annotated[list[dict], operator.add]
     result: dict
-    rebuild_of: str
-    edited_of: str
-    refine_of: str
-    restructure_of: str
+    operation: Operation
+    parent_id: str
     preserve_design: bool
-    imported_project: bool
     confirmed_structure: bool
     awaiting_review: bool
     confirmation: dict
     ai_review: dict
-    recovered_structure_of: str
     source_sha256: str
     source_kind: str
-    furnishing_status: str
-    furnishing_resume: bool
-    furnishing_targets: list
+    furnishing_required: bool
+    furnishing_failure: str | None
+    furnishing_resume: Literal["retry_empty", "complete_missing"]
+    design_intent: dict | None
     style_scheme: dict
     render_style: str
     recognition_review: dict
     source_alignment: dict
     source_evidence: dict
     prepared_audit: dict
-    reidentify_of: str
 
 
 def create_graph(
@@ -75,10 +78,13 @@ def create_graph(
         settings, store, model_builder, finish_design, furnish
     )
 
-    async def recognition_agent(state, role, *args, **kwargs):
-        operation = run_agent(state, role, *args, **kwargs)
+    async def recognition_agent(state, role, skill, output_type, payload, *args, **kwargs):
+        schema, payload = recognition_request(output_type, payload)
+        operation = run_agent(
+            state, role, skill, output_type, payload, *args, response_schema=schema, **kwargs
+        )
         if (
-            role in {"structure_detail", "wall_detail", "review", "automatic_review"}
+            output_type is LayoutReviewPatch
             and state["options"].get("review_mode") == "preview"
             and state.get("layout")
             and not state.get("recognition_review")
@@ -99,10 +105,10 @@ def create_graph(
         if state.get("source_sha256") and state[
             "source_sha256"
         ] != await asyncio.to_thread(source_hash, workspace / "source.png"):
-            raise CodexError("原图在处理期间发生变化，请重新识别")
+            raise CodexError(diagnostic("sourceChanged"))
         layout = Layout.model_validate(state["layout"])
         if not layout.rooms or not layout.walls:
-            raise ValueError("无法建模，户型缺少房间或墙体")
+            raise ValueError(diagnostic("invalidLayout"))
         validate_generated_structure(layout)
         document = {**layout.model_dump(), "furniture": [], "furniture_notes": []}
         (workspace / "structure.json").write_text(
@@ -120,18 +126,8 @@ def create_graph(
                 "area": round(abs(signed_area(layout.outline)), 1),
                 "room_count": len(layout.rooms),
                 "scale_note": layout.scale_note,
-                "warnings": list(
-                    dict.fromkeys(
-                        layout.warnings
-                        + structure_issues(layout)
-                        + (state.get("ai_review") or {}).get("notes", [])
-                        + (
-                            [state["ai_review"]["message"]]
-                            if state.get("ai_review", {}).get("message")
-                            else []
-                        )
-                    )
-                ),
+                "scale_basis": (state.get("source_alignment") or {}).get("scale_basis"),
+                **job_warnings(state, structure_issues(layout)),
                 "revision": structure_hash(layout),
                 "ai_review": state.get("ai_review", {"status": "not_requested"}),
                 **(
@@ -142,7 +138,8 @@ def create_graph(
                     else {}
                 ),
                 "pipeline_metrics": read_metrics(workspace),
-                "recovered_structure_of": state.get("recovered_structure_of"),
+                "parent_id": state.get("parent_id"),
+                "operation": state.get("operation"),
                 "layout_url": f"/api/jobs/{state['job_id']}/artifacts/structure.json",
             },
         }
@@ -173,13 +170,14 @@ def create_graph(
     def start_stage(state):
         if state.get("confirmed_structure"):
             return "furnish"
-        if state.get("recovered_structure_of"):
+        operation = state.get("operation")
+        if operation == "recover":
             return after_review(state)
-        if state.get("restructure_of"):
+        if operation == "restructure":
             return "review"
-        if state.get("refine_of"):
+        if operation == "refine":
             return "furnish"
-        if state.get("rebuild_of") or state.get("imported_project"):
+        if operation in {"edit", "rebuild", "import"}:
             return "build"
         return "recognize"
 

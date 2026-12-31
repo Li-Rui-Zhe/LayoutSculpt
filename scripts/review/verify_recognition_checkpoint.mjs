@@ -17,12 +17,20 @@ try {
     viewport: { width: 1440, height: 1000 },
   });
   page.on("pageerror", (error) => errors.push(error.message));
-  // 该验收服务仅模拟整图识别，按旧服务能力进行自动降级。
-  await page.route("**/api/health", async (route) => {
-    const response = await route.fetch();
-    const health = await response.json();
-    health.capabilities = health.capabilities.filter((id) => id !== "evidence_recognition");
-    await route.fulfill({ response, json: health });
+  // Exercise fast recognition recovery through the API using the same UI submission.
+  await page.route("**/api/jobs", async (route) => {
+    const request = route.request();
+    if (request.method() !== "POST") return route.continue();
+    const form = await new Response(request.postDataBuffer(), {
+      headers: { "content-type": request.headers()["content-type"] },
+    }).formData();
+    expect(form.get("recognition_mode")).toBe("precise");
+    form.set("recognition_mode", "fast");
+    const body = new Response(form);
+    await route.continue({
+      headers: { ...request.headers(), "content-type": body.headers.get("content-type") },
+      postData: Buffer.from(await body.arrayBuffer()),
+    });
   });
   await page.goto(base);
   await page.getByRole("button", { name: "新建方案", exact: true }).click();
@@ -73,6 +81,7 @@ try {
   const created = await submitted;
   expect(created.status()).toBe(201);
   const job = await created.json();
+  expect(job.options.recognition_mode).toBe("fast");
   const review = page.locator(".structure-review");
   await expect(
     review.getByRole("heading", { name: "先确认结构，再生成三维" }),

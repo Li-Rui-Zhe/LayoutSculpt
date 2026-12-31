@@ -1,3 +1,5 @@
+import rules from "../../../shared/space-rules.json" with { type: "json" };
+import { i18n } from "../i18n/index.js";
 import { round, wallLength } from "./geometry.js";
 
 // Use the actual free wall segments. Default padding is a placement preference,
@@ -38,28 +40,44 @@ export function openingPosition(layout, wall, width) {
 export function validateOpening(layout, opening) {
   const errors = [];
   const wall = layout.walls.find((wall) => wall.id === opening.wall_id);
-  if (!wall) return ["请先选择安装墙体。"];
+  if (!wall) return [i18n.t("validation.selectAMountingWallFirst")];
+  if (wall.edit_locked || wall.load_bearing)
+    errors.push(i18n.t("validation.lockedWall"));
   if (wall.boundary_type === "glass_railing")
-    errors.push("玻璃栏板不能安装门窗或通道，请选择实墙或封窗墙段。");
-  if (layout.openings.length >= 80) errors.push("最多可放置 80 个门窗或通道。");
+    errors.push(i18n.t("validation.glassRailingsCannotTakeOpeningsChoose"));
+  if (layout.openings.length >= rules.maxOpenings)
+    errors.push(i18n.t("live.openingLimit"));
   if (!["door", "window", "passage"].includes(opening.kind))
-    errors.push("请选择有效的开口类型。");
+    errors.push(i18n.t("validation.selectAValidOpeningType"));
   const { offset, width, height, bottom } = opening;
   if (![offset, width, height, bottom].every(Number.isFinite))
-    return [...errors, "请填写完整的宽度、高度和位置。"];
-  if (width < 0.1 || width > 60) errors.push("宽度应在 0.1～60 米之间。");
-  if (height < 0.1 || height > 4.5) errors.push("高度应在 0.1～4.5 米之间。");
-  if (bottom < 0 || bottom > 3) errors.push("窗台离地应在 0～3 米之间。");
+    return [...errors, i18n.t("validation.enterWidthHeightAndPosition")];
+  if (width < 0.1 || width > 60)
+    errors.push(i18n.t("validation.widthMustBe0160"));
+  if (height < 0.1 || height > 4.5)
+    errors.push(i18n.t("validation.heightMustBe014"));
+  if (bottom < 0 || bottom > 3)
+    errors.push(i18n.t("validation.sillHeightMustBe03"));
   if (offset < 0 || offset > 60 || offset + width > wallLength(wall) + 1e-6)
     errors.push(
-      `开口超出墙体，请调整宽度或距墙起点；墙长 ${round(wallLength(wall))} 米。`,
+      i18n.t("validation.openingExceedsTheWallAdjustWidth", {
+        length: round(wallLength(wall)),
+      }),
     );
   if (bottom + height > wall.height + 1e-6) {
     const maxSill = Math.floor((wall.height - height + 1e-6) * 1000) / 1000;
-    const hint = opening.kind === "window" && maxSill >= 0
-      ? `保持窗高时，窗台离地最多 ${Math.min(3, maxSill)} 米。`
-      : "请降低开口高度或改选更高的墙。";
-    errors.push(`开口顶部超出 ${wall.height} 米的墙高。${hint}`);
+    const hint =
+      opening.kind === "window" && maxSill >= 0
+        ? i18n.t("validation.atThisWindowHeightTheSill", {
+            height: Math.min(3, maxSill),
+          })
+        : i18n.t("validation.lowerTheOpeningOrChooseA");
+    errors.push(
+      i18n.t("validation.openingExceedsTheWallHeightOf", {
+        height: wall.height,
+        suggestion: hint,
+      }),
+    );
   }
   if (
     layout.openings.some(
@@ -69,7 +87,7 @@ export function validateOpening(layout, opening) {
         offset + width > item.offset + 1e-6,
     )
   )
-    errors.push("与已有门窗或通道重叠，请调整位置或宽度。");
+    errors.push(i18n.t("validation.overlapsAnotherOpeningAdjustPositionOr"));
   if (
     opening.kind === "door" &&
     opening.door_leaf !== false &&
@@ -77,6 +95,6 @@ export function validateOpening(layout, opening) {
       opening.angle < 0 ||
       opening.angle > 110)
   )
-    errors.push("门扇开启角度应在 0～110°之间。");
+    errors.push(i18n.t("validation.doorSwingMustBe0110"));
   return errors;
 }

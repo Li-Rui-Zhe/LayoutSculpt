@@ -36,9 +36,9 @@ def test_sofa_feet_touch_their_actual_bases(key):
         transform, name = scene.graph[node]
         mesh = scene.geometry[name].copy()
         mesh.apply_transform(transform)
-        if "底座" in name or "贵妃承托" in name:
+        if name.startswith("base_"):
             bases.append(mesh.bounds)
-        if "支脚" in name:
+        if name.startswith("foot_"):
             top = mesh.vertices[mesh.vertices[:, 1] > mesh.bounds[1, 1] - 0.006].mean(
                 axis=0
             )
@@ -82,10 +82,11 @@ def test_daybed_has_a_continuous_unobstructed_lounging_surface():
         transform, name = scene.graph[node]
         mesh = scene.geometry[name].copy()
         mesh.apply_transform(transform)
-        if "躺卧软垫" in name:
+        if name.startswith("daybed_mattress_"):
             mattress.append(mesh.bounds)
-        if any(term in name for term in ("立柱", "木条", "扶手")):
+        if name.startswith(("back_post_", "back_rail_", "armrest_")):
             frame.append(mesh.bounds)
+    assert len(frame) == 4, "检查三根靠背支柱和一块靠背板"
     assert len(mattress) == 1, "日床应有连续躺卧面，不能沿用分段沙发坐垫"
     bounds = mattress[0]
     assert bounds[1, 0] - bounds[0, 0] >= 1.90
@@ -100,16 +101,16 @@ def test_daybed_has_a_continuous_unobstructed_lounging_surface():
 
 def test_catalog_categories_variants_and_files_are_consistent():
     entries = json.loads(CATALOG.read_text(encoding="utf-8"))["items"]
-    from tools.home_collection import LEGACY, SPECS
+    from tools.home_collection import AUTHORED_VARIANTS, SPECS
     from tools.household_essentials import SPECS as ESSENTIALS
     external = json.loads((CATALOG.parent / "external-sources.json").read_text("utf-8"))["items"]
-    required = {spec[0] for spec in SPECS} | set(LEGACY) | {item["key"] for item in external}
+    required = {spec[0] for spec in SPECS} | set(AUTHORED_VARIANTS) | {item["key"] for item in external}
     assert {entry["kind"] for entry in entries} == required
     assert {spec[0] for spec in ESSENTIALS} <= required
     assert len({e["id"] for e in entries}) == len(entries)
     assert len({e["kind"] for e in entries}) == len(entries)
     assert {e["category"] for e in entries} == {
-        "客厅", "卧室", "餐厅", "书房", "儿童房", "玄关", "厨房", "卫浴", "阳台", "装饰"
+        "living", "bedroom", "dining", "study", "kids", "entry", "kitchen", "bathroom", "balcony", "decor"
     }
     assert {
         "sofa_chaise_left",
@@ -188,7 +189,7 @@ def test_hanging_racks_have_high_full_width_rails(key, rail_count):
     rails = []
     for node in scene.graph.nodes_geometry:
         transform, name = scene.graph[node]
-        if "挂衣横" in name:
+        if name.startswith("clothes_rail_"):
             mesh = scene.geometry[name].copy()
             mesh.apply_transform(transform)
             rails.append(mesh.bounds)
@@ -196,7 +197,7 @@ def test_hanging_racks_have_high_full_width_rails(key, rail_count):
     for bounds in rails:
         assert bounds[0, 1] > 1.5, "挂衣横杆必须足够高，可悬挂长衣"
         assert bounds[1, 0] - bounds[0, 0] > 1.45
-    assert not any("翼板" in name for name in scene.geometry)
+    assert not any(name.startswith("wing_") for name in scene.geometry)
 
 
 @pytest.mark.parametrize(
@@ -259,12 +260,32 @@ def test_asset_download_placement_and_real_rebuild(tmp_path, key, elevation):
             elevation + 0.035, abs=1e-5
         )
         if key in {"desktop_computer", "laptop"}:
-            materials = {
-                mesh.visual.material.name: mesh.visual.material
-                for name, mesh in scene.geometry.items()
+            original = load_glb((CATALOG.parent / "glb" / f"{key}.glb").read_bytes())
+            materials = [
+                mesh.visual.material for name, mesh in scene.geometry.items()
                 if name.startswith("library_")
-            }
-            for name in ["电脑_内嵌高清屏幕", "电脑_键帽字标"]:
-                assert materials[name].baseColorTexture is not None
+            ]
+
+            def texture_hashes(parts):
+                return {
+                    hashlib.sha256(part.baseColorTexture.tobytes()).digest()
+                    for part in parts if part.baseColorTexture is not None
+                }
+
+            # Compare the actual screen and keycap images after both exports.
+            expected = texture_hashes(mesh.visual.material for mesh in original.geometry.values())
+            assert len(expected) == 2 and texture_hashes(materials) == expected
             if key == "desktop_computer":
-                assert materials["电脑_烟灰侧透玻璃"].alphaMode == "BLEND"
+                assert any(material.alphaMode == "BLEND" for material in materials)
+
+
+@pytest.mark.parametrize(("kind", "key"), [("sofa", "collection_material"), ("rug", "asset_role"), ("chair", "asset_role")])
+def test_collection_part_tags_survive_trusted_snapshot_only(kind, key):
+    from backend.app.library_models import normalize_glb
+
+    data = (CATALOG.parent / "glb" / f"{kind}.glb").read_bytes()
+    for trusted in (True, False):
+        snapshot, _ = normalize_glb(data, preserve_collection=trusted)
+        edges = load_glb(snapshot).graph.transforms.edge_data.values()
+        parts = [edge.get("metadata", {}) for edge in edges]
+        assert any(p.get(key) for p in parts) is trusted

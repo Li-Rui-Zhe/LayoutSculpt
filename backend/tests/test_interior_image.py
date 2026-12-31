@@ -158,12 +158,16 @@ def test_image_brief_distinguishes_explicit_exterior_from_automatic():
 def test_panorama_preserves_landmarks_and_requires_equirectangular_input():
     landmark = {"label": "客厅沙发", "x": 75}
     context = interior_image.ImageContext(
-        framing="panorama", roomId="living", landmarks=[landmark], heading=60, pitch=-25
+        framing="panorama", roomId="living", roomName="主卧", roomKind="study", stylePreset="woodCream",
+        landmarks=[landmark], heading=60, pitch=-25
     ).model_dump(exclude_none=True)
     assert context["roomId"] == "living"
+    assert context["stylePreset"] == "woodCream"
     assert context["pitch"] == -25
     brief = json.loads(interior_image.compose_image_brief("自然光", context))
     assert brief["furnitureLandmarks"] == [landmark]
+    assert brief["sourceView"]["roomKind"] == "study"
+    assert brief["sourceView"]["roomName"] == "主卧"
     assert "heading" not in brief["sourceView"]
     assert "pitch" not in brief["sourceView"]
     assert "roomId" not in brief["sourceView"]
@@ -185,7 +189,9 @@ def test_panorama_preserves_landmarks_and_requires_equirectangular_input():
         interior_image.normalize_view(ordinary.getvalue(), panorama=True)
 
 
-def post_panorama_batch(client, *rooms, prompt="自然光", guides=None, project_id="sample"):
+def post_panorama_batch(
+    client, *rooms, prompt="自然光", guides=None, project_id="sample", **context
+):
     view = io.BytesIO()
     Image.new("RGB", (40, 20), "white").save(view, format="JPEG")
     multipart = [("prompt", (None, prompt))]
@@ -204,6 +210,7 @@ def post_panorama_batch(client, *rooms, prompt="自然光", guides=None, project
                                 "roomName": name,
                                 "rotation": 25,
                                 "exterior": "city",
+                                **context,
                             }
                         ),
                     ),
@@ -223,6 +230,101 @@ def wait_for_gallery(client, condition):
             return items
         time.sleep(0.02)
     pytest.fail("gallery did not reach the expected state")
+
+
+def test_panorama_history_skips_unchanged_scans_and_tracks_updates(tmp_path, monkeypatch):
+    png = io.BytesIO()
+    Image.new("RGB", (40, 20), "white").save(png, format="PNG")
+    release = Event()
+
+    async def generate(client, brief, reference, *, panorama):
+        await asyncio.to_thread(release.wait, 5)
+        return png.getvalue()
+
+    monkeypatch.setattr(interior_image, "generate_interior_png", generate)
+    path = "/api/interior-images"
+    with TestClient(app_for(tmp_path, FakeCodex()), client=("127.0.0.1", 1234)) as client:
+        initial = client.get(path).json()
+        post_panorama_batch(client, "living").raise_for_status()
+        current = client.get(path, params={"since": initial["revision"]}).json()
+        assert current["items"][0]["status"] == "generating"
+        params = {"since": current["revision"]}
+        with monkeypatch.context() as patch:
+            def unexpected_scan(*args):
+                pytest.fail("Unchanged history should not scan files")
+
+            patch.setattr(interior_image.InteriorImageGallery, "list", unexpected_scan)
+            assert client.get(path, params=params).json() == {"unchanged": True}
+        release.set()
+        wait_for_gallery(client, lambda items: items[0]["status"] == "ready")
+        ready = client.get(path, params=params).json()
+        item = ready["items"][0]
+        assert item["status"] == "ready"
+        client.post(f"{path}/{item['id']}/archive", json={"archived": True}).raise_for_status()
+        archived = client.get(path, params={"since": ready["revision"]}).json()
+        assert archived["items"][0]["archived"]
+    with TestClient(app_for(tmp_path, FakeCodex()), client=("127.0.0.1", 1234)) as client:
+        restored = client.get(path, params={"since": archived["revision"]}).json()
+        assert restored["items"] == archived["items"]
+
+
+def test_batch_matches_preset_across_prompt_changes(tmp_path, monkeypatch):
+    png = io.BytesIO()
+    Image.new("RGB", (40, 20), "white").save(png, format="PNG")
+
+    async def generate(client, brief, reference, *, panorama):
+        return png.getvalue()
+
+    monkeypatch.setattr(interior_image, "generate_interior_png", generate)
+    with TestClient(app_for(tmp_path, FakeCodex()), client=("127.0.0.1", 1234)) as client:
+        def submit(prompt, **settings):
+            response = post_panorama_batch(client, "living", prompt=prompt, **settings)
+            response.raise_for_status()
+            return response.json()["items"]
+
+        assert submit("旧版原木", stylePreset="woodCream")
+        assert not submit("Reworded oak", stylePreset="woodCream")
+        assert submit("旧版原木", stylePreset="modernWalnut")
+        assert submit("旧版原木", stylePreset="woodCream", exterior="trees")
+        assert submit("旧版原木")
+        assert not submit("旧版原木")
+        assert submit("自定义")
+        wait_for_gallery(client, lambda items: all(item["status"] == "ready" for item in items))
+
+
+def test_batch_deduplicates_by_room_id_and_known_use(tmp_path, monkeypatch):
+    gallery = interior_image.InteriorImageGallery(tmp_path)
+    png = io.BytesIO()
+    Image.new("RGB", (40, 20), "white").save(png, format="PNG")
+    common = {"framing": "panorama", "projectId": "sample", "exterior": "city"}
+    for context in (
+        {"roomName": "卧室"},
+        {"roomName": "卧室", "roomId": "a", "roomKind": "bedroom"},
+        {"roomName": "旧名称", "roomId": "c"},
+    ):
+        record = gallery.create("自然光", b"clay", {**common, **context})
+        gallery.complete(record["id"], png.getvalue())
+
+    async def generate(client, brief, reference, *, panorama):
+        return png.getvalue()
+
+    monkeypatch.setattr(interior_image, "generate_interior_png", generate)
+    with TestClient(
+        app_for(tmp_path, FakeCodex()), client=("127.0.0.1", 1234)
+    ) as client:
+        def submit():
+            response = post_panorama_batch(
+                client, "a", "b", "c", roomName="卧室", roomKind="study"
+            )
+            assert response.status_code == 202
+            return [item["context"]["roomId"] for item in response.json()["items"]]
+
+        assert submit() == ["a", "b", "c"]
+        assert submit() == []
+        final = wait_for_gallery(
+            client, lambda items: all(item["status"] == "ready" for item in items)
+        )
+        assert len(final) == 6
 
 
 def test_batch_keeps_room_order_and_continues_after_a_failed_image(
@@ -398,15 +500,15 @@ def test_paused_batch_can_be_cancelled_without_restarting_generation(
         gallery = client.get("/api/interior-images").json()
         assert not gallery["queue_pause"]
         assert all(
-            item["error"] == interior_image.QUEUE_CANCELLED for item in gallery["items"]
+            item["error_code"] == "renderStopped" and "停止排队" in item["error"] for item in gallery["items"]
         )
         assert len(calls) == 1
 
 
 def test_cli_failure_uses_only_safe_service_errors():
     event = {"type": "turn.failed", "error": {"codexErrorInfo": "usageLimitExceeded"}}
-    assert "额度" in interior_image.cli_failure(json.dumps(event).encode(), None)
-    assert "登录" in interior_image.cli_failure(b"", b"HTTP 401 private-diagnostic")
+    assert "ai_quota_exceeded" == interior_image.cli_failure(json.dumps(event).encode(), None)
+    assert "ai_authentication" == interior_image.cli_failure(b"", b"HTTP 401 private-diagnostic")
     assert not interior_image.cli_failure(
         b'{"type":"item.completed","text":"401"}', b""
     )
@@ -439,6 +541,7 @@ def test_stop_project_panorama_preserves_results_and_advances_other_projects(tmp
         ))
         by_room = {item["context"]["roomId"]: item for item in final}
         assert by_room["living"]["status"] == by_room["study"]["status"] == "ready"
+        assert by_room["bedroom"]["error_code"] == "renderCancelled"
         assert "已取消" in by_room["bedroom"]["error"]
         assert "已停止排队" in by_room["bath"]["error"]
         assert calls == ["living", "bedroom", "study"]

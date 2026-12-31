@@ -1,12 +1,12 @@
 // 真 GLB + 隔离任务：门扇即时变换、导出几何一致性及零预览请求。
 import { expect } from "@playwright/test";
-import { launchReviewBrowser } from "./browser.mjs";
+import { developmentUrl, launchReviewBrowser } from "./browser.mjs";
 import { findPython } from "../python.mjs";
 import { execFileSync } from "node:child_process";
 import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
-const base = process.env.STUDIO_BASE_URL || "http://127.0.0.1:5176";
+const base = await developmentUrl(process.env.STUDIO_BASE_URL);
 const output = path.resolve("data/visual-review/live-doors");
 await mkdir(output, { recursive: true });
 execFileSync(findPython(process.cwd()), [
@@ -249,6 +249,8 @@ try {
     .locator(".edit-tool-tabs")
     .getByRole("button", { name: "家具", exact: true })
     .click();
+  const firstObject = page.getByLabel("设计对象列表").getByRole("button").first();
+  await firstObject.click();
   await page.getByText("位置与离地高度", { exact: true }).click();
   await page.getByLabel("左右位置", { exact: true }).fill("3.1");
   await page.getByLabel("左右位置", { exact: true }).press("Enter");
@@ -260,6 +262,7 @@ try {
     .locator(".edit-tool-tabs")
     .getByRole("button", { name: "灯具", exact: true })
     .click();
+  await firstObject.click();
   const start = await page.evaluate(async (root) => {
     const THREE = await import(`/@fs/${root}/node_modules/three/build/three.module.js`);
     // 仅验收脚本读取 React 中的镜头引用，用真实指针命中模型，无生产调试接口。
@@ -294,6 +297,7 @@ try {
   await page.getByRole("button", { name: "撤销设计", exact: true }).click();
   await expect.poll(() => draft?.layout.lights[0].x).toBe(5);
   await page.locator(".edit-tool-tabs").getByRole("button", { name: "灯具", exact: true }).click();
+  await firstObject.click();
   await page.getByLabel("灯具亮度", { exact: true }).fill("820");
   await page.getByLabel("灯具亮度", { exact: true }).press("Enter");
   await page.getByLabel("灯光色温").selectOption("6500");
@@ -303,9 +307,11 @@ try {
   await expect(
     page.locator('.scene-object-label[data-state="loading"]'),
   ).toHaveCount(0);
-  await page.getByRole("button", { name: "编辑布局", exact: true }).click();
+  await page.getByRole("button", { name: "平面设计", exact: true }).click();
   await page.getByRole("button", { name: "三维设计", exact: true }).click();
-  await expect(page.locator(".scene-sync")).toHaveText("已同步");
+  await expect(page.locator(".scene-sync")).toHaveText("已同步", {
+    timeout: 60000,
+  });
   // 浏览器刷新恢复草稿后，先载入已有模型，再本地同步这些参数。
   await page.reload();
   await expect(page.locator(".scene-sync")).toHaveText("已同步", {
@@ -316,7 +322,7 @@ try {
   expect(writes).toEqual([]);
   await page.screenshot({ path: path.join(output, "doors.png") });
   await page
-    .getByRole("button", { name: "保存并生成三维", exact: true })
+    .getByRole("button", { name: "生成最新三维效果", exact: true })
     .click();
   await expect.poll(() => saves.length).toBe(1);
   expect(saves[0].layout.lights[0].lumens).toBe(820);

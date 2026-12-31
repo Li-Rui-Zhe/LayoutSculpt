@@ -819,8 +819,8 @@
   .workspace-tools .tool-label > span {
     display: none;
   }
-  .result-first .canvas-toolbar > .icon-button[aria-label="撤销"],
-  .result-first .canvas-toolbar > .icon-button[aria-label="重做"],
+  .result-first .canvas-toolbar > .icon-button[data-action="undo"],
+  .result-first .canvas-toolbar > .icon-button[data-action="redo"],
   .result-first .canvas-toolbar > span {
     display: none;
   }

@@ -1,3 +1,4 @@
+import { i18n } from "../i18n/index.js";
 import {
   center,
   clone,
@@ -70,7 +71,7 @@ export function applySceneEdit(document, selection, transform) {
     ) ||
     Math.min(scale.x, scale.y, scale.z) <= 0
   )
-    throw Error("尺寸必须为正数，不能翻转或压扁模型。");
+    throw Error(i18n.t("live.dimensionsMustBePositiveModelsCannot"));
   const angle = ((rotation - pose.rotation) * Math.PI) / 180,
     local = (pose.rotation * Math.PI) / 180;
   const point = (p) => {
@@ -87,11 +88,17 @@ export function applySceneEdit(document, selection, transform) {
     Object.assign(item, {
       x: changedCoordinate(x, item.x),
       y: changedCoordinate(y, item.y),
-      elevation: sameNumber(elevation, pose.elevation) ? item.elevation : round(elevation - 0.035),
-      rotation: sameNumber(rotation, pose.rotation) ? item.rotation : normalizeRotation(rotation),
+      elevation: sameNumber(elevation, pose.elevation)
+        ? item.elevation
+        : round(elevation - 0.035),
+      rotation: sameNumber(rotation, pose.rotation)
+        ? item.rotation
+        : normalizeRotation(rotation),
       width: sameNumber(scale.x, 1) ? item.width : round(item.width * scale.x),
       depth: sameNumber(scale.z, 1) ? item.depth : round(item.depth * scale.z),
-      height: sameNumber(scale.y, 1) ? item.height : round(item.height * scale.y),
+      height: sameNumber(scale.y, 1)
+        ? item.height
+        : round(item.height * scale.y),
     });
     reconcileFurnitureRoom(next, item);
   } else if (selection.type === "lights")

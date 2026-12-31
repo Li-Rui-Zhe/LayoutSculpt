@@ -5,6 +5,7 @@ from PIL import Image
 from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import unary_union
 
+from .public_errors import diagnostic
 from .source_evidence import DetailRegion
 
 
@@ -168,7 +169,7 @@ def recess_findings(outline, candidates, *, walls=None, rooms=None):
         findings.append(
             {
                 "code": "outline_recess_mismatch",
-                "message": "原图这一处有向外开口的三面凹口，请核对外轮廓、相邻房间和三段外墙。",
+                "message": diagnostic("outlineRecess"),
                 "box": candidate["box"],
                 "path_px": candidate["path_px"],
                 "blocking": True,

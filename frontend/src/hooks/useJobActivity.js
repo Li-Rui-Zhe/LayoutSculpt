@@ -1,87 +1,65 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { api, terminal } from "../api.js";
-
-async function recentEvents(id, signal) {
-  const path = `/jobs/${id}/timeline`;
-  const page = await api(`${path}?recent=true`, { signal });
-  if (page.recent) return page.items;
-
-  // Older servers ignore "recent" and return the first page.
-  let items = page.items;
-  let batch = items;
-  while (batch.length === 100) {
-    const cursor = batch.at(-1).id;
-    batch = (await api(`${path}?after=${cursor}`, { signal })).items;
-    if (!batch.length || batch.at(-1).id <= cursor) break;
-    items = [...items, ...batch].slice(-100);
-  }
-  return items;
-}
 
 export function useJobActivity(job, merge, refresh) {
   const id = job?.id;
-  const active = !!job && !terminal(job.status);
   const [timeline, setTimeline] = useState(null);
-  const completedStream = useRef(null);
 
+  // 只在切换任务时读取历史。同一任务继续生成时，从已有事件之后订阅。
   useEffect(() => {
-    if (!active && id && completedStream.current === id) return;
-    completedStream.current = null;
+    setTimeline(null);
     if (!id) return;
     const controller = new AbortController();
     const { signal } = controller;
-    let stream;
-    let fallback;
+    api(`/jobs/${id}/timeline?recent=true`, { signal })
+      .then(({ items }) => {
+        if (!signal.aborted)
+          setTimeline({ id, items, status: items.at(-1)?.status });
+      })
+      .catch(() => {
+        if (!signal.aborted) setTimeline({ id, items: [] });
+      });
+    return () => controller.abort();
+  }, [id]);
 
-    async function subscribe() {
-      const items = await recentEvents(id, signal).catch(() => []);
-      if (signal.aborted) return;
-      setTimeline({ id, items });
-      if (!active) return;
-      const cursor = items.at(-1)?.id ?? 0;
-      stream = new EventSource(
-        `/api/jobs/${id}/events?compact=true&after=${cursor}`,
-      );
-      stream.onmessage = (message) => {
-        if (signal.aborted) return;
-        let data;
-        try {
-          data = JSON.parse(message.data);
-        } catch {
-          refresh();
-          return;
-        }
-        const events = data.items ?? [data];
-        setTimeline((current) => {
-          if (current?.id !== id) return current;
-          const after = current.items.at(-1)?.id ?? 0;
-          const newer = events.filter((event) => event.id > after);
-          if (!newer.length) return current;
-          return { id, items: [...current.items, ...newer].slice(-100) };
-        });
-        if (data.job?.id === id) {
-          if (terminal(data.job.status)) completedStream.current = id;
-          merge([data.job]);
-        } else if (!data.items && !fallback) {
-          // A legacy stream only carries individual events.
-          fallback = setTimeout(() => {
-            fallback = null;
-            api(`/jobs/${id}`, { signal })
-              .then((item) => {
-                if (!signal.aborted) merge([item]);
-              })
-              .catch(() => {}); // The regular changes poll also recovers missed updates.
-          }, 80);
-        }
-      };
-    }
-    subscribe();
-    return () => {
-      controller.abort();
-      clearTimeout(fallback);
-      stream?.close();
+  const selected = id && timeline?.id === id;
+  // 列表轮询可能比 SSE 先收到完成状态。等最后一批事件到达后再关流。
+  const live =
+    !!selected &&
+    (!terminal(job.status) ||
+      (!!timeline.status && !terminal(timeline.status)));
+  const lastEventId = useEffectEvent(() => timeline.items.at(-1)?.id ?? 0);
+  useEffect(() => {
+    if (!live) return;
+    const stream = new EventSource(
+      `/api/jobs/${id}/events?compact=true&after=${lastEventId()}`,
+    );
+    stream.onmessage = (message) => {
+      let data;
+      try {
+        data = JSON.parse(message.data);
+      } catch {
+        refresh();
+        return;
+      }
+      if (!Array.isArray(data?.items) || (data.job && data.job.id !== id))
+        return;
+      setTimeline((current) => {
+        if (current?.id !== id) return current;
+        const after = current.items.at(-1)?.id ?? 0;
+        const newer = data.items.filter((event) => event.id > after);
+        const status =
+          data.job?.status ?? newer.at(-1)?.status ?? current.status;
+        if (!newer.length && status === current.status) return current;
+        return { id, status, items: [...current.items, ...newer].slice(-100) };
+      });
+      if (data.job) merge([data.job]);
     };
-  }, [id, active, merge, refresh]);
+    return () => {
+      stream.onmessage = null;
+      stream.close();
+    };
+  }, [id, live, merge, refresh]);
 
-  return timeline?.id === id && id ? timeline.items : [];
+  return selected ? timeline.items : [];
 }

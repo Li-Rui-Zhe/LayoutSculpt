@@ -1,9 +1,9 @@
 // Exercises settings persistence with synthetic credentials; never writes to the real service.
 import { expect } from "@playwright/test";
-import { launchReviewBrowser } from "./browser.mjs";
+import { developmentUrl, launchReviewBrowser } from "./browser.mjs";
 import { mkdir, writeFile } from "node:fs/promises";
 
-const base = process.env.STUDIO_BASE_URL || "http://127.0.0.1:5173";
+const base = await developmentUrl(process.env.STUDIO_BASE_URL);
 const output = "data/visual-review/ai-settings";
 await mkdir(output, { recursive: true });
 const browser = await launchReviewBrowser();

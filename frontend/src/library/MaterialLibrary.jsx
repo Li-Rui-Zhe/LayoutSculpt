@@ -1,3 +1,5 @@
+import { limitText } from "../text.js";
+import { useTranslation } from "react-i18next";
 import { useRef, useState } from "react";
 import useLibraryPreview from "./useLibraryPreview.jsx";
 import { Search, Upload, Star, Check } from "lucide-react";
@@ -7,21 +9,33 @@ import {
   useCustomTextures,
 } from "../materials/customTextures.js";
 import { api } from "../api.js";
+import { displayApiError } from "../apiErrors.js";
 import { useLibraryPreferences } from "../hooks/useLibraryPreferences.js";
 import MaterialSample from "../components/MaterialSample.jsx";
 import ArchitecturePreview from "./ArchitecturePreview.jsx";
 import "./architecture.css";
-
-const labels = { walls: "墙面", floor: "地板", fabric: "软装" };
+import { materialLabel, matchesMaterial } from "../materials/labels.js";
 export default function MaterialLibrary({
   rooms = [],
   onApply,
-  targetName = "当前方案",
+  targetName,
   floorOnly = false,
   initialRoomId = "all",
   initialCategory = "walls",
   onCategoryChange,
 }) {
+  const { t, i18n } = useTranslation();
+  const labels = {
+    walls: t("finishes.walls"),
+    floor: t("finishes.floor"),
+    fabric: t("finishes.fabric"),
+  };
+  const titles = {
+    walls: t("finishes.wallTitle"),
+    floor: t("finishes.floorTitle"),
+    fabric: t("finishes.fabricTitle"),
+  };
+  const labelFor = (item) => materialLabel(item, i18n.language);
   const textureStatus = useCustomTextures();
   const texturePicker = useRef(null);
   const [uploading, setUploading] = useState(false),
@@ -38,7 +52,7 @@ export default function MaterialLibrary({
     (m) =>
       (!onlyFavorites || prefs.value.favorites?.includes(`material:${m.id}`)) &&
       materialCategories[category].includes(m.id) &&
-      `${m.name} ${m.sub} ${m.family} ${m.usage}`.includes(query.trim()),
+      matchesMaterial(m, query),
   );
   const selected = options.find((m) => m.id === selectedId) || options[0];
   const { cards, inspector, showPreview, backButton, previewImport } =
@@ -60,7 +74,7 @@ export default function MaterialLibrary({
           try {
             const form = new FormData();
             form.append("file", f);
-            form.append("name", f.name.replace(/\.[^.]+$/, "").slice(0, 60));
+            form.append("name", limitText(f.name.replace(/\.[^.]+$/, ""), 60));
             const material = await api("/materials/custom", {
               method: "POST",
               body: form,
@@ -71,23 +85,24 @@ export default function MaterialLibrary({
             setSelectedId(material.id);
             previewImport(material.id);
           } catch (e) {
-            setUploadError(e.message);
+            setUploadError(e);
           } finally {
             setUploading(false);
           }
         }}
       />
-      {uploadError && <p role="alert">{uploadError}</p>}
+      {uploadError && <p role="alert">{displayApiError(uploadError, t)}</p>}
       {textureStatus.error && (
         <p role="alert">
-          素材同步失败：{textureStatus.error}{" "}
-          <button onClick={() => loadCustomTextures(true)}>重试</button>
+          {t("finishes.sync", { error: displayApiError(textureStatus.error, t) })}{" "}
+          <button onClick={() => loadCustomTextures(true)}>
+            {t("library.retry")}
+          </button>
         </p>
       )}
       {!!textureStatus.unavailable.length && (
         <p role="status">
-          有 {textureStatus.unavailable.length}{" "}
-          份材质记录损坏或贴图缺失，其他素材仍可正常使用。
+          {t("finishes.missing", { count: textureStatus.unavailable.length })}
         </p>
       )}
       <div className="library-filters library-material-filters">
@@ -97,7 +112,7 @@ export default function MaterialLibrary({
           onClick={() => texturePicker.current.click()}
         >
           <Upload size={14} />
-          {uploading ? "正在导入贴图…" : "导入贴图"}
+          {uploading ? t("finishes.importing") : t("finishes.importTexture")}
         </button>
         <button
           className="material-favorite-button"
@@ -105,11 +120,11 @@ export default function MaterialLibrary({
           onClick={() => setOnlyFavorites(!onlyFavorites)}
         >
           <Star size={14} fill={onlyFavorites ? "currentColor" : "none"} />
-          我的收藏
+          {t("library.favorites")}
         </button>
         <div
           className="library-tabs library-material-tabs"
-          aria-label="材质用途"
+          aria-label={t("finishes.use")}
         >
           {Object.entries(labels)
             .filter(([id]) => (floorOnly ? id === "floor" : id !== "fabric"))
@@ -131,8 +146,8 @@ export default function MaterialLibrary({
           <input
             type="search"
             className="material-search"
-            aria-label="搜索材质"
-            placeholder="搜索木地板、瓷砖、木饰面、墙布"
+            aria-label={t("finishes.search")}
+            placeholder={t("finishes.hint")}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
@@ -142,13 +157,15 @@ export default function MaterialLibrary({
         <div className="library-browser">
           <div className="library-result-label">
             <h2>
-              {labels[category]}
-              {category === "fabric" ? "搭配" : "材质"}{" "}
-              <span>{options.length}</span>
+              {titles[category]} <span>{options.length}</span>
             </h2>
-            <span>为房间选一种喜欢的质感</span>
+            <span>{t("finishes.select")}</span>
           </div>
-          <div ref={cards} className="library-cards" aria-label="材质样板列表">
+          <div
+            ref={cards}
+            className="library-cards"
+            aria-label={t("finishes.list")}
+          >
             {options.map((m) => (
               <button
                 key={m.id}
@@ -167,14 +184,16 @@ export default function MaterialLibrary({
                     </i>
                   )}
                 </div>
-                <strong>{m.name}</strong>
-                <small>{m.sub}</small>
+                <strong>{labelFor(m).name}</strong>
+                <small>{labelFor(m).sub}</small>
               </button>
             ))}
           </div>
           {!options.length && (
             <div className="library-empty">
-              <p>{onlyFavorites ? "没有匹配的收藏材质" : "没有匹配的材质"}</p>
+              <p>
+                {onlyFavorites ? t("finishes.noFavorites") : t("finishes.none")}
+              </p>
               {(onlyFavorites || query) && (
                 <button
                   className="secondary-button"
@@ -183,26 +202,30 @@ export default function MaterialLibrary({
                     setQuery("");
                   }}
                 >
-                  查看全部{labels[category]}材质
+                  {t("finishes.show", { category: labels[category] })}
                 </button>
               )}
             </div>
           )}
         </div>
-        <aside ref={inspector} className="library-inspector material-inspector" hidden={!selected}>
+        <aside
+          ref={inspector}
+          className="library-inspector material-inspector"
+          hidden={!selected}
+        >
           {selected && (
             <>
               {backButton}
               <div className="library-selection">
                 <span>
                   {selected.recipe
-                    ? "DIY 材质"
+                    ? t("finishes.diy")
                     : selected.id.startsWith("texture:")
-                      ? "自定义贴图"
-                      : "内置材质"}{" "}
+                      ? t("finishes.custom")
+                      : t("finishes.builtin")}{" "}
                   · {labels[category]}
                 </span>
-                <h2>{selected.name}</h2>
+                <h2>{labelFor(selected).name}</h2>
                 <button
                   disabled={!prefs.ready}
                   onClick={() =>
@@ -210,16 +233,18 @@ export default function MaterialLibrary({
                   }
                 >
                   {prefs.value.favorites?.includes(`material:${selected.id}`)
-                    ? "已收藏"
-                    : "收藏此材质"}
+                    ? t("finishes.saved")
+                    : t("finishes.save")}
                 </button>
-                <p>{selected.sub}</p>
+                <p>{labelFor(selected).sub}</p>
               </div>
               {category === "walls" ? (
                 <ArchitecturePreview
                   material={selected}
                   interactive
-                  label={`${selected.name}立体墙面预览`}
+                  label={t("finishes.wallPreview", {
+                    name: labelFor(selected).name,
+                  })}
                 />
               ) : (
                 <MaterialSample
@@ -229,15 +254,15 @@ export default function MaterialLibrary({
               )}
               <dl className="library-metadata">
                 <div>
-                  <dt>材质类型</dt>
-                  <dd>{selected.family}</dd>
+                  <dt>{t("finishes.type")}</dt>
+                  <dd>{labelFor(selected).family}</dd>
                 </div>
                 <div>
-                  <dt>表面质感</dt>
-                  <dd>{selected.finish}</dd>
+                  <dt>{t("finishes.finish")}</dt>
+                  <dd>{labelFor(selected).finish}</dd>
                 </div>
                 <div>
-                  <dt>适用区域</dt>
+                  <dt>{t("finishes.areas")}</dt>
                   <dd>
                     {Object.entries(materialCategories)
                       .filter(([, ids]) => ids.includes(selected.id))
@@ -246,19 +271,19 @@ export default function MaterialLibrary({
                   </dd>
                 </div>
               </dl>
-              <p className="library-note">{selected.usage}</p>
+              <p className="library-note">{labelFor(selected).usage}</p>
               {onApply && (
                 <div className="library-placement">
-                  <strong>{targetName}</strong>
+                  <strong>{targetName || t("library.current")}</strong>
                   {category === "floor" && (
                     <label>
-                      应用区域
+                      {t("finishes.target")}
                       <select
-                        aria-label="素材库地板应用区域"
+                        aria-label={t("finishes.floorTarget")}
                         value={target}
                         onChange={(e) => setRoomId(e.target.value)}
                       >
-                        <option value="all">全屋地板（统一替换）</option>
+                        <option value="all">{t("finishes.all")}</option>
                         {rooms.map((room) => (
                           <option key={room.id} value={room.id}>
                             {room.name}
@@ -277,23 +302,23 @@ export default function MaterialLibrary({
                       })
                     }
                   >
-                    {floorOnly ? "应用到人工设计草稿" : "应用到当前预览"}
+                    {floorOnly ? t("finishes.draft") : t("finishes.preview")}
                   </button>
                   <small>
                     {category === "floor"
                       ? target === "all"
-                        ? "全屋统一应用；选择具体房间可保留其他区域的地板。"
-                        : "只修改所选房间的地板。"
+                        ? t("finishes.whole")
+                        : t("finishes.single")
                       : category === "fabric"
-                        ? "按坐垫、靠枕、床品、窗帘与地毯分别搭配。"
-                        : "应用于当前方案的墙面饰面。"}
+                        ? t("finishes.soft")
+                        : t("finishes.wall")}
                   </small>
                 </div>
               )}
               <p className="library-note">
                 {floorOnly
-                  ? "应用后返回人工设计，点击保存三维方案即可写入模型。"
-                  : "选材预览自动保存在本机。房间地板可转入人工设计，保存为独立三维方案。"}
+                  ? t("finishes.saveDraft")
+                  : t("finishes.savePreview")}
               </p>
             </>
           )}

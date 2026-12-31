@@ -1,3 +1,5 @@
+import { furnitureName } from "../library/furnitureName.js";
+import { useTranslation } from "react-i18next";
 import { useMemo } from "react";
 import { RotateCw } from "lucide-react";
 import { wallSides } from "./designTools.js";
@@ -8,7 +10,6 @@ import {
   center,
   polygonArea,
   openingPoints,
-  furnitureNames,
   furnitureCorners,
   openingNames,
   lightColors,
@@ -23,6 +24,7 @@ const floorColors = {
   stone: "#b1bbbc",
 };
 export function PlanFloor({ job, document, box, active, bindObject }) {
+  const { t } = useTranslation();
   return (
     <>
       <defs>
@@ -71,7 +73,7 @@ export function PlanFloor({ job, document, box, active, bindObject }) {
           <g key={room.id}>
             <polygon
               role="button"
-              aria-label={`选择地板 ${room.name}`}
+              aria-label={t("openings.selectFloor", { room: room.name })}
               {...bindObject("rooms", index)}
               points={room.polygon.map((p) => `${p.x},${p.y}`).join(" ")}
               fill={floorColor(
@@ -114,6 +116,7 @@ export function PlanWalls({
   bindObject,
   active,
 }) {
+  const { t } = useTranslation();
   const wallsById = useMemo(
     () => new Map(document.layout.walls.map((wall) => [wall.id, wall])),
     [document.layout.walls],
@@ -124,7 +127,7 @@ export function PlanWalls({
         <g
           key={wall.id}
           role="button"
-          aria-label={`${openingTool ? "选择安装墙体" : "选择墙体"} ${index + 1}`}
+          aria-label={`${openingTool ? t("openings.selectMountingWall") : t("openings.selectWall")} ${index + 1}`}
           {...bindObject("walls", index)}
         >
           <line
@@ -203,7 +206,7 @@ export function PlanWalls({
                 fontSize="0.16"
                 fill="#264e48"
               >
-                墙起点
+                {t("openings.wallStart")}
               </text>
               <text
                 x={(a.x + b.x) / 2}
@@ -212,7 +215,10 @@ export function PlanWalls({
                 fontSize="0.18"
                 fill={valid ? "#247c93" : "#a34e27"}
               >
-                待添加{openingNames[opening.kind]} · {opening.width} m
+                {t("openings.pendingAddition", {
+                  type: openingNames[opening.kind],
+                })}{" "}
+                · {opening.width} m
               </text>
             </g>
           );
@@ -231,7 +237,10 @@ export function PlanWalls({
           <g
             key={index}
             role="button"
-            aria-label={`选择${openingNames[opening.kind]} ${index + 1}`}
+            aria-label={t("openings.select", {
+              type: openingNames[opening.kind],
+              number: index + 1,
+            })}
             {...bindObject("openings", index)}
           >
             <line
@@ -293,6 +302,7 @@ export function PlanWalls({
 }
 
 export function PlanFurniture({ document, bindObject, active }) {
+  const { t } = useTranslation();
   return (
     <>
       {document.furniture.items.map(
@@ -301,7 +311,10 @@ export function PlanFurniture({ document, bindObject, active }) {
             <g
               key={index}
               role="button"
-              aria-label={`选择家具 ${f.name || furnitureNames[f.kind]} ${index + 1}`}
+              aria-label={t("openings.selectFurniture", {
+                name: furnitureName(f),
+                number: index + 1,
+              })}
               {...bindObject("furniture", index)}
               transform={`translate(${f.x} ${f.y}) rotate(${f.rotation})`}
             >
@@ -337,7 +350,7 @@ export function PlanFurniture({ document, bindObject, active }) {
                 dominantBaseline="middle"
                 fontSize={Math.min(0.16, f.width / 3.5, f.depth / 2.5)}
               >
-                {f.name || furnitureNames[f.kind]}
+                {furnitureName(f)}
               </text>
             </g>
           ),
@@ -346,7 +359,7 @@ export function PlanFurniture({ document, bindObject, active }) {
         <g
           key={light.id}
           role="button"
-          aria-label={`选择灯具 ${light.name}`}
+          aria-label={t("openings.selectLight", { name: light.name })}
           {...bindObject("lights", index)}
         >
           <circle
@@ -394,6 +407,7 @@ export function PlanHandles({
   begin,
   placementResult,
 }) {
+  const { t } = useTranslation();
   return (
     <>
       {item &&
@@ -409,14 +423,17 @@ export function PlanHandles({
               strokeWidth=".035"
               className="plan-handle"
               onPointerDown={(e) => begin(e, selected, key)}
-              aria-label={`拖动墙体${key === "start" ? "起点" : "终点"}`}
+              aria-label={t("openings.dragWall", {
+                endpoint:
+                  key === "start" ? t("openings.start") : t("openings.end"),
+              })}
             />
             <text
               x={item[key].x + 0.13}
               y={item[key].y - 0.13}
               className="dimension-label"
             >
-              {key === "start" ? "起点" : "终点"}
+              {key === "start" ? t("openings.start") : t("openings.end")}
             </text>
           </g>
         ))}
@@ -433,7 +450,7 @@ export function PlanHandles({
               strokeWidth=".035"
               className="plan-handle"
               onPointerDown={(e) => begin(e, selected, index)}
-              aria-label={`拖动地板角点 ${index + 1}`}
+              aria-label={t("openings.dragFloorCorner", { number: index + 1 })}
             />
             <text x={p.x + 0.13} y={p.y - 0.1} className="dimension-label">
               {index + 1}
@@ -466,7 +483,7 @@ export function PlanHandles({
             className="rotation-handle"
             role="button"
             tabIndex={0}
-            aria-label="拖动旋转家具"
+            aria-label={t("openings.dragToRotateFurniture")}
             onPointerDown={(e) => begin(e, selected, "rotate")}
             onKeyDown={(e) => {
               if (placement) return;
@@ -572,7 +589,7 @@ export function PlanHandles({
             fontSize=".18"
             fill={placementResult.valid ? "#065f46" : "#991b1b"}
           >
-            待放置
+            {t("openings.awaitingPlacement")}
           </text>
         </g>
       )}

@@ -3,17 +3,21 @@
 import asyncio
 import hashlib
 import json
-import time
 import threading
-from datetime import datetime, timezone
+import time
+from datetime import UTC, datetime
+from typing import Annotated
 
-from fastapi import HTTPException, UploadFile, File, Form
+from fastapi import File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 
+from .asset_selection import asset_styles
 from .config import ROOT
 from .library_models import save_snapshot, snapshot_file
+from .project_labels import project_label
+from .public_errors import ApiError, diagnostic
 from .schemas import Furnishing, Furniture
-from .asset_selection import asset_styles
+from .spatial.rules import RULES
 
 
 def _file_identifier(resolved):
@@ -91,8 +95,7 @@ class LibraryService:
                         if registered
                         else (
                             {
-                                "forest-home-v2": "林间暖居 · 旧版示例",
-                                "forest-home-v3": "林间暖居 · 典藏样板间",
+                                "forest-home-v3": project_label("sampleModel"),
                             }.get(path.stem, path.stem)
                         ),
                         "filename": path.name,
@@ -111,7 +114,7 @@ class LibraryService:
                         else None,
                         "size_bytes": stat.st_size,
                         "updated_at": datetime.fromtimestamp(
-                            stat.st_mtime, timezone.utc
+                            stat.st_mtime, UTC
                         ).isoformat(),
                         "model_url": f"/api/library/files/{identifier}/model.glb?v={stat.st_mtime_ns}",
                     },
@@ -199,7 +202,7 @@ class LibraryService:
         if identifier.startswith("diy:"):
             asset = await self.diy.get(identifier[4:])
             if asset["status"] != "ready":
-                raise HTTPException(409, "DIY 素材尚未完成")
+                raise ApiError(409, "diyPending")
             from .diy_schema import DiyDesign
 
             design = DiyDesign.model_validate(asset["design"])
@@ -209,18 +212,19 @@ class LibraryService:
         elif identifier.startswith("file:"):
             entry = (await asyncio.to_thread(self.files, False)).get(identifier[5:])
             if not entry or not entry["item"]["placeable"]:
-                raise HTTPException(404, "该素材不存在或不是可放置家具")
+                raise ApiError(404, "furnitureMissing")
             path = entry["path"]
             try:
                 stamp = path.stat()
                 if stamp.st_size > 100 * 1024 * 1024:
-                    raise ValueError("单个家具模型不能超过 100 MB")
+                    raise ValueError(diagnostic("glbLimit"))
                 key = (str(path), stamp.st_mtime_ns, stamp.st_size)
                 cached = self.snapshot_cache.get(key)
                 if cached is None:
                     data = await asyncio.to_thread(path.read_bytes)
                     cached = await asyncio.to_thread(
-                        save_snapshot, self.settings.data_dir / "library", data
+                        save_snapshot, self.settings.data_dir / "library", data,
+                        preserve_collection=entry["item"]["source"] == "builtin",
                     )
                     if len(self.snapshot_cache) >= 128:
                         self.snapshot_cache.clear()
@@ -230,7 +234,7 @@ class LibraryService:
                     snapshot_file, self.settings.data_dir / "library", asset_id
                 )
             except (ValueError, OSError, KeyError, TypeError) as exc:
-                raise HTTPException(422, f"无法放置此模型：{exc}") from exc
+                raise ApiError(422, "placeModel", detail=exc) from exc
             content = {"kind": entry["item"]["furniture_kind"], "asset_id": asset_id,
                        "placement_surface": entry["item"].get("placement_surface")}
             if entry["item"]["source"] == "builtin" and entry["item"]["catalog_kind"]:
@@ -239,16 +243,17 @@ class LibraryService:
             family = entry["item"].get("family")
             elevation = entry["item"].get("default_elevation", 0)
         else:
-            raise HTTPException(
-                422, "请从家具或 DIY 素材中选择，整套户型不能作为家具放置"
-            )
-        factor = min(1, *(limit / n for n, limit in zip(dimensions, [6, 6, 3])))
+            raise ApiError(422, "chooseFurniture")
+        maximums = [RULES["maxSpan"], RULES["maxSpan"], RULES["maxHeight"]]
+        minimums = [RULES["minSpan"], RULES["minSpan"], RULES["minHeight"]]
+        factor = min(1, *(limit / n for n, limit in zip(dimensions, maximums)))
         width, depth, height = [
-            max(minimum, n * factor) for n, minimum in zip(dimensions, [0.1, 0.1, 0.02])
+            max(minimum, n * factor) for n, minimum in zip(dimensions, minimums)
         ]
         return Furniture(
             source_asset_id=identifier,
             asset_family=family,
+            auto_name="panorama_asset" in content,
             name=name[:60],
             room_id="unplaced",
             x=0,
@@ -320,7 +325,7 @@ class LibraryService:
                             snapshot_file, self.settings.data_dir / "library", asset_id
                         )
                     except ValueError as exc:
-                        raise HTTPException(422, str(exc)) from exc
+                        raise ApiError(422, "placeModel", detail=exc) from exc
                 else:
                     template = await self.placement(asset_id)
                     item.update(
@@ -333,29 +338,32 @@ class LibraryService:
 def install_library_routes(app, service):
     @app.post("/api/library/import", status_code=201)
     async def import_model(
-        file: UploadFile = File(), unit: str = Form("m"), rotation: int = Form(0)
+        file: Annotated[UploadFile, File()], unit: str = Form("m"), rotation: int = Form(0)
     ):
         if rotation not in {0, 90, 180, 270}:
-            raise HTTPException(422, "请选择 0/90/180/270 度朝向")
+            raise ApiError(422, "orientation")
         if unit not in {"m", "cm", "mm"}:
-            raise HTTPException(422, "请选择模型长度单位")
+            raise ApiError(422, "lengthUnit")
         data = bytearray()
         try:
             while chunk := await file.read(1024 * 1024):
                 data.extend(chunk)
                 if len(data) > 100 * 1024 * 1024:
-                    raise HTTPException(413, "GLB 不能超过 100 MB")
+                    raise ApiError(413, "glbLimit")
         finally:
             await file.close()
-        from .library_models import load_glb, normalize_glb
-        from uuid import uuid4
         import re
+        from uuid import uuid4
+
+        from .library_models import load_glb, normalize_glb
 
         def convert():
             scene = load_glb(bytes(data))
             scene.apply_scale({"m": 1, "cm": 0.01, "mm": 0.001}[unit])
             if rotation:
-                import trimesh, math
+                import math
+
+                import trimesh
 
                 scene.apply_transform(
                     trimesh.transformations.rotation_matrix(
@@ -367,24 +375,19 @@ def install_library_routes(app, service):
         try:
             normalized, dimensions = await asyncio.to_thread(convert)
         except (ValueError, OSError, KeyError, IndexError, TypeError) as exc:
-            raise HTTPException(422, f"导入失败：{exc}") from exc
+            raise ApiError(422, "importGlb", detail=exc) from exc
         folder = service.settings.data_dir / "imports"
         folder.mkdir(parents=True, exist_ok=True)
-        name = (
-            re.sub(
-                r"[^\w\-\u4e00-\u9fff ]",
-                "",
-                (file.filename or "导入家具").rsplit(".", 1)[0],
-            )[:45]
-            or "导入家具"
-        )
-        path = folder / f"{name}-{uuid4().hex[:8]}.glb"
+        # Keep the original display name independent of the on-disk identifier.
+        stem = (file.filename or "").replace("\\", "/").split("/")[-1].rsplit(".", 1)[0]
+        name = re.sub(r'[<>:"|?*\x00-\x1f]', "", stem)[:45].strip(" .") or project_label("importedItem")
+        path = folder / f"{uuid4().hex}.glb"
         from .model_thumbnail import thumbnail
 
         await asyncio.to_thread(thumbnail, normalized, path.with_suffix(".png"))
         await asyncio.to_thread(
             path.with_suffix(".json").write_text,
-            json.dumps({"name": name, "dimensions": dimensions}, ensure_ascii=False),
+            json.dumps({"name": name, "filename": f"{name}.glb", "dimensions": dimensions}, ensure_ascii=False),
             encoding="utf-8",
         )
         await asyncio.to_thread(path.write_bytes, normalized)
@@ -399,7 +402,7 @@ def install_library_routes(app, service):
     async def placement(body: dict):
         identifier = body.get("id")
         if not isinstance(identifier, str) or len(identifier) > 100:
-            raise HTTPException(422, "请选择有效素材")
+            raise ApiError(422, "selectAsset")
         return await service.placement(identifier)
 
     @app.get("/api/library/assets")
@@ -410,7 +413,7 @@ def install_library_routes(app, service):
     async def download(identifier: str):
         entry = (await asyncio.to_thread(service.files, False)).get(identifier)
         if entry is None or not entry["path"].is_file():
-            raise HTTPException(404, "素材文件不存在，请刷新素材库")
+            raise ApiError(404, "assetFileMissing")
         return FileResponse(
             entry["path"],
             media_type="model/gltf-binary",
@@ -421,5 +424,5 @@ def install_library_routes(app, service):
     async def thumbnail(identifier: str):
         entry = (await asyncio.to_thread(service.files, False)).get(identifier)
         if not entry or not entry.get("thumbnail") or not entry["thumbnail"].is_file():
-            raise HTTPException(404, "素材缩略图不存在")
+            raise ApiError(404, "thumbnailMissing")
         return FileResponse(entry["thumbnail"], media_type="image/png")

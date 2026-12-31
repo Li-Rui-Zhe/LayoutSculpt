@@ -4,15 +4,15 @@ import asyncio
 import json
 import platform
 import shutil
-import time
 import tempfile
+import time
 from dataclasses import replace
 from pathlib import Path
 from uuid import uuid4
 
 from .ai_credentials import atomic_private_write
 from .codex import CodexClient, CodexError
-from .codex_runtime import VERSION, cli_version, now
+from .codex_runtime import VERSION, cli_version, connection_message, now
 from .runtime_downloads import Downloads, InstallError, extract_archive
 from .toolchain_paths import read_active, runtime_root, selected_tool
 
@@ -27,7 +27,7 @@ def host_target():
         platform.machine().lower()
     )
     if not system or not arch:
-        raise InstallError("此系统或处理器暂不支持一键安装，请使用官方安装方式。")
+        raise InstallError("installPlatform")
     return system, arch
 
 
@@ -54,7 +54,7 @@ class CodexInstaller:
                     self.job.update(
                         status="failed",
                         stage="interrupted",
-                        message="服务重启中断了 CLI 准备，可重试；原安装和已校验下载仍保留。",
+                        **connection_message("installInterrupted"),
                     )
         except (OSError, ValueError, TypeError):
             pass
@@ -65,15 +65,16 @@ class CodexInstaller:
                 self.job_path, json.dumps(self.job, ensure_ascii=False).encode()
             )
 
-    def stage(self, stage, message):
+    def stage(self, stage, code, **params):
+        message = connection_message(code, **params)
         self.job.update(
             stage=stage,
-            message=message,
+            **message,
             updated_at=now(),
             downloaded_bytes=None,
             total_bytes=None,
         )
-        self.job.setdefault("events", []).append({"at": now(), "message": message})
+        self.job.setdefault("events", []).append({"at": now(), **message})
         self.job["events"] = self.job["events"][-12:]
         self.persist()
 
@@ -110,23 +111,21 @@ class CodexInstaller:
             if self.task and not self.task.done():
                 if (self.job or {}).get("action") == action:
                     return self.snapshot()
-                raise InstallError("已有 CLI 操作正在进行，请等待完成。")
+                raise InstallError("installBusy")
             if action not in {"install", "isolated", "rollback", "system"}:
-                raise InstallError("不支持此 CLI 操作。")
+                raise InstallError("installAction")
             local = self.runtime.local
             if not isinstance(local, CodexClient):
-                raise InstallError("当前本机连接不支持自动更新。")
+                raise InstallError("installProvider")
             if local.maintenance or (action in {"rollback", "system", "isolated"} and (local.active_generations or local.threads or local.pending)):
-                raise InstallError(
-                    "本机 Codex 正在处理任务，请等待任务结束后更新 CLI。"
-                )
+                raise InstallError("installWait")
             host_target()
             self.job = {
                 "id": uuid4().hex,
                 "action": action,
                 "status": "queued",
                 "stage": "queued",
-                "message": "正在准备 Codex CLI…",
+                **connection_message("installQueued"),
                 "created_at": now(),
                 "updated_at": now(),
                 "events": [],
@@ -145,22 +144,18 @@ class CodexInstaller:
                 else:
                     await self.restore(system=action == "system")
                 self.job["status"] = "succeeded"
-                message = "Codex CLI 已准备完成，已自动重连并完成协议复检。"
+                code = "installComplete"
                 if self.job.get("needs_login"):
-                    message = "Codex CLI 安装与协议验证已完成；请登录后重新检测模型。"
-                self.stage("complete", message)
+                    code = "installLogin"
+                self.stage("complete", code)
         except asyncio.CancelledError:
             self.job["status"] = "cancelled"
-            self.stage("cancelled", "CLI 操作已取消，当前设计和原安装仍保留。")
+            self.stage("cancelled", "installCancelled")
             raise
         except Exception as exc:  # noqa: BLE001 - keep network/subprocess credentials out of job records
             self.job["status"] = "failed"
-            message = (
-                str(exc)
-                if isinstance(exc, InstallError)
-                else "CLI 准备失败，请检查网络、磁盘空间及目录权限后重试；原安装仍保留。"
-            )
-            self.stage("failed", message)
+            code = exc.code if isinstance(exc, InstallError) else "installFailed"
+            self.stage("failed", code)
         finally:
             if self.candidate_dir and self.job["status"] != "succeeded":
                 target = self.candidate_dir.resolve()
@@ -171,26 +166,33 @@ class CodexInstaller:
                     await asyncio.to_thread(shutil.rmtree, target, True)
             self.candidate_dir = None
 
-    async def cancel(self):
-        if self.task and not self.task.done():
-            if self.job.get("stage") in {"activate", "reconnect", "restore"}:
-                raise InstallError("正在切换并验证 CLI，请等待本步骤完成。")
+    async def _stop(self, *, closing=False):
+        async with self.lock:
+            if not self.task or self.task.done():
+                return
+            if not closing and self.job.get("stage") in {"activate", "reconnect", "restore"}:
+                raise InstallError("installSwitching")
             self.task.cancel()
             await asyncio.gather(self.task, return_exceptions=True)
+            # Cancelling before run() starts bypasses its exception handler.
+            if self.job["status"] == "queued":
+                self.job["status"] = "cancelled"
+                self.stage("cancelled", "installCancelled")
+
+    async def cancel(self):
+        await self._stop()
         return self.snapshot()
 
     async def close(self):
-        if self.task and not self.task.done():
-            self.task.cancel()
-            await asyncio.gather(self.task, return_exceptions=True)
+        await self._stop(closing=True)
 
     def write_active(self, data):
         atomic_private_write(self.root / "active.json", json.dumps(data).encode())
 
     async def verify(self, path, version):
-        self.stage("verify", "正在验证 Codex 的版本和连接协议…")
+        self.stage("verify", "installVerify")
         if await cli_version(str(path)) != version:
-            raise InstallError("Codex 版本验证失败，未切换原环境。")
+            raise InstallError("installVersion")
         candidate = CodexClient(replace(self.settings, codex_command=str(path)))
         candidate.command_override = str(path)
         # A candidate version must never initialize against live credentials/config.
@@ -200,9 +202,7 @@ class CodexInstaller:
         try:
             await asyncio.wait_for(candidate.ensure_started(), 40)
         except (CodexError, OSError, TimeoutError):
-            raise InstallError(
-                "此 Codex 未通过启动与协议验证，未切换原环境。"
-            ) from None
+            raise InstallError("installProtocol") from None
         finally:
             await candidate.stop()
             temporary.cleanup()
@@ -217,7 +217,7 @@ class CodexInstaller:
         else:
             resolved = Path(path).resolve()
             if not resolved.is_relative_to(self.root):
-                raise InstallError("CLI 路径超出本项目的安装目录。")
+                raise InstallError("installPath")
             record = {
                 "path": resolved.relative_to(self.root).as_posix(),
                 "version": version,
@@ -229,7 +229,7 @@ class CodexInstaller:
                     k: v for k, v in old_active["codex"].items() if k != "previous"
                 }
             active["codex"] = record
-        self.stage("waiting_idle", "更新已准备好，等待当前任务结束后启用；当前任务继续使用原版本。")
+        self.stage("waiting_idle", "installIdle")
         while True:
             async with local.lock:
                 if not (local.maintenance or local.active_generations or local.threads or local.pending):
@@ -238,18 +238,18 @@ class CodexInstaller:
                     break
             await asyncio.sleep(0.5)
         try:
-            self.stage("activate", "正在切换本项目使用的 CLI…")
+            self.stage("activate", "installActivate")
             async with local.lock:
                 await local.stop()
                 self.write_active(active)
                 local.command_override = str(path)
-            self.stage("reconnect", "正在重新连接 Codex 并读取模型…")
+            self.stage("reconnect", "installReconnect")
             diagnostic = (await self.runtime.inspect())["diagnostics"]
             if (
                 diagnostic["status"] != "ready"
                 and diagnostic.get("code") != "authentication"
             ):
-                raise InstallError("新 CLI 未通过连接复检，已恢复原来的连接。")
+                raise InstallError("installRollback")
             if diagnostic.get("code") == "authentication":
                 self.job["needs_login"] = True
         except BaseException:
@@ -265,7 +265,7 @@ class CodexInstaller:
 
     async def install(self):
         system, arch = host_target()
-        self.stage("resolve", "正在查询 Codex 官方稳定版…")
+        self.stage("resolve", "installResolve")
         data = await self.downloads.metadata(
             "https://registry.npmjs.org/@openai%2fcodex/latest"
         )
@@ -275,7 +275,7 @@ class CodexInstaller:
             or not VERSION.fullmatch(version)
             or VERSION.fullmatch(version)[4]
         ):
-            raise InstallError("Codex 稳定版信息无效。")
+            raise InstallError("installRelease")
         alias = data.get("optionalDependencies", {}).get(
             f"@openai/codex-{system}-{arch}"
         )
@@ -284,7 +284,7 @@ class CodexInstaller:
         elif alias == version:
             package, native_version = f"codex-{system}-{arch}", version
         else:
-            raise InstallError("官方稳定版尚未提供适用于本系统的一键安装包。")
+            raise InstallError("installPackageMissing")
         native = await self.downloads.metadata(
             f"https://registry.npmjs.org/@openai%2f{package}/{native_version}"
         )
@@ -292,23 +292,23 @@ class CodexInstaller:
             native.get("name") != f"@openai/{package}"
             or native.get("version") != native_version
         ):
-            raise InstallError("当前系统的 Codex 软件包信息无效。")
+            raise InstallError("installPackage")
         dist = native["dist"]
         required = max(
             600 * 1024 * 1024, int(dist.get("unpackedSize", 0)) + 300 * 1024 * 1024
         )
         self.root.mkdir(parents=True, exist_ok=True)
         if shutil.disk_usage(self.root).free < required:
-            raise InstallError("CLI 安装目录空间不足，请至少预留 1 GB 空间后重试。")
+            raise InstallError("installDisk")
         self.job["target_version"] = version
-        self.stage("download", f"正在下载 Codex {version}，完成后校验软件包…")
+        self.stage("download", "installDownload", version=version)
         archive = await self.downloads.archive(
             dist["tarball"], dist["integrity"], self.progress
         )
         folder = self.root / "packages/codex" / f"{version}-{uuid4().hex[:10]}"
         folder.mkdir(parents=True, exist_ok=False)
         self.candidate_dir = folder
-        self.stage("extract", "完整性校验通过，正在解压 Codex…")
+        self.stage("extract", "installExtract")
         unpacking = asyncio.create_task(
             asyncio.to_thread(extract_archive, archive, folder)
         )
@@ -324,7 +324,7 @@ class CodexInstaller:
             if p.is_file()
         ]
         if len(candidates) != 1:
-            raise InstallError("Codex 软件包中没有找到唯一的可执行文件。")
+            raise InstallError("installExecutable")
         await self.activate(candidates[0], version)
 
     async def restore(self, *, system=False):
@@ -333,7 +333,7 @@ class CodexInstaller:
                 shutil.which(self.settings.codex_command) or self.settings.codex_command
             )
             if not Path(path).is_file():
-                raise InstallError("未找到原来的本机 Codex CLI。")
+                raise InstallError("installSystem")
             version = await cli_version(path)
         else:
             record = (
@@ -341,6 +341,6 @@ class CodexInstaller:
             )
             path = selected_tool(self.settings.data_dir, "codex", entry=record)
             if not path or not VERSION.fullmatch(record.get("version", "")):
-                raise InstallError("没有可恢复的项目 CLI 版本。")
+                raise InstallError("installPrevious")
             version = record["version"]
         await self.activate(Path(path), version, system=system, config_mode=None if system else record.get("config_mode", "shared"))

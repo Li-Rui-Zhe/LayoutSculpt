@@ -1,3 +1,8 @@
+import { limitText, searchKey } from "../text.js";
+import { displayApiError } from "../apiErrors.js";
+import { useTranslation } from "react-i18next";
+import { jobStageLabel } from "../jobStages.js";
+import { messages } from "../i18n/index.js";
 import TaskProgress from "./TaskProgress.jsx";
 import VersionCompare from "./VersionCompare.jsx";
 import Modal from "./Modal.jsx";
@@ -15,32 +20,34 @@ import {
 import { terminal } from "../api.js";
 import { taskMode } from "../projects.js";
 
-export const statusNames = {
-  queued: "排队中",
-  running: "生成中",
-  awaiting_review: "待核对",
-  succeeded: "已完成",
-  failed: "失败",
-  cancelled: "已取消",
+const versionLabels = {
+  edit: "tasks.edited",
+  restructure: "tasks.restructured",
+  refine: "tasks.refined",
+  rebuild: "tasks.rebuilt",
+  reidentify: "tasks.reidentified",
+  recover: "tasks.recovered",
+  import: "tasks.imported",
 };
+
 export function StatusBadge({ status }) {
-  const Icon =
-    {
-      queued: Clock3,
-      running: Box,
-      awaiting_review: AlertCircle,
-      succeeded: Check,
-      failed: AlertCircle,
-      cancelled: Clock3,
-    }[status] || Box;
+  const { t } = useTranslation();
+  const icons = {
+    queued: Clock3,
+    running: Box,
+    awaiting_review: AlertCircle,
+    succeeded: Check,
+    failed: AlertCircle,
+    cancelled: Clock3,
+  };
+  const Icon = Object.hasOwn(icons, status) ? icons[status] : Box;
   return (
     <span className={`status-badge ${status}`}>
       <Icon size={11} aria-hidden="true" />
-      {statusNames[status] || "示例"}
+      {Object.hasOwn(icons, status) ? t("tasks." + status) : t("tasks.sample")}
     </span>
   );
 }
-const modeLabels = { model: "自主 3D", roam: "漫游白模", unknown: "待归类" };
 
 export default function TaskRail({
   projects,
@@ -51,6 +58,12 @@ export default function TaskRail({
   sampleActive,
   onOpenSample,
 }) {
+  const { t, i18n } = useTranslation();
+  const modeLabels = {
+    model: t("tasks.model"),
+    roam: t("tasks.roam"),
+    unknown: t("tasks.unknown"),
+  };
   const [comparing, setComparing] = useState(null);
   const [editing, setEditing] = useState(null);
   const [name, setName] = useState("");
@@ -64,15 +77,20 @@ export default function TaskRail({
   useEffect(() => {
     if (open) closeButton.current?.focus({ preventScroll: true });
   }, [open]);
-  const search = query.trim().toLowerCase();
+  const search = searchKey(query);
   const filtered =
     !!search || mode !== "all" || groupId !== "all" || filter !== "all";
   const matchingJobs = projects.jobs.filter((job) => {
     if (groupId !== "all" && job.projectId !== groupId) return false;
     if (mode !== "all" && taskMode(job) !== mode) return false;
     if (!search) return true;
-    const text = [job.name, job.result?.title, job.id, modeLabels[taskMode(job)]];
-    return text.join(" ").toLowerCase().includes(search);
+    const text = [
+      job.name,
+      job.result?.title,
+      job.id,
+      ...Object.values(messages.tasks[taskMode(job)]),
+    ];
+    return searchKey(text.join(" ")).includes(search);
   });
   const currentJobs = matchingJobs.filter((job) => !job.archived);
   const jobs = {
@@ -87,7 +105,7 @@ export default function TaskRail({
       className={`task-rail ${open ? "open" : ""}`}
       id="task-drawer"
       hidden={!open}
-      aria-label="生成任务栏"
+      aria-label={t("tasks.rail")}
     >
       {comparing && (
         <VersionCompare
@@ -97,61 +115,70 @@ export default function TaskRail({
               ?.versions || []
           }
           onClose={() => setComparing(null)}
-          onRestore={async (document) => {
-            const item = await projects.edit(comparing.id, document, {
-              selectResult: false,
-            });
-            onSelect(item);
-          }}
+          onRestore={(document) =>
+            projects.edit(comparing.id, document, { selectResult: false })
+          }
+          onRestored={onSelect}
         />
       )}
       <div className="rail-top">
         <div className="rail-title">
           <FolderOpen size={18} aria-hidden="true" />
-          <h2>我的方案</h2>
+          <h2>{t("shell.projects")}</h2>
           <span>
             {projects.jobs
               .filter((job) => !job.archived)
               .length.toString()
               .padStart(2, "0")}
           </span>
-          <button ref={closeButton} type="button" onClick={onClose} aria-label="关闭我的方案">
+          <button
+            ref={closeButton}
+            type="button"
+            onClick={onClose}
+            aria-label={t("tasks.close")}
+          >
             <X size={18} aria-hidden="true" />
           </button>
         </div>
-        <div className="task-mode-tabs" role="group" aria-label="生成类型">
-          {Object.entries({ all: "全部", ...modeLabels }).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              aria-pressed={mode === id}
-              onClick={() => setMode(id)}
-            >
-              {label}
-            </button>
-          ))}
+        <div
+          className="task-mode-tabs"
+          role="group"
+          aria-label={t("tasks.type")}
+        >
+          {Object.entries({ all: t("tasks.all"), ...modeLabels }).map(
+            ([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={mode === id}
+                onClick={() => setMode(id)}
+              >
+                {label}
+              </button>
+            ),
+          )}
         </div>
         <label className="task-search">
           <Search size={14} />
           <input
             type="search"
-            aria-label="搜索任务"
+            aria-label={t("tasks.search")}
             placeholder={
               projects.hasMoreHistory
-                ? "搜索已加载任务的名称、类型或编号"
-                : "搜索任务名称、类型或编号"
+                ? t("tasks.searchLoaded")
+                : t("tasks.searchHint")
             }
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
         </label>
-        <div className="task-filters" aria-label="任务筛选">
+        <div className="task-filters" aria-label={t("tasks.filters")}>
           {[
-            ["all", "全部"],
-            ["active", "进行中"],
-            ["done", "已完成"],
-            ["failed", "失败"],
-            ["archived", "已归档"],
+            ["all", t("tasks.all")],
+            ["active", t("tasks.active")],
+            ["done", t("tasks.succeeded")],
+            ["failed", t("tasks.failed")],
+            ["archived", t("tasks.archived")],
           ].map(([id, label]) => (
             <button
               key={id}
@@ -166,16 +193,16 @@ export default function TaskRail({
         </div>
       </div>
       <label className="project-group-select">
-        项目分组
+        {t("tasks.group")}
         <select
-          aria-label="项目分组"
+          aria-label={t("tasks.group")}
           value={groupId}
           onChange={(e) => setGroupId(e.target.value)}
         >
-          <option value="all">全部项目</option>
+          <option value="all">{t("tasks.allProjects")}</option>
           {projects.groups.map((g) => (
             <option key={g.id} value={g.id}>
-              {g.name} · {g.versions.length} 个版本
+              {g.name} · {t("tasks.versions", { count: g.versions.length })}
             </option>
           ))}
         </select>
@@ -190,21 +217,21 @@ export default function TaskRail({
               try {
                 await projects.archiveProject(groupId, filter !== "archived");
               } catch (e) {
-                setError(e.message);
+                setError(e);
               } finally {
                 setBusy(false);
               }
             }}
           >
-            {filter === "archived" ? "恢复整个项目" : "归档整个项目"}
+            {filter === "archived"
+              ? t("tasks.restoreProject")
+              : t("tasks.archiveProject")}
           </button>
         </div>
       )}
       <div className="task-list">
         {projects.hasMoreHistory && (
-          <p className="field-note">
-            当前显示最近任务及关联父版本。筛选、统计与比较仅针对已加载记录，可继续加载历史。
-          </p>
+          <p className="field-note">{t("tasks.recentHint")}</p>
         )}
         {jobs[filter].map((job) => (
           <div key={job.id} className="project-version-row">
@@ -215,17 +242,15 @@ export default function TaskRail({
             >
               <div className="task-card-top">
                 <span className="task-number">
-                  {projects.hasMoreHistory ? "版本" : `V${job.version}`} · #
-                  {job.id.slice(0, 6).toUpperCase()}
+                  {projects.hasMoreHistory
+                    ? t("tasks.version")
+                    : `V${job.version}`}{" "}
+                  · #{job.id.slice(0, 6).toUpperCase()}
                 </span>
                 <span
                   className="task-type"
                   data-mode={taskMode(job)}
-                  title={
-                    job.options?.creation_mode
-                      ? "任务类型"
-                      : "旧任务按家具类型显示，可在版本操作中修改"
-                  }
+                  title={t("tasks.taskType")}
                 >
                   {modeLabels[taskMode(job)]}
                 </span>
@@ -237,19 +262,13 @@ export default function TaskRail({
                   <h3>{job.name.replace(/\.(png|jpe?g|webp)$/i, "")}</h3>
                   <p>
                     {job.status === "awaiting_review"
-                      ? "请核对墙体与门窗"
-                      : job.edited_of
-                        ? "人工设计版本"
-                        : job.restructure_of
-                          ? "结构复核版本"
-                          : job.refine_of
-                            ? "家具规划版本"
-                            : job.rebuild_of
-                              ? "三维效果更新"
-                              : job.result?.title || job.stage}
+                      ? t("tasks.review")
+                      : Object.hasOwn(versionLabels, job.operation)
+                        ? t(versionLabels[job.operation])
+                        : job.result?.title || jobStageLabel(job, t)}
                   </p>
                   <time>
-                    {new Date(job.created_at).toLocaleString("zh-CN", {
+                    {new Date(job.created_at).toLocaleString(i18n.language, {
                       month: "2-digit",
                       day: "2-digit",
                       hour: "2-digit",
@@ -263,13 +282,15 @@ export default function TaskRail({
               )}
             </button>
             <details className="task-more">
-              <summary aria-label={`${job.name}的版本操作`}>版本操作</summary>
+              <summary aria-label={t("tasks.actionsFor", { name: job.name })}>
+                {t("tasks.versionActions")}
+              </summary>
               <div className="project-version-actions">
                 <label>
-                  任务类型
+                  {t("tasks.taskType")}
                   <select
-                    aria-label={`${job.name}的任务类型`}
-                    value={job.options?.creation_mode || "unknown"}
+                    aria-label={t("tasks.typeFor", { name: job.name })}
+                    value={taskMode(job)}
                     disabled={busy}
                     onChange={async (event) => {
                       const creation_mode = event.target.value;
@@ -280,25 +301,25 @@ export default function TaskRail({
                           creation_mode,
                         });
                       } catch (e) {
-                        setError(e.message);
+                        setError(e);
                       } finally {
                         setBusy(false);
                       }
                     }}
                   >
-                    {!job.options?.creation_mode && (
+                    {taskMode(job) === "unknown" && (
                       <option value="unknown" disabled>
-                        {taskMode(job) === "unknown"
-                          ? "待归类"
-                          : "自动识别为" + modeLabels[taskMode(job)]}
+                        {t("tasks.unknown")}
                       </option>
                     )}
-                    <option value="model">自主 3D</option>
-                    <option value="roam">漫游白模</option>
+                    <option value="model">{t("tasks.model")}</option>
+                    <option value="roam">{t("tasks.roam")}</option>
                   </select>
                 </label>
                 {job.status === "succeeded" && (
-                  <button onClick={() => setComparing(job)}>比较</button>
+                  <button onClick={() => setComparing(job)}>
+                    {t("tasks.compare")}
+                  </button>
                 )}
                 <button
                   disabled={busy}
@@ -308,7 +329,7 @@ export default function TaskRail({
                     setError("");
                   }}
                 >
-                  重命名
+                  {t("tasks.rename")}
                 </button>
                 <button
                   disabled={busy || !terminal(job.status)}
@@ -320,13 +341,13 @@ export default function TaskRail({
                         archived: !job.archived,
                       });
                     } catch (e) {
-                      setError(e.message);
+                      setError(e);
                     } finally {
                       setBusy(false);
                     }
                   }}
                 >
-                  {job.archived ? "恢复" : "归档"}
+                  {job.archived ? t("tasks.restore") : t("tasks.archive")}
                 </button>
               </div>
             </details>
@@ -338,7 +359,7 @@ export default function TaskRail({
             disabled={projects.historyLoading}
             onClick={projects.loadMore}
           >
-            {projects.historyLoading ? "正在加载…" : "加载更多历史任务"}
+            {projects.historyLoading ? t("tasks.loading") : t("tasks.loadMore")}
           </button>
         )}
         {!jobs[filter].length && (
@@ -346,10 +367,10 @@ export default function TaskRail({
             <FolderOpen size={27} />
             <p role="status">
               {projects.loading
-                ? "正在读取任务…"
+                ? t("tasks.reading")
                 : filtered
-                  ? "当前筛选条件下没有方案"
-                  : "这里将保存你的设计任务"}
+                  ? t("tasks.noMatches")
+                  : t("tasks.empty")}
             </p>
             {filtered && !projects.loading && (
               <button
@@ -362,7 +383,7 @@ export default function TaskRail({
                   setGroupId("all");
                 }}
               >
-                清除筛选
+                {t("tasks.clear")}
               </button>
             )}
           </div>
@@ -370,12 +391,12 @@ export default function TaskRail({
       </div>
       {error && !editing && (
         <p role="alert" className="form-error">
-          {error}
+          {displayApiError(error, t)}
         </p>
       )}
       {editing && (
         <Modal
-          title="重命名设计版本"
+          title={t("tasks.renameVersion")}
           className="workspace-help version-rename"
           onClose={() => {
             if (busy) return;
@@ -390,35 +411,40 @@ export default function TaskRail({
               setError("");
               setBusy(true);
               try {
-                await projects.changeMetadata(editing.id, { name: name.trim() });
+                await projects.changeMetadata(editing.id, {
+                  name: name.trim(),
+                });
                 setEditing(null);
               } catch (e) {
-                setError(e.message);
+                setError(e);
               } finally {
                 setBusy(false);
               }
             }}
           >
             <label>
-              版本名称
+              {t("tasks.versionName")}
               <input
                 value={name}
                 readOnly={busy}
-                maxLength={120}
                 required
                 onChange={(e) => {
-                  setName(e.target.value);
+                  setName(limitText(e.target.value, 120));
                   setError("");
                 }}
               />
             </label>
-            {error && <p role="alert" className="form-error">{error}</p>}
+            {error && (
+              <p role="alert" className="form-error">
+                {displayApiError(error, t)}
+              </p>
+            )}
             <button
               type="submit"
               className="primary-button"
               disabled={busy || !name.trim()}
             >
-              {busy ? "正在保存…" : "保存名称"}
+              {busy ? t("tasks.saving") : t("tasks.save")}
             </button>
           </form>
         </Modal>
@@ -427,14 +453,14 @@ export default function TaskRail({
         <button
           type="button"
           className="sample-entry"
-          aria-label="探索示例空间"
+          aria-label={t("tasks.explore")}
           aria-current={sampleActive ? "page" : undefined}
           onClick={onOpenSample}
         >
           <Box size={17} aria-hidden="true" />
           <span className="sample-entry-copy">
-            <strong>探索示例空间</strong>
-            <small>体验三维设计与材质搭配</small>
+            <strong>{t("tasks.explore")}</strong>
+            <small>{t("tasks.sampleHint")}</small>
           </span>
           {sampleActive ? (
             <Check size={16} aria-hidden="true" />
@@ -444,7 +470,7 @@ export default function TaskRail({
         </button>
         <p>
           <i />
-          每次生成独立保存 · 切换不打断任务
+          {t("tasks.switchHint")}
         </p>
       </div>
     </aside>

@@ -20,18 +20,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 6272,
-      "sha256": "cefd8ce8ab08fafa750fee597d5e5aa9848ed79d725468eea53abf1823035882",
-      "category": "客厅",
-      "family": "空调",
-      "variant": "立式圆柱",
-      "style": "原木自然",
+      "sha256": "a6264e876488b3e7151532426aa8626193bcb5e5ce447bed7380f59a67bbae84",
+      "category": "living",
+      "family": "airConditioner",
+      "variant": "cylindrical",
+      "style": "natural",
       "tags": [
-        "客厅",
-        "空调",
-        "立式圆柱"
+        "living",
+        "airConditioner",
+        "cylindrical"
       ],
       "rooms": [
-        "客厅"
+        "living"
       ],
       "description": "立式圆柱，适合客厅空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -52,20 +52,20 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 1600,
-      "sha256": "4bf2a8d93847dbac1c34d5ff48e944a34a95da97179974ae9dd1c3113238f603",
-      "category": "卧室",
-      "family": "空调",
-      "variant": "壁挂分体",
-      "style": "原木自然",
+      "sha256": "4fc3316c7a48cf3c2b977321b0a4a5154ae2212a94707aea280d316f106b9a81",
+      "category": "bedroom",
+      "family": "airConditioner",
+      "variant": "wall_split",
+      "style": "natural",
       "tags": [
-        "卧室",
-        "空调",
-        "壁挂分体"
+        "bedroom",
+        "airConditioner",
+        "wall_split"
       ],
       "rooms": [
-        "客厅",
-        "卧室",
-        "书房"
+        "living",
+        "bedroom",
+        "study"
       ],
       "description": "壁挂分体，适合卧室空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。需安装在完整实墙上，避开门窗。",
       "placement_surface": "wall",
@@ -82,19 +82,19 @@
         0.86
       ],
       "triangles": 3004,
-      "category": "客厅",
+      "category": "living",
       "revision": "2.1.0",
-      "family": "休闲座椅",
-      "variant": "木扶手款",
-      "style": "原木自然",
+      "family": "loungeChair",
+      "variant": "wood_arms",
+      "style": "natural",
       "tags": [
-        "客厅",
-        "休闲座椅",
-        "木扶手款"
+        "living",
+        "loungeChair",
+        "wood_arms"
       ],
       "rooms": [
-        "客厅",
-        "卧室"
+        "living",
+        "bedroom"
       ],
       "description": "木扶手款，适合客厅空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -115,23 +115,23 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 18048,
-      "sha256": "ecc8ca6a7785ddd837d954affb28b99840469c877a5ba493ae68f25ad492f164",
-      "category": "客厅",
-      "family": "休闲座椅",
-      "variant": "懒人沙发 · 脚托收起",
-      "style": "自然清新",
+      "sha256": "4234d28c0c4556ce915669c644a992078c2c7b35184786025cbe3fa94c2a3357",
+      "category": "living",
+      "family": "loungeChair",
+      "variant": "recliner_closed",
+      "style": "fresh",
       "tags": [
-        "客厅",
-        "休闲座椅",
-        "懒人沙发 · 脚托收起",
-        "单人沙发",
-        "躺椅",
-        "懒人椅"
+        "living",
+        "loungeChair",
+        "recliner_closed",
+        "single_sofa",
+        "recliner",
+        "lounge_seat"
       ],
       "rooms": [
-        "客厅",
-        "卧室",
-        "书房"
+        "living",
+        "bedroom",
+        "study"
       ],
       "description": "懒人沙发 · 脚托收起，适合客厅空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。模型为固定姿态，展开使用时需另留空间。",
       "placement_surface": "floor",
@@ -152,18 +152,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 5888,
-      "sha256": "8bfcb10f1ed11217b241ed2043ab5ab70abdde15e21d9684774a73567c460d63",
-      "category": "阳台",
-      "family": "户外椅",
-      "variant": "木条扶手椅",
-      "style": "原木自然",
+      "sha256": "a200f5e6a832e3a0095a405f18c0b2fb2d1841f21de720308ce16db33c6b63b0",
+      "category": "balcony",
+      "family": "outdoorChair",
+      "variant": "slatted_armchair",
+      "style": "natural",
       "tags": [
-        "阳台",
-        "户外椅",
-        "木条扶手椅"
+        "balcony",
+        "outdoorChair",
+        "slatted_armchair"
       ],
       "rooms": [
-        "阳台"
+        "balcony"
       ],
       "description": "木条扶手椅，适合阳台空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -184,18 +184,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 1344,
-      "sha256": "e0be1ab2473954599ecd45cee43dadf8bf5c1ac15de68eceaca20b1245d860d1",
-      "category": "阳台",
-      "family": "户外桌",
-      "variant": "圆形小桌",
-      "style": "原木自然",
+      "sha256": "5fb02b2680ad214045eb6c6f8d541a7e8c188711e2d20908cf6aad15ba376c56",
+      "category": "balcony",
+      "family": "outdoorTable",
+      "variant": "round_small",
+      "style": "natural",
       "tags": [
-        "阳台",
-        "户外桌",
-        "圆形小桌"
+        "balcony",
+        "outdoorTable",
+        "round_small"
       ],
       "rooms": [
-        "阳台"
+        "balcony"
       ],
       "description": "圆形小桌，适合阳台空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。薄边圆桌面、三点外撇木腿与连接撑。",
       "placement_surface": "floor",
@@ -216,18 +216,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 1600,
-      "sha256": "36c812969c5b53b6d417bd233ce543f1c0b4644e5e44f166835d4f28a0a6817e",
-      "category": "餐厅",
-      "family": "吧椅",
-      "variant": "高脚吧椅",
-      "style": "原木自然",
+      "sha256": "8be70b4351f71d8557b7f4ee8a27ac339218864fa0e24ab573a18fa95c557b21",
+      "category": "dining",
+      "family": "barStool",
+      "variant": "tall_bar",
+      "style": "natural",
       "tags": [
-        "餐厅",
-        "吧椅",
-        "高脚吧椅"
+        "dining",
+        "barStool",
+        "tall_bar"
       ],
       "rooms": [
-        "餐厅"
+        "dining"
       ],
       "description": "高脚吧椅，适合餐厅空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -248,18 +248,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 2276,
-      "sha256": "8677613e8ba03f9e1d380babedcc3625d8bc531c0c7e3ce8f0ca97e437615778",
-      "category": "卫浴",
-      "family": "浴室收纳",
-      "variant": "窄型高柜",
-      "style": "奶油简约",
+      "sha256": "45a3b7f94de83126f49c78f3031b364e47ab85670ab788fc98e28b40d74b33aa",
+      "category": "bathroom",
+      "family": "bathStorage",
+      "variant": "narrow_tall",
+      "style": "cream",
       "tags": [
-        "卫浴",
-        "浴室收纳",
-        "窄型高柜"
+        "bathroom",
+        "bathStorage",
+        "narrow_tall"
       ],
       "rooms": [
-        "卫浴"
+        "bathroom"
       ],
       "description": "窄型高柜，适合卫浴空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -280,18 +280,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 2240,
-      "sha256": "470f7f3037129c5621d4282e262f9581280ce57ea6f62c8ebf6a9b4b6deed70d",
-      "category": "卫浴",
-      "family": "镜柜",
-      "variant": "壁挂镜柜",
-      "style": "原木自然",
+      "sha256": "e85e3bd46e0af5a28fe42c2814d5c7357a9482967e7d38684bbc5d5c9b5b8f11",
+      "category": "bathroom",
+      "family": "mirrorCabinet",
+      "variant": "wall_mirror",
+      "style": "natural",
       "tags": [
-        "卫浴",
-        "镜柜",
-        "壁挂镜柜"
+        "bathroom",
+        "mirrorCabinet",
+        "wall_mirror"
       ],
       "rooms": [
-        "卫浴"
+        "bathroom"
       ],
       "description": "壁挂镜柜，适合卫浴空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。需安装在完整实墙上，避开门窗。",
       "placement_surface": "wall",
@@ -308,18 +308,18 @@
         0.6
       ],
       "triangles": 2212,
-      "category": "卫浴",
+      "category": "bathroom",
       "revision": "2.1.0",
-      "family": "浴缸",
-      "variant": "独立椭圆",
-      "style": "现代简约",
+      "family": "bathtub",
+      "variant": "freestanding_oval",
+      "style": "modern",
       "tags": [
-        "卫浴",
-        "浴缸",
-        "独立椭圆"
+        "bathroom",
+        "bathtub",
+        "freestanding_oval"
       ],
       "rooms": [
-        "卫浴"
+        "bathroom"
       ],
       "description": "独立椭圆，适合卫浴空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -340,18 +340,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 26616,
-      "sha256": "07899195898150f2c9d0a0d99dfd41f1925c89a50027bf3b6d0ad26e78cf3baf",
-      "category": "卧室",
-      "family": "床",
-      "variant": "1.8 米双人",
-      "style": "原木自然",
+      "sha256": "d170ed9a245c4dbaf38aa1bce75ec36f715dcfa1b67b944ce3fbce7e841585a1",
+      "category": "bedroom",
+      "family": "bed",
+      "variant": "double_180",
+      "style": "natural",
       "tags": [
-        "卧室",
-        "床",
-        "1.8 米双人"
+        "bedroom",
+        "bed",
+        "double_180"
       ],
       "rooms": [
-        "卧室"
+        "bedroom"
       ],
       "description": "1.8 米双人，适合卧室空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。床体尺寸不等同于床垫采购规格。",
       "placement_surface": "floor",
@@ -372,19 +372,19 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 33400,
-      "sha256": "01db60ec5d8edd40c67ab8d85def7de4ab0f8f899ba6492eb40d55ecb47812fc",
-      "category": "儿童房",
-      "family": "床",
-      "variant": "上下铺",
-      "style": "原木自然",
+      "sha256": "dd287c33824271a5530f7012fecd39a972a3e84fe0b606578f02b91e896143fd",
+      "category": "kids",
+      "family": "bed",
+      "variant": "bunk",
+      "style": "natural",
       "tags": [
-        "儿童房",
-        "床",
-        "上下铺"
+        "kids",
+        "bed",
+        "bunk"
       ],
       "rooms": [
-        "儿童房",
-        "卧室"
+        "kids",
+        "bedroom"
       ],
       "description": "上下铺，适合儿童房空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。上下独立床垫、侧面梯口、宽踏板与圆角护栏。床体尺寸不等同于床垫采购规格。用于空间布局展示，护栏、间距及承重需以实物产品为准。",
       "placement_surface": "floor",
@@ -405,19 +405,19 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 21240,
-      "sha256": "cfefaca4cb79a0620c28dc98d7c4848262ca28ccbbdf9be5ef7fb4a6192f1f9e",
-      "category": "儿童房",
-      "family": "床",
-      "variant": "儿童单人",
-      "style": "自然清新",
+      "sha256": "bacdf015b785f1c6f2e21d8c403cc0f9f013c44115a0870535d1421849d36220",
+      "category": "kids",
+      "family": "bed",
+      "variant": "child_single",
+      "style": "fresh",
       "tags": [
-        "儿童房",
-        "床",
-        "儿童单人"
+        "kids",
+        "bed",
+        "child_single"
       ],
       "rooms": [
-        "儿童房",
-        "卧室"
+        "kids",
+        "bedroom"
       ],
       "description": "儿童单人，适合儿童房空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。床体尺寸不等同于床垫采购规格。用于空间布局展示，护栏、间距及承重需以实物产品为准。",
       "placement_surface": "floor",
@@ -438,18 +438,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 26616,
-      "sha256": "4a5c89d9d9a9a8f103c0d9caf7aec82fc14314cbf424fac229d14984099f09a2",
-      "category": "卧室",
-      "family": "床",
-      "variant": "低台床",
-      "style": "奶油简约",
+      "sha256": "9cb4ef87f94c1ac0acc671b62cda245fe063a2cef0f81fb9eeb4351a8e2edd65",
+      "category": "bedroom",
+      "family": "bed",
+      "variant": "low_platform",
+      "style": "cream",
       "tags": [
-        "卧室",
-        "床",
-        "低台床"
+        "bedroom",
+        "bed",
+        "low_platform"
       ],
       "rooms": [
-        "卧室"
+        "bedroom"
       ],
       "description": "低台床，适合卧室空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。床体尺寸不等同于床垫采购规格。",
       "placement_surface": "floor",
@@ -470,18 +470,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 26616,
-      "sha256": "94cac22e4f611eb9253c6d39cd07edc9f4d761dbe50277f88d53ea1afff5f184",
-      "category": "卧室",
-      "family": "床",
-      "variant": "1.5 米双人",
-      "style": "原木自然",
+      "sha256": "614aef56638e33700519ef2ca483465f9490fa0e0d710de8380aba45c9c242ac",
+      "category": "bedroom",
+      "family": "bed",
+      "variant": "double_150",
+      "style": "natural",
       "tags": [
-        "卧室",
-        "床",
-        "1.5 米双人"
+        "bedroom",
+        "bed",
+        "double_150"
       ],
       "rooms": [
-        "卧室"
+        "bedroom"
       ],
       "description": "1.5 米双人，适合卧室空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。床体尺寸不等同于床垫采购规格。",
       "placement_surface": "floor",
@@ -502,18 +502,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 21240,
-      "sha256": "63a855c4d86e5043a8008ad4518bd26b886017733c6aa0702e6bb4857bdc7e3a",
-      "category": "卧室",
-      "family": "床",
-      "variant": "1.2 米单人",
-      "style": "自然清新",
+      "sha256": "3843047b5afb45d87ea8bcad92bdedb1f0ae222ecea81007fb16f0007f1210dc",
+      "category": "bedroom",
+      "family": "bed",
+      "variant": "single_120",
+      "style": "fresh",
       "tags": [
-        "卧室",
-        "床",
-        "1.2 米单人"
+        "bedroom",
+        "bed",
+        "single_120"
       ],
       "rooms": [
-        "卧室"
+        "bedroom"
       ],
       "description": "1.2 米单人，适合卧室空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。床体尺寸不等同于床垫采购规格。",
       "placement_surface": "floor",
@@ -534,20 +534,20 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 22488,
-      "sha256": "16637f0e6e66035bd5f49fea97595aa0f35156b5f88b2e8ac643fa94b4678a7f",
-      "category": "卧室",
-      "family": "床",
-      "variant": "竖杆床头 · 高脚床架",
-      "style": "原木自然",
+      "sha256": "b0c5f85f8de7114d9d318b2866c92e8babff730235c9d4972d0b47a6105fffdb",
+      "category": "bedroom",
+      "family": "bed",
+      "variant": "spindle_headboard",
+      "style": "natural",
       "tags": [
-        "卧室",
-        "床",
-        "竖杆床头 · 高脚床架",
-        "实木床",
-        "栅栏床"
+        "bedroom",
+        "bed",
+        "spindle_headboard",
+        "solid_wood_bed",
+        "spindle_bed"
       ],
       "rooms": [
-        "卧室"
+        "bedroom"
       ],
       "description": "竖杆床头 · 高脚床架，适合卧室空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。床体尺寸不等同于床垫采购规格。",
       "placement_surface": "floor",
@@ -568,21 +568,21 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 22840,
-      "sha256": "5764617b4ca1fdd31b20be71e2c8c0dd2642ba6ab2318218005661d215f0c32b",
-      "category": "卧室",
-      "family": "床",
-      "variant": "抽屉床 · 高箱储物",
-      "style": "奶油简约",
+      "sha256": "be4052d5557f0ce26d03573c6ac89babdab63e87786d713d9ffda17e1347ba33",
+      "category": "bedroom",
+      "family": "bed",
+      "variant": "drawer_storage",
+      "style": "cream",
       "tags": [
-        "卧室",
-        "床",
-        "抽屉床 · 高箱储物",
-        "储物床",
-        "收纳床",
-        "高箱床"
+        "bedroom",
+        "bed",
+        "drawer_storage",
+        "storage_bed",
+        "bed_with_storage",
+        "high_storage_bed"
       ],
       "rooms": [
-        "卧室"
+        "bedroom"
       ],
       "description": "抽屉床 · 高箱储物，适合卧室空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。床体尺寸不等同于床垫采购规格。",
       "placement_surface": "floor",
@@ -599,18 +599,18 @@
         0.46
       ],
       "triangles": 2532,
-      "category": "玄关",
+      "category": "entry",
       "revision": "2.1.0",
-      "family": "换鞋凳",
-      "variant": "换鞋凳",
-      "style": "原木自然",
+      "family": "shoeBench",
+      "variant": "shoe_seat",
+      "style": "natural",
       "tags": [
-        "玄关",
-        "换鞋凳",
-        "换鞋凳"
+        "entry",
+        "shoeBench",
+        "shoe_seat"
       ],
       "rooms": [
-        "玄关"
+        "entry"
       ],
       "description": "换鞋凳，适合玄关空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -631,20 +631,20 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 9088,
-      "sha256": "c6d770be70d90caf2f2676c6450590376ec5de0cda11cd90e925eac09c1fe563",
-      "category": "玄关",
-      "family": "换鞋凳",
-      "variant": "软垫坐凳 · 开放鞋架",
-      "style": "原木自然",
+      "sha256": "eff8c21a4003ffa4f3595fdd01837d12072231dde13648c7613f8e05b3fc93ac",
+      "category": "entry",
+      "family": "shoeBench",
+      "variant": "cushioned_rack",
+      "style": "natural",
       "tags": [
-        "玄关",
-        "换鞋凳",
-        "软垫坐凳 · 开放鞋架",
-        "换鞋凳",
-        "鞋架"
+        "entry",
+        "shoeBench",
+        "cushioned_rack",
+        "shoe_bench",
+        "shoe_rack"
       ],
       "rooms": [
-        "玄关"
+        "entry"
       ],
       "description": "软垫坐凳 · 开放鞋架，适合玄关空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -665,18 +665,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 4160,
-      "sha256": "8af47fe5ca2f74eac7e8b07fc274fa549113b9378f39e7ed7a4e60caab81866b",
-      "category": "儿童房",
-      "family": "书柜与收纳架",
-      "variant": "低矮绘本柜",
-      "style": "原木自然",
+      "sha256": "dfa49ac3f1b787f42458988a01cbd3016492f658769e1e0da6d933ea99ec8d5a",
+      "category": "kids",
+      "family": "shelvingUnit",
+      "variant": "low_picture_books",
+      "style": "natural",
       "tags": [
-        "儿童房",
-        "书柜与收纳架",
-        "低矮绘本柜"
+        "kids",
+        "shelvingUnit",
+        "low_picture_books"
       ],
       "rooms": [
-        "儿童房"
+        "kids"
       ],
       "description": "低矮绘本柜，适合儿童房空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。用于空间布局展示，护栏、间距及承重需以实物产品为准。",
       "placement_surface": "floor",
@@ -697,18 +697,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 5120,
-      "sha256": "acefbff9b1390323a68e803bcb5f2f9581b48a3952017a10f16c4747964e5462",
-      "category": "书房",
-      "family": "书柜与收纳架",
-      "variant": "宽款开放",
-      "style": "胡桃木质",
+      "sha256": "3dc1273567d15ebf261410401633b1f21af8a96fc9c6977671dcdc3f0bb536dc",
+      "category": "study",
+      "family": "shelvingUnit",
+      "variant": "wide_open",
+      "style": "walnut",
       "tags": [
-        "书房",
-        "书柜与收纳架",
-        "宽款开放"
+        "study",
+        "shelvingUnit",
+        "wide_open"
       ],
       "rooms": [
-        "书房"
+        "study"
       ],
       "description": "宽款开放，适合书房空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -725,18 +725,18 @@
         1.85
       ],
       "triangles": 5644,
-      "category": "书房",
+      "category": "study",
       "revision": "2.1.0",
-      "family": "书柜与收纳架",
-      "variant": "窄款开放",
-      "style": "原木自然",
+      "family": "shelvingUnit",
+      "variant": "narrow_open",
+      "style": "natural",
       "tags": [
-        "书房",
-        "书柜与收纳架",
-        "窄款开放"
+        "study",
+        "shelvingUnit",
+        "narrow_open"
       ],
       "rooms": [
-        "书房"
+        "study"
       ],
       "description": "窄款开放，适合书房空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -757,22 +757,22 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 6080,
-      "sha256": "ac3d49667d6346446305a0e38bde8476db834d4608bd740b9e864f3ffa861509",
-      "category": "书房",
-      "family": "书柜与收纳架",
-      "variant": "横置格子柜 · 收纳盒",
-      "style": "奶油简约",
+      "sha256": "a5a115f5647802d2c27a285fbc40af4fc3a928dd38ee0cd6b3a66df30ea93167",
+      "category": "study",
+      "family": "shelvingUnit",
+      "variant": "horizontal_cubes",
+      "style": "cream",
       "tags": [
-        "书房",
-        "书柜与收纳架",
-        "横置格子柜 · 收纳盒",
-        "格子柜",
-        "八格柜"
+        "study",
+        "shelvingUnit",
+        "horizontal_cubes",
+        "cube_shelf",
+        "eight_cubes"
       ],
       "rooms": [
-        "书房",
-        "卧室",
-        "客厅"
+        "study",
+        "bedroom",
+        "living"
       ],
       "description": "横置格子柜 · 收纳盒，适合书房空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -793,18 +793,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 2240,
-      "sha256": "c62214ee04525a5704248a8d14c5f513b921714c24a4a9f2a0e5a7521372a0f7",
-      "category": "卧室",
-      "family": "衣柜",
-      "variant": "双开门",
-      "style": "原木自然",
+      "sha256": "656b67539be341d374e8836397104fcbefabd445a12d95c558a78716a999acaf",
+      "category": "bedroom",
+      "family": "wardrobe",
+      "variant": "double_doors",
+      "style": "natural",
       "tags": [
-        "卧室",
-        "衣柜",
-        "双开门"
+        "bedroom",
+        "wardrobe",
+        "double_doors"
       ],
       "rooms": [
-        "卧室"
+        "bedroom"
       ],
       "description": "双开门，适合卧室空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -821,19 +821,19 @@
         0.84
       ],
       "triangles": 14136,
-      "category": "餐厅",
+      "category": "dining",
       "revision": "2.2.1",
       "generator": "python",
-      "family": "餐椅",
-      "variant": "弧面软包款",
-      "style": "原木自然",
+      "family": "diningChair",
+      "variant": "curved_upholstery",
+      "style": "natural",
       "tags": [
-        "餐厅",
-        "餐椅",
-        "弧面软包款"
+        "dining",
+        "diningChair",
+        "curved_upholstery"
       ],
       "rooms": [
-        "餐厅"
+        "dining"
       ],
       "description": "弧面软包款，适合餐厅空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -854,19 +854,19 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 9984,
-      "sha256": "f434b9bb129c8237dccd15814bfd082e2a7871ad041e3538356682457beafc36",
-      "category": "餐厅",
-      "family": "餐椅",
-      "variant": "弧背温莎椅",
-      "style": "原木自然",
+      "sha256": "13f0dc89188e92e68f0c38339bdfa431ced7a4a1c9840042105ac822a728fe9a",
+      "category": "dining",
+      "family": "diningChair",
+      "variant": "windsor_back",
+      "style": "natural",
       "tags": [
-        "餐厅",
-        "餐椅",
-        "弧背温莎椅",
-        "温莎椅"
+        "dining",
+        "diningChair",
+        "windsor_back",
+        "windsor_chair"
       ],
       "rooms": [
-        "餐厅"
+        "dining"
       ],
       "description": "弧背温莎椅，适合餐厅空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -887,18 +887,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 4064,
-      "sha256": "12e49f4641186056896fbdb03ec915105e51159ba7a194dd34be29a888850f7b",
-      "category": "卧室",
-      "family": "斗柜",
-      "variant": "五斗柜",
-      "style": "胡桃木质",
+      "sha256": "db840846659b4633889803e4e4e05f06cf940d56e0cd054230775a4fb87864f3",
+      "category": "bedroom",
+      "family": "chest",
+      "variant": "five_drawers",
+      "style": "walnut",
       "tags": [
-        "卧室",
-        "斗柜",
-        "五斗柜"
+        "bedroom",
+        "chest",
+        "five_drawers"
       ],
       "rooms": [
-        "卧室"
+        "bedroom"
       ],
       "description": "五斗柜，适合卧室空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -919,18 +919,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 2240,
-      "sha256": "635b4b8eb5d32a35ee20c1acdf38443cc997a29ce11a77e2caa28375b4ebb03f",
-      "category": "阳台",
-      "family": "家政柜",
-      "variant": "家政高柜",
-      "style": "奶油简约",
+      "sha256": "d3e3c05912fcfcdadd2e08a3c6803d2e6f033181f0ae9d245bd55891b785e709",
+      "category": "balcony",
+      "family": "utilityCabinet",
+      "variant": "utility_tall",
+      "style": "cream",
       "tags": [
-        "阳台",
-        "家政柜",
-        "家政高柜"
+        "balcony",
+        "utilityCabinet",
+        "utility_tall"
       ],
       "rooms": [
-        "阳台"
+        "balcony"
       ],
       "description": "家政高柜，适合阳台空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -951,18 +951,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 864,
-      "sha256": "95b3af3e5b7f97bd0d4867d2b58fd7c956ba31179f3ee0c94e427a862ddf69c9",
-      "category": "玄关",
-      "family": "衣帽架",
-      "variant": "独立衣帽架",
-      "style": "原木自然",
+      "sha256": "87bd8f0b8c7e079da1aa00399c3d2b506e86ba1c0e051c980b78efe73facaa43",
+      "category": "entry",
+      "family": "coatRack",
+      "variant": "freestanding_rack",
+      "style": "natural",
       "tags": [
-        "玄关",
-        "衣帽架",
-        "独立衣帽架"
+        "entry",
+        "coatRack",
+        "freestanding_rack"
       ],
       "rooms": [
-        "玄关"
+        "entry"
       ],
       "description": "独立衣帽架，适合玄关空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -983,18 +983,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 2112,
-      "sha256": "4a4f1661f20af296fd3eddff6882605b25fb37d1aae9ec5335af18ab3a44cdf9",
-      "category": "客厅",
-      "family": "茶几",
-      "variant": "组合双几",
-      "style": "原木自然",
+      "sha256": "e17e4c1cd1d60dfdaf66fb97c0a12a0f1a9e92cbb05623aa79e20909e5a93818",
+      "category": "living",
+      "family": "coffeeTable",
+      "variant": "nested_pair",
+      "style": "natural",
       "tags": [
-        "客厅",
-        "茶几",
-        "组合双几"
+        "living",
+        "coffeeTable",
+        "nested_pair"
       ],
       "rooms": [
-        "客厅"
+        "living"
       ],
       "description": "组合双几，适合客厅空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -1015,18 +1015,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 1056,
-      "sha256": "49491d3b7a195eff1d549f396c2e56650f1d35543ddbc061541102dc6e6551f3",
-      "category": "客厅",
-      "family": "茶几",
-      "variant": "圆形",
-      "style": "原木自然",
+      "sha256": "015031c9ffb93e3185e048ce5144ee6f2931500d02e04d5118f02574fc38d08f",
+      "category": "living",
+      "family": "coffeeTable",
+      "variant": "round",
+      "style": "natural",
       "tags": [
-        "客厅",
-        "茶几",
-        "圆形"
+        "living",
+        "coffeeTable",
+        "round"
       ],
       "rooms": [
-        "客厅"
+        "living"
       ],
       "description": "圆形，适合客厅空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -1047,18 +1047,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 1152,
-      "sha256": "bc1a9427ec11522f1a7ed0ef67f97785f7d1aadcc3e5171beb26bc891fa1312c",
-      "category": "客厅",
-      "family": "茶几",
-      "variant": "双层长方",
-      "style": "原木自然",
+      "sha256": "93f2266603120c285f798a5f2d8e15789939fe8a5a1677fb3fa2ffbaf4769086",
+      "category": "living",
+      "family": "coffeeTable",
+      "variant": "rectangular_two_tier",
+      "style": "natural",
       "tags": [
-        "客厅",
-        "茶几",
-        "双层长方"
+        "living",
+        "coffeeTable",
+        "rectangular_two_tier"
       ],
       "rooms": [
-        "客厅"
+        "living"
       ],
       "description": "双层长方，适合客厅空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。圆角岩板桌面、内收置物层与四点实木支撑。",
       "placement_surface": "floor",
@@ -1075,18 +1075,18 @@
         0.9
       ],
       "triangles": 2304,
-      "category": "厨房",
+      "category": "kitchen",
       "revision": "2.1.0",
-      "family": "厨房柜体",
-      "variant": "直排地柜",
-      "style": "原木自然",
+      "family": "kitchenCabinet",
+      "variant": "straight_base",
+      "style": "natural",
       "tags": [
-        "厨房",
-        "厨房柜体",
-        "直排地柜"
+        "kitchen",
+        "kitchenCabinet",
+        "straight_base"
       ],
       "rooms": [
-        "厨房"
+        "kitchen"
       ],
       "description": "直排地柜，适合厨房空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -1107,21 +1107,21 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 8096,
-      "sha256": "7015ee609577782df59639f06aa1e68e4d2a1872f405188ab72a88452c5d52d8",
-      "category": "厨房",
-      "family": "厨房柜体",
-      "variant": "双头灶台 · 拉篮抽屉",
-      "style": "现代简约",
+      "sha256": "2761fd967676c3a179247c4a474894d38cc6a997a9d7d2dfc9189398d206f435",
+      "category": "kitchen",
+      "family": "kitchenCabinet",
+      "variant": "double_burner",
+      "style": "modern",
       "tags": [
-        "厨房",
-        "厨房柜体",
-        "双头灶台 · 拉篮抽屉",
-        "灶台",
-        "双头灶",
-        "灶柜"
+        "kitchen",
+        "kitchenCabinet",
+        "double_burner",
+        "cooktop",
+        "twin_hob",
+        "stove_cabinet"
       ],
       "rooms": [
-        "厨房"
+        "kitchen"
       ],
       "description": "双头灶台 · 拉篮抽屉，适合厨房空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -1142,21 +1142,21 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 8976,
-      "sha256": "d38524488aaf4f051307788b5c17d306eaadcbbeecaf2c98fca5cc89f092fa79",
-      "category": "厨房",
-      "family": "厨房柜体",
-      "variant": "台下水槽 · 侧边备餐区",
-      "style": "原木自然",
+      "sha256": "08cbc2582a61ce02df2ffb69942a6c7a7e6868bd640088ca6b9a417b97fea16c",
+      "category": "kitchen",
+      "family": "kitchenCabinet",
+      "variant": "undermount_sink",
+      "style": "natural",
       "tags": [
-        "厨房",
-        "厨房柜体",
-        "台下水槽 · 侧边备餐区",
-        "水槽柜",
-        "洗菜池",
-        "水槽地柜"
+        "kitchen",
+        "kitchenCabinet",
+        "undermount_sink",
+        "sink_cabinet",
+        "kitchen_sink",
+        "sink_base"
       ],
       "rooms": [
-        "厨房"
+        "kitchen"
       ],
       "description": "台下水槽 · 侧边备餐区，适合厨房空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。台面高 90 cm，含龙头总高 120 cm。",
       "placement_surface": "floor",
@@ -1177,19 +1177,19 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 10176,
-      "sha256": "4d07f4818017af032d415064156e134f7990e9fe5f8634b7951566cfe515f919",
-      "category": "儿童房",
-      "family": "床",
-      "variant": "婴儿床",
-      "style": "原木自然",
+      "sha256": "73911586c332d98e227ecd407cd39648ef897a5e1526ec2f6b37d4201937d126",
+      "category": "kids",
+      "family": "bed",
+      "variant": "infant",
+      "style": "natural",
       "tags": [
-        "儿童房",
-        "床",
-        "婴儿床"
+        "kids",
+        "bed",
+        "infant"
       ],
       "rooms": [
-        "儿童房",
-        "卧室"
+        "kids",
+        "bedroom"
       ],
       "description": "婴儿床，适合儿童房空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。四面通透圆杆围栏、暖白框架与浅木扶手，床内仅保留贴合床垫。床体尺寸不等同于床垫采购规格。用于空间布局展示，护栏、间距及承重需以实物产品为准。",
       "placement_surface": "floor",
@@ -1210,18 +1210,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 3264,
-      "sha256": "bf3e7442f981b38acf7442ca435e89809a5d7c8c017ba42fb7b53b4b768fd48b",
-      "category": "书房",
-      "family": "书桌",
-      "variant": "双抽书桌",
-      "style": "原木自然",
+      "sha256": "a10de424f72abf8e34ba7a8766553e451a896b266c0d5a8845964e6569b90f6d",
+      "category": "study",
+      "family": "desk",
+      "variant": "two_drawer_desk",
+      "style": "natural",
       "tags": [
-        "书房",
-        "书桌",
-        "双抽书桌"
+        "study",
+        "desk",
+        "two_drawer_desk"
       ],
       "rooms": [
-        "书房"
+        "study"
       ],
       "description": "双抽书桌，适合书房空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -1242,18 +1242,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 3264,
-      "sha256": "461ae849523efccecffe30be128d107e3650d6ee0ce20c48c778948375b8ba0a",
-      "category": "书房",
-      "family": "书桌",
-      "variant": "窄型书桌",
-      "style": "原木自然",
+      "sha256": "af9606c7b243343075bdf693809ce2b12eb923dc96abf8fad622210d2c0038e7",
+      "category": "study",
+      "family": "desk",
+      "variant": "narrow_desk",
+      "style": "natural",
       "tags": [
-        "书房",
-        "书桌",
-        "窄型书桌"
+        "study",
+        "desk",
+        "narrow_desk"
       ],
       "rooms": [
-        "书房"
+        "study"
       ],
       "description": "窄型书桌，适合书房空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -1274,18 +1274,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 9532,
-      "sha256": "f0e7eff39114616925b215ced17681c9ddd74cdf3f3f312bdd2391c4e821ce6a",
-      "category": "书房",
-      "family": "书桌",
-      "variant": "一体木桌板 · 方管脚架",
-      "style": "原木自然",
+      "sha256": "37e505fd01bdab6c36416a861d38fd6072e453e1021d334bc8714079135d5cb5",
+      "category": "study",
+      "family": "desk",
+      "variant": "corner_steel",
+      "style": "natural",
       "tags": [
-        "书房",
-        "书桌",
-        "一体木桌板 · 方管脚架"
+        "study",
+        "desk",
+        "corner_steel"
       ],
       "rooms": [
-        "书房"
+        "study"
       ],
       "description": "一体木桌板 · 方管脚架，适合书房空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。带内弧的整块木桌板、两组门形钢架和转角支脚；主桌一侧设浅抽，背侧设理线槽。",
       "placement_surface": "floor",
@@ -1306,20 +1306,20 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 4800,
-      "sha256": "d84d34c5b8b3a92de3806b5d0db37deafe29a14893558096dcfe5945af3af86e",
-      "category": "书房",
-      "family": "书桌",
-      "variant": "小户型书桌 · 单侧抽柜",
-      "style": "奶油简约",
+      "sha256": "732d57366d35b26c4629a644511d7cc723749c54d02c31c355ca75ae12bff0f1",
+      "category": "study",
+      "family": "desk",
+      "variant": "compact_drawers",
+      "style": "cream",
       "tags": [
-        "书房",
-        "书桌",
-        "小户型书桌 · 单侧抽柜",
-        "电脑桌",
-        "抽屉书桌"
+        "study",
+        "desk",
+        "compact_drawers",
+        "computer_desk",
+        "drawer_desk"
       ],
       "rooms": [
-        "书房"
+        "study"
       ],
       "description": "小户型书桌 · 单侧抽柜，适合书房空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -1340,18 +1340,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 3584,
-      "sha256": "91cc42df26a4b46de08b43d6ab8fd616209b0277d1a6c98408194e228d071a5d",
-      "category": "书房",
-      "family": "书桌",
-      "variant": "升降桌 · 坐姿",
-      "style": "原木自然",
+      "sha256": "908cf955eca0de506fe9cb58312312efe2a4e182f8aa090c58abce5fe31d7373",
+      "category": "study",
+      "family": "desk",
+      "variant": "height_adjustable_seated",
+      "style": "natural",
       "tags": [
-        "书房",
-        "书桌",
-        "升降桌 · 坐姿"
+        "study",
+        "desk",
+        "height_adjustable_seated"
       ],
       "rooms": [
-        "书房"
+        "study"
       ],
       "description": "升降桌 · 坐姿，适合书房空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。当前展示为坐姿高度，不含升降动画。",
       "placement_surface": "floor",
@@ -1372,27 +1372,27 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 58294,
-      "sha256": "91248ceba2fd334555614288c9052c7af44aca3db69d1f523a910405278ecbba",
-      "category": "书房",
-      "family": "电脑",
-      "variant": "台式电脑套装",
-      "style": "现代简约",
+      "sha256": "ba919aa9afe8f5260f5238597a4bfcd0a8dcdd1e9bb8cc2a91c5e74a423fdd28",
+      "category": "study",
+      "family": "computer",
+      "variant": "desktop_set",
+      "style": "modern",
       "tags": [
-        "书房",
-        "电脑",
-        "台式电脑套装",
-        "电脑",
-        "计算机",
-        "办公设备",
-        "桌面摆件",
-        "台式机",
-        "显示器",
-        "主机",
-        "键盘",
-        "鼠标"
+        "study",
+        "computer",
+        "desktop_set",
+        "computer",
+        "computing",
+        "office_equipment",
+        "desk_accessory",
+        "desktop_pc",
+        "monitor",
+        "pc_tower",
+        "keyboard",
+        "mouse"
       ],
       "rooms": [
-        "书房"
+        "study"
       ],
       "description": "台式电脑套装，适合书房空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。窄边框显示器与内嵌壁纸、金属底座、侧透主机及内部风扇/显卡/主板、散热格栅、USB 接口、真实键位与字标、曲面鼠标；默认底部离地 75 cm，可调整以匹配桌面。需放在合适台面上，离地高度随台面调整。",
       "default_elevation": 0.75,
@@ -1413,18 +1413,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 704,
-      "sha256": "e79c4272f077eb457a9346120852ffd63b9ac240b4b155fc5d0fc15feeb52af2",
-      "category": "餐厅",
-      "family": "餐凳",
-      "variant": "双人长凳",
-      "style": "原木自然",
+      "sha256": "1af20ab85ea6fe0ef48f992bf5bc5d5e240932ff3ff08682da9350f08cd50954",
+      "category": "dining",
+      "family": "diningBench",
+      "variant": "two_seater_bench",
+      "style": "natural",
       "tags": [
-        "餐厅",
-        "餐凳",
-        "双人长凳"
+        "dining",
+        "diningBench",
+        "two_seater_bench"
       ],
       "rooms": [
-        "餐厅"
+        "dining"
       ],
       "description": "双人长凳，适合餐厅空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -1441,18 +1441,18 @@
         0.85
       ],
       "triangles": 3212,
-      "category": "厨房",
+      "category": "kitchen",
       "revision": "2.1.0",
-      "family": "洗碗机",
-      "variant": "独立洗碗机",
-      "style": "现代简约",
+      "family": "dishwasher",
+      "variant": "freestanding_dishwasher",
+      "style": "modern",
       "tags": [
-        "厨房",
-        "洗碗机",
-        "独立洗碗机"
+        "kitchen",
+        "dishwasher",
+        "freestanding_dishwasher"
       ],
       "rooms": [
-        "厨房"
+        "kitchen"
       ],
       "description": "独立洗碗机，适合厨房空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -1473,20 +1473,20 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 5632,
-      "sha256": "745615860953d0619078b7d785cba3492f6fb979447422b7ee894ba4a0ae6501",
-      "category": "卧室",
-      "family": "斗柜",
-      "variant": "床尾矮柜 · 双列六抽",
-      "style": "胡桃木质",
+      "sha256": "b8391d179907fe83f74f34042cfddc37f4a3283c514915f679fef5cb87a09918",
+      "category": "bedroom",
+      "family": "chest",
+      "variant": "six_drawers",
+      "style": "walnut",
       "tags": [
-        "卧室",
-        "斗柜",
-        "床尾矮柜 · 双列六抽",
-        "六斗柜",
-        "床尾柜"
+        "bedroom",
+        "chest",
+        "six_drawers",
+        "wide_dresser",
+        "end_of_bed"
       ],
       "rooms": [
-        "卧室"
+        "bedroom"
       ],
       "description": "床尾矮柜 · 双列六抽，适合卧室空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -1507,18 +1507,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 2912,
-      "sha256": "27d0b73393814bc3f846aff4374c86d4e09dd8b0ea5013b7659ac28ca6fae27f",
-      "category": "阳台",
-      "family": "晾衣架",
-      "variant": "X 型双杆晾衣架",
-      "style": "现代简约",
+      "sha256": "df60a52034f2e469a68759a18606fc74e300a93c424f793c156eb8523226e657",
+      "category": "balcony",
+      "family": "dryingRack",
+      "variant": "folding_double_rail",
+      "style": "modern",
       "tags": [
-        "阳台",
-        "晾衣架",
-        "X 型双杆晾衣架"
+        "balcony",
+        "dryingRack",
+        "folding_double_rail"
       ],
       "rooms": [
-        "阳台"
+        "balcony"
       ],
       "description": "X 型双杆晾衣架，适合阳台空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。两端 X 型交叉落地支架、顶部双挂衣横杆、中部连接撑与防滑脚套，适合使用衣架悬挂长衣。",
       "placement_surface": "floor",
@@ -1539,18 +1539,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 2432,
-      "sha256": "8bc3b6656a9209aa51980d52a4474daaedc31adb9f70815a0533a58ce5423054",
-      "category": "阳台",
-      "family": "晾衣架",
-      "variant": "单杆晾衣架",
-      "style": "现代简约",
+      "sha256": "f2ceb28686b3295ffc68149b5e1c2c65d31a85775d2ae9b3ce6762e46a65448a",
+      "category": "balcony",
+      "family": "dryingRack",
+      "variant": "single_rail",
+      "style": "modern",
       "tags": [
-        "阳台",
-        "晾衣架",
-        "单杆晾衣架"
+        "balcony",
+        "dryingRack",
+        "single_rail"
       ],
       "rooms": [
-        "阳台"
+        "balcony"
       ],
       "description": "单杆晾衣架，适合阳台空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。单根加粗挂衣横杆、双侧伸缩立柱、锁紧套与 T 型防滑底脚，保留衣物悬挂空间。",
       "placement_surface": "floor",
@@ -1571,18 +1571,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 3264,
-      "sha256": "f388711a7aca24a5bbac9ce7ea789056778c4667b1c76de5cf95cb28a16bbe79",
-      "category": "玄关",
-      "family": "玄关台",
-      "variant": "玄关台",
-      "style": "胡桃木质",
+      "sha256": "b94f20a1ea2180d052ae6b4772321d80678f4b1d177a0acbf4522d0570ffde1d",
+      "category": "entry",
+      "family": "entryConsole",
+      "variant": "entry_table",
+      "style": "walnut",
       "tags": [
-        "玄关",
-        "玄关台",
-        "玄关台"
+        "entry",
+        "entryConsole",
+        "entry_table"
       ],
       "rooms": [
-        "玄关"
+        "entry"
       ],
       "description": "玄关台，适合玄关空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -1603,18 +1603,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 2240,
-      "sha256": "8fc22592f108f4296574fe575703e1bbdd618983ab1fb16acf84501bcb53554b",
-      "category": "玄关",
-      "family": "鞋柜",
-      "variant": "高柜",
-      "style": "奶油简约",
+      "sha256": "039cc7ee488888a196fe6a9ed3c47f7a00db3943de91daece8eefdb1091de932",
+      "category": "entry",
+      "family": "shoeCabinet",
+      "variant": "tall_entry",
+      "style": "cream",
       "tags": [
-        "玄关",
-        "鞋柜",
-        "高柜"
+        "entry",
+        "shoeCabinet",
+        "tall_entry"
       ],
       "rooms": [
-        "玄关"
+        "entry"
       ],
       "description": "高柜，适合玄关空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -1635,18 +1635,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 832,
-      "sha256": "7569624c4e7eb62fb2885f0588d6a9fe5223ba22f1ce908a65880af44f26d665",
-      "category": "卧室",
-      "family": "穿衣镜",
-      "variant": "支架穿衣镜",
-      "style": "原木自然",
+      "sha256": "9d28efb08b2e3c32add2f4dd69bf81d289d5f5a309302ac1316e5523d8d87665",
+      "category": "bedroom",
+      "family": "floorMirror",
+      "variant": "standing_mirror",
+      "style": "natural",
       "tags": [
-        "卧室",
-        "穿衣镜",
-        "支架穿衣镜"
+        "bedroom",
+        "floorMirror",
+        "standing_mirror"
       ],
       "rooms": [
-        "卧室"
+        "bedroom"
       ],
       "description": "支架穿衣镜，适合卧室空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。镜面为材质近似，实时预览不提供真实镜像反射。",
       "placement_surface": "floor",
@@ -1667,18 +1667,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 3200,
-      "sha256": "9163490133765544504a6c7de5aa82ef2e5ca47160ca535e0f5ba616cfb8508a",
-      "category": "厨房",
-      "family": "冰箱",
-      "variant": "四门款",
-      "style": "现代简约",
+      "sha256": "df44d8205aa477d1e83768801419433a522973ee64c9118e7264e4cfcc3496b8",
+      "category": "kitchen",
+      "family": "refrigerator",
+      "variant": "four_doors",
+      "style": "modern",
       "tags": [
-        "厨房",
-        "冰箱",
-        "四门款"
+        "kitchen",
+        "refrigerator",
+        "four_doors"
       ],
       "rooms": [
-        "厨房"
+        "kitchen"
       ],
       "description": "四门款，适合厨房空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -1699,18 +1699,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 1216,
-      "sha256": "f172b4f480060ad8693f2d3a2b5cef24b9d6c962bbae08cb873f03b951402047",
-      "category": "儿童房",
-      "family": "儿童椅",
-      "variant": "儿童靠背椅",
-      "style": "自然清新",
+      "sha256": "65df5ea6ae61cfa60c2ed9813c88c2eeb64b71d87b11966302b211fa567f27a1",
+      "category": "kids",
+      "family": "kidsChair",
+      "variant": "child_backrest",
+      "style": "fresh",
       "tags": [
-        "儿童房",
-        "儿童椅",
-        "儿童靠背椅"
+        "kids",
+        "kidsChair",
+        "child_backrest"
       ],
       "rooms": [
-        "儿童房"
+        "kids"
       ],
       "description": "儿童靠背椅，适合儿童房空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。用于空间布局展示，护栏、间距及承重需以实物产品为准。",
       "placement_surface": "floor",
@@ -1731,18 +1731,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 2048,
-      "sha256": "09743bae5c99b359fb2c0ef70db9f7c928292212b11be8f5f5ed708f7036f52e",
-      "category": "儿童房",
-      "family": "儿童桌",
-      "variant": "活动桌",
-      "style": "原木自然",
+      "sha256": "b8799e01609fac8af098f5c9237b1b5c2e6b4d037e28630906f06fba116b87f7",
+      "category": "kids",
+      "family": "kidsTable",
+      "variant": "activity",
+      "style": "natural",
       "tags": [
-        "儿童房",
-        "儿童桌",
-        "活动桌"
+        "kids",
+        "kidsTable",
+        "activity"
       ],
       "rooms": [
-        "儿童房"
+        "kids"
       ],
       "description": "活动桌，适合儿童房空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。用于空间布局展示，护栏、间距及承重需以实物产品为准。",
       "placement_surface": "floor",
@@ -1763,18 +1763,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 3712,
-      "sha256": "1797770ab52a6fe235ee65d2c817ccc227653009112b1b245d503b740db96f75",
-      "category": "厨房",
-      "family": "厨房推车",
-      "variant": "双层窄推车",
-      "style": "原木自然",
+      "sha256": "56ccc2c0c08b7ffd6263ebda26fd5682dc6045a6f4e88afed76cd54d855e6a7e",
+      "category": "kitchen",
+      "family": "kitchenCart",
+      "variant": "narrow_cart",
+      "style": "natural",
       "tags": [
-        "厨房",
-        "厨房推车",
-        "双层窄推车"
+        "kitchen",
+        "kitchenCart",
+        "narrow_cart"
       ],
       "rooms": [
-        "厨房"
+        "kitchen"
       ],
       "description": "双层窄推车，适合厨房空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -1795,18 +1795,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 2560,
-      "sha256": "c81e195d3776f89843662fea2d64514d0add05ebf18f8a6232fa3a96f2a01735",
-      "category": "厨房",
-      "family": "厨房柜体",
-      "variant": "独立岛台",
-      "style": "原木自然",
+      "sha256": "812f9b3bbdcad73a8555c42925603c27706f65806a0aec67e87bc44aa36dd78d",
+      "category": "kitchen",
+      "family": "kitchenCabinet",
+      "variant": "island",
+      "style": "natural",
       "tags": [
-        "厨房",
-        "厨房柜体",
-        "独立岛台"
+        "kitchen",
+        "kitchenCabinet",
+        "island"
       ],
       "rooms": [
-        "厨房"
+        "kitchen"
       ],
       "description": "独立岛台，适合厨房空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -1827,18 +1827,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 1536,
-      "sha256": "f3c8a51fa703b8ff3c11d5a0cabcc2e9a4448d129a22f726e588f26aed379954",
-      "category": "厨房",
-      "family": "厨房吊柜",
-      "variant": "双门吊柜",
-      "style": "原木自然",
+      "sha256": "c2f4f2245967164af0ba2319b53f819fe8469839a0ee9639306f933aa80b0620",
+      "category": "kitchen",
+      "family": "wallCabinet",
+      "variant": "double_wall_cabinet",
+      "style": "natural",
       "tags": [
-        "厨房",
-        "厨房吊柜",
-        "双门吊柜"
+        "kitchen",
+        "wallCabinet",
+        "double_wall_cabinet"
       ],
       "rooms": [
-        "厨房"
+        "kitchen"
       ],
       "description": "双门吊柜，适合厨房空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。需安装在完整实墙上，避开门窗。",
       "placement_surface": "wall",
@@ -1859,24 +1859,24 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 50134,
-      "sha256": "d558ff0e07f085324790e8cce44570894e3415ee952e8c0680bad21a0e8728c8",
-      "category": "书房",
-      "family": "电脑",
-      "variant": "笔记本电脑",
-      "style": "现代简约",
+      "sha256": "9ebe848caf675dbbc603bbb1b2363dba5cb12f309ab9b1f3eaaf04bd3de78d89",
+      "category": "study",
+      "family": "computer",
+      "variant": "notebook",
+      "style": "modern",
       "tags": [
-        "书房",
-        "电脑",
-        "笔记本电脑",
-        "电脑",
-        "计算机",
-        "办公设备",
-        "桌面摆件",
-        "笔记本",
-        "手提电脑"
+        "study",
+        "computer",
+        "notebook",
+        "computer",
+        "computing",
+        "office_equipment",
+        "desk_accessory",
+        "notebook_pc",
+        "laptop_pc"
       ],
       "rooms": [
-        "书房"
+        "study"
       ],
       "description": "笔记本电脑，适合书房空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。轻薄圆角铝合金机身、窄边屏幕与内嵌壁纸、独立转轴、错位键盘及字标、玻璃触控板、扬声器开孔、散热口、USB-C/USB-A/HDMI 接口及摄像头；默认底部离地 75 cm，可调整以匹配桌面。需放在合适台面上，离地高度随台面调整。",
       "default_elevation": 0.75,
@@ -1897,18 +1897,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 4272,
-      "sha256": "961298061201fcec87c0b00285c60003cbbae85bc540662cc07094a6a7a72b6a",
-      "category": "卫浴",
-      "family": "脏衣篮",
-      "variant": "原木底座 · 双提带",
-      "style": "原木自然",
+      "sha256": "fcc778cb67abdc57fce90db238a3d90c85791b088b7d063367c0a1e5eb03bb86",
+      "category": "bathroom",
+      "family": "laundryBasket",
+      "variant": "double_handles",
+      "style": "natural",
       "tags": [
-        "卫浴",
-        "脏衣篮",
-        "原木底座 · 双提带"
+        "bathroom",
+        "laundryBasket",
+        "double_handles"
       ],
       "rooms": [
-        "卫浴"
+        "bathroom"
       ],
       "description": "原木底座 · 双提带，适合卫浴空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -1929,18 +1929,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 2176,
-      "sha256": "afbe583c53ad12fca72ab622eb13abf49923fc77408a7acacd9121c51a292677",
-      "category": "阳台",
-      "family": "洗衣机",
-      "variant": "洗烘叠放",
-      "style": "奶油简约",
+      "sha256": "01647129a2a1ed90f5fdce281e43a9d78e5820dacf2986862766fd45f7f6a26d",
+      "category": "balcony",
+      "family": "washer",
+      "variant": "stacked",
+      "style": "cream",
       "tags": [
-        "阳台",
-        "洗衣机",
-        "洗烘叠放"
+        "balcony",
+        "washer",
+        "stacked"
       ],
       "rooms": [
-        "阳台"
+        "balcony"
       ],
       "description": "洗烘叠放，适合阳台空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -1961,19 +1961,19 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 7040,
-      "sha256": "bedfe503cb8aa72b9b5ed3fdb2725af0d60e25e6625aa45784a1dca61c5865c2",
-      "category": "客厅",
-      "family": "休闲座椅",
-      "variant": "软包围合",
-      "style": "奶油简约",
+      "sha256": "382da14adab496736afb356a7393e5dc5b79690d0caf1afaa9676a5b5d2c5192",
+      "category": "living",
+      "family": "loungeChair",
+      "variant": "wrapped_upholstery",
+      "style": "cream",
       "tags": [
-        "客厅",
-        "休闲座椅",
-        "软包围合"
+        "living",
+        "loungeChair",
+        "wrapped_upholstery"
       ],
       "rooms": [
-        "客厅",
-        "卧室"
+        "living",
+        "bedroom"
       ],
       "description": "软包围合，适合客厅空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -1994,18 +1994,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 3656,
-      "sha256": "112fcb7ca4b61ae1de08d72cac5da4c8ce2a5cbc992b1680d0e795e7e5027a88",
-      "category": "厨房",
-      "family": "微波炉",
-      "variant": "台式 · 双旋钮",
-      "style": "原木自然",
+      "sha256": "be406a2b4be71628c090234030d305275166f0212f6c101c1a3d56e1357693e3",
+      "category": "kitchen",
+      "family": "microwave",
+      "variant": "twin_dial",
+      "style": "natural",
       "tags": [
-        "厨房",
-        "微波炉",
-        "台式 · 双旋钮"
+        "kitchen",
+        "microwave",
+        "twin_dial"
       ],
       "rooms": [
-        "厨房"
+        "kitchen"
       ],
       "description": "台式 · 双旋钮，适合厨房空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。需放在合适台面上，离地高度随台面调整。",
       "placement_surface": "countertop",
@@ -2026,18 +2026,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 2240,
-      "sha256": "a07c50d79c854ee84e007f66167ee553217fef28395b0aacabd5106d518c741a",
-      "category": "卧室",
-      "family": "床头柜",
-      "variant": "双抽款",
-      "style": "原木自然",
+      "sha256": "67ef28e85263a5f7ecf733b6c1cfe05cb1bf9f5f65422b9f92599d2dd8d903c1",
+      "category": "bedroom",
+      "family": "nightstand",
+      "variant": "two_drawers",
+      "style": "natural",
       "tags": [
-        "卧室",
-        "床头柜",
-        "双抽款"
+        "bedroom",
+        "nightstand",
+        "two_drawers"
       ],
       "rooms": [
-        "卧室"
+        "bedroom"
       ],
       "description": "双抽款，适合卧室空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -2058,19 +2058,19 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 3104,
-      "sha256": "a50f9643194b5b0be0f54e5077628f91609bd0772f9bf652870f4ea83b2383f2",
-      "category": "卧室",
-      "family": "床头柜",
-      "variant": "单抽屉 · 镂空置物层",
-      "style": "胡桃木质",
+      "sha256": "3ecfe98f0ba6b341666f9d84d7369b8af46394a0e7e2cced2a5a38827a919974",
+      "category": "bedroom",
+      "family": "nightstand",
+      "variant": "open_single_drawer",
+      "style": "walnut",
       "tags": [
-        "卧室",
-        "床头柜",
-        "单抽屉 · 镂空置物层",
-        "开放床头柜"
+        "bedroom",
+        "nightstand",
+        "open_single_drawer",
+        "open_nightstand"
       ],
       "rooms": [
-        "卧室"
+        "bedroom"
       ],
       "description": "单抽屉 · 镂空置物层，适合卧室空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -2091,18 +2091,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 2240,
-      "sha256": "2c2778db72405245834872bf686f4a7454b7204314a486aafd0c39644df2671d",
-      "category": "卧室",
-      "family": "床头柜",
-      "variant": "窄款双抽",
-      "style": "奶油简约",
+      "sha256": "a9ff4e80ebf84af51428f0a7faa8a7c466e20b89594a2f5a759011d40876fa44",
+      "category": "bedroom",
+      "family": "nightstand",
+      "variant": "slim_two_drawer",
+      "style": "cream",
       "tags": [
-        "卧室",
-        "床头柜",
-        "窄款双抽"
+        "bedroom",
+        "nightstand",
+        "slim_two_drawer"
       ],
       "rooms": [
-        "卧室"
+        "bedroom"
       ],
       "description": "窄款双抽，适合卧室空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -2123,18 +2123,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 14784,
-      "sha256": "9233226a0fbd51c03c7a1b9ff80acb62cd325f22d1c941b15293f81f91337bc4",
-      "category": "书房",
-      "family": "办公椅",
-      "variant": "网背扶手",
-      "style": "现代简约",
+      "sha256": "9843a439eb640bb644cb487eb5f87f20cbb13e81a424c7902deb878f1f0abae9",
+      "category": "study",
+      "family": "officeChair",
+      "variant": "mesh_arms",
+      "style": "modern",
       "tags": [
-        "书房",
-        "办公椅",
-        "网背扶手"
+        "study",
+        "officeChair",
+        "mesh_arms"
       ],
       "rooms": [
-        "书房"
+        "study"
       ],
       "description": "网背扶手，适合书房空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -2155,18 +2155,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 704,
-      "sha256": "f1e1cf4fc1aefea541ba8991e19f80a1cea15d0912940de6cdd596cc28d8e0a2",
-      "category": "客厅",
-      "family": "脚凳",
-      "variant": "配套脚凳",
-      "style": "原木自然",
+      "sha256": "e63c1ddfa1fbaf890f57565a79c07b6847b6c4af25e7b69813e2482c3a2a0e06",
+      "category": "living",
+      "family": "ottoman",
+      "variant": "matching_footstool",
+      "style": "natural",
       "tags": [
-        "客厅",
-        "脚凳",
-        "配套脚凳"
+        "living",
+        "ottoman",
+        "matching_footstool"
       ],
       "rooms": [
-        "客厅"
+        "living"
       ],
       "description": "配套脚凳，适合客厅空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -2183,18 +2183,18 @@
         0.85
       ],
       "triangles": 3436,
-      "category": "厨房",
+      "category": "kitchen",
       "revision": "2.1.0",
-      "family": "烤箱",
-      "variant": "台柜式烤箱",
-      "style": "现代简约",
+      "family": "oven",
+      "variant": "oven_base",
+      "style": "modern",
       "tags": [
-        "厨房",
-        "烤箱",
-        "台柜式烤箱"
+        "kitchen",
+        "oven",
+        "oven_base"
       ],
       "rooms": [
-        "厨房"
+        "kitchen"
       ],
       "description": "台柜式烤箱，适合厨房空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -2215,18 +2215,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 2276,
-      "sha256": "7c0bf0f43cd42c2a41a9dfb92a5778d598a6db3be5906f5f6b71f68894ebe979",
-      "category": "厨房",
-      "family": "厨房柜体",
-      "variant": "食品高柜",
-      "style": "奶油简约",
+      "sha256": "c8838962e03b4d5af193d19d68b2ee3f3fab9fe6dca4ee2ff6788964588006b4",
+      "category": "kitchen",
+      "family": "kitchenCabinet",
+      "variant": "tall_pantry",
+      "style": "cream",
       "tags": [
-        "厨房",
-        "厨房柜体",
-        "食品高柜"
+        "kitchen",
+        "kitchenCabinet",
+        "tall_pantry"
       ],
       "rooms": [
-        "厨房"
+        "kitchen"
       ],
       "description": "食品高柜，适合厨房空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -2242,21 +2242,21 @@
         0.5764201134443283,
         0.9733776897192001
       ],
-      "category": "餐厅",
-      "family": "餐椅",
-      "variant": "高背软包",
-      "style": "实景质感",
+      "category": "dining",
+      "family": "diningChair",
+      "variant": "high_back_padded",
+      "style": "realistic",
       "styles": [
         "modern"
       ],
       "rooms": [
-        "餐厅"
+        "dining"
       ],
       "tags": [
-        "餐厅",
-        "餐椅",
-        "高背软包",
-        "精细模型"
+        "dining",
+        "diningChair",
+        "high_back_padded",
+        "detailed"
       ],
       "description": "高背软包，保留完整纹理与真实比例。尺寸为模型外廓，用于布局参考，非具体商品采购规格。",
       "revision": "3.5.0",
@@ -2283,22 +2283,22 @@
         0.9865616858005524,
         1.0228520567470696
       ],
-      "category": "客厅",
-      "family": "休闲座椅",
-      "variant": "高背木扶手",
-      "style": "实景质感",
+      "category": "living",
+      "family": "loungeChair",
+      "variant": "high_back_wood_arms",
+      "style": "realistic",
       "styles": [
         "modern",
         "natural"
       ],
       "rooms": [
-        "客厅"
+        "living"
       ],
       "tags": [
-        "客厅",
-        "休闲座椅",
-        "高背木扶手",
-        "精细模型"
+        "living",
+        "loungeChair",
+        "high_back_wood_arms",
+        "detailed"
       ],
       "description": "高背木扶手，保留完整纹理与真实比例。尺寸为模型外廓，用于布局参考，非具体商品采购规格。",
       "revision": "3.5.0",
@@ -2325,22 +2325,22 @@
         0.5200000107288361,
         0.6801425069570541
       ],
-      "category": "客厅",
-      "family": "电视柜",
-      "variant": "格栅长柜",
-      "style": "实景质感",
+      "category": "living",
+      "family": "tvConsole",
+      "variant": "slatted_long",
+      "style": "realistic",
       "styles": [
         "natural",
         "modern"
       ],
       "rooms": [
-        "客厅"
+        "living"
       ],
       "tags": [
-        "客厅",
-        "电视柜",
-        "格栅长柜",
-        "精细模型"
+        "living",
+        "tvConsole",
+        "slatted_long",
+        "detailed"
       ],
       "description": "格栅长柜，保留完整纹理与真实比例。尺寸为模型外廓，用于布局参考，非具体商品采购规格。",
       "revision": "3.5.0",
@@ -2367,22 +2367,22 @@
         0.45000001788139343,
         0.5506622816901654
       ],
-      "category": "客厅",
-      "family": "边几",
-      "variant": "双层方形",
-      "style": "实景质感",
+      "category": "living",
+      "family": "sideTable",
+      "variant": "square_two_tier",
+      "style": "realistic",
       "styles": [
         "natural",
         "modern"
       ],
       "rooms": [
-        "客厅"
+        "living"
       ],
       "tags": [
-        "客厅",
-        "边几",
-        "双层方形",
-        "精细模型"
+        "living",
+        "sideTable",
+        "square_two_tier",
+        "detailed"
       ],
       "description": "双层方形，保留完整纹理与真实比例。尺寸为模型外廓，用于布局参考，非具体商品采购规格。",
       "revision": "3.5.0",
@@ -2410,18 +2410,18 @@
         1.3
       ],
       "triangles": 10584,
-      "category": "装饰",
+      "category": "decor",
       "revision": "2.1.0",
-      "family": "绿植",
-      "variant": "橄榄树",
-      "style": "自然清新",
+      "family": "plant",
+      "variant": "olive_tree",
+      "style": "fresh",
       "tags": [
-        "装饰",
-        "绿植",
-        "橄榄树"
+        "decor",
+        "plant",
+        "olive_tree"
       ],
       "rooms": [
-        "装饰"
+        "decor"
       ],
       "description": "橄榄树，适合装饰空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -2442,18 +2442,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 4280,
-      "sha256": "c5bfc1396c36008a143ec4a783fb6d76a7c5bbff53c5ee042d7505e4f27e1869",
-      "category": "厨房",
-      "family": "抽油烟机",
-      "variant": "烟灰机身 · 触控面板",
-      "style": "现代简约",
+      "sha256": "08bc46e2ce64747d1874ee1768e1433ba1b5b9084206a309e52a33236e822994",
+      "category": "kitchen",
+      "family": "rangeHood",
+      "variant": "touch_controls",
+      "style": "modern",
       "tags": [
-        "厨房",
-        "抽油烟机",
-        "烟灰机身 · 触控面板"
+        "kitchen",
+        "rangeHood",
+        "touch_controls"
       ],
       "rooms": [
-        "厨房"
+        "kitchen"
       ],
       "description": "烟灰机身 · 触控面板，适合厨房空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。需安装在完整实墙上，避开门窗。",
       "placement_surface": "wall",
@@ -2470,18 +2470,18 @@
         1.8
       ],
       "triangles": 2824,
-      "category": "厨房",
+      "category": "kitchen",
       "revision": "2.1.0",
-      "family": "冰箱",
-      "variant": "双门款",
-      "style": "现代简约",
+      "family": "refrigerator",
+      "variant": "two_doors",
+      "style": "modern",
       "tags": [
-        "厨房",
-        "冰箱",
-        "双门款"
+        "kitchen",
+        "refrigerator",
+        "two_doors"
       ],
       "rooms": [
-        "厨房"
+        "kitchen"
       ],
       "description": "双门款，适合厨房空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -2498,18 +2498,18 @@
         0.035
       ],
       "triangles": 2748,
-      "category": "装饰",
+      "category": "decor",
       "revision": "2.1.0",
-      "family": "地毯",
-      "variant": "编织流苏",
-      "style": "原木自然",
+      "family": "rug",
+      "variant": "fringed_weave",
+      "style": "natural",
       "tags": [
-        "装饰",
-        "地毯",
-        "编织流苏"
+        "decor",
+        "rug",
+        "fringed_weave"
       ],
       "rooms": [
-        "装饰"
+        "decor"
       ],
       "description": "编织流苏，适合装饰空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -2530,21 +2530,21 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 6592,
-      "sha256": "0fb8b5d1270968b84e5f9bce0b36a424a819ed8faeec2a3deb792ef9946e68bb",
-      "category": "厨房",
-      "family": "置物架",
-      "variant": "金属框架 · 木层板",
-      "style": "现代简约",
+      "sha256": "924ba616bfc8e732a3ec9519ba2caa9951d7c423d584e5d5a8edd5da5c848999",
+      "category": "kitchen",
+      "family": "shelf",
+      "variant": "wood_metal_shelf",
+      "style": "modern",
       "tags": [
-        "厨房",
-        "置物架",
-        "金属框架 · 木层板",
-        "厨房置物架",
-        "微波炉架"
+        "kitchen",
+        "shelf",
+        "wood_metal_shelf",
+        "kitchen_shelf",
+        "microwave_rack"
       ],
       "rooms": [
-        "厨房",
-        "阳台"
+        "kitchen",
+        "balcony"
       ],
       "description": "金属框架 · 木层板，适合厨房空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -2561,18 +2561,18 @@
         1.05
       ],
       "triangles": 6816,
-      "category": "玄关",
+      "category": "entry",
       "revision": "2.1.0",
-      "family": "鞋柜",
-      "variant": "百叶矮柜",
-      "style": "原木自然",
+      "family": "shoeCabinet",
+      "variant": "louvered_low",
+      "style": "natural",
       "tags": [
-        "玄关",
-        "鞋柜",
-        "百叶矮柜"
+        "entry",
+        "shoeCabinet",
+        "louvered_low"
       ],
       "rooms": [
-        "玄关"
+        "entry"
       ],
       "description": "百叶矮柜，适合玄关空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -2593,20 +2593,20 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 4416,
-      "sha256": "ff80d55f06bad3aefd51edc0ade3271cdd5be3fa64ac9d8e011cbcd67e6e1c12",
-      "category": "玄关",
-      "family": "鞋柜",
-      "variant": "窄玄关 · 四格翻斗",
-      "style": "奶油简约",
+      "sha256": "5b9a7e74ddecde11aa1520306f30973ae737c7e8161038523ed64ccb53b37c87",
+      "category": "entry",
+      "family": "shoeCabinet",
+      "variant": "four_tilt_bins",
+      "style": "cream",
       "tags": [
-        "玄关",
-        "鞋柜",
-        "窄玄关 · 四格翻斗",
-        "薄鞋柜",
-        "翻斗鞋柜"
+        "entry",
+        "shoeCabinet",
+        "four_tilt_bins",
+        "slim_shoe_cabinet",
+        "tilt_out_shoes"
       ],
       "rooms": [
-        "玄关"
+        "entry"
       ],
       "description": "窄玄关 · 四格翻斗，适合玄关空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -2623,18 +2623,18 @@
         2.1
       ],
       "triangles": 7740,
-      "category": "卫浴",
+      "category": "bathroom",
       "revision": "2.1.0",
-      "family": "淋浴",
-      "variant": "封闭淋浴房",
-      "style": "现代简约",
+      "family": "shower",
+      "variant": "enclosed",
+      "style": "modern",
       "tags": [
-        "卫浴",
-        "淋浴",
-        "封闭淋浴房"
+        "bathroom",
+        "shower",
+        "enclosed"
       ],
       "rooms": [
-        "卫浴"
+        "bathroom"
       ],
       "description": "封闭淋浴房，适合卫浴空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -2651,19 +2651,19 @@
         2.1
       ],
       "triangles": 5020,
-      "category": "卫浴",
+      "category": "bathroom",
       "revision": "2.2.0",
       "generator": "python",
-      "family": "淋浴",
-      "variant": "开放花洒",
-      "style": "现代简约",
+      "family": "shower",
+      "variant": "open_shower",
+      "style": "modern",
       "tags": [
-        "卫浴",
-        "淋浴",
-        "开放花洒"
+        "bathroom",
+        "shower",
+        "open_shower"
       ],
       "rooms": [
-        "卫浴"
+        "bathroom"
       ],
       "description": "开放花洒，适合卫浴空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -2680,19 +2680,19 @@
         2.1
       ],
       "triangles": 5596,
-      "category": "卫浴",
+      "category": "bathroom",
       "revision": "2.2.0",
       "generator": "python",
-      "family": "淋浴",
-      "variant": "单屏步入式",
-      "style": "现代简约",
+      "family": "shower",
+      "variant": "single_screen",
+      "style": "modern",
       "tags": [
-        "卫浴",
-        "淋浴",
-        "单屏步入式"
+        "bathroom",
+        "shower",
+        "single_screen"
       ],
       "rooms": [
-        "卫浴"
+        "bathroom"
       ],
       "description": "单屏步入式，适合卫浴空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -2713,18 +2713,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 1056,
-      "sha256": "1cb4be5da83cafa0edee4c1358008a2b449ea2cb049a2418d581e70b3f9f1154",
-      "category": "客厅",
-      "family": "边几",
-      "variant": "C 形边几",
-      "style": "原木自然",
+      "sha256": "3c75e5693758d83ddd2a243e45d1f8638654574aad3a37b84225f64d56d35d29",
+      "category": "living",
+      "family": "sideTable",
+      "variant": "c_shape",
+      "style": "natural",
       "tags": [
-        "客厅",
-        "边几",
-        "C 形边几"
+        "living",
+        "sideTable",
+        "c_shape"
       ],
       "rooms": [
-        "客厅"
+        "living"
       ],
       "description": "C 形边几，适合客厅空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。薄木圆角桌面与开口钢管底架，可用于沙发侧边。",
       "placement_surface": "floor",
@@ -2741,18 +2741,18 @@
         0.55
       ],
       "triangles": 808,
-      "category": "客厅",
+      "category": "living",
       "revision": "2.1.0",
-      "family": "边几",
-      "variant": "圆盘边几",
-      "style": "原木自然",
+      "family": "sideTable",
+      "variant": "tray_top",
+      "style": "natural",
       "tags": [
-        "客厅",
-        "边几",
-        "圆盘边几"
+        "living",
+        "sideTable",
+        "tray_top"
       ],
       "rooms": [
-        "客厅"
+        "living"
       ],
       "description": "圆盘边几，适合客厅空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -2773,18 +2773,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 3776,
-      "sha256": "51c1ff257da5e78c5253ae6747d54c94dc7674b16e4113eb7aede130360000aa",
-      "category": "餐厅",
-      "family": "餐边柜",
-      "variant": "双门双抽",
-      "style": "原木自然",
+      "sha256": "3a26a0799f17284cc94744600fe921e6c33c9bfae339276fabfc9c8f92628cea",
+      "category": "dining",
+      "family": "sideboard",
+      "variant": "two_doors_two_drawers",
+      "style": "natural",
       "tags": [
-        "餐厅",
-        "餐边柜",
-        "双门双抽"
+        "dining",
+        "sideboard",
+        "two_doors_two_drawers"
       ],
       "rooms": [
-        "餐厅"
+        "dining"
       ],
       "description": "双门双抽，适合餐厅空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -2801,18 +2801,18 @@
         0.95
       ],
       "triangles": 2200,
-      "category": "卫浴",
+      "category": "bathroom",
       "revision": "2.1.0",
-      "family": "浴室柜",
-      "variant": "台盆款",
-      "style": "现代简约",
+      "family": "bathroomVanity",
+      "variant": "basin_vanity",
+      "style": "modern",
       "tags": [
-        "卫浴",
-        "浴室柜",
-        "台盆款"
+        "bathroom",
+        "bathroomVanity",
+        "basin_vanity"
       ],
       "rooms": [
-        "卫浴"
+        "bathroom"
       ],
       "description": "台盆款，适合卫浴空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -2833,18 +2833,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 20096,
-      "sha256": "d12550c6b7d517e38252f2fa4349d5c0ca9838d22ffdb6b6d79ca98a12f12652",
-      "category": "客厅",
-      "family": "沙发",
-      "variant": "三人直排",
-      "style": "原木自然",
+      "sha256": "1728c34c5106a21d96d47ed9abc77f6affeccfe78a8f1796e9666c4cbe60a0eb",
+      "category": "living",
+      "family": "sofa",
+      "variant": "straight_three",
+      "style": "natural",
       "tags": [
-        "客厅",
-        "沙发",
-        "三人直排"
+        "living",
+        "sofa",
+        "straight_three"
       ],
       "rooms": [
-        "客厅"
+        "living"
       ],
       "description": "三人直排，适合客厅空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -2865,18 +2865,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 20608,
-      "sha256": "769f570c6008c2f69da48881d08d7febd796fce2e0ba4bfe3fa7f396e2b354e7",
-      "category": "客厅",
-      "family": "沙发",
-      "variant": "左贵妃 · 面对沙发",
-      "style": "原木自然",
+      "sha256": "c9d7437abb530703d33e6121896188b21fb52bca254149340c9f46c04ec80a3f",
+      "category": "living",
+      "family": "sofa",
+      "variant": "chaise_left",
+      "style": "natural",
       "tags": [
-        "客厅",
-        "沙发",
-        "左贵妃 · 面对沙发"
+        "living",
+        "sofa",
+        "chaise_left"
       ],
       "rooms": [
-        "客厅"
+        "living"
       ],
       "description": "左贵妃 · 面对沙发，适合客厅空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。左右以面对沙发时为准。",
       "placement_surface": "floor",
@@ -2897,18 +2897,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 20608,
-      "sha256": "633cc2aa435f7ab861bc9f290eeb17bb04c18ed9b8a578708745930c29b57e26",
-      "category": "客厅",
-      "family": "沙发",
-      "variant": "右贵妃 · 面对沙发",
-      "style": "原木自然",
+      "sha256": "f450b928dfdfbd1b5e598145fb60d8f0a02847ace62c7f7c3517c8b0efd4359b",
+      "category": "living",
+      "family": "sofa",
+      "variant": "chaise_right",
+      "style": "natural",
       "tags": [
-        "客厅",
-        "沙发",
-        "右贵妃 · 面对沙发"
+        "living",
+        "sofa",
+        "chaise_right"
       ],
       "rooms": [
-        "客厅"
+        "living"
       ],
       "description": "右贵妃 · 面对沙发，适合客厅空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。左右以面对沙发时为准。",
       "placement_surface": "floor",
@@ -2929,18 +2929,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 14720,
-      "sha256": "15ad79c35c1121153e94a0ba58c246a406c7540868b29b9a0acf217253cc2f79",
-      "category": "客厅",
-      "family": "沙发",
-      "variant": "双人直排",
-      "style": "奶油简约",
+      "sha256": "eb9487cfa219283b45da8d2c9189b8f63278e9af39edf4ad580ead0371c71b67",
+      "category": "living",
+      "family": "sofa",
+      "variant": "straight_two",
+      "style": "cream",
       "tags": [
-        "客厅",
-        "沙发",
-        "双人直排"
+        "living",
+        "sofa",
+        "straight_two"
       ],
       "rooms": [
-        "客厅"
+        "living"
       ],
       "description": "双人直排，适合客厅空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -2961,24 +2961,24 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 11008,
-      "sha256": "563509c6ed39a2ca8737c6999dc106010e46f8576b564c8722edf8264afe1ecb",
-      "category": "客厅",
-      "family": "沙发",
-      "variant": "低木架 · 后倾靠背",
-      "style": "奶油简约",
+      "sha256": "6bfdde42830803f6759a635f5d375041d773b22f41f62d31800dc2aef397ef34",
+      "category": "living",
+      "family": "sofa",
+      "variant": "wood_daybed",
+      "style": "cream",
       "tags": [
-        "客厅",
-        "沙发",
-        "低木架 · 后倾靠背",
-        "日床",
-        "躺卧",
-        "整张软垫",
-        "后倾木靠背"
+        "living",
+        "sofa",
+        "wood_daybed",
+        "daybed",
+        "lounging",
+        "full_cushion",
+        "angled_back"
       ],
       "rooms": [
-        "客厅",
-        "卧室",
-        "书房"
+        "living",
+        "bedroom",
+        "study"
       ],
       "description": "低矮实木框承托整张织物软垫，搭配后倾木靠背、两只靠垫和鼠尾草绿腰枕。整体尺寸 210 × 95 × 78 cm，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -2999,18 +2999,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 25472,
-      "sha256": "5d43ce8ce69129d0f9e640adaaf8e0779b8ae6b03479ee3628f943a657a7ab36",
-      "category": "客厅",
-      "family": "沙发",
-      "variant": "四人模块",
-      "style": "奶油简约",
+      "sha256": "229ccfb4a67f8ecbfe76f5657aced5d2ffd5cbf1a8f134e1e6f65689f51f59e0",
+      "category": "living",
+      "family": "sofa",
+      "variant": "modular_four",
+      "style": "cream",
       "tags": [
-        "客厅",
-        "沙发",
-        "四人模块"
+        "living",
+        "sofa",
+        "modular_four"
       ],
       "rooms": [
-        "客厅"
+        "living"
       ],
       "description": "四人模块，适合客厅空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -3031,20 +3031,20 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 41088,
-      "sha256": "0108805d16e9593aa25e5da409eb0d0b4482d63e292ebdb80e0cfc0a63c25f24",
-      "category": "客厅",
-      "family": "沙发",
-      "variant": "分区头枕 · 脚托收起",
-      "style": "奶油简约",
+      "sha256": "7a571bd93f145d504a71f6131a83eed60e87d1b19953f84d92d5591a66290966",
+      "category": "living",
+      "family": "sofa",
+      "variant": "reclining_closed",
+      "style": "cream",
       "tags": [
-        "客厅",
-        "沙发",
-        "分区头枕 · 脚托收起",
-        "功能沙发",
-        "电动沙发"
+        "living",
+        "sofa",
+        "reclining_closed",
+        "reclining_sofa",
+        "power_sofa"
       ],
       "rooms": [
-        "客厅"
+        "living"
       ],
       "description": "分区头枕 · 脚托收起，适合客厅空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。模型为固定姿态，展开使用时需另留空间。",
       "placement_surface": "floor",
@@ -3065,22 +3065,22 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 11840,
-      "sha256": "8eb922d03524e6d1e0eef340c6a54049ba1243dd6407dc9847d3d1690ad3d23e",
-      "category": "客厅",
-      "family": "沙发",
-      "variant": "小户型沙发床 · 收起",
-      "style": "原木自然",
+      "sha256": "950c7ac29939ac520595ff790cb64a2558722d01cc53066ae8cb80b52a3abd98",
+      "category": "living",
+      "family": "sofa",
+      "variant": "sleeper_closed",
+      "style": "natural",
       "tags": [
-        "客厅",
-        "沙发",
-        "小户型沙发床 · 收起",
-        "沙发床",
-        "两用沙发"
+        "living",
+        "sofa",
+        "sleeper_closed",
+        "sofa_bed",
+        "convertible_sofa"
       ],
       "rooms": [
-        "客厅",
-        "卧室",
-        "书房"
+        "living",
+        "bedroom",
+        "study"
       ],
       "description": "小户型沙发床 · 收起，适合客厅空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。模型为固定姿态，展开使用时需另留空间。",
       "placement_surface": "floor",
@@ -3101,18 +3101,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 2048,
-      "sha256": "beb7f59b77c36d366466afd46f75497387f880be50f8428d5496b1bfe54fae47",
-      "category": "餐厅",
-      "family": "餐桌",
-      "variant": "四人长桌",
-      "style": "原木自然",
+      "sha256": "e9cb137991827093d0db0f7dfd37a79eb605df0f6cbefa62d1fed24361f697a1",
+      "category": "dining",
+      "family": "diningTable",
+      "variant": "rectangular_four",
+      "style": "natural",
       "tags": [
-        "餐厅",
-        "餐桌",
-        "四人长桌"
+        "dining",
+        "diningTable",
+        "rectangular_four"
       ],
       "rooms": [
-        "餐厅"
+        "dining"
       ],
       "description": "四人长桌，适合餐厅空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -3133,18 +3133,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 2048,
-      "sha256": "81f6f77e3bc96b3f8af9c0de097ff44ac4addeb0441d47b3ab898be676f4d1ee",
-      "category": "餐厅",
-      "family": "餐桌",
-      "variant": "双人方桌",
-      "style": "原木自然",
+      "sha256": "a710eb192e1cc77a327e913834fb6c6515711c8edf10cacc9ff451a80fbcbdcc",
+      "category": "dining",
+      "family": "diningTable",
+      "variant": "square_two",
+      "style": "natural",
       "tags": [
-        "餐厅",
-        "餐桌",
-        "双人方桌"
+        "dining",
+        "diningTable",
+        "square_two"
       ],
       "rooms": [
-        "餐厅"
+        "dining"
       ],
       "description": "双人方桌，适合餐厅空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -3165,20 +3165,20 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 4896,
-      "sha256": "a17d2eb1e45bb667ec0a59673b2e3322a1ebf53d1a45cb2cafa5c65b86f89453",
-      "category": "餐厅",
-      "family": "餐桌",
-      "variant": "折叠桌 · 单侧展开",
-      "style": "原木自然",
+      "sha256": "4fc3371625507e034db67012ff171cc74a6791de336a4d68f5789208a08b4b48",
+      "category": "dining",
+      "family": "diningTable",
+      "variant": "gateleg_half",
+      "style": "natural",
       "tags": [
-        "餐厅",
-        "餐桌",
-        "折叠桌 · 单侧展开",
-        "折叠餐桌",
-        "折叠桌"
+        "dining",
+        "diningTable",
+        "gateleg_half",
+        "folding_dining",
+        "folding_table"
       ],
       "rooms": [
-        "餐厅"
+        "dining"
       ],
       "description": "折叠桌 · 单侧展开，适合餐厅空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。模型为固定姿态，展开使用时需另留空间。",
       "placement_surface": "floor",
@@ -3199,20 +3199,20 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 26880,
-      "sha256": "7c41c08816fd86fa87358bdd4d4b70f2d6440e2cea78d8c0d1c9a332215c8b7d",
-      "category": "餐厅",
-      "family": "餐桌",
-      "variant": "岩板桌面 · 六人长圆桌",
-      "style": "胡桃木质",
+      "sha256": "f05d465eca7fc454ef1b14827338046b3a8536409d00e129851f4707edd1727f",
+      "category": "dining",
+      "family": "diningTable",
+      "variant": "oval_six",
+      "style": "walnut",
       "tags": [
-        "餐厅",
-        "餐桌",
-        "岩板桌面 · 六人长圆桌",
-        "椭圆桌",
-        "岩板餐桌"
+        "dining",
+        "diningTable",
+        "oval_six",
+        "oval_table",
+        "stone_table"
       ],
       "rooms": [
-        "餐厅"
+        "dining"
       ],
       "description": "岩板桌面 · 六人长圆桌，适合餐厅空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -3233,18 +3233,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 1920,
-      "sha256": "07041bbf7b6b50b789f139bb578af98db481d5ee8f6141598df0a4cacd44beec",
-      "category": "餐厅",
-      "family": "餐桌",
-      "variant": "单柱底座 · 四人圆桌",
-      "style": "原木自然",
+      "sha256": "4a77607ac6ef9db70fb8b4a121e85316acab92b65a877f5a47cd471c459b6959",
+      "category": "dining",
+      "family": "diningTable",
+      "variant": "pedestal_four",
+      "style": "natural",
       "tags": [
-        "餐厅",
-        "餐桌",
-        "单柱底座 · 四人圆桌"
+        "dining",
+        "diningTable",
+        "pedestal_four"
       ],
       "rooms": [
-        "餐厅"
+        "dining"
       ],
       "description": "单柱底座 · 四人圆桌，适合餐厅空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -3265,18 +3265,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 2048,
-      "sha256": "0a1b4eafe275f94f079c1becbbcb502f9c1e43dce1b096a72da08be4182fe36a",
-      "category": "餐厅",
-      "family": "餐桌",
-      "variant": "六人长桌",
-      "style": "胡桃木质",
+      "sha256": "8f680bc47c0dd9ee11a644285a9f00fa1bd8feb0bf7f9bea61598cba89493487",
+      "category": "dining",
+      "family": "diningTable",
+      "variant": "rectangular_six",
+      "style": "walnut",
       "tags": [
-        "餐厅",
-        "餐桌",
-        "六人长桌"
+        "dining",
+        "diningTable",
+        "rectangular_six"
       ],
       "rooms": [
-        "餐厅"
+        "dining"
       ],
       "description": "六人长桌，适合餐厅空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -3293,18 +3293,18 @@
         1.36
       ],
       "triangles": 1728,
-      "category": "客厅",
+      "category": "living",
       "revision": "2.1.0",
-      "family": "电视",
-      "variant": "55 英寸支架款",
-      "style": "现代简约",
+      "family": "tv",
+      "variant": "stand_55",
+      "style": "modern",
       "tags": [
-        "客厅",
-        "电视",
-        "55 英寸支架款"
+        "living",
+        "tv",
+        "stand_55"
       ],
       "rooms": [
-        "客厅"
+        "living"
       ],
       "description": "55 英寸支架款，适合客厅空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -3321,18 +3321,18 @@
         0.76
       ],
       "triangles": 9276,
-      "category": "卫浴",
+      "category": "bathroom",
       "revision": "2.1.0",
-      "family": "坐便器",
-      "variant": "一体裙包",
-      "style": "现代简约",
+      "family": "toilet",
+      "variant": "skirted",
+      "style": "modern",
       "tags": [
-        "卫浴",
-        "坐便器",
-        "一体裙包"
+        "bathroom",
+        "toilet",
+        "skirted"
       ],
       "rooms": [
-        "卫浴"
+        "bathroom"
       ],
       "description": "一体裙包，适合卫浴空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -3353,18 +3353,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 1216,
-      "sha256": "dc03d360b2311eaa8e6921d3dc4b01eb87f100a4f7d33bd1f82d6ce8c6868f3f",
-      "category": "卫浴",
-      "family": "毛巾架",
-      "variant": "双杆壁挂",
-      "style": "现代简约",
+      "sha256": "b21b9faf9e065dca4eb6c0821fb9bb345c017c3bf2e9cf98e4ce42dca378b574",
+      "category": "bathroom",
+      "family": "towelRail",
+      "variant": "wall_double_rail",
+      "style": "modern",
       "tags": [
-        "卫浴",
-        "毛巾架",
-        "双杆壁挂"
+        "bathroom",
+        "towelRail",
+        "wall_double_rail"
       ],
       "rooms": [
-        "卫浴"
+        "bathroom"
       ],
       "description": "双杆壁挂，适合卫浴空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。需安装在完整实墙上，避开门窗。",
       "placement_surface": "wall",
@@ -3385,18 +3385,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 6400,
-      "sha256": "91f6afc5329b4bca1be0ae2dbcf0712ad7696603d72830db43258b4ee7a145f5",
-      "category": "儿童房",
-      "family": "书柜与收纳架",
-      "variant": "收纳盒款",
-      "style": "原木自然",
+      "sha256": "0752ef228665cfb4cc00f977db04e9e4e903c9c25086a45e4a4502a93a9368ed",
+      "category": "kids",
+      "family": "shelvingUnit",
+      "variant": "storage_bins",
+      "style": "natural",
       "tags": [
-        "儿童房",
-        "书柜与收纳架",
-        "收纳盒款"
+        "kids",
+        "shelvingUnit",
+        "storage_bins"
       ],
       "rooms": [
-        "儿童房"
+        "kids"
       ],
       "description": "收纳盒款，适合儿童房空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。用于空间布局展示，护栏、间距及承重需以实物产品为准。",
       "placement_surface": "floor",
@@ -3417,18 +3417,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 17664,
-      "sha256": "af0b031ed0fb3efdcefe79d7801252e8752258fc600325ab3d87d404a4dbcc94",
-      "category": "客厅",
-      "family": "电视柜",
-      "variant": "格栅两抽",
-      "style": "原木自然",
+      "sha256": "9ecf6b4d926dd0067e71daf7f5a70d713aa19a46165619b8c8d3d326833daeac",
+      "category": "living",
+      "family": "tvConsole",
+      "variant": "slatted_two_drawer",
+      "style": "natural",
       "tags": [
-        "客厅",
-        "电视柜",
-        "格栅两抽"
+        "living",
+        "tvConsole",
+        "slatted_two_drawer"
       ],
       "rooms": [
-        "客厅"
+        "living"
       ],
       "description": "格栅两抽，适合客厅空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -3449,20 +3449,20 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 11264,
-      "sha256": "a7f7beac41c5412c81db1c0ec536750e2d3bf57436df45bef23530c750871f5b",
-      "category": "客厅",
-      "family": "电视柜",
-      "variant": "窄墙短款 · 木格栅",
-      "style": "胡桃木质",
+      "sha256": "8bdf76fec42649437da5b68979b03fafaff9ae3b91dd24adaa92a65135267601",
+      "category": "living",
+      "family": "tvConsole",
+      "variant": "compact_slatted",
+      "style": "walnut",
       "tags": [
-        "客厅",
-        "电视柜",
-        "窄墙短款 · 木格栅",
-        "短电视柜",
-        "小电视柜"
+        "living",
+        "tvConsole",
+        "compact_slatted",
+        "short_tv_console",
+        "small_tv_console"
       ],
       "rooms": [
-        "客厅"
+        "living"
       ],
       "description": "窄墙短款 · 木格栅，适合客厅空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -3483,18 +3483,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 2848,
-      "sha256": "0343e91cbed9ea8e065ff297e103318c459664efd37a025bf8318ca21a90bdad",
-      "category": "客厅",
-      "family": "电视柜",
-      "variant": "长款三抽",
-      "style": "奶油简约",
+      "sha256": "f0244303d6fd135d7674fc1e4e15f7cee207e29caf42ed56ead1563cc390bc35",
+      "category": "living",
+      "family": "tvConsole",
+      "variant": "long_three_drawer",
+      "style": "cream",
       "tags": [
-        "客厅",
-        "电视柜",
-        "长款三抽"
+        "living",
+        "tvConsole",
+        "long_three_drawer"
       ],
       "rooms": [
-        "客厅"
+        "living"
       ],
       "description": "长款三抽，适合客厅空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -3515,18 +3515,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 4800,
-      "sha256": "c26b7ed1e44ec58028aa3792891e5dfdc1a5ae3542c4d3acfa2718be42667aea",
-      "category": "阳台",
-      "family": "洗衣柜",
-      "variant": "洗衣盆柜",
-      "style": "奶油简约",
+      "sha256": "cdae118a58e3ac909c2bdab5e0b22be3816f665c59b525ac813fde77aaf0a306",
+      "category": "balcony",
+      "family": "laundryCabinet",
+      "variant": "laundry_basin",
+      "style": "cream",
       "tags": [
-        "阳台",
-        "洗衣柜",
-        "洗衣盆柜"
+        "balcony",
+        "laundryCabinet",
+        "laundry_basin"
       ],
       "rooms": [
-        "阳台"
+        "balcony"
       ],
       "description": "洗衣盆柜，适合阳台空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -3547,18 +3547,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 3552,
-      "sha256": "59fdbf242b52857b6243e2684abd7906a0f99a86366eae1dda875cf48e3e8d30",
-      "category": "卧室",
-      "family": "梳妆台",
-      "variant": "圆镜款",
-      "style": "原木自然",
+      "sha256": "2482836479b7411dafce1b1befbd9a653d92d801c40c938a25ad614841e22bb0",
+      "category": "bedroom",
+      "family": "vanity",
+      "variant": "round_mirror",
+      "style": "natural",
       "tags": [
-        "卧室",
-        "梳妆台",
-        "圆镜款"
+        "bedroom",
+        "vanity",
+        "round_mirror"
       ],
       "rooms": [
-        "卧室"
+        "bedroom"
       ],
       "description": "圆镜款，适合卧室空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -3575,18 +3575,18 @@
         0.71
       ],
       "triangles": 1280,
-      "category": "客厅",
+      "category": "living",
       "revision": "2.1.0",
-      "family": "电视",
-      "variant": "55 英寸壁挂款",
-      "style": "现代简约",
+      "family": "tv",
+      "variant": "wall_55",
+      "style": "modern",
       "tags": [
-        "客厅",
-        "电视",
-        "55 英寸壁挂款"
+        "living",
+        "tv",
+        "wall_55"
       ],
       "rooms": [
-        "客厅"
+        "living"
       ],
       "description": "55 英寸壁挂款，适合客厅空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。需安装在完整实墙上，避开门窗。",
       "placement_surface": "wall",
@@ -3607,18 +3607,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 2944,
-      "sha256": "e95455f835d181e37d513ffb6791c5250af866d6062dd6e26de57052a5c65184",
-      "category": "卧室",
-      "family": "衣柜",
-      "variant": "双移门",
-      "style": "奶油简约",
+      "sha256": "1b36ff9ddca85571f44dd17f08c8f6fc012148c80dd9e2e037f31c5b1d9a9c5e",
+      "category": "bedroom",
+      "family": "wardrobe",
+      "variant": "sliding_double",
+      "style": "cream",
       "tags": [
-        "卧室",
-        "衣柜",
-        "双移门"
+        "bedroom",
+        "wardrobe",
+        "sliding_double"
       ],
       "rooms": [
-        "卧室"
+        "bedroom"
       ],
       "description": "双移门，适合卧室空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -3639,18 +3639,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 2848,
-      "sha256": "b0cc077b2cdaf1cbecf0741faec2a55c75d0770315a61fd489b964cb8ef50fa8",
-      "category": "卧室",
-      "family": "衣柜",
-      "variant": "三开门",
-      "style": "原木自然",
+      "sha256": "05b1d994c9b79189a8c3a86353bf728e5ceb1bdc926693cb690eb9ea2fd0d374",
+      "category": "bedroom",
+      "family": "wardrobe",
+      "variant": "three_doors",
+      "style": "natural",
       "tags": [
-        "卧室",
-        "衣柜",
-        "三开门"
+        "bedroom",
+        "wardrobe",
+        "three_doors"
       ],
       "rooms": [
-        "卧室"
+        "bedroom"
       ],
       "description": "三开门，适合卧室空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -3667,18 +3667,18 @@
         0.85
       ],
       "triangles": 6248,
-      "category": "阳台",
+      "category": "balcony",
       "revision": "2.1.0",
-      "family": "洗衣机",
-      "variant": "洗烘一体",
-      "style": "现代简约",
+      "family": "washer",
+      "variant": "washer_dryer",
+      "style": "modern",
       "tags": [
-        "阳台",
-        "洗衣机",
-        "洗烘一体"
+        "balcony",
+        "washer",
+        "washer_dryer"
       ],
       "rooms": [
-        "阳台"
+        "balcony"
       ],
       "description": "洗烘一体，适合阳台空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",
@@ -3699,18 +3699,18 @@
       "source": "tools/home_collection.py",
       "format": "glb",
       "triangles": 2532,
-      "sha256": "de8fff997d136fec257dd20be28e4b452601f5ff5455801043c8c9d4694b69b5",
-      "category": "厨房",
-      "family": "垃圾桶",
-      "variant": "带盖脚踏",
-      "style": "现代简约",
+      "sha256": "85e85eaf146d68904211d6fd624f12b3b0bde5a0387d9564a6b17a6a3b1de613",
+      "category": "kitchen",
+      "family": "trashCan",
+      "variant": "pedal_lid",
+      "style": "modern",
       "tags": [
-        "厨房",
-        "垃圾桶",
-        "带盖脚踏"
+        "kitchen",
+        "trashCan",
+        "pedal_lid"
       ],
       "rooms": [
-        "厨房"
+        "kitchen"
       ],
       "description": "带盖脚踏，适合厨房空间。尺寸为模型整体外廓的宽 × 深 × 高，可在人工设计中调整。",
       "placement_surface": "floor",

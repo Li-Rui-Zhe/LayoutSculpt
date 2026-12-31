@@ -1,3 +1,9 @@
+import gaussian from "../../i18n/gaussian.json" with { type: "json" };
+function reconstructionError(code) {
+  const error = new Error(gaussian[code].zh);
+  error.code = code;
+  return error;
+}
 // Visual hull of a centred, evenly spaced turntable capture.
 // Intersect silhouettes, then fit oriented surface Gaussians and sample only visible views.
 const median = (values) =>
@@ -87,16 +93,12 @@ export function reconstruct(
   progress = () => {},
 ) {
   if (frames.length < 8 || frames.length > 48)
-    throw Error("一圈需要 8 至 48 个不同角度。");
+    throw reconstructionError("use8To48DistinctAngles");
   let views = frames.map((frame) => silhouette(frame, 31));
   if (views.some((v) => !v))
-    throw Error(
-      "无法分离家具轮廓，请用纯色背景，保持整件家具入镜，或使用透明背景照片。",
-    );
+    throw reconstructionError("cannotIsolateTheFurnitureKeepThe");
   if (views.filter((v) => v.touchesEdge).length > views.length / 4)
-    throw Error(
-      "多张素材中的主体碰到画面边缘。请保留统一取景和四周留白，避免逐张裁切或变焦。",
-    );
+    throw reconstructionError("theSubjectTouchesTheEdgesIn");
   // Identical stills have no angular evidence; a turntable of a symmetric item can still change in colour.
   let change = 0;
   for (let i = 1; i < views.length; i++) {
@@ -120,7 +122,7 @@ export function reconstruct(
     change += diff / Math.max(count, 1);
   }
   if (change / (views.length - 1) < 1.2)
-    throw Error("各视角几乎相同，请绕家具完整拍摄一圈。");
+    throw reconstructionError("viewsAreTooSimilarCaptureA");
   centreViews(views);
   let direction = clockwise,
     angle = elevation;
@@ -183,9 +185,7 @@ export function reconstruct(
     }
   }
   if (!usableHull(hull))
-    throw Error(
-      "重建轮廓与原图吻合不足，请检查照片顺序、拍摄俯角和取景距离后重试。",
-    );
+    throw reconstructionError("theSilhouetteDiffersFromThePhotos");
   return colourSurface(views, hull, n, progress, strategy);
 }
 

@@ -1,6 +1,7 @@
 import os
 import sqlite3
 import time
+import zipfile
 from contextlib import closing
 
 import pytest
@@ -9,12 +10,15 @@ from backend.app.ai_cache import StageCache
 from backend.app.data_maintenance import (
     atomic_json,
     create_snapshot,
+    export_snapshot,
     prepare_data,
+    read_json,
     recover_restore,
     restore_snapshot,
     snapshots,
     verified_snapshot,
 )
+from backend.app.interior_image_gallery import InteriorImageGallery
 from scripts.report_pipeline import summarize
 
 
@@ -57,6 +61,63 @@ def test_corrupt_backup_does_not_modify_live_project(tmp_path):
     assert (tmp_path / "jobs/model.glb").read_bytes() == b"first"
     with pytest.raises(ValueError):
         verified_snapshot(tmp_path, "../../other")
+
+
+def test_backup_restores_gallery_without_submitting_old_requests(tmp_path):
+    seed(tmp_path)
+    gallery = InteriorImageGallery(tmp_path)
+    ready = gallery.create("day", b"view")
+    result = gallery.root / ready["id"] / "result.png"
+    result.write_bytes(b"saved")
+    queued = gallery.create_batch("night", [(b"view", {}, None)], "batch")[0]
+    identifier = create_snapshot(tmp_path)
+    archive = tmp_path / "backup.zip"
+    export_snapshot(tmp_path, identifier, archive)
+    with zipfile.ZipFile(archive) as backup:
+        assert backup.read(f"{identifier}/data/interior_images/{ready['id']}/result.png") == b"saved"
+    result.write_bytes(b"other")
+    restore_snapshot(tmp_path, identifier)
+    assert result.read_bytes() == b"saved"
+    assert not gallery.list(None, queued_only=True)
+    assert gallery.read(queued["id"])["error"] == "renderStopped"
+    verified_snapshot(tmp_path, identifier)
+
+
+def test_restore_old_snapshot_preserves_gallery_but_new_empty_one_clears_it(tmp_path):
+    seed(tmp_path)
+    old = create_snapshot(tmp_path)
+    path = tmp_path / "backups" / old / "manifest.json"
+    atomic_json(path, {**read_json(path), "format": 1})
+    empty = create_snapshot(tmp_path)
+    gallery = InteriorImageGallery(tmp_path)
+    record = gallery.create("day", b"view")
+    restore_snapshot(tmp_path, old)
+    assert gallery.read(record["id"])["prompt"] == "day"
+    restore_snapshot(tmp_path, empty)
+    assert gallery.list(None) == []
+
+
+@pytest.mark.parametrize("damage", [{"files": []}, {"created_at": 5}, {"files": {"studio.sqlite3": {}}}])
+def test_damaged_manifest_does_not_block_other_backups(tmp_path, damage):
+    seed(tmp_path)
+    good = create_snapshot(tmp_path)
+    broken = create_snapshot(tmp_path)
+    path = tmp_path / "backups" / broken / "manifest.json"
+    atomic_json(path, {**read_json(path), **damage})
+    assert [item["id"] for item in snapshots(tmp_path)] == [good]
+    with pytest.raises(ValueError):
+        verified_snapshot(tmp_path, broken)
+
+
+def test_invalid_restore_does_not_block_every_subsequent_startup(tmp_path):
+    seed(tmp_path)
+    identifier = create_snapshot(tmp_path)
+    (tmp_path / "backups" / identifier / "data/jobs/model.glb").unlink()
+    atomic_json(tmp_path / "maintenance-request.json", {"action": "restore", "id": identifier})
+    with pytest.raises(ValueError):
+        prepare_data(tmp_path)
+    prepare_data(tmp_path)
+    assert (tmp_path / "jobs/model.glb").read_bytes() == b"first"
 
 
 def test_restore_interruption_rolls_back_database_and_wal(tmp_path):
@@ -142,4 +203,7 @@ def test_schedule_and_cancel_never_restore_live_data(tmp_path):
         assert (tmp_path / "jobs/model.glb").read_bytes() == b"live"
         assert client.get("/api/maintenance").json()["pending"]["id"] == identifier
         assert client.post("/api/maintenance", json={"action": "cancel"}).status_code == 200
+        assert not (tmp_path / "maintenance-request.json").exists()
+        (tmp_path / "backups" / identifier / "data/jobs/model.glb").unlink()
+        assert client.post("/api/maintenance", json={"action": "restore", "id": identifier}).status_code == 409
         assert not (tmp_path / "maintenance-request.json").exists()

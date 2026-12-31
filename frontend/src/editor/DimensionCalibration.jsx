@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import {
   calibrate,
@@ -7,17 +8,24 @@ import {
 } from "./dimensions.js";
 
 export function DimensionStatus({ layout }) {
+  const { t } = useTranslation();
   const status = dimensionStatus(layout);
   return (
     <details className="dimension-status">
-      <summary>尺寸依据：{status.label}</summary>
-      <p>{status.detail} 在墙体属性的“结构与校准”中填写参考长度。</p>
+      <summary>{t("editor.dimensionSource", { source: status.label })}</summary>
+      <p>
+        {status.detail} {t("editor.enterAReferenceLengthUnderStructure")}
+      </p>
       {layout.dimension_basis?.anchors?.map((anchor) => (
         <p key={anchor.wall_id} className="field-note">
-          参考墙 {anchor.wall_id}：{anchor.meters} m ·
+          {t("editor.referenceWall", {
+            wall: anchor.wall_id,
+            length: anchor.meters,
+          })}{" "}
+          ·
           {anchor.source === "measured"
-            ? "用户填写现场实测"
-            : "用户填写图纸标注"}
+            ? t("editor.userEnteredSiteMeasurement")
+            : t("editor.userEnteredDrawingDimension")}
         </p>
       ))}
     </details>
@@ -25,6 +33,7 @@ export function DimensionStatus({ layout }) {
 }
 
 export default function DimensionCalibration({ document, wall, onApply }) {
+  const { t } = useTranslation();
   const [length, setLength] = useState("");
   const [source, setSource] = useState("drawing");
   const [second, setSecond] = useState("");
@@ -35,31 +44,31 @@ export default function DimensionCalibration({ document, wall, onApply }) {
   );
   return (
     <details className="edit-advanced">
-      <summary>按参考长度校准平面尺寸</summary>
+      <summary>{t("editor.calibratePlanUsingReferenceLength")}</summary>
       <p>
-        当前墙长 {referenceLength(wall).toFixed(3)}{" "}
-        m。填写这段墙相同两端的长度，不要用房间净宽代替墙线长度。
+        {t("editor.currentWallLength")} {referenceLength(wall).toFixed(3)}{" "}
+        {t("editor.mMeasureBetweenTheSameEndpoints")}
       </p>
       <label className="edit-label">
-        长度依据
+        {t("editor.lengthSource")}
         <select
-          aria-label="校准长度依据"
+          aria-label={t("editor.calibrationLengthSource")}
           value={source}
           onChange={(e) => setSource(e.target.value)}
         >
-          <option value="drawing">图纸标注</option>
-          <option value="measured">现场实测</option>
+          <option value="drawing">{t("editor.drawingDimension")}</option>
+          <option value="measured">{t("editor.siteMeasurement")}</option>
         </select>
       </label>
       <label className="edit-label">
-        参考墙实际长度（m）
+        {t("editor.actualReferenceWallLengthM")}
         <input
-          aria-label="参考墙实际长度"
+          aria-label={t("editor.actualReferenceWallLength")}
           type="number"
           min="0.1"
           max="60"
           step="0.001"
-          placeholder="填写已知长度"
+          placeholder={t("editor.enterKnownLength")}
           value={length}
           onChange={(e) => {
             setLength(e.target.value);
@@ -68,9 +77,9 @@ export default function DimensionCalibration({ document, wall, onApply }) {
         />
       </label>
       <label className="edit-label">
-        另一方向复核（可选）
+        {t("editor.crossCheckAnotherDirectionOptional")}
         <select
-          aria-label="另一方向参考墙"
+          aria-label={t("editor.secondReferenceWall")}
           value={second}
           onChange={(e) => {
             setSecond(e.target.value);
@@ -78,19 +87,20 @@ export default function DimensionCalibration({ document, wall, onApply }) {
             setMessage("");
           }}
         >
-          <option value="">先按一段长度校准</option>
+          <option value="">{t("editor.calibrateWithOneLengthFirst")}</option>
           {candidates.map((w) => (
             <option value={w.id} key={w.id}>
-              {w.name || w.id} · 当前 {referenceLength(w).toFixed(3)} m
+              {w.name || w.id} {t("editor.current")}{" "}
+              {referenceLength(w).toFixed(3)} m
             </option>
           ))}
         </select>
       </label>
       {second && (
         <label className="edit-label">
-          第二段实际长度（m）
+          {t("editor.secondActualLengthM")}
           <input
-            aria-label="第二段实际长度"
+            aria-label={t("editor.secondActualLength")}
             type="number"
             min="0.1"
             max="60"
@@ -104,7 +114,7 @@ export default function DimensionCalibration({ document, wall, onApply }) {
         </label>
       )}
       <p className="field-note">
-        全屋平面与对象位置按比例调整；家具宽深高和所有高度保持不变。校准后请检查摆放，可撤销。
+        {t("editor.rescalesThePlanAndObjectPositions")}
       </p>
       <button
         disabled={!length.trim() || (second && !secondLength.trim())}
@@ -122,18 +132,16 @@ export default function DimensionCalibration({ document, wall, onApply }) {
               },
             );
             if (onApply(next) !== true)
-              throw Error(
-                "当前操作尚未完成，请结束拖动或等待保存完成后再校准。",
-              );
+              throw Error(t("editor.finishDraggingOrWaitForSaving"));
             setMessage(
-              "校准已应用，家具尺寸已保留。请检查摆放和其他墙段。全屋并未因此变成已实测。",
+              t("editor.calibratedFurnitureDimensionsPreservedCheckPlacement"),
             );
           } catch (error) {
             setMessage(error.message);
           }
         }}
       >
-        应用尺寸校准
+        {t("editor.applyCalibration")}
       </button>
       {message && <p role="status">{message}</p>}
     </details>

@@ -1,3 +1,6 @@
+import { displayApiError } from "../apiErrors.js";
+import { useTranslation } from "react-i18next";
+import { jobStageLabel } from "../jobStages.js";
 import { useEffect, useRef, useState } from "react";
 import {
   FolderDown,
@@ -11,7 +14,7 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { deliveryState, deliveryFingerprint } from "./deliveryState.js";
-import { api } from "../api.js";
+import { api, terminal } from "../api.js";
 import OperationStatus from "./OperationStatus.jsx";
 import { downloadFile } from "../downloadFile.js";
 
@@ -22,6 +25,8 @@ export default function Deliverables({
   onCapture,
   onShare,
 }) {
+  const { t, i18n } = useTranslation();
+  const languageQuery = i18n.language === "en" ? "?lang=en" : "";
   const [draftState, setDraftState] = useState({ loading: true });
   const [checkRevision, setCheckRevision] = useState(0);
   const [busy, setBusy] = useState(false),
@@ -48,7 +53,9 @@ export default function Deliverables({
     let local = null;
     try {
       local = JSON.parse(localStorage.getItem(`habitat-edit:${job.id}`));
-    } catch {}
+    } catch (error) {
+      if (error instanceof SyntaxError) return { unavailable: true };
+    }
     return deliveryState(local, remote, layout);
   }
   useEffect(() => {
@@ -67,9 +74,7 @@ export default function Deliverables({
     };
   }, [job?.id, job?.status, checkRevision]);
   const pending = projects.jobs.find((item) => item.id === pendingId);
-  const waiting =
-    pendingId &&
-    !["succeeded", "failed", "cancelled"].includes(pending?.status);
+  const waiting = pendingId && !terminal(pending?.status);
   const download = async (id) => {
     if (!alive.current || downloadRequest.current) return;
     const controller = new AbortController();
@@ -78,12 +83,12 @@ export default function Deliverables({
     setError("");
     try {
       await downloadFile(
-        `/api/jobs/${id}/bundle`,
+        `/api/jobs/${id}/bundle${languageQuery}`,
         `LayoutSculpt-${id.slice(0, 8)}.zip`,
         { signal: controller.signal },
       );
     } catch (e) {
-      if (!controller.signal.aborted) setError(e.message);
+      if (!controller.signal.aborted) setError(e);
     } finally {
       downloadRequest.current = null;
       if (!controller.signal.aborted) setDownloading(false);
@@ -104,8 +109,8 @@ export default function Deliverables({
       const current = await readCurrent();
       if (!alive.current) return;
       setDraftState(current);
-      if (current.conflict)
-        throw Error("草稿存在不同版本，请进入人工设计处理后再导出。");
+      if (current.unavailable) throw Error(t("draft.invalidDraftFormat"));
+      if (current.conflict) throw Error(t("delivery.conflictExport"));
       const fingerprint = deliveryFingerprint(current.document);
       if (
         pending?.status === "succeeded" &&
@@ -120,13 +125,13 @@ export default function Deliverables({
       }
       const item = await projects.edit(
         job.id,
-        { ...current.document, name: "更新并导出" },
+        { ...current.document, name: t("delivery.rebuild") },
         { selectResult: false },
       );
       pendingDesign.current = fingerprint;
       setPendingId(item.id);
     } catch (e) {
-      setError(e.message);
+      setError(e);
     } finally {
       lock.current = false;
       setBusy(false);
@@ -136,8 +141,8 @@ export default function Deliverables({
     return (
       <div className="empty-state">
         <FolderDown size={38} />
-        <h2>成果将在这里汇集</h2>
-        <p>生成完成后，可以下载三维模型、工程文件和户型数据。</p>
+        <h2>{t("delivery.pending")}</h2>
+        <p>{t("delivery.pendingHint")}</p>
       </div>
     );
   const result = job.result;
@@ -149,25 +154,28 @@ export default function Deliverables({
           <Check size={24} />
         </span>
         <div>
-          <span className="eyebrow">你的空间，已准备就绪</span>
-          <h2>从设计到交付，一处完成。</h2>
+          <span className="eyebrow">{t("delivery.ready")}</span>
+          <h2>{t("delivery.heading")}</h2>
           <p>
-            {result.room_count} 个空间 · {result.area} ㎡ · 独立成果包
+            {t("delivery.summary", {
+              rooms: result.room_count,
+              area: result.area,
+            })}
           </p>
         </div>
       </div>
       <p className="workspace-note" role="status">
         {draftState.loading
-          ? "正在核对草稿与模型版本…"
+          ? t("delivery.checking")
           : draftState.unavailable
-            ? "暂时无法核对最新草稿，下载前会再次检查。"
+            ? t("delivery.retryHint")
             : draftState.conflict
-              ? "草稿存在版本冲突，请先进入人工设计处理。"
+              ? t("delivery.conflict")
               : updated
-                ? "新版本已生成。本页的预览和单项文件仍对应原版本。"
+                ? t("delivery.updated")
                 : draftState.changed
-                  ? "人工设计草稿有新修改，导出时将生成新的模型版本。"
-                  : "草稿与当前模型一致，可以直接导出。"}
+                  ? t("delivery.changed")
+                  : t("delivery.current")}
         {updated && (
           <button
             type="button"
@@ -175,26 +183,29 @@ export default function Deliverables({
             disabled={downloading}
             onClick={() => projects.select(pending)}
           >
-            打开新版本
+            {t("delivery.open")}
           </button>
         )}
         <button className="text-button" onClick={onEdit}>
-          进入人工设计
+          {t("delivery.edit")}
         </button>
         {draftState.unavailable && (
           <button
             className="text-button"
-            onClick={() => setCheckRevision((n) => n + 1)}
+            onClick={() => {
+              setError("");
+              setCheckRevision((n) => n + 1);
+            }}
           >
-            重新核对
+            {t("delivery.recheck")}
           </button>
         )}
       </p>
       {error && (
         <p className="form-error" role="alert">
-          {error}
+          {displayApiError(error, t)}
           <button className="text-button" onClick={() => setError("")}>
-            关闭
+            {t("delivery.close")}
           </button>
         </p>
       )}
@@ -202,25 +213,25 @@ export default function Deliverables({
         active={busy || downloading || !!waiting}
         failed={!!error || pending?.status === "failed"}
         cancelled={pending?.status === "cancelled"}
-        successLabel="成果已准备，已交给浏览器下载"
+        successLabel={t("delivery.downloadStarted")}
         progress={waiting ? pending?.progress : undefined}
         label={
           downloading
-            ? "正在打包并接收成果"
+            ? t("delivery.packing")
             : busy
-              ? "正在核对最新设计"
-              : pending?.stage || "正在更新导出模型"
+              ? t("delivery.checkingDesign")
+              : jobStageLabel(pending, t) || t("tasks.exporting")
         }
-        detail="完成后下载成果包；离开此页也可在任务列表找到新版本。"
+        detail={t("delivery.downloadHint")}
       />
       {["failed", "cancelled"].includes(pending?.status) && (
         <p className="form-error">
-          新版本未完成，原设计仍保留。
+          {t("delivery.failed")}
           <button
             className="text-button"
             onClick={() => projects.select(pending)}
           >
-            查看任务
+            {t("roam.viewTask")}
           </button>
         </p>
       )}
@@ -237,21 +248,21 @@ export default function Deliverables({
           }
           onClick={onShare}
         >
-          导出家庭方案册
+          {t("delivery.booklet")}
         </button>
         <a
           className="secondary-button"
-          href={`/api/jobs/${job.id}/drawing/svg`}
+          href={`/api/jobs/${job.id}/drawing/svg${languageQuery}`}
           download
         >
-          平面 SVG
+          {t("delivery.svg")}
         </a>
         <a
           className="secondary-button"
           href={`/api/jobs/${job.id}/drawing/dxf`}
           download
         >
-          平面 DXF · 毫米
+          {t("delivery.dxf")}
         </a>
         <button
           className="primary-button"
@@ -265,68 +276,68 @@ export default function Deliverables({
           }
         >
           {busy || waiting || downloading
-            ? "正在准备成果…"
+            ? t("delivery.preparing")
             : updated
-              ? "重新下载最新成果包"
+              ? t("delivery.again")
               : draftState.changed
-                ? "更新并导出成果包"
-                : "下载最新成果包"}
+                ? t("delivery.rebuild")
+                : t("delivery.download")}
         </button>
         <a
           className="secondary-button"
-          href={`/api/jobs/${job.id}/report`}
+          href={`/api/jobs/${job.id}/report${languageQuery}`}
           target="_blank"
           rel="noreferrer"
         >
-          查看报告 / 导出 PDF
+          {t("delivery.report")}
         </a>
       </div>
-      <p className="field-note">
-        下面的单项文件、图纸和报告属于当前已生成版本；人工设计的最新修改请使用上方成果包导出；外观试配请先保存到设计版本。
-      </p>
+      <p className="field-note">{t("delivery.versionHint")}</p>
       <div className="deliverable-grid">
         {[
           [
             FileBox,
-            "三维模型",
+            t("delivery.model"),
             "GLB",
-            draftState.document?.furniture.items.some((item) => item.white_template)
-              ? "自动试配仅供预览。更换款式后，点击「生成最新三维效果」再导出。"
-              : "可在三维软件中查看和继续使用",
+            draftState.document?.furniture.items.some(
+              (item) => item.white_template,
+            )
+              ? t("delivery.preview")
+              : t("delivery.modelHint"),
             result.model_url,
           ],
           ...(result.blend_url
             ? [
                 [
                   Box,
-                  "Blender 工程",
+                  t("delivery.blender"),
                   "BLEND",
-                  "包含模型、家具与打包贴图",
+                  t("delivery.blenderHint"),
                   result.blend_url,
                 ],
               ]
             : []),
           [
             FileJson,
-            "户型结构数据",
+            t("delivery.data"),
             "JSON",
-            "房间、墙体、门窗与家具布局",
+            t("delivery.dataHint"),
             result.layout_url,
           ],
           [
             ListChecks,
-            "生成清单",
+            t("delivery.manifest"),
             "JSON",
-            "模型参数、识别说明与成果索引",
+            t("delivery.manifestHint"),
             `/api/jobs/${job.id}/artifacts/manifest.json`,
           ],
           ...(result.quality_url
             ? [
                 [
                   ListChecks,
-                  "设计检查",
+                  t("delivery.checks"),
                   "JSON",
-                  "家具碰撞检查、照明配置与改进记录",
+                  t("delivery.checksHint"),
                   result.quality_url,
                 ],
               ]
@@ -335,32 +346,30 @@ export default function Deliverables({
             ? [
                 [
                   ListChecks,
-                  "结构一致性",
+                  t("delivery.consistency"),
                   "JSON",
-                  "墙体、门窗、地板和轮廓的校验记录",
+                  t("delivery.consistencyHint"),
                   result.consistency_url,
                 ],
               ]
             : []),
         ].map(([Icon, title, type, desc, url]) => (
-          <a className="deliverable-card" key={title} href={url} download>
+          <a className="deliverable-card" key={url} href={url} download>
             <Icon size={25} strokeWidth={1.4} />
             <span className="file-type">{type}</span>
             <h3>{title}</h3>
             <p>{desc}</p>
             <span className="download-label">
-              下载文件 <Download size={14} />
+              {t("delivery.file")} <Download size={14} />
             </span>
           </a>
         ))}
       </div>
       <div className="delivery-tip">
         <Info size={16} />
-        <p>
-          模型与工程保留生成时的材质。工作区的光照、配色调整可通过「导出效果图」保存为图片。
-        </p>
+        <p>{t("delivery.materials")}</p>
         <button className="text-button" onClick={onCapture}>
-          {updated ? "导出原版本效果图" : "前往设计预览"}{" "}
+          {updated ? t("delivery.capture") : t("delivery.previewDesign")}{" "}
           <ArrowRight size={14} />
         </button>
       </div>

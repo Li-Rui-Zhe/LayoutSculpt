@@ -51,16 +51,16 @@
   font-size: 11px;
   white-space: nowrap;
 }
-.roam-rooms small[data-status="生成中"],
-.roam-rooms small[data-status="待布置"] {
+.roam-rooms small[data-status="generating"],
+.roam-rooms small[data-status="unfurnished"] {
   background: #fff0d8;
   color: #7a4b18;
 }
-.roam-rooms small[data-status="排队中"] {
+.roam-rooms small[data-status="queued"] {
   background: #eaf0fa;
   color: #375a83;
 }
-.roam-rooms small[data-status="可重试"] {
+.roam-rooms small[data-status="retry"] {
   background: #fcece6;
   color: #8b4533;
 }

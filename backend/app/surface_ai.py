@@ -3,10 +3,11 @@
 import asyncio
 import json
 import re
+from pathlib import Path
 from typing import Annotated, Literal
 from uuid import uuid4
 
-from fastapi import File, Form, HTTPException, Query, UploadFile
+from fastapi import File, Form, Query, Request, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import (
     BaseModel,
@@ -15,13 +16,20 @@ from pydantic import (
     field_validator,
 )
 
+from .public_errors import ApiError, diagnostic, diagnostic_language
+from .skills import OutputLanguage, request_language
 from .store import now
 from .surface_parametric import MaterialDesignError, generate_material
 from .surface_sources import save_source
 from .workflows.tasks import TaskRegistry
 
+SURFACE_ERRORS = json.loads(
+    (Path(__file__).resolve().parents[2] / "shared/surface-errors.json").read_text(encoding="utf-8")
+)
+
 
 class SurfaceGenerate(BaseModel):
+    output_language: OutputLanguage = "zh"
     model_config = ConfigDict(extra="forbid")
     category: Literal["walls", "floor"]
     prompt: str = Field(min_length=3, max_length=1500)
@@ -33,7 +41,7 @@ class SurfaceGenerate(BaseModel):
     @classmethod
     def nonempty(cls, value):
         if len(value.strip()) < 3:
-            raise ValueError("请描述想要的纹理、图案或材质")
+            raise ValueError(diagnostic("surfacePromptRequired"))
         return value.strip()
 
 
@@ -61,7 +69,7 @@ class SurfaceGenerationService:
             if "request" not in columns:
                 await db.execute("ALTER TABLE surface_generations ADD COLUMN request TEXT")
             await db.execute(
-                "UPDATE surface_generations SET status='failed',error='服务重启，生成已中断；可按原参数重新生成' WHERE status='running'"
+                "UPDATE surface_generations SET status='failed',error='interrupted' WHERE status='running'"
             )
             await db.commit()
         finally:
@@ -71,15 +79,16 @@ class SurfaceGenerationService:
         self.scheduler.start(identifier, self.run, request)
 
     async def resume_queued(self):
-        for item in await self.rows(limit=None, active_only=True):
+        # History is newest first. Resume in the original submission order.
+        for item in reversed(await self.rows(limit=None, active_only=True)):
             if item["status"] != "queued":
                 continue
             try:
                 request = SurfaceGenerate.model_validate_json(item["request"] or "{}")
                 if item["method"] != "parametric":
-                    raise ValueError("legacy method")
+                    raise ValueError("unsupported generation method")
             except ValueError:
-                await self.update(item["id"], "failed", error="排队参数无法恢复，请重新填写材质要求")
+                await self.update(item["id"], "failed", error_code="invalid_request")
                 continue
             self.schedule(item["id"], request)
 
@@ -109,18 +118,26 @@ class SurfaceGenerationService:
             )
             items = [dict(row) for row in await cursor.fetchall()]
             for item in items:
-                item["result"] = json.loads(item["result"]) if item["result"] else None
-                if item["error"] and (
-                    item["method"] != "parametric"
-                    or "sub2api" in item["error"].lower()
-                    or "特殊图案生图" in item["error"]
-                ):
-                    item["error"] = "材质生成未完成，请调整描述后重试；现有设计已保留。"
+                try:
+                    item["result"] = json.loads(item["result"]) if item["result"] else None
+                except (TypeError, ValueError):
+                    item["result"] = None
+                if item["status"] == "succeeded" and not isinstance(item["result"], dict):
+                    item.update(status="failed", error="generation_failed", result=None)
+                if item["error"]:
+                    # Historical rows can contain raw provider text. Expose only known messages.
+                    code = item["error"]
+                    if code not in SURFACE_ERRORS:
+                        code = "cancelled" if item["status"] == "cancelled" else "generation_failed"
+                    item["error_code"] = code
+                    item["error"] = SURFACE_ERRORS[code][diagnostic_language.get()]
             return items
         finally:
             await db.close()
 
-    async def update(self, identifier, status, result=None, error=None):
+    async def update(self, identifier, status, result=None, error_code=None):
+        if error_code is not None and error_code not in SURFACE_ERRORS:
+            raise ValueError("Unknown surface generation error code")
         db = await self.store.connect()
         try:
             cursor = await db.execute(
@@ -129,7 +146,7 @@ class SurfaceGenerationService:
                 (
                     status,
                     json.dumps(result, ensure_ascii=False) if result else None,
-                    error,
+                    error_code,
                     now(),
                     identifier,
                 ),
@@ -149,7 +166,7 @@ class SurfaceGenerationService:
             if len(active) >= 2 or any(
                 row["category"] == request.category for row in active
             ):
-                raise HTTPException(409, "当前用途已有生成任务，请等待完成或先取消")
+                raise ApiError(409, "surfaceBusy")
             identifier = uuid4().hex
             db = await self.store.connect()
             try:
@@ -196,16 +213,12 @@ class SurfaceGenerationService:
         except asyncio.CancelledError:
             if self.scheduler.closing and (await self.rows(identifier=identifier))[0]["status"] == "queued":
                 raise
-            await self.update(identifier, "cancelled", error="生成已中断，可按原参数重新生成")
+            await self.update(identifier, "cancelled", error_code="cancelled")
             raise
         except Exception as exc:  # noqa: BLE001 - 后台任务必须将非预期失败持久化为可恢复状态。
             # 不向浏览器暴露上游响应、密钥、提示词回显或本机路径。
-            message = (
-                str(exc)
-                if isinstance(exc, MaterialDesignError)
-                else "材质生成暂未完成，请稍后重试；现有设计已保留。"
-            )
-            await self.update(identifier, "failed", error=message)
+            code = "invalid_recipe" if isinstance(exc, MaterialDesignError) else "generation_failed"
+            await self.update(identifier, "failed", error_code=code)
 
     async def close(self):
         await self.scheduler.close()
@@ -225,15 +238,15 @@ def install_surface_creation_routes(app, settings, service, resolve_model=None):
                 save_source, settings.data_dir, content, category, origin
             )
         except ValueError as exc:
-            raise HTTPException(422, str(exc)) from exc
+            raise ApiError(422, "surfaceImage", detail=exc) from exc
 
     @app.get("/api/materials/sources/{digest}.png")
     async def source_image(digest: str):
         if not re.fullmatch(r"[a-f0-9]{64}", digest):
-            raise HTTPException(404, "底图不存在")
+            raise ApiError(404, "baseMissing")
         path = settings.data_dir / "material_sources" / f"{digest}.png"
         if not path.is_file():
-            raise HTTPException(404, "底图不存在")
+            raise ApiError(404, "baseMissing")
         return FileResponse(path, media_type="image/png")
 
     @app.get("/api/materials/generations")
@@ -245,14 +258,15 @@ def install_surface_creation_routes(app, settings, service, resolve_model=None):
                 if not isinstance(cursor, list) or len(cursor) != 2 or not all(isinstance(v, str) for v in cursor):
                     raise ValueError("invalid cursor")
             except ValueError as exc:
-                raise HTTPException(422, "记录位置无效，请重新打开生成记录") from exc
+                raise ApiError(422, "positionInvalid") from exc
         rows = await service.rows(category=category, current_only=True, before=cursor, limit=31)
         items = rows[:30]
         next_cursor = json.dumps([items[-1]["created_at"], items[-1]["id"]]) if len(rows) > 30 else None
         return {"items": items, "next_cursor": next_cursor}
 
     @app.post("/api/materials/generations", status_code=202)
-    async def generate(request: SurfaceGenerate):
+    async def generate(request: SurfaceGenerate, http: Request):
+        request.output_language = request_language(http, request.output_language)
         try:
             if resolve_model:
                 from .schemas import JobOptions
@@ -260,27 +274,27 @@ def install_surface_creation_routes(app, settings, service, resolve_model=None):
                 request = request.model_copy(update={"model": options.model, "reasoning_effort": options.reasoning_effort})
             return await service.create(request)
         except ValueError as exc:
-            raise HTTPException(422, str(exc)) from exc
+            raise ApiError(422, "surfaceInvalid", detail=exc) from exc
 
     @app.post("/api/materials/generations/{identifier}/retry", status_code=202)
-    async def retry(identifier: str):
+    async def retry(identifier: str, http: Request):
         rows = await service.rows(identifier=identifier)
         if not rows:
-            raise HTTPException(404, "生成任务不存在")
+            raise ApiError(404, "surfaceTaskMissing")
         item = rows[0]
         if item["status"] not in {"failed", "cancelled"} or item["method"] != "parametric":
-            raise HTTPException(409, "该任务不能继续，请重新填写材质要求")
+            raise ApiError(409, "surfaceRetry")
         try:
-            body = SurfaceGenerate.model_validate_json(item["request"]) if item["request"] else SurfaceGenerate(category=item["category"], prompt=item["prompt"])
+            body = SurfaceGenerate.model_validate_json(item["request"] or "{}")
         except ValueError as exc:
-            raise HTTPException(422, "原生成参数无法恢复，请重新填写材质要求") from exc
-        return await generate(body)
+            raise ApiError(422, "surfaceOptionsMissing") from exc
+        return await generate(body, http)
 
     @app.post("/api/materials/generations/{identifier}/cancel")
     async def cancel(identifier: str):
         rows = await service.rows(identifier=identifier)
         if not rows:
-            raise HTTPException(404, "生成任务不存在")
-        if await service.update(identifier, "cancelled", error="用户取消生成"):
+            raise ApiError(404, "surfaceTaskMissing")
+        if await service.update(identifier, "cancelled", error_code="cancelled"):
             await service.scheduler.cancel(identifier)
         return (await service.rows(identifier=identifier))[0]

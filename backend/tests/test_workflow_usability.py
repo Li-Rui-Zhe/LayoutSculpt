@@ -47,6 +47,14 @@ def test_sample_copy_reports_geometry_lights_and_preserves_origin_after_edit(tmp
         check = client.post('/api/design/check', json=body).json()
         assert result['quality']['access_issues'] == [i for i in check['issues'] if i['category'] == 'access']
         assert any(i['name'] == '胡桃木椭圆餐桌' for i in data['furniture'])
+        english = client.post('/api/projects/sample', headers={'Accept-Language': 'en'}).json()
+        assert english['options']['output_language'] == 'en'
+        assert english['name'] == 'Forest Courtyard · My design copy'
+        translated = client.get(english['result']['layout_url']).json()
+        for group in ('rooms', 'furniture', 'presentation_layers'):
+            assert all(item['name'].replace(' · ', '').isascii() for item in translated[group])
+        assert any(i['name'] == 'Oval walnut dining table' for i in translated['furniture'])
+        assert english['result']['consistency']['geometry_verified']
         assert any(layer.get('parent_wall_id') for layer in data['presentation_layers'])
         body['furniture']['items'][0]['rotation'] += 1
         edited = client.post(f"/api/jobs/{original['id']}/edit", json=body)

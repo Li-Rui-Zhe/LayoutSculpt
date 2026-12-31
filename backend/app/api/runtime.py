@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 
 from ..ai_providers import model_provider
 from ..codex import CodexError
+from ..public_errors import ApiError
 from ..runtime_identity import instance_id, project_id
 
 
@@ -19,29 +20,24 @@ def read_furniture_catalog(settings):
         root = settings.furniture_catalog.resolve().parent
         for key in ["version", "license", "items"]:
             if key not in data:
-                raise ValueError("资产索引不完整")
+                raise ValueError("Incomplete asset index")
         if not data["items"] or any(
             not (root / "glb" / f"{item['kind']}.glb").is_file()
             for item in data["items"]
         ):
-            raise ValueError("家具 GLB 资产不完整")
+            raise ValueError("Missing furniture GLB assets")
         return data
     except (OSError, ValueError, KeyError, TypeError) as exc:
-        raise HTTPException(
-            503,
-            "家具 GLB 资产库不可用，请检查 assets/furniture/glb",
-        ) from exc
+        raise ApiError(503, "libraryUnavailable") from exc
 
 
 async def model_catalog(codex, refresh: bool = False, provider: str | None = None):
     try:
         return await codex.list_models(refresh=refresh, provider=provider)
     except CodexError as exc:
-        raise HTTPException(503, str(exc)) from None
+        raise ApiError(503, "modelsFailed", detail=exc) from None
     except Exception:  # noqa: BLE001 — 模型适配器异常不能将上游响应暴露给前端。
-        raise HTTPException(
-            503, "无法读取模型，请在 AI 接入中检查连接后重试。"
-        ) from None
+        raise ApiError(503, "modelsFailed") from None
 
 
 async def resolve_model(settings, codex, options, require_image=True):
@@ -51,17 +47,14 @@ async def resolve_model(settings, codex, options, require_image=True):
     selected = options.model or catalog["default_model"]
     item = next((m for m in catalog["items"] if m["id"] == selected), None)
     if not item:
-        raise HTTPException(422, "所选模型已不可用，请刷新模型列表后重新选择")
+        raise ApiError(422, "modelUnavailable")
     if item.get("available") is False:
-        raise HTTPException(
-            422,
-            item.get("unavailable_reason") or "所选模型当前不可用，请选择其他模型",
-        )
+        raise ApiError(422, "modelUnavailable", detail=item.get("unavailable_reason"))
     if require_image and item["supports_image"] is False:
-        raise HTTPException(422, "所选模型不支持图片，请选择支持图片理解的模型")
+        raise ApiError(422, "visionRequired")
     options.model = selected
     if options.reasoning_effort and options.reasoning_effort not in item["efforts"]:
-        raise HTTPException(422, "所选模型不支持该推理强度，请刷新模型列表后重新选择")
+        raise ApiError(422, "reasoningUnsupported")
     effort = options.reasoning_effort or settings.codex_effort
     options.reasoning_effort = (
         effort if effort in item["efforts"] else item["default_effort"]
@@ -98,7 +91,7 @@ def install_runtime_routes(app, settings, codex, registry, allowed_origins):
             asset_status = {"available": False}
         return {
             "status": "ok",
-            "api_version": "2.1.0",
+            "api_version": app.version,
             "capabilities": [
                 "custom_style",
                 "project_restore",
@@ -119,7 +112,7 @@ def install_runtime_routes(app, settings, codex, registry, allowed_origins):
                     ).is_file()
                 ),
                 "connected": codex.alive,
-                "model": settings.codex_model or "使用本地 Codex 配置",
+                "model": settings.codex_model or None,
             },
             "ai": {
                 "provider": codex.connections.data["default_provider"],
@@ -140,7 +133,7 @@ def install_runtime_routes(app, settings, codex, registry, allowed_origins):
             else:
                 await codex.ensure_started()
         except Exception as exc:
-            raise HTTPException(503, str(exc)) from exc
+            raise ApiError(503, "restartUnavailable", detail=exc) from exc
         return await health()
 
     @app.get("/api/skills")

@@ -5,10 +5,10 @@ import json
 import re
 import time
 
-from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..ai_cache import StageCache
+from ..project_labels import project_label
+from ..public_errors import ApiError
 from ..texture_assets import available_textures
 
 
@@ -39,7 +39,8 @@ def install_asset_management_routes(app, library):
                 "id": i["id"],
                 "name": i["name"],
                 "archived": bool(i.get("archived")),
-                "kind": "导入家具",
+                "kind": "imports",
+                "kind_code": "imports",
             }
             for i in models
         ] + [
@@ -47,21 +48,16 @@ def install_asset_management_routes(app, library):
                 "id": i["id"],
                 "name": i["name"],
                 "archived": bool(i.get("archived")),
-                "kind": "墙地面材质",
+                "kind": "textures",
+                "kind_code": "textures",
             }
             for i in textures
         ]
 
     def usage():
         groups = []
-        for folder, name in [
-            ("jobs", "户型方案"),
-            ("imports", "导入家具"),
-            ("materials", "墙地面素材"),
-            ("material_sources", "创作底图"),
-            ("library", "家具副本"),
-            ("ai-cache", "AI 结果缓存"),
-        ]:
+        for folder in ("jobs", "imports", "materials", "material_sources", "library", "ai-cache"):
+            code = folder.replace("-", "_")
             size, count, stale = 0, 0, 0
             for path in (root / folder).rglob("*"):
                 try:
@@ -82,7 +78,13 @@ def install_asset_management_routes(app, library):
                 except OSError:
                     continue
             groups.append(
-                {"name": name, "bytes": size, "files": count, "cleanable_bytes": stale}
+                {
+                    "code": code,
+                    "name": project_label(code),
+                    "bytes": size,
+                    "files": count,
+                    "cleanable_bytes": stale,
+                }
             )
         return groups
 
@@ -103,23 +105,24 @@ def install_asset_management_routes(app, library):
             elif body.id.startswith("file:"):
                 entry = (await asyncio.to_thread(library.files)).get(body.id[5:])
                 if not entry or entry["item"]["source"] != "imported":
-                    raise HTTPException(404, "可管理的素材不存在")
+                    raise ApiError(404, "assetMissing")
                 path = entry["path"].with_suffix(".json")
             else:
-                raise HTTPException(422, "请选择导入家具或墙地面素材")
+                raise ApiError(422, "chooseAsset")
             if (
                 not path.resolve().is_relative_to(root)
                 or not path.is_file()
                 or path.is_symlink()
             ):
-                raise HTTPException(404, "素材记录不存在")
+                raise ApiError(404, "assetRecordMissing")
             try:
                 data = json.loads(
                     await asyncio.to_thread(path.read_text, encoding="utf-8")
                 )
                 if body.name is not None:
                     if not body.name.strip():
-                        raise HTTPException(422, "素材名称不能为空")
+                        raise ApiError(422, "assetNameRequired")
+                    data.pop("name_key", None)
                     data["name"] = body.name.strip()
                 if body.archived is not None:
                     data["archived"] = body.archived
@@ -131,13 +134,6 @@ def install_asset_management_routes(app, library):
                 )
                 await asyncio.to_thread(temporary.replace, path)
             except (ValueError, OSError, TypeError) as exc:
-                raise HTTPException(
-                    422, "素材记录无法更新，请先恢复损坏的记录"
-                ) from exc
+                raise ApiError(422, "assetDamaged") from exc
             await asyncio.to_thread(library.files)
         return {"ok": True}
-
-    @app.post("/api/library/cache/clean")
-    async def clean():
-        # 兼容旧入口，与本机数据管理使用同一清理规则。
-        return await asyncio.to_thread(StageCache(root / "ai-cache").prune, 0)

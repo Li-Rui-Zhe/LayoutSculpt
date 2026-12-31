@@ -1,7 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "../api.js";
+import { useTranslation } from "react-i18next";
+import { displayApiError } from "../apiErrors.js";
 
 export function useDesignCheck(document, enabled) {
+  const { t, i18n } = useTranslation();
   const [result, setResult] = useState({ status: "idle", issues: [] });
   useEffect(() => {
     if (!enabled || !document) {
@@ -16,16 +19,15 @@ export function useDesignCheck(document, enabled) {
         const data = await api("/design/check", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ...document, name: "设计检查" }),
+          body: JSON.stringify({
+            ...document,
+            name: i18n.t("draft.designCheck"),
+          }),
           signal: controller.signal,
         });
-        if (live) setResult({ status: "done", issues: data.issues });
+        if (live) setResult({ status: "done", ...data });
       } catch (e) {
-        if (live)
-          setResult({
-            status: "error",
-            issues: [{ severity: "warning", text: e.message }],
-          });
+        if (live) setResult({ status: "error", error: e });
       }
     }, 700);
     return () => {
@@ -34,5 +36,14 @@ export function useDesignCheck(document, enabled) {
       controller.abort();
     };
   }, [document, enabled]);
-  return result;
+  return useMemo(() => {
+    if (result.error) {
+      const text = displayApiError(result.error, t);
+      return { status: result.status, issues: [{ severity: "warning", text }] };
+    }
+    const issues = result.issues.map((issue) =>
+      issue.error_code ? { ...issue, text: displayApiError(issue, t) } : issue,
+    );
+    return { status: result.status, issues };
+  }, [result, t]);
 }

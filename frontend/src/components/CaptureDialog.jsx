@@ -1,8 +1,10 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { Download } from "lucide-react";
 import Modal from "./Modal.jsx";
 
 export default function CaptureDialog({ title, id, viewer, loading, onClose }) {
+  const { t } = useTranslation();
   const [image, setImage] = useState(null);
   const [dimensions, setDimensions] = useState("");
   const [requested, setRequested] = useState(2048);
@@ -22,7 +24,7 @@ export default function CaptureDialog({ title, id, viewer, loading, onClose }) {
           maxDimension: requested,
           asBlob: true,
         });
-        if (!blob?.size) throw Error("画布导出失败");
+        if (!blob?.size) throw Error(t("utility.canvasExportFailed"));
         if (!cancelled) setImage({ url: URL.createObjectURL(blob), requested });
       } catch {
         if (!cancelled) setFailed(true);
@@ -43,7 +45,7 @@ export default function CaptureDialog({ title, id, viewer, loading, onClose }) {
 
   return (
     <Modal
-      title={`${title} · 效果图`}
+      title={t("utility.render", { title })}
       className="capture-dialog"
       onClose={onClose}
     >
@@ -51,10 +53,13 @@ export default function CaptureDialog({ title, id, viewer, loading, onClose }) {
         <img
           className="capture-image"
           src={image.url}
-          alt="当前任务的三维效果图"
+          alt={t("utility.value3DRenderOfTheCurrent")}
           onLoad={({ currentTarget }) =>
             setDimensions(
-              `${currentTarget.naturalWidth} × ${currentTarget.naturalHeight} 像素`,
+              t("utility.pixels", {
+                width: currentTarget.naturalWidth,
+                height: currentTarget.naturalHeight,
+              }),
             )
           }
         />
@@ -62,15 +67,18 @@ export default function CaptureDialog({ title, id, viewer, loading, onClose }) {
       {requested ? (
         <p role="status" className="field-note">
           {loading
-            ? "正在载入空间…"
-            : `正在生成${requested === 4096 ? " 4K" : ""}效果图…`}
+            ? t("utility.loadingSpace")
+            : t("utility.generatingRender", {
+                resolution: requested === 4096 ? " 4K" : "",
+              })}
         </p>
       ) : (
         <>
           {image && <p className="field-note">{dimensions}</p>}
           {failed && (
             <p role="alert" className="field-note">
-              图片导出未完成，请重试。{image && "仍可保存上一次生成的效果图。"}
+              {t("utility.imageExportFailedTryAgain")}{" "}
+              {image && t("utility.youCanStillSaveThePrevious")}
             </p>
           )}
           {image?.requested !== 4096 && (
@@ -82,17 +90,20 @@ export default function CaptureDialog({ title, id, viewer, loading, onClose }) {
                 setRequested(image ? 4096 : 2048);
               }}
             >
-              {image ? "生成 4K 图片" : "重新生成"}
+              {image ? t("utility.create4KImage") : t("utility.regenerate")}
             </button>
           )}
           {image && (
             <a
               className="primary-button"
               href={image.url}
-              download={`${title}-${id.slice(0, 8)}-效果图.png`}
+              download={t("utility.renderPng", {
+                project: title,
+                id: id.slice(0, 8),
+              })}
             >
               <Download size={15} />
-              保存效果图
+              {t("utility.saveRender")}
             </a>
           )}
         </>

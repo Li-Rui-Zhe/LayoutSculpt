@@ -61,7 +61,7 @@ def add_boundary_frames(builder):
         for start, end, low, high in boundary_frame_parts(wall, openings):
             offset = (start + end) / 2 / length
             builder.architectural_box(
-                "阳台围护_细框",
+                "balcony_frame",
                 [
                     a["x"] + dx * offset - builder.cx,
                     (low + high) / 2,

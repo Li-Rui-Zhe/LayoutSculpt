@@ -1,32 +1,45 @@
-export const boundaryNames = {
-  wall: "普通实墙",
-  parapet: "实体低栏板",
-  glass_railing: "玻璃栏板",
-  glazing: "封闭阳台玻璃",
+import { i18n, localizedLabels } from "../i18n/index.js";
+export const boundaryKeys = {
+  wall: "structure.solidWall",
+  parapet: "structure.solidParapet",
+  glass_railing: "structure.glassRailing",
+  glazing: "structure.enclosedBalconyGlazing",
 };
+export const boundaryNames = localizedLabels(boundaryKeys);
 
-export const balconyNames = {
-  unknown: "待核对",
-  open: "开放阳台",
-  enclosed: "封闭阳台",
-};
+export const balconyNames = localizedLabels({
+  unknown: "live.needsReview",
+  open: "structure.openBalcony",
+  enclosed: "structure.enclosedBalcony",
+});
 export const isGlassBoundary = (wall) =>
   ["glass_railing", "glazing"].includes(wall.boundary_type);
 
+function validWallDimensions({ height, thickness }) {
+  return (
+    Number.isFinite(height) &&
+    height >= 0.3 &&
+    height <= 4.5 &&
+    Number.isFinite(thickness) &&
+    thickness >= 0.06 &&
+    thickness <= 0.6
+  );
+}
+
 export function changeBoundary(document, index, type, dimensions = {}) {
   if (!Object.hasOwn(boundaryNames, type))
-    throw Error("请选择有效的围护形式。");
+    throw Error(i18n.t("structure.chooseAValidEnclosure"));
   const next = structuredClone(document),
     wall = next.layout.walls[index];
-  if (!wall) throw Error("围护墙段不存在。");
-  if (wall.edit_locked) throw Error("此墙段已锁定，请先解锁。");
+  if (!wall) throw Error(i18n.t("structure.missingEnclosureSegment"));
+  if (wall.edit_locked) throw Error(i18n.t("structure.unlockThisWallFirst"));
   if (
     (wall.boundary_type || "wall") === type &&
     !Object.keys(dimensions).length
   )
     return next;
   if (wall.load_bearing)
-    throw Error("请先核实承重结构，不能直接改成阳台栏板或玻璃。");
+    throw Error(i18n.t("structure.verifyLoadBearingStatusBeforeConverting"));
   const previous = wall.boundary_type || "wall";
   wall.boundary_type = type;
   wall.sill_height = type === "glass_railing" ? 0.15 : 0;
@@ -36,52 +49,67 @@ export function changeBoundary(document, index, type, dimensions = {}) {
   if (type === "glazing" && wall.height < 2) wall.height = 2.7;
   for (const key of ["height", "thickness", "sill_height"])
     if (dimensions[key] !== undefined) wall[key] = dimensions[key];
-  if (
-    !Number.isFinite(wall.height) ||
-    wall.height < 0.3 ||
-    wall.height > 4.5 ||
-    !Number.isFinite(wall.thickness) ||
-    wall.thickness < 0.06 ||
-    wall.thickness > 0.6
-  )
-    throw Error("围护总高需为 0.30–4.50 m，厚度需为 0.06–0.60 m。");
+  if (!validWallDimensions(wall))
+    throw Error(i18n.t("structure.enclosureHeightMustBe030"));
   if (
     isGlassBoundary(wall) &&
     (!Number.isFinite(wall.sill_height) ||
       wall.sill_height < 0 ||
       wall.sill_height >= wall.height)
   )
-    throw Error("玻璃基座必须低于围护总高度。");
+    throw Error(i18n.t("structure.theGlassBaseMustBeBelow"));
   const openings = next.layout.openings.filter((o) => o.wall_id === wall.id);
   if (openings.some((o) => o.edit_locked))
-    throw Error("此墙段包含锁定的门窗或通道，请先核对并解锁。");
+    throw Error(i18n.t("structure.checkAndUnlockDoorsWindowsOr"));
   if (type === "glass_railing" && openings.length)
-    throw Error("此墙段有门窗或通道，请先调整开口或拆分墙段，再改为玻璃栏板。");
+    throw Error(i18n.t("structure.adjustOpeningsOrSplitTheWall"));
   if (openings.some((o) => o.bottom + o.height > wall.height + 1e-6))
-    throw Error("降低围护后会截断现有门窗，请先调整开口或拆分墙段。");
+    throw Error(i18n.t("structure.loweringWouldCutThroughOpeningsAdjust"));
   if (
     (wall.finish_regions || []).some(
       (r) => r.bottom + r.height > wall.height + 1e-6,
     )
   )
-    throw Error("降低围护后会截断局部饰面，请先调整饰面区域。");
+    throw Error(i18n.t("structure.loweringWouldCutThroughAFinish"));
   return next;
 }
 
-export function boundaryProblems(wall, openings) {
+export function boundaryProblem(wall, openings) {
+  if (!validWallDimensions(wall))
+    return {
+      code: "wall_dimensions",
+      text: i18n.t("structure.enclosureHeightMustBe030"),
+    };
   if (!Object.hasOwn(boundaryNames, wall.boundary_type || "wall"))
-    return "围护形式无效。";
+    return {
+      code: "boundary_type",
+      text: i18n.t("structure.invalidEnclosureType"),
+    };
   if (!isGlassBoundary(wall)) return null;
-  if (wall.load_bearing) return "承重实墙不能直接转换为玻璃围护。";
+  if (wall.load_bearing)
+    return {
+      code: "boundary_bearing",
+      text: i18n.t("structure.cannotDirectlyConvertALoadBearing"),
+    };
   const sill = wall.sill_height ?? 0;
   if (!Number.isFinite(sill) || sill < 0 || sill >= wall.height)
-    return "玻璃基座必须低于围护总高度。";
+    return {
+      code: "boundary_sill",
+      text: i18n.t("structure.theGlassBaseMustBeBelow"),
+    };
   if (
     wall.boundary_type === "glass_railing" &&
     openings.some((o) => o.wall_id === wall.id)
   )
-    return "玻璃栏板不能安装门窗，请先拆分墙段。";
+    return {
+      code: "boundary_opening",
+      text: i18n.t("structure.splitTheWallFirstGlassRailings"),
+    };
   return null;
+}
+
+export function boundaryProblems(wall, openings) {
+  return boundaryProblem(wall, openings)?.text ?? null;
 }
 
 export function boundaryFrameParts(wall, openings = []) {

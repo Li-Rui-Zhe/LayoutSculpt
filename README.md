@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <a href="#quickstart"><img src="docs/images/en/quickstart.svg" width="50%" alt="Quick start" /></a><a href="docs/README.md"><img src="docs/images/en/guide.svg" width="50%" alt="Documentation in Chinese" /></a><br />
+  <a href="#quickstart"><img src="docs/images/en/quickstart.svg" width="50%" alt="Quick start" /></a><a href="docs/README.en.md"><img src="docs/images/en/guide.svg" width="50%" alt="Documentation" /></a><br />
   <a href="#workflow"><img src="docs/images/en/nav-plan.svg" width="20%" alt="Floor plans" /></a><a href="#white-model"><img src="docs/images/en/nav-tour.svg" width="20%" alt="Room tours" /></a><a href="#furniture"><img src="docs/images/en/nav-furniture.svg" width="20%" alt="Furniture" /></a><a href="#connections"><img src="docs/images/en/nav-ai.svg" width="20%" alt="AI setup" /></a><a href="#gaussian"><img src="docs/images/en/nav-gaussian.svg" width="20%" alt="Gaussian splats" /></a>
 </p>
 
@@ -13,7 +13,9 @@
 
 For a first look, open **Sample home**. Rotate the model, switch the lighting, and try **Top view**. You can explore the sample before connecting an AI service.
 
-The app uses Simplified Chinese. This guide uses English names for the controls and includes English captions in each demo.
+The workspace opens in Simplified Chinese by default. Choose **EN** or **中文** in the header to switch languages. The browser remembers your choice. You can search built-in furniture and finishes in either language. Built-in furniture names follow the interface language. Names you enter and names supplied by asset authors keep their original spelling. Switching languages preserves your drafts.
+
+New AI tasks use your original instructions and the selected output language. Resuming a task keeps its original language. If an older project lacks the structure data needed to resume, start a new task from the original floor plan.
 
 <a id="preview"></a><a id="workspace"></a>
 
@@ -34,18 +36,20 @@ The app uses Simplified Chinese. This guide uses English names for the controls 
 
 ## 02 / Turn a floor plan into a 3D home
 
-Open **New project**, choose a mode, and upload a PNG, JPEG, or WebP floor plan up to 20 MB. Select an image-capable model to read the plan, check the structure, and build the scene. To review the walls and openings yourself, choose **Review floor plan first** and click **Analyze floor plan**. The workflow pauses once, just before 3D modeling.
+Open **New project**, choose a mode, and upload a PNG, JPEG, or WebP floor plan up to 20 MB. Select an image-capable model to read the plan, check the structure, and build the scene. To review the walls and openings yourself, choose **Review plan first** and click **Read floor plan**. The workflow pauses once, just before 3D modeling.
 
 | Project mode | What you can do |
 | --- | --- |
 | **Room tour** | Compare a simplified 3D model with the drawing or look around from inside a room. Generate photorealistic panoramas for one room or the whole home. |
-| **3D design** | Edit the layout, furniture, and materials in 3D, then save the project or export a GLB. |
+| **Editable 3D model** | Edit the layout, furniture, and materials in 3D, then save the project or export a GLB. |
 
 **What can I do while the model loads?** In the default **Automatic** mode, LayoutSculpt builds the structure and plans the furniture in parallel. If the structure finishes first, rotate the draft to inspect the walls, doors, and windows against the drawing. The furnished scene appears automatically when ready.
 
 If a room lacks essential furniture, the planner tries to fill the gaps and checks door swings and walking space. You can open the model even if some items are still missing. Choose **Continue furnishing** to try another furnishing pass in a new version while keeping the original project and draft.
 
 **How do I export my edits?** Open **Deliverables** and click **Update and export package** to rebuild and download the package. The preview stays on the original version until you click **Open new version**. From there, inspect the updated model, download individual files, or export a rendered image.
+
+Report headings, drawing titles and furniture list columns follow your interface language. Project names, room names and saved design notes retain their original wording. You can import a package exported in either language.
 
 <p align="center">
   <a href="docs/images/en/recognition.gif">
@@ -58,11 +62,11 @@ If a room lacks essential furniture, the planner tries to fill the gaps and chec
 
 The demo follows a single synthetic three-bedroom plan through the full workflow. Open **Original plan → Overlay** to compare the final walls and openings with the drawing. Short magenta dashes mark doorless passages. Toggle **Local wall, door, and window segmentation** to see the optional local model’s pixel predictions for walls, doors, and windows. The detailed recognition step identifies open passages from the source drawing.
 
-During detailed recognition with DeepSeek, LayoutSculpt combines local segmentation with the source image to align walls, doors, and windows. For pale walls, it checks the contrast on both sides. If the evidence is weak, it skips the adjustment and flags the area for review. The first detailed run downloads [LayoutLens v0.2.0](https://github.com/Li-Rui-Zhe/LayoutLens/releases/tag/v0.2.0) (93.2 MiB) and installs inference dependencies as needed. If setup fails, the configured AI service can still read the plan. [Offline setup and automatic download settings](docs/getting-started.md#%E6%9C%AC%E5%9C%B0%E5%A2%99%E4%BD%93%E9%97%A8%E7%AA%97%E8%AF%86%E5%88%AB%E5%8F%AF%E9%80%89)
+During detailed recognition with DeepSeek, LayoutSculpt combines local segmentation with the source image to align walls, doors, and windows. For pale walls, it checks the contrast on both sides. If the evidence is weak, it skips the adjustment and flags the area for review. The first detailed run downloads [LayoutLens v0.2.0](https://github.com/Li-Rui-Zhe/LayoutLens/releases/tag/v0.2.0) (93.2 MiB) and installs inference dependencies as needed. If setup fails, the configured AI service can still read the plan. [Offline setup and automatic download settings](docs/getting-started.en.md#local-wall-door-and-window-recognition)
 
 If the download fails, open **AI connections → LayoutLens**. Check your network or proxy and click **Retry download**. For manual setup, click **Download from GitHub**, save `LayoutLens.onnx`, then select it with **Import file**. Once the status reads **Ready**, the next detailed run will use the model. Set `STUDIO_FLOORPLAN_AUTO_INSTALL=0` to disable automatic installation or `STUDIO_FLOORPLAN_DEVICE=cpu` to use the CPU explicitly.
 
-[Detailed recognition and overlays →](docs/source-evidence-recognition.md) · [Full generation workflow →](docs/ai-pipeline-design.md)
+[Detailed recognition and overlays →](docs/source-evidence-recognition.en.md) · [Full generation workflow →](docs/ai-pipeline-design.en.md)
 
 <a id="white-model"></a>
 
@@ -89,7 +93,7 @@ Panoramas and still images share a queue on your computer. While another project
 
 To move furniture, click **Edit layout**, make your changes, then choose **Save and return to tour**. The app compares each room in the updated white model with the saved panoramas. Click **Update affected panoramas** to regenerate only the affected rooms.
 
-[Room tours and photorealistic panoramas →](docs/room-tour.md)
+[Room tours and photorealistic panoramas →](docs/room-tour.en.md)
 
 <a id="furniture"></a>
 
@@ -123,7 +127,7 @@ The folding table has one leaf open. Sofa beds and recliners appear folded. Leav
 
 </details>
 
-[Furniture library and modeling notes →](assets/furniture/README.md#%E5%BD%93%E5%89%8D%E7%9B%AE%E5%BD%95) · [Choosing and swapping furniture →](docs/furniture-selection-and-replacement.md)
+[Furniture library and modeling notes (Chinese) →](assets/furniture/README.md#%E5%BD%93%E5%89%8D%E7%9B%AE%E5%BD%95) · [Choosing and swapping furniture (Chinese) →](docs/furniture-selection-and-replacement.md)
 
 <a id="materials"></a>
 
@@ -142,7 +146,7 @@ The folding table has one leaf open. Sofa beds and recliners appear folded. Leav
 
 Apply a finish to an individual wall or change the flooring in one room. Save your edits as a new version to include those materials in the exported GLB. The library also includes **17 architectural components and 6 light fixtures**.
 
-[Creating wall and floor finishes →](docs/surface-creation.md) · [Architectural components and balcony enclosures →](docs/balcony-boundaries.md)
+[Creating wall and floor finishes (Chinese) →](docs/surface-creation.md) · [Architectural components and balcony enclosures (Chinese) →](docs/balcony-boundaries.md)
 
 <a id="interior-images"></a>
 
@@ -150,7 +154,7 @@ Apply a finish to an individual wall or change the flooring in one room. Save yo
 
 In the design preview, click **Render view**. You can also enter **Walk mode**, choose a viewpoint, and click **Render this view**. Describe the lighting, materials, and everyday details you want to see. The app uses ImageGen through local Codex and saves the result in **My renders**, where you can download it or compare it with the original 3D view side by side.
 
-[Interior image workspace guide](docs/interior-image-workspace.md)
+[Interior image workspace guide (Chinese)](docs/interior-image-workspace.md)
 
 <a id="diy"></a>
 
@@ -171,7 +175,7 @@ Start with a template or a blank design, or describe an idea to AI to get editab
 
 You can work on another piece while generation runs and check progress later in **My assets**. Restore items you removed by mistake from **Recently removed assets**.
 
-[Working with furniture and assets →](docs/design-workflows.md) · [Choosing and swapping furniture →](docs/furniture-selection-and-replacement.md)
+[Working with furniture and assets →](docs/design-workflows.en.md) · [Choosing and swapping furniture (Chinese) →](docs/furniture-selection-and-replacement.md)
 
 <a id="connections"></a>
 
@@ -192,7 +196,7 @@ Connect the **official DeepSeek API**, reuse your local Codex CLI, or set up a s
 
 For your first DeepSeek connection, enter your API key and click **Connect and use DeepSeek API**. For Codex, connect an existing CLI or prepare a separate environment and sign in. Click **Save and use** to apply a change to the default model.
 
-[AI connections and model selection →](docs/ai-connections.md)
+[AI connections and model selection →](docs/ai-connections.en.md)
 
 <a id="gaussian"></a>
 
@@ -257,7 +261,7 @@ To refine a result, enter feedback and click **Refine with AI**. DeepSeek or Cod
 
 ## Quick start
 
-You’ll need **Node.js 22+, pnpm, Python 3.11+**, and a browser with WebGL. Configure your AI provider in the app.
+You’ll need **Node.js 22.12+, pnpm, Python 3.11+**, and a browser with WebGL. Configure your AI provider in the app.
 
 The commands below clone the repository over SSH. For HTTPS, use `https://github.com/Li-Rui-Zhe/LayoutSculpt.git` as the clone URL.
 
@@ -289,13 +293,13 @@ pnpm build
 pnpm start
 ```
 
-Create the virtual environment on the Mac you’ll use and run startup commands from the project root. If your Intel Mac needs to build cryptography dependencies from source, follow the [macOS setup notes](docs/getting-started.md#intel-mac).
+Create the virtual environment on the Mac you’ll use and run startup commands from the project root. If your Intel Mac needs to build cryptography dependencies from source, follow the [macOS setup notes](docs/getting-started.en.md#intel-mac).
 
 </details>
 
 Open the **[local workspace](http://127.0.0.1:8000/)**. After installing dependencies and building the app, Windows users can also double-click the `.cmd` launcher in the project root.
 
-For development, run `pnpm dev:all`. The frontend uses port `5173` and the API uses `8000`. See the [setup guide](docs/getting-started.md) for ports, the CLI, proxies, configuration, and backups.
+For development, run `pnpm dev:all`. The frontend uses port `5173` and the API uses `8000`. See the [setup guide](docs/getting-started.en.md) for ports, the CLI, proxies, configuration, and backups.
 
 On later visits, run `pnpm start`. Rebuild with `pnpm build` after changing the frontend. The [API docs](http://127.0.0.1:8000/docs) are available while the local service is running.
 
@@ -305,12 +309,12 @@ On later visits, run `pnpm start`. Rebuild with `pnpm build` after changing the 
 
 | What you want to do | Where to start |
 | :--- | :--- |
-| Set up the environment, connect AI, or troubleshoot startup | [Getting started](docs/getting-started.md) / [AI setup](docs/ai-connections.md) |
-| Edit rooms, furniture, openings, and materials | [Design workflows](docs/design-workflows.md) / [Live 3D editing](docs/live-3d-editing.md) |
-| Understand the implementation, checks, and recovery | [Workflow design](docs/ai-pipeline-design.md) / [Testing](docs/testing.md) |
-| Contribute code, maintain assets, or update docs | [Contributing](CONTRIBUTING.md) / [Source and assets](docs/repository.md) |
+| Set up the environment, connect AI, or troubleshoot startup | [Getting started](docs/getting-started.en.md) / [AI setup](docs/ai-connections.en.md) |
+| Edit rooms, furniture, openings, and materials | [Design workflows](docs/design-workflows.en.md) / [Live 3D editing](docs/live-3d-editing.en.md) |
+| Understand the implementation, checks, and recovery | [Workflow design](docs/ai-pipeline-design.en.md) / [Testing (Chinese)](docs/testing.md) |
+| Contribute code, maintain assets, or update docs | [Contributing](CONTRIBUTING.md) / [Source and assets (Chinese)](docs/repository.md) |
 
-The frontend uses React and Three.js. FastAPI and Pydantic handle the API and validation. LangGraph and SQLite save floor plan progress, while asynchronous Python tasks handle furniture, materials, and local reviews. [Pipeline and code map](docs/ai-pipeline-design.md) · [Documentation index](docs/README.md)
+The frontend uses React and Three.js. FastAPI and Pydantic handle the API and validation. LangGraph and SQLite save floor plan progress, while asynchronous Python tasks handle furniture, materials, and local reviews. [Pipeline and code map](docs/ai-pipeline-design.en.md) · [Documentation index](docs/README.en.md)
 
 Run the following checks from the project root. Browser tests use isolated project data and simulated AI responses. Windows uses Edge by default. On macOS, run `pnpm exec playwright install chromium` before your first browser test.
 
@@ -333,4 +337,4 @@ The project code is licensed under the [Apache License 2.0](LICENSE) with attrib
   <a href="https://hub.xerj.org/contributors/Li-Rui-Zhe"><img src="https://hub.xerj.org/contributors/Li-Rui-Zhe/badge.svg" alt="XERJ Corpus Hub contributor" /></a>
 </p>
 
-<p align="center"><a href="#preview">Back to the sample home ↑</a> · <a href="docs/README.md">Documentation</a> · <a href="CONTRIBUTING.md">Contribute</a></p>
+<p align="center"><a href="#preview">Back to the sample home ↑</a> · <a href="docs/README.en.md">Documentation</a> · <a href="CONTRIBUTING.md">Contribute</a></p>

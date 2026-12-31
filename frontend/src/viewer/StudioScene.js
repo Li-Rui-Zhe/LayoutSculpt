@@ -1,3 +1,5 @@
+import { disposeModel } from "./modelResources.js";
+import { i18n } from "../i18n/index.js";
 import { frameMetrics } from "./frameMetrics.js";
 import { exportPixelRatio } from "./exportResolution.js";
 import { RoomTour } from "./RoomTour.js";
@@ -18,7 +20,6 @@ import {
   usesSoftwareRenderer,
 } from "./interiorRendering.js";
 import { installCutaway, updateCutaway } from "./cutaway.js";
-import { repairLegacyWallMaterials } from "./materialCompatibility.js";
 import { applyDesignFurniture } from "./designFurniture.js";
 import { installFixtureLights, updateFixtureLights } from "./fixtureLights.js";
 import { presets, showcase } from "../catalog.js";
@@ -42,25 +43,6 @@ import {
   setRoomIsolation,
   prepareIsolationMaterials,
 } from "./roomIsolation.js";
-
-function disposeModel(root) {
-  const geometries = new Set(),
-    mats = new Set(),
-    textures = new Set();
-  root?.traverse((obj) => {
-    if (obj.isLight) obj.shadow?.dispose();
-    if (obj.geometry) geometries.add(obj.geometry);
-    for (const m of [obj.material].flat().filter(Boolean)) {
-      mats.add(m);
-      Object.values(m).forEach((v) => {
-        if (v?.isTexture) textures.add(v);
-      });
-    }
-  });
-  geometries.forEach((g) => g.dispose());
-  mats.forEach((m) => m.dispose());
-  textures.forEach((t) => t.dispose());
-}
 
 const isShowcase = (url) => url?.split(/[?#]/)[0] === showcase.model_url;
 
@@ -122,7 +104,8 @@ export class StudioScene {
     this.camera.position.set(12, 14, 18);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.target.set(0, 0.55, 0);
-    this.controls.enableDamping = true;
+    // 软件渲染时松手即停止，避免恢复全分辨率后仍逐帧计算惯性。
+    this.controls.enableDamping = !this.softwareRendering;
     this.controls.dampingFactor = 0.12;
     this.controls.rotateSpeed = 0.55;
     this.controls.panSpeed = 0.65;
@@ -152,7 +135,11 @@ export class StudioScene {
         this.callbacks.onZoom?.(zoom);
       }
     });
-    const { composer, ao } = interiorComposer(this.renderer, this.scene, this.camera);
+    const { composer, ao } = interiorComposer(
+      this.renderer,
+      this.scene,
+      this.camera,
+    );
     this.composer = composer;
     this.ao = ao;
     this.interactionQuality = interactionQuality({
@@ -371,6 +358,7 @@ export class StudioScene {
     if (!this.model) return;
     setRoomIsolation(this, null);
     this.restoreMaterials();
+    this.appliedModel = null;
     this.scene.remove(this.model);
     this.cachedModels.set(this.modelUrl, {
       model: this.model,
@@ -409,14 +397,11 @@ export class StudioScene {
     const roomCatalog = isolateRoomFloors(this.model);
     this.callbacks.onRooms?.(roomCatalog);
     if (!entry.originals) {
-      repairLegacyWallMaterials(this.model);
       isolateSoftSurfaces(this.model);
       upgradeSurfaceMaterials(this.model);
       installCutaway(this.model);
       prepareIsolationMaterials(this.model);
-      installFixtureLights(this.model, {
-        sample: isShowcase(url),
-      });
+      installFixtureLights(this.model);
       const lightSurfaces = new Set(
         (this.model.userData.designLights || []).flatMap(
           ({ surfaces }) => surfaces || [],
@@ -512,7 +497,8 @@ export class StudioScene {
 
   renderPreview() {
     // 软件光栅化时省去逐像素环境遮蔽，导出仍使用完整合成器和当前房间设置。
-    if (!this.softwareRendering || !this.ao.enabled) return this.composer.render();
+    if (!this.softwareRendering || !this.ao.enabled)
+      return this.composer.render();
     this.ao.enabled = false;
     try {
       this.composer.render();
@@ -571,7 +557,9 @@ export class StudioScene {
     } catch (error) {
       if (!this.disposed && revision === this.revision) {
         this.callbacks.onLoading?.(false);
-        this.callbacks.onError?.(`模型加载失败：${error.message}`);
+        this.callbacks.onError?.(
+          i18n.t("tours.modelLoadingFailed", { reason: error.message }),
+        );
       }
     }
   }
@@ -645,20 +633,15 @@ export class StudioScene {
     this.appliedModel = this.model;
     this.restoreMaterials();
     for (const { material } of this.originals.values()) {
-      const category =
-        material.userData.surface_category ||
-        (material.name.startsWith("墙面")
-          ? "walls"
-          : material.name.startsWith("地板")
-            ? "floor"
-            : material.name.startsWith("软装")
-              ? "fabric"
-              : null);
+      const category = material.userData.surface_category;
       const selection =
         category === "floor" && material.userData.floor_room_id
           ? selectedFloor(state, material.userData.floor_room_id)
           : state.selected[category];
       const chosen = category && resolveMaterial(selection);
+      // 模型可能先于自定义材质列表加载。目录更新时同一套选材仍需重试。
+      if (!chosen && selection?.startsWith?.("texture:"))
+        this.appliedModel = null;
       if (chosen) {
         const profile = surfaceProfile(
           chosen,
@@ -813,6 +796,7 @@ export class StudioScene {
     this.controls.cursor?.copy(this.center);
     // 先耗尽残留惯性，避免复位后继续漂移。
     this.controls.autoRotate = false;
+    const damping = this.controls.enableDamping;
     this.controls.enableDamping = false;
     this.controls.update();
     this.topView = top;
@@ -888,7 +872,7 @@ export class StudioScene {
     this.resize();
     this.fittingCamera = false;
     this.controls.update();
-    this.controls.enableDamping = true;
+    this.controls.enableDamping = damping;
     this.controls.autoRotate = this.autoRotate && !top;
     updateCutaway(this.model, this.camera, {
       enabled: this.cutaway !== false,

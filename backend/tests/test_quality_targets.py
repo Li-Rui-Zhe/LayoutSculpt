@@ -30,14 +30,15 @@ def test_geometry_targets_are_separate_from_legacy_checks():
 
 
 def test_preview_time_checks_later_event_pages():
+    draft = {"code": "events.draft", "params": {}}
+
     class Events:
         async def event_page(self, job_id, after):
             assert job_id == "sample"
             if not after:
                 return EventPage([{"id": 100}], None, False, True)
             assert after == 100
-            return EventPage([dict(message="三维初稿已可查看，尚未人工核对",
-                                   created_at="2026-01-01T00:03:00+00:00")], None, True, False)
+            return EventPage([{**draft, "created_at": "2026-01-01T00:03:00+00:00"}], None, True, False)
 
     job = dict(id="sample", created_at="2026-01-01T00:00:00+00:00")
     assert asyncio.run(preview_seconds(Events(), job)) == 180

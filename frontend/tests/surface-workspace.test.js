@@ -40,7 +40,7 @@ test("没有 AI 结果时明确提示先生成，不把上次手绘内容当成 
   );
 });
 
-test("旧版手绘草稿迁移后默认可进入 AI，四种创作方式各自独立", () => {
+test("恢复当前手绘草稿后默认可进入 AI，四种创作方式各自独立", () => {
   const old = {
     name: "我的手绘",
     category: "floor",
@@ -51,7 +51,7 @@ test("旧版手绘草稿迁移后默认可进入 AI，四种创作方式各自�
     roughness: 0.8,
     origin: "draw",
   };
-  const workspace = restoreSurfaces("floor", bases, null, old);
+  const workspace = restoreSurfaces("floor", bases, { drafts: { draw: old } });
   assert.equal(workspace.mode, "ai");
   assert.equal(workspace.drafts.draw.base_id, old.base_id);
   assert.equal(workspace.drafts.ai.base_id, "");

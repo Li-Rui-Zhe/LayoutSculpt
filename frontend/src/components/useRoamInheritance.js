@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api.js";
 import { editAncestors, matchesSavedView } from "./panoramaReuse.js";
+import { canReuseRoom } from "./roamRooms.js";
 
 export function useRoamInheritance(
   parent,
@@ -52,7 +53,7 @@ export function useRoamInheritance(
       for (const record of candidates) {
         if (results.has(record.id)) continue;
         const room = findRoom(record);
-        if (!room) continue;
+        if (!canReuseRoom(room, record)) continue;
         const key = JSON.stringify([room.id, record.context.rotation]);
         if (!groups.has(key)) groups.set(key, { room, versions: [] });
         groups.get(key).versions.push(record);

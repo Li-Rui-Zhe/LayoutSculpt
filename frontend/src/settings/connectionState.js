@@ -1,4 +1,18 @@
+import { displayApiError } from "../apiErrors.js";
+
 export const providerNames = { codex: "Codex", deepseek: "DeepSeek API" };
+
+export function connectionMessage(record, t) {
+  if (!record) return "";
+  return displayApiError(
+    {
+      code: record.message_code,
+      error_params: record.message_params,
+      message: record.message,
+    },
+    t,
+  );
+}
 
 export function savedModelId(settings, provider) {
   const id = settings?.[provider]?.default_model;

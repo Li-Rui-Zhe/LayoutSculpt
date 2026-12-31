@@ -87,13 +87,79 @@ def test_furniture_issues_do_not_block_confirmed_structure_delivery(tmp_path, pr
             assert result["delivery_status"] == "ready"
             assert not result["delivery_notice"]
             assert len(delivered["furniture"]) == 1
+            assert result["warnings_entries"][0]["error_code"] == "furniture_adjusted"
         else:
             assert result["delivery_status"] == "structure_ready"
             assert result["delivery_notice"]
+            if problem == "timeout":
+                assert result["warnings_entries"][0]["code"] == "events.furnishingTimeout"
             assert not result["quality"]["furnishing_complete"]
             assert not delivered["furniture"]
             assert len(delivered["walls"]) == 4
             assert len(delivered["openings"]) == 1
+
+
+def test_timeout_rebuild_and_manual_edits_track_remaining_furniture(tmp_path):
+    ai = FurnitureProblemCodex("timeout")
+    settings = replace(Settings(), data_dir=tmp_path)
+    with TestClient(create_app(settings, client=ai, model_builder=fake_builder)) as client:
+        first = wait_job(client, create_job(client)["id"])
+        calls = len(ai.calls)
+        rebuilt = client.post(f"/api/jobs/{first['id']}/rebuild")
+        job = wait_job(client, rebuilt.json()["id"])
+        assert job["result"]["delivery_notice_code"] == "furnishingTimeout"
+        data = client.get(job["result"]["layout_url"]).json()
+        layout = {key: data[key] for key in Layout.model_fields if key in data}
+        layout["walls"][0]["finish"] = "sage"
+        assert data["furniture_notes"] == []
+        notes = ["保留这段备注"]
+        for items in ([], furniture_data()["items"]):
+            response = client.post(f"/api/jobs/{job['id']}/edit", json={
+                "name": "Edited", "layout": layout, "furniture": {"items": items, "notes": notes},
+            })
+            assert response.status_code == 201
+            job = wait_job(client, response.json()["id"])
+            result = job["result"]
+            assert result["quality"]["furnishing_complete"] == bool(items)
+            assert result["quality"]["pending_furniture"] == ([] if items else ["living"])
+            assert result["delivery_status"] == ("ready" if items else "structure_ready")
+            assert result["delivery_notice_code"] == (None if items else "furnishingTimeout")
+            assert result["warnings"] == (notes if items else [result["delivery_notice"], *notes])
+            assert client.get(result["layout_url"]).json()["furniture_notes"] == notes
+        assert len(ai.calls) == calls
+        assert client.get(first["result"]["layout_url"]).json()["furniture"] == []
+
+
+def test_retry_empty_plan_keeps_manual_changes_and_does_not_translate_authored_timeout_text(tmp_path):
+    ai = FurnitureProblemCodex("timeout")
+    settings = replace(Settings(), data_dir=tmp_path)
+    with TestClient(create_app(settings, client=ai, model_builder=fake_builder)) as client:
+        first = wait_job(client, create_job(client)["id"])
+        data = client.get(first["result"]["layout_url"]).json()
+        layout = {key: data[key] for key in Layout.model_fields if key in data}
+        layout["lights"] = []
+        authored = first["result"]["delivery_notice"]
+        edit = client.post(f"/api/jobs/{first['id']}/edit", json={
+            "name": "Manual", "layout": layout, "furniture": {"items": [], "notes": [authored]},
+        })
+        current = wait_job(client, edit.json()["id"])
+        for problem in ("timeout", "success"):
+            ai.problem = problem
+            response = client.post(
+                f"/api/jobs/{current['id']}/rebuild?replan=true", headers={"Accept-Language": "en"}
+            )
+            current = wait_job(client, response.json()["id"])
+            result = current["result"]
+            saved = client.get(result["layout_url"]).json()
+            assert not saved["lights"] and saved["furniture_notes"] == [authored]
+            assert result["warnings_entries"][-1] == {"message": authored, "source": "furniture"}
+            if problem == "timeout":
+                assert result["delivery_notice_code"] == "furnishingTimeout"
+                assert result["warnings_entries"][0]["source"] == "delivery"
+                assert "timed out" in result["delivery_notice"]
+            else:
+                assert result["delivery_status"] == "ready" and not result["delivery_notice"]
+                assert len(saved["furniture"]) == 1 and result["warnings"] == [authored]
 
 
 def test_furniture_timeout_still_delivers_actual_verified_glb(tmp_path):

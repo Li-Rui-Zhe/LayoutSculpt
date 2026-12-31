@@ -3,13 +3,10 @@
 import * as THREE from "three";
 
 export function isWallAirConditioner(data = {}) {
-  const kind = data.kind || data.furniture_kind || data.builtin_kind;
+  if (data.white_template) return data.white_template === "wallAC";
+  const kind = data.builtin_kind || data.panorama_asset?.catalog_kind || data.use_id || data.furniture_kind || data.kind;
   if (kind === "aircon_tower" || data.placement_surface === "floor") return false;
-  if (kind === "aircon_wall") return true;
-  // Older saved GLBs may only identify the appliance by its authored name.
-  const name = data.name || data.furniture_name || "";
-  return /空调/.test(name) && !/立式|柜式|落地/.test(name) &&
-    (data.placement_surface === "wall" || /壁挂|挂壁|挂式|挂机/.test(name));
+  return kind === "aircon_wall";
 }
 
 // Selection belongs to the editor session, never to the saved GLB or document.
@@ -59,7 +56,7 @@ export function installCutaway(model) {
     }
     geometry.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
     const preview = new THREE.Mesh(geometry, obj.material);
-    preview.name = `${obj.name}_剖切预览`;
+    preview.name = `${obj.name}_cutaway`;
     preview.position.copy(obj.position);
     preview.quaternion.copy(obj.quaternion);
     preview.scale.copy(obj.scale);

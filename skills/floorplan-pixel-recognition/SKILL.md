@@ -1,20 +1,14 @@
 ---
 name: floorplan-pixel-recognition
-description: 在整图像素坐标系中还原墙体、房间及门窗，程序负责换算为米。
+description: Read walls, rooms and openings in full-image pixel coordinates for conversion by the app.
 ---
 
-以原图可见墙线为依据生成 PixelLayoutExtraction。先固定外轮廓和墙网，再划分房间，最后安装门窗；不根据房间名称或设计偏好新增墙体。源图证据是辅助观察，不是必须服从的正确答案；有明确图像依据才能纠正，并写入 warnings。
+Return PixelLayoutExtraction. Establish the outline and wall network from visible wall lines, then rooms and finally openings. Use source_evidence as observations to check, correcting discrepancies only with direct visual support. Explain corrections in warnings. Never add walls based solely on labels or design preferences.
 
-坐标与长度规则优先于通用契约中的传统米制规则：outline、房间 polygon、墙 a/b/t、门窗 offset/width 全部使用**整张原图的像素坐标或像素长度**。墙高 h、sill_height、门窗 bottom/height 仍使用米。程序统一进行二维比例换算，不在不同房间分别估算米制坐标。可见厚度需满足输入比例下 0.06—0.6 米的墙厚范围；不清楚时说明估计依据。
-
-第一张图片始终是整图，其后是 input.image_views 标明原图裁切矩形的局部图。局部图中的点需加矩形左上角映射回整图，不能把局部原点当整图原点，不改变整图朝向。局部图仅帮助看清细节，没有新增原图信息。
-
-外轮廓必须跟随真实凹口。房间以可用地面和可见空间为准：一个卧室不能因为衣柜或家具被拆成两个房间，室外凹槽不能填成家政间。门窗沿已存在的墙设置，不给无图像依据的位置补门。开放客餐厅不补隔墙。保留阳台低栏板与普通层高墙的区别。
-
-逐一对照 source_evidence.openings_px 中可辨认的洞口，复看原图后确定所属墙和类型。offset 从这段墙的 a 端沿墙量到洞口近端，width 量两门垛或窗垛之间的跨度；调换墙的起止顺序时重新计算 offset。若初读证据与原图符号冲突，以原图为准，在 warnings 指明位置和依据。
-
-沿阳台和露台逐段核对相邻门窗。推拉门以两侧门框及轨道界定完整洞口，不能只量打开的一扇。相邻固定窗有独立窗框时单独记录。连续玻璃外边界用 glazing 表达时，不在相同跨度叠加整排窗，保留有门槛或轨道证据的出入口。
-
-单开平开门画有打开的门扇时，沿直门扇线读取 leaf_px.hinge（与门垛相连的转轴）和 leaf_px.tip（伸入房间的自由端）。程序用这两点确定门轴和开向。两个点都使用整图坐标；没有看清门扇的图、推拉门、双开门、窗和通道填 null。
-
-input_check 按图像证据填写，不用置信度阈值替代可用性判断。读不清尺寸或局部细节时写 warnings，不编造精确数字。只返回指定 JSON，不输出解释文字或代码。
+- Use original full-image pixels for outline, room polygon, wall a/b/t and opening offset/width. Keep h, sill_height, bottom and height in meters. The app applies one common horizontal scale. Keep wall thickness within 0.06-0.6 m at the supplied scale. Explain estimates where thickness is uncertain.
+- The first image is the full plan. Subsequent detail views show original regions listed in image_views. Map points back to the full image using the crop rectangle and its top-left offset. Preserve the original orientation. Crops clarify detail without adding evidence.
+- Follow real recesses. Leave exterior voids outside rooms. Cabinets and furniture do not split bedrooms. Keep open living/dining areas open. Distinguish low balcony guards from full-height walls.
+- Check each recognizable source_evidence.openings_px item against the drawing. Assign the real wall and kind, adding only visible openings. Measure offset along the wall from a to the nearer jamb and width between jambs. Recompute offset if the wall direction reverses. Describe the location and evidence of any disagreement with the initial reading in warnings.
+- Along balconies and terraces check adjoining doors and windows segment by segment. Use both frames and the track for the full sliding door span. Record separately framed fixed windows separately. Avoid repeating windows over continuous glazing, preserving entrances with threshold or track evidence.
+- For a visible open single hinged door, read leaf_px.hinge at the jamb pivot and leaf_px.tip at the free end of the straight leaf inside the room. Use full-image coordinates for both. The app derives hinge and swing. Return leaf_px=null for unclear leaves, sliders, double doors, windows and passages.
+- Base input_check on visible structural usability, independent of confidence. Flag illegible dimensions and local uncertainty in warnings without fabricated precision.

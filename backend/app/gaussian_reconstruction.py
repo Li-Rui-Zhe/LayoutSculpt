@@ -65,7 +65,7 @@ def prepare_views(root):
     for source in sorted((root / "inputs").iterdir()):
         with Image.open(source) as photo:
             if photo.format not in {"JPEG", "PNG", "WEBP"} or max(photo.size) > 1440:
-                raise ValueError("不支持的环拍帧")
+                raise ValueError("Unsupported orbit frame")
             rgba = np.asarray(photo.convert("RGBA"))
         rgb = rgba[:, :, :3].copy()
         alpha = rgba[:, :, 3]
@@ -76,7 +76,7 @@ def prepare_views(root):
             model = largest_subject(segment_foreground(rgb))
         mask = select_foreground(color, model)
         if mask is None:
-            raise ValueError("未检测到家具")
+            raise ValueError("No furniture detected")
         cropped += int(touches_border(mask))
         name = source.stem + ".png"
         stored = rgb.copy()
@@ -88,7 +88,7 @@ def prepare_views(root):
         Image.fromarray(mask * 255, mode="L").save(masks / f"{name}.png")
         views[name] = (rgb, mask)
     if cropped > len(views) / 4:
-        raise ValueError("多张环拍中的主体碰到画面边缘")
+        raise ValueError("Subject touches the edge of multiple orbit frames")
     return views
 
 
@@ -104,7 +104,7 @@ def solve_cameras(root, views):
     extraction.max_num_features = 3200
     extraction.use_gpu = False
     if len({mask.shape for _, mask in views.values()}) != 1:
-        raise ValueError("环拍画幅不一致")
+        raise ValueError("Inconsistent orbit frame dimensions")
     reader = pycolmap.ImageReaderOptions()
     reader.camera_model = "SIMPLE_PINHOLE"
     mask_root = root / "masks"
@@ -141,7 +141,7 @@ def solve_cameras(root, views):
         or model.num_points3D() < 80
         or model.compute_mean_reprojection_error() > 2
     ):
-        raise ValueError("可对齐的环拍视角不足")
+        raise ValueError("Too few orbit views could be aligned")
     return model
 
 
@@ -176,7 +176,7 @@ def check_capture_order(photo_names, image_names, local_forward, camera_angles):
     if np.max(np.abs(steps)) >= np.deg2rad(170):
         return
     if round(abs(steps.sum()) / math.tau) != 1:
-        raise ValueError("环拍前后两侧的镜头朝向重复，未能可靠恢复一圈视角")
+        raise ValueError("Repeated camera headings prevent reliable full orbit reconstruction")
 
 
 def object_coordinates(model, images, photo_names):
@@ -190,7 +190,7 @@ def object_coordinates(model, images, photo_names):
     axes = np.column_stack((right, up, np.cross(right, up)))
     points = np.array([p.xyz for p in model.points3D.values() if p.error < 3])
     if len(points) < 80:
-        raise ValueError("有效特征点不足")
+        raise ValueError("Too few valid feature points")
     lo, hi = np.quantile(points @ axes, [0.005, 0.995], axis=0)
     center = axes @ ((lo + hi) / 2)
     size = float(max(hi - lo) * 1.5)
@@ -201,7 +201,7 @@ def object_coordinates(model, images, photo_names):
     )
     angles = np.sort(camera_angles)
     if size <= 0 or max(np.diff(angles, append=angles[0] + 2 * np.pi)) > np.deg2rad(85):
-        raise ValueError("缺少一侧的拍摄视角")
+        raise ValueError("Missing camera views on one side")
     return center, axes, size
 
 
@@ -336,7 +336,7 @@ def surface(views, strategy="default"):
     if not coarse.any() or any(
         np.take(coarse, [0, -1], axis=i).any() for i in range(3)
     ):
-        raise ValueError("估计的家具范围不完整")
+        raise ValueError("Incomplete furniture bounds")
     # Only subdivide a shell around the coarse hull, including thin features on both sides.
     inside = ndimage.binary_erosion(coarse, iterations=2)
     shell = ndimage.binary_dilation(coarse, iterations=2) & ~inside
@@ -351,7 +351,7 @@ def surface(views, strategy="default"):
     solid[tuple(kept.T)] = True
     skin = np.argwhere(solid & ~ndimage.binary_erosion(solid))
     if len(skin) < 800:
-        raise ValueError("家具表面不足")
+        raise ValueError("Insufficient furniture surface coverage")
     smoothed = ndimage.gaussian_filter(solid.astype(np.float32), 1.6)
     normals = -np.column_stack([a[tuple(skin.T)] for a in np.gradient(smoothed)])
     normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-8)
@@ -391,7 +391,7 @@ def sample_colour(points, normals, side, views, strategy="default"):
         total += rgb[y, x] * weight[:, None]
         weights += weight
     if np.median(overlap) < 0.76:
-        raise ValueError("重建表面与环拍轮廓吻合不足")
+        raise ValueError("Reconstructed surface does not match the orbit silhouettes")
     return (total / np.maximum(weights[:, None], 1e-30)).clip(0, 255).astype("uint8")
 
 

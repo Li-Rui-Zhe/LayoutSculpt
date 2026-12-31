@@ -1,9 +1,10 @@
 import pytest
 
-from backend.app.schemas import Furnishing, Layout, validate_furnishing
+from backend.app.placement_geometry import door_clearances, walls_at_height
 from backend.app.quality import furnishing_issues
+from backend.app.schemas import Furnishing, Layout, validate_furnishing
 from backend.app.usability import access_issues
-from backend.tests.test_workflow import layout_data, furniture_data
+from backend.tests.test_workflow import furniture_data, layout_data
 
 
 def rectangle(x0, y0, x1, y1):
@@ -60,6 +61,30 @@ def test_high_items_clear_door_zone_but_low_items_do_not():
     assert any("门口" in issue for issue in furnishing_issues(plan, layout))
     item.elevation = 2.2
     assert not furnishing_issues(plan, layout)
+
+
+def test_full_height_window_has_no_lintel_above_the_wall():
+    layout = Layout.model_validate(layout_data())
+    opening = layout.openings[0]
+    opening.kind = "window"
+    opening.bottom = .9
+    opening.height = 1.8
+    plan = Furnishing.model_validate(furniture_data())
+    item = plan.items[0]
+    item.x, item.y, item.width, item.depth = 1.45, .1, .4, .4
+    item.elevation, item.height = 1, 2
+    assert not furnishing_issues(plan, layout)
+    opening.height -= .1
+    assert any("实体墙" in issue for issue in furnishing_issues(plan, layout))
+    assert walls_at_height(layout, 2.7, 3).is_empty
+
+
+def test_narrow_door_at_wall_start_does_not_block_entire_wall():
+    layout = Layout.model_validate(layout_data())
+    opening = layout.openings[0]
+    opening.offset = 0
+    opening.width = .05
+    assert door_clearances(layout) == []
 
 
 def test_window_vertical_clearance_and_hidden_wall_door_advice():

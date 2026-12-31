@@ -1,3 +1,4 @@
+import { i18n } from "../i18n/index.js";
 import { useEffect, useRef, useState } from "react";
 import { batchFurniture } from "./batch.js";
 import { applySceneEdit } from "./sceneEdits.js";
@@ -126,7 +127,7 @@ export function useEditorTransforms({
     if (!gesture) return;
     try {
       if (gesture.document !== draft.document)
-        throw Error("设计数据已更新，本次拖动已取消，请重新操作。");
+        throw Error(i18n.t("draft.designUpdatedDragCanceledTryAgain"));
       const next = followAttachments(
         gesture.document,
         applySceneEdit(gesture.document, gesture.selection, transform),
@@ -143,7 +144,7 @@ export function useEditorTransforms({
       draft.commit(next);
       setError("");
     } catch (e) {
-      setError(e.message);
+      setError(e);
     }
     if (phase === "end") {
       sceneDrag.current = null;

@@ -1,3 +1,4 @@
+import { i18n } from "../i18n/index.js";
 import * as THREE from "three";
 import { objectFocusBounds } from "./objectFocus.js";
 import { liveKey, liveObjects } from "./liveModel.js";
@@ -85,7 +86,7 @@ export function createSceneObjectFeedback(host, rt) {
       }
       if (entry.timer) continue;
       entry.element.dataset.state = "done";
-      entry.detail.textContent = "已就绪";
+      entry.detail.textContent = i18n.t("live.ready");
       entry.timer = setTimeout(() => remove(key), 850);
     }
     if (object) {
@@ -112,18 +113,30 @@ export function createSceneObjectFeedback(host, rt) {
         (r) => r.id === object.item.room_id,
       )?.name;
       entry.detail.textContent = failed
-        ? "暂未完成 · 可重新同步"
+        ? i18n.t("live.incompleteRetrySync")
         : object.action === "add"
-          ? `正在${phase === "loading" ? "载入" : "放入"}${room ? ` · ${room}` : " · 位置已确定"}`
+          ? i18n.t("live.factor", {
+              action:
+                phase === "loading"
+                  ? i18n.t("live.loadingLabel")
+                  : i18n.t("live.placing"),
+              name: room
+                ? ` · ${room}`
+                : " " + i18n.t("live.positionConfirmed"),
+            })
           : object.type === "furniture"
-            ? "正在换款 · 暂留原件"
-            : "正在更新细节";
+            ? i18n.t("live.changingStyleKeepingOriginalForNow")
+            : i18n.t("live.updatingDetailsLabel");
     }
     layer.hidden = !entries.size && !pending.length;
     summary.hidden = !pending.length;
     const message = failed
-      ? `${pending.length} 个对象暂未完成，设计已保留`
-      : `${pending.length} 个对象正在更新 · 完成后自动显示`;
+      ? i18n.t("live.unfinishedObjectsDesignRetained", {
+          total: pending.length,
+        })
+      : i18n.t("live.updatingObjectsShownAutomaticallyWhenReady", {
+          total: pending.length,
+        });
     if (summary.textContent !== message) summary.textContent = message;
     project();
   };

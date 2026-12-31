@@ -1,3 +1,6 @@
+import { displayApiError } from "../apiErrors.js";
+import { connectionMessage } from "./connectionState.js";
+import { useTranslation } from "react-i18next";
 import OperationStatus from "../components/OperationStatus.jsx";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -20,6 +23,7 @@ export default function CodexRuntime({
   onEnvironment,
   onConnect,
 }) {
+  const { t } = useTranslation();
   const [report, setReport] = useState(initial);
   const [operation, setOperation] = useState("");
   const [error, setError] = useState("");
@@ -68,7 +72,7 @@ export default function CodexRuntime({
           return;
         }
       } catch (e) {
-        if (active) setError("暂时未读到登录结果，正在重试；无需重复登录。");
+        if (active) setError({ key: "connections.loginRetry" });
       }
       if (active) timer = setTimeout(poll, 2000);
     };
@@ -97,7 +101,7 @@ export default function CodexRuntime({
       setReport(diagnostics);
       onResult(value.catalog, diagnostics, action !== "updates");
     } catch (e) {
-      if (token === sequence.current) setError(e.message);
+      if (token === sequence.current) setError(e);
     } finally {
       if (token === sequence.current) {
         setOperation("");
@@ -125,7 +129,7 @@ export default function CodexRuntime({
     } catch (e) {
       popup?.close();
       if (alive.current) {
-        setError(e.message);
+        setError(e);
         onPhase("idle");
       }
     }
@@ -138,7 +142,7 @@ export default function CodexRuntime({
         onPhase("idle");
       }
     } catch (e) {
-      if (alive.current) setError(e.message);
+      if (alive.current) setError(e);
     }
   };
   const installed = async (value) => {
@@ -148,7 +152,7 @@ export default function CodexRuntime({
     try {
       await onEnvironment();
     } catch {
-      setError("环境已处理，请刷新状态确认连接。");
+      setError({ key: "connections.runtimeDone" });
     }
   };
   const ready = report?.status === "ready";
@@ -173,7 +177,7 @@ export default function CodexRuntime({
   return (
     <div
       className="ai-runtime ai-runtime-simple"
-      aria-label="Codex CLI 运行环境"
+      aria-label={t("connections.cli")}
     >
       <div
         className="ai-codex-detected"
@@ -188,20 +192,26 @@ export default function CodexRuntime({
         <div>
           <strong>
             {ready
-              ? "Codex 已连接"
+              ? t("connections.online")
               : needLogin
-                ? "Codex 待登录"
+                ? t("connections.login")
                 : disconnected
-                  ? "Codex 连接已断开"
+                  ? t("connections.offline")
                   : isolated
-                    ? "使用项目独立环境"
+                    ? t("connections.isolated")
                     : connection.available
                       ? connection.managed
-                        ? "使用项目 CLI · 沿用本机配置"
-                        : "已发现本机 Codex · 待检测"
-                      : "尚未发现可用的 Codex"}
+                        ? t("connections.cliLocal")
+                        : t("connections.found")
+                      : t("connections.notFound")}
           </strong>
-          {ready && <p>{isolated ? "项目独立环境" : "使用本机配置"}</p>}
+          {ready && (
+            <p>
+              {isolated
+                ? t("connections.projectEnv")
+                : t("connections.localConfig")}
+            </p>
+          )}
         </div>
         {disconnected && (
           <button
@@ -209,15 +219,19 @@ export default function CodexRuntime({
             disabled={busy || report?.active_tasks > 0}
             onClick={() => run("reconnect")}
           >
-            {operation === "reconnect" ? "正在连接…" : "重新连接"}
+            {operation === "reconnect"
+              ? t("connections.connecting")
+              : t("connections.reconnect")}
           </button>
         )}
       </div>
-      {report?.message &&
+      {(report?.message_code || report?.message) &&
         !needLogin &&
         !disconnected &&
         report.status !== "unchecked" &&
-        !ready && <p className="ai-field-help">{report.message}</p>}
+        !ready && (
+          <p className="ai-field-help">{connectionMessage(report, t)}</p>
+        )}
       {needLogin && login.status !== "waiting" && (
         <div className="ai-login-action">
           <button
@@ -226,7 +240,7 @@ export default function CodexRuntime({
             onClick={startLogin}
           >
             <ExternalLink size={15} />
-            登录并连接 Codex
+            {t("connections.loginConnect")}
           </button>
         </div>
       )}
@@ -234,49 +248,54 @@ export default function CodexRuntime({
         active={login.status === "waiting"}
         failed={login.status === "failed"}
         cancelled={login.status === "cancelled"}
-        label="等待完成官方登录"
-        successLabel="登录已完成"
+        label={t("connections.pendingLogin")}
+        successLabel={t("connections.loggedIn")}
         background
       />
       {login.status === "waiting" && (
         <div className="ai-login-wait" role="status">
           <div>
-            <strong>等待官方页面登录</strong>
-            <p>完成后自动检测并连接。浏览器没有打开时，可点击下方入口。</p>
+            <strong>{t("connections.waiting")}</strong>
+            <p>{t("connections.automatic")}</p>
             <a href={login.url} target="_blank" rel="noreferrer">
-              前往官方登录 <ExternalLink size={12} />
+              {t("connections.open")} <ExternalLink size={12} />
             </a>
           </div>
           <button className="ai-text-button" onClick={cancelLogin}>
-            取消登录
+            {t("connections.cancel")}
           </button>
         </div>
       )}
       {login.status === "failed" && (
         <p role="alert" className="ai-feedback error">
-          {login.message}
+          {connectionMessage(login, t)}
         </p>
       )}
       {error && (
         <p className="ai-feedback error" role="alert">
           <AlertCircle size={15} />
-          {error}
-          <button aria-label="关闭 Codex 提示" onClick={() => setError("")}>
+          {error.key ? t(error.key) : displayApiError(error, t)}
+          <button
+            aria-label={t("connections.close")}
+            onClick={() => setError("")}
+          >
             <X size={16} aria-hidden="true" />
           </button>
         </p>
       )}
       {!connection.available && installer}
       <details className="ai-advanced">
-        <summary>高级设置</summary>
+        <summary>{t("connections.advanced")}</summary>
         <dl className="ai-runtime-facts">
           <div>
-            <dt>当前版本</dt>
-            <dd>{report?.version || "连接后检测"}</dd>
+            <dt>{t("connections.currentVersion")}</dt>
+            <dd>{report?.version || t("connections.detect")}</dd>
           </div>
           <div>
-            <dt>配置方式</dt>
-            <dd>{isolated ? "项目独立" : "复用本机"}</dd>
+            <dt>{t("connections.mode")}</dt>
+            <dd>
+              {isolated ? t("connections.project") : t("connections.local")}
+            </dd>
           </div>
         </dl>
         <div className="ai-runtime-actions">
@@ -285,7 +304,9 @@ export default function CodexRuntime({
             disabled={busy}
             onClick={() => run("check")}
           >
-            {operation === "check" ? "正在检测…" : "检查连接"}
+            {operation === "check"
+              ? t("connections.checking")
+              : t("connections.check")}
           </button>
           {!disconnected && (
             <button
@@ -294,7 +315,7 @@ export default function CodexRuntime({
               onClick={() => run("reconnect")}
             >
               <RefreshCw size={13} />
-              重新连接
+              {t("connections.reconnect")}
             </button>
           )}
           <button
@@ -302,20 +323,25 @@ export default function CodexRuntime({
             disabled={busy}
             onClick={() => run("updates")}
           >
-            {operation === "updates" ? "正在检查…" : "检查更新"}
+            {operation === "updates"
+              ? t("connections.checkingUpdates")
+              : t("connections.updates")}
           </button>
         </div>
         {report?.update && (
           <p className="ai-field-help">
             {report.update.status === "ok"
-              ? `官方稳定版本：${report.update.latest_version}${report.update.available ? "，可按需更新。" : "。"}`
-              : report.update.message}
+              ? t(
+                  report.update.available
+                    ? "connections.available"
+                    : "connections.stable",
+                  { version: report.update.latest_version },
+                )
+              : connectionMessage(report.update, t)}
           </p>
         )}
         {connection.available && installer}
-        <p className="ai-field-help">
-          更新先下载校验，等当前任务结束再启用；失败保留原版本。复用本机配置时不会自动复制登录信息到独立环境。
-        </p>
+        <p className="ai-field-help">{t("connections.updateNote")}</p>
       </details>
     </div>
   );

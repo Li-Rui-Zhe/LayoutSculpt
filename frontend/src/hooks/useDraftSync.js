@@ -1,3 +1,4 @@
+import { i18n } from "../i18n/index.js";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api.js";
 import { createDraftSession } from "./draftSession.js";
@@ -16,11 +17,15 @@ export function useDraftSync(
   const session = useRef(null);
   const [status, setStatus] = useState({
     phase: "loading",
-    message: "正在读取草稿",
+    message: i18n.t("draft.loadingDraft"),
     error: "",
   });
   useEffect(() => {
-    setStatus({ phase: "loading", message: "正在读取草稿", error: "" });
+    setStatus({
+      phase: "loading",
+      message: i18n.t("draft.loadingDraft"),
+      error: "",
+    });
     if (initialRevision == null) return;
     const current = createDraftSession(
       key,

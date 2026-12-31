@@ -1,9 +1,9 @@
 // 隔离 API 写入，检查新建示例、拒绝回退及设计偏好恢复。
 import { expect } from "@playwright/test";
-import { launchReviewBrowser } from "./browser.mjs";
+import { developmentUrl, launchReviewBrowser } from "./browser.mjs";
 import { mkdir, writeFile } from "node:fs/promises";
 
-const base = process.env.STUDIO_BASE_URL || "http://127.0.0.1:5176";
+const base = await developmentUrl(process.env.STUDIO_BASE_URL);
 const output = "data/visual-review/input-guidance";
 await mkdir(output, { recursive: true });
 const id = "bbbb0000000000000000000000000001";

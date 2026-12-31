@@ -1,29 +1,85 @@
-// 兼容尚未更新的本地服务，避免把校验库堆栈直接展示给用户。
+import { i18n } from "./i18n/index.js";
+import errors from "../../shared/api-errors.json" with { type: "json" };
+import generationFields from "../../shared/generation-fields.json" with { type: "json" };
+
+export function localError(localKey, values) {
+  return Object.assign(new Error(i18n.t(localKey, values)), { localKey, values });
+}
+
+// Only interpolate parameters declared in the dictionary. Never pass response
+// objects as i18next options or interpret user-supplied labels as keys.
+function translatedDiagnostic(code, params, t, depth = 0) {
+  if (!Object.hasOwn(errors, code) || depth > 4) return null;
+  const values = {};
+  for (const [, key] of errors[code].en.matchAll(/{{(\w+)}}/g)) {
+    const value = params?.[key];
+    if (key === "field") {
+      values.field = t(Object.hasOwn(generationFields, value) ? "errors." + value : "errors.parameters");
+    } else if (key === "limit" && !Number.isSafeInteger(value)) {
+      return null;
+    } else if (typeof value === "string" || Number.isFinite(value)) {
+      values[key] = value;
+    } else if (value?.error_code) {
+      const nested = translatedDiagnostic(value.error_code, value.error_params, t, depth + 1);
+      if (!nested) return null;
+      values[key] = nested.res;
+    } else {
+      return null;
+    }
+  }
+  return t("errors." + code, { replace: values, returnDetails: true });
+}
+
+export function displayApiError(error, t) {
+  if (!error) return "";
+  if (typeof error === "string") return error;
+  if (error.localKey) return t(error.localKey, error.values);
+  if (error.issues?.length)
+    return error.issues.map((issue) => displayApiError(issue, t)).join(" ");
+  const code = error.error_code || error.code;
+  if (!Object.hasOwn(errors, code)) return error.message || error.error;
+  const translation = translatedDiagnostic(code, error.error_params ?? error, t);
+  if (!translation) return t("utility.checkYourEntriesAndTryAgain");
+  return error.detail && error.detailLanguage === translation.usedLng
+    ? error.detail
+    : translation.res;
+}
+
 export function apiErrorMessage(detail, status) {
-  if (typeof detail === "string") {
-    if (
-      /validation error.*JobOptions[\s\S]*style[\s\S]*input_value=['"]custom['"]/i.test(
-        detail,
-      )
-    ) {
-      return "当前后端版本尚不支持自定义风格，请重启本项目前后端后重试。已填写的内容仍保留。";
-    }
-    if (/errors\.pydantic\.dev|\[type=\w+.*input_value=/s.test(detail)) {
-      return "提交的参数不符合要求，请检查填写内容后重试。已填写的内容仍保留。";
-    }
+  if (typeof detail === "string" && detail.length > 0) {
+    if (/errors\.pydantic\.dev|\[type=\w+.*input_value=/s.test(detail))
+      return i18n.t("utility.checkYourEntriesAndTryAgain");
     return detail;
   }
-  if (Array.isArray(detail)) {
-    const messages = detail.map((entry) => {
-      const message =
-        typeof entry?.msg === "string"
-          ? entry.msg.replace(/^Value error, /, "")
-          : "";
-      return /[\u4e00-\u9fff]/.test(message)
-        ? message
-        : "提交的参数不符合要求，请检查填写内容后重试。";
-    });
-    if (messages.length) return [...new Set(messages)].join("；");
-  }
-  return `请求失败（${status}），请检查本地服务是否启动。`;
+  return i18n.t("utility.requestFailedCheckThatTheLocal", { status });
+}
+
+function errorFields(body, status) {
+  const message = apiErrorMessage(body?.detail, status);
+  return {
+    code: body?.error_code,
+    error_params: body?.error_params,
+    detailLanguage: body?.detail_language,
+    detail: typeof body?.detail === "string" ? message : undefined,
+    message,
+  };
+}
+
+export function responseError(body, status) {
+  const fields = errorFields(body, status);
+  const error = Object.assign(new Error(fields.message), fields, { status });
+  if (Array.isArray(body?.issues))
+    error.issues = body.issues.map((issue) => errorFields(issue, status));
+  error.message = displayApiError(error, i18n.t);
+  return error;
+}
+
+export function diagnosticList(record, key, t, render = displayApiError) {
+  const entries = record[key + "_entries"];
+  return entries ? entries.map((entry) => render(entry, t)) : record[key];
+}
+
+export function generationError(job, t) {
+  const cause = job.result?.failure;
+  return cause?.error_code ? displayApiError(cause, t) : job.error;
 }

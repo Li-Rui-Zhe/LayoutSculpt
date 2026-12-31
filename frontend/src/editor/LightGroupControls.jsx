@@ -1,7 +1,10 @@
+import { limitText } from "../text.js";
+import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import { contains } from "./geometry.js";
 
 export default function LightGroupControls({ document, index, onCommit }) {
+  const { t } = useTranslation();
   const [scope, setScope] = useState("group");
   const current = document.layout.lights[index];
   const room = document.layout.rooms.find((r) => contains(current, r.polygon));
@@ -22,45 +25,46 @@ export default function LightGroupControls({ document, index, onCommit }) {
     }, false);
   return (
     <details className="edit-advanced">
-      <summary>灯光分组与批量设置</summary>
+      <summary>{t("furnishing.lightGroupsAndBulkSettings")}</summary>
       <label className="edit-label">
-        灯组名称
+        {t("furnishing.groupName")}
         <input
-          aria-label="灯组名称"
-          maxLength={40}
+          aria-label={t("furnishing.groupName")}
           value={current.edit_group || ""}
-          placeholder="例如：客厅主照明"
+          placeholder={t("furnishing.exampleLivingRoomMainLights")}
           onChange={(e) =>
             onCommit((next) => {
-              next.layout.lights[index].edit_group = e.target.value || null;
+              next.layout.lights[index].edit_group = limitText(e.target.value, 40) || null;
               return next;
             }, false)
           }
         />
       </label>
       <label className="edit-label">
-        作用范围
+        {t("furnishing.scope")}
         <select
-          aria-label="灯光批量范围"
+          aria-label={t("furnishing.lightingEditScope")}
           value={scope}
           onChange={(e) => setScope(e.target.value)}
         >
-          <option value="group">相同灯组</option>
+          <option value="group">{t("furnishing.sameGroup")}</option>
           <option value="room" disabled={!room}>
-            当前房间{room ? ` · ${room.name}` : ""}
+            {t("furnishing.currentRoom")}
+            {room ? ` · ${room.name}` : ""}
           </option>
-          <option value="all">全部灯具</option>
+          <option value="all">{t("furnishing.allLights")}</option>
         </select>
       </label>
       <p className="field-note">
-        将修改 {count} 盏灯，已锁定灯具跳过。保存三维方案后，可在设计预览查看灯光效果。
+        {t("furnishing.willUpdate")} {count}{" "}
+        {t("furnishing.lightsLockedLightsAreSkippedSave")}
       </p>
       <div className="batch-toolbar">
         <button disabled={!count} onClick={() => apply({ enabled: true })}>
-          整组开灯
+          {t("furnishing.turnGroupOn")}
         </button>
         <button disabled={!count} onClick={() => apply({ enabled: false })}>
-          整组关灯
+          {t("furnishing.turnGroupOff")}
         </button>
         <button
           disabled={!count}
@@ -68,7 +72,7 @@ export default function LightGroupControls({ document, index, onCommit }) {
             apply({ lumens: current.lumens, temperature: current.temperature })
           }
         >
-          同步当前亮度与色温
+          {t("furnishing.syncBrightnessAndColorTemperature")}
         </button>
       </div>
     </details>

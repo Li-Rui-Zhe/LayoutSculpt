@@ -1,3 +1,4 @@
+import { i18n } from "../i18n/index.js";
 import * as THREE from "three";
 import polygonClipping from "polygon-clipping";
 import { insideRoom, edgeDistance } from "./tourGeometry.js";
@@ -67,11 +68,11 @@ export function walkAreaError(from, to, regions, obstacles) {
   const region = regions.find(
     (r) => insideRoom(from, r[0]) && insideRoom(to, r[0]),
   );
-  if (!region) return "这里没有连通的地面，请从门洞或开放通道通过。";
+  if (!region) return i18n.t("tours.floorDisconnectedUseADoorwayOr");
   const error = walkPathError(from, to, region[0], obstacles);
   if (error) return error;
   if (region.slice(1).some((hole) => hitsPolygon(from, to, hole, WALK_RADIUS)))
-    return "路线经过没有地面的区域，请换个落点。";
+    return i18n.t("tours.routeCrossesAFloorGapChoose");
   return "";
 }
 const cross = (a, b, c) =>
@@ -106,9 +107,9 @@ export function walkPathError(
   radius = WALK_RADIUS,
 ) {
   if (![from.x, from.y, to.x, to.y].every(Number.isFinite))
-    return "请选择脚下的地面。";
+    return i18n.t("tours.selectTheFloorUnderYou");
   if (!insideRoom(from, polygon) || !insideRoom(to, polygon))
-    return "请选择有地面连接的门洞或通道。";
+    return i18n.t("tours.chooseADoorwayOrPassageConnected");
   if (
     polygon.some(
       (p, i) =>
@@ -116,7 +117,7 @@ export function walkPathError(
         radius,
     )
   )
-    return "这里靠墙太近，或路线会经过墙角，请换个落点。";
+    return i18n.t("tours.tooCloseToAWallOrCorner");
   const minX = Math.min(from.x, to.x) - radius,
     maxX = Math.max(from.x, to.x) + radius;
   const minY = Math.min(from.y, to.y) - radius,
@@ -130,7 +131,7 @@ export function walkPathError(
     )
       continue;
     if (hitsPolygon(from, to, obstacle.polygon, radius))
-      return "前方有墙体或建筑构件挡路，请换个落点。";
+      return i18n.t("tours.aWallOrFixtureBlocksThe");
   }
   return "";
 }

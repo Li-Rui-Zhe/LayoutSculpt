@@ -1,0 +1,167 @@
+{
+  "wall-white": {
+    "name": "Pure white latex paint",
+    "sub": "Clean white · fine matte",
+    "usage": "White walls in living rooms, bedrooms, studies and hallways"
+  },
+  "wall-matte": {
+    "name": "Warm white latex paint",
+    "sub": "Fine matte · general walls",
+    "usage": "Everyday living room and bedroom walls"
+  },
+  "wall-light-gray": {
+    "name": "Light gray latex paint",
+    "sub": "Neutral light gray · fine matte",
+    "usage": "Light walls for living rooms, bedrooms and studies with white ceilings and wood floors"
+  },
+  "wall-lime": {
+    "name": "Greige decorative paint",
+    "sub": "Lime texture · soft layers",
+    "usage": "Feature walls in living rooms and bedrooms"
+  },
+  "wall-cement": {
+    "name": "Warm gray microcement",
+    "sub": "Continuous finish · fine sand",
+    "usage": "Minimalist living room and hallway walls"
+  },
+  "wall-oak": {
+    "name": "Light oak veneer",
+    "sub": "Vertical grain · warm touch",
+    "usage": "Study walls and TV feature walls"
+  },
+  "wall-walnut": {
+    "name": "Walnut veneer",
+    "sub": "Dark wood grain · calm and natural",
+    "usage": "Studies and accent areas"
+  },
+  "wall-cloth": {
+    "name": "Linen wall covering",
+    "sub": "Fine weave · off-white base",
+    "usage": "Bedrooms and dry-area feature walls"
+  },
+  "wall-white-tile": {
+    "name": "Glossy porcelain white wall tile",
+    "sub": "White tile · narrow joints",
+    "usage": "Kitchen and bathroom walls with white tiles and light gray grout"
+  },
+  "wall-marble": {
+    "name": "Light beige marble-look wall tile",
+    "sub": "Stone-look tile · fine natural veins",
+    "usage": "Bathroom and kitchen walls or living room accents"
+  },
+  "floor-oak": {
+    "name": "Straight natural wood",
+    "sub": "Oak floor · staggered planks",
+    "usage": "Living rooms, bedrooms and studies"
+  },
+  "floor-light-oak": {
+    "name": "Light oak flooring",
+    "sub": "Light wood · staggered planks",
+    "usage": "Bedrooms, living rooms and studies with light natural wood"
+  },
+  "floor-walnut": {
+    "name": "Straight walnut",
+    "sub": "Walnut floor · staggered planks",
+    "usage": "Living rooms, bedrooms and studies"
+  },
+  "floor-herringbone": {
+    "name": "Herringbone oak",
+    "sub": "Wood flooring · herringbone",
+    "usage": "Living rooms, dining rooms and studies"
+  },
+  "floor-ivory-tile": {
+    "name": "Cream satin tile",
+    "sub": "Tile · narrow grid joints",
+    "usage": "Kitchens, dining rooms and hallways"
+  },
+  "floor-gray-tile": {
+    "name": "Warm gray matte tile",
+    "sub": "Tile · narrow grid joints",
+    "usage": "Kitchens, bathrooms and balconies"
+  },
+  "floor-marble-tile": {
+    "name": "Light gray marble-look floor tile",
+    "sub": "Stone-look tile · fine veins and soft sheen",
+    "usage": "Living rooms, dining rooms, entries and hallways. Set tile dimensions in the editor."
+  },
+  "floor-travertine": {
+    "name": "Beige travertine",
+    "sub": "Stone · horizontal pores",
+    "usage": "Living rooms and entries"
+  },
+  "floor-terrazzo": {
+    "name": "Light beige terrazzo",
+    "sub": "Stone chips · fine grains",
+    "usage": "Dining rooms, entries and kitchens"
+  },
+  "floor-cement": {
+    "name": "Warm gray microcement",
+    "sub": "Seamless finish · fine sand",
+    "usage": "Living rooms, studies and hallways"
+  },
+  "soft-linen": {
+    "name": "Oat cotton-linen",
+    "sub": "Oat cushions · linen curtains · beige rug",
+    "usage": "Layered textiles for sofas, cushions, bedding, curtains and rugs"
+  },
+  "soft-boucle": {
+    "name": "Cream bouclé",
+    "sub": "Cream bouclé · taupe pillows",
+    "usage": "Layered textiles for sofas, cushions, bedding, curtains and rugs"
+  },
+  "soft-wool": {
+    "name": "Warm gray wool",
+    "sub": "Warm gray fabric · charcoal pillows",
+    "usage": "Layered textiles for sofas, cushions, bedding, curtains and rugs"
+  },
+  "soft-sage": {
+    "name": "Sage cotton-linen",
+    "sub": "Light sage cushions · natural white curtains",
+    "usage": "Layered textiles for sofas, cushions, bedding, curtains and rugs"
+  },
+  "furniture-oak": {
+    "name": "Light oak"
+  },
+  "furniture-walnut": {
+    "name": "Walnut"
+  },
+  "furniture-ash": {
+    "name": "Ash"
+  },
+  "furniture-linen": {
+    "name": "Ivory linen"
+  },
+  "furniture-woven": {
+    "name": "Warm gray fabric"
+  },
+  "furniture-boucle": {
+    "name": "Cream bouclé"
+  },
+  "furniture-leather": {
+    "name": "Caramel leather"
+  },
+  "furniture-leather-dark": {
+    "name": "Dark brown leather"
+  },
+  "furniture-steel": {
+    "name": "Brushed stainless steel"
+  },
+  "furniture-black": {
+    "name": "Matte black coated metal"
+  },
+  "furniture-brass": {
+    "name": "Brushed champagne metal"
+  },
+  "furniture-glass": {
+    "name": "Light smoke glass"
+  },
+  "furniture-frosted": {
+    "name": "Frosted glass"
+  },
+  "furniture-stone": {
+    "name": "Light sintered stone"
+  },
+  "furniture-travertine": {
+    "name": "Beige travertine"
+  }
+}

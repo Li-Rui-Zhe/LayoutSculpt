@@ -33,6 +33,7 @@ jobs:
       - run: pnpm test:frontend
       - run: pnpm build
       - run: pnpm test:prelaunch
+      - run: node scripts/prelaunch.mjs --bilingual
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -41,4 +42,5 @@ jobs:
             data/visual-review/prelaunch
             data/visual-review/resilience
             data/visual-review/progressive
+            data/visual-review/bilingual
           retention-days: 7

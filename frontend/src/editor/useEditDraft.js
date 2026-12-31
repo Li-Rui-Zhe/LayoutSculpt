@@ -1,4 +1,7 @@
-import { restoreHistory, saveHistory, undoSteps } from "./draftHistory.js";
+import { displayApiError } from "../apiErrors.js";
+import { i18n } from "../i18n/index.js";
+import { restoreHistory, undoSteps } from "./draftHistory.js";
+import { acknowledgeDraft, saveHistory } from "../hooks/historyStorage.js";
 import { useEffect, useState, useRef, useMemo } from "react";
 import { api } from "../api.js";
 import { toDraft, clone, restorableDraft } from "./geometry.js";
@@ -25,6 +28,7 @@ export function useEditDraft(jobId, reviewing = false) {
   const [serverRevision, setServerRevision] = useState(null);
   const [loadedKey, setLoadedKey] = useState(null);
   const [restoreConflict, setRestoreConflict] = useState(null);
+  const [editorId] = useState(() => crypto.randomUUID());
   const syncBase = useRef(null);
   const recoveryState = useRef(null);
   recoveryState.current = { document: history?.present, base, loadedKey };
@@ -39,16 +43,10 @@ export function useEditDraft(jobId, reviewing = false) {
       onSaved: (document, syncedRevision) => {
         syncBase.current = document;
         try {
-          const saved = JSON.parse(localStorage.getItem(key));
-          if (saved)
-            localStorage.setItem(
-              key,
-              JSON.stringify({
-                ...saved,
-                baseDocument: document,
-                syncedRevision,
-              }),
-            );
+          acknowledgeDraft(localStorage, key, editorId, {
+            baseDocument: document,
+            syncedRevision,
+          });
         } catch {
           /* 最新编辑仍由下面的本地保存 effect 保留。 */
         }
@@ -93,21 +91,23 @@ export function useEditDraft(jobId, reviewing = false) {
         let restored = choice.document;
         restored.layout.lights ||= [];
         // 冲突未解决前保留上次共同基线，否则刷新会把服务端修改误判为已同步。
-        const localBase = local ? local.baseDocument ?? null : original;
-        syncBase.current = choice.conflict ? localBase : remote?.document ?? localBase;
+        const localBase = local ? (local.baseDocument ?? null) : original;
+        syncBase.current = choice.conflict
+          ? localBase
+          : (remote?.document ?? localBase);
         if (choice.conflict) setRestoreConflict(remote);
         setLoadedKey(serverKey);
         restored = identifyObjects(restored, true);
         setBase(original);
-        setHistory(restoreHistory(choice.conflict ? null : local, restored, original));
+        setHistory(
+          restoreHistory(choice.conflict ? null : local, restored, original),
+        );
         setServerRevision(server?.revision ?? null);
         if (!server)
-          setStorageError(
-            "草稿暂存于当前浏览器，服务恢复后会自动同步，可以继续编辑。",
-          );
+          setStorageError(i18n.t("draft.draftStoredInThisBrowserKeep"));
       })
       .catch((e) => {
-        if (alive) setError(e.message);
+        if (alive) setError(e);
       });
     return () => {
       alive = false;
@@ -120,7 +120,7 @@ export function useEditDraft(jobId, reviewing = false) {
       async (signal) => {
         const remote = await api(`/drafts/${serverKey}`, { signal });
         if (remote?.document && !restorableDraft(remote.document))
-          throw new Error("草稿格式无效");
+          throw new Error(i18n.t("draft.invalidDraftFormat"));
         return remote;
       },
       (remote) => {
@@ -163,19 +163,32 @@ export function useEditDraft(jobId, reviewing = false) {
   useEffect(() => {
     if (!history || loadedKey !== serverKey) return;
     try {
-      saveHistory(localStorage, key, {
-        version: 1,
-        document: history.present,
-        baseDocument: syncBase.current,
-        generatedBase: base,
-      }, history);
+      saveHistory(
+        localStorage,
+        key,
+        {
+          version: 1,
+          editorId,
+          document: history.present,
+          baseDocument: syncBase.current,
+          generatedBase: base,
+        },
+        history,
+      );
       if (serverRevision !== null) setStorageError("");
     } catch {
-      setStorageError(
-        "浏览器存储空间不足，当前草稿暂未自动保存，请保存为三维版本。",
-      );
+      setStorageError(i18n.t("draft.browserStorageFullAutosaveFailedSave"));
     }
-  }, [history?.present, base, key, loadedKey, serverKey, serverRevision, restoreConflict]);
+  }, [
+    history?.present,
+    editorId,
+    base,
+    key,
+    loadedKey,
+    serverKey,
+    serverRevision,
+    restoreConflict,
+  ]);
   const commit = (next, autoFit = true) =>
     setHistory((current) => {
       const changed =
@@ -241,9 +254,7 @@ export function useEditDraft(jobId, reviewing = false) {
           }),
         );
       } catch {
-        setStorageError(
-          "无法备份冲突草稿，请先保存为独立三维版本，再选择要恢复的草稿。",
-        );
+        setStorageError(i18n.t("draft.cannotBackUpConflictingDraftsSave"));
         return;
       }
       syncBase.current = restoreConflict.document;
@@ -259,9 +270,9 @@ export function useEditDraft(jobId, reviewing = false) {
     base,
     constraintError,
     document: loadedKey === serverKey ? history?.present : null,
-    error,
+    error: displayApiError(error, i18n.t),
     storageError: restoreConflict
-      ? storageError || "本地修改与服务端草稿存在冲突，已保留本地内容，请选择恢复版本。"
+      ? storageError || i18n.t("draft.localChangesConflictWithTheServer")
       : sync.error || storageError,
     syncStatus: sync.message,
     syncPhase: serverRevision === null ? "offline" : sync.phase,

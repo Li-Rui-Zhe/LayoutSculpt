@@ -6,12 +6,68 @@ from pathlib import Path
 from typing import NamedTuple
 
 import aiosqlite
-from fastapi import HTTPException
 
 from .idempotency import creation_context
-from .public_errors import public_message
+from .public_errors import (
+    ApiError,
+    diagnostic_language,
+    public_diagnostic,
+    public_message,
+)
+from .review_diagnostics import REVIEW_HINTS
 
-TERMINAL = {"succeeded", "failed", "cancelled"}
+# SQLite stores stable codes. Display labels are separate from workflow state.
+_SHARED = Path(__file__).resolve().parents[2] / "shared"
+_EVENTS = json.loads((_SHARED / "job-events.json").read_text(encoding="utf-8"))
+_STAGES = json.loads((_SHARED / "job-stages.json").read_text(encoding="utf-8"))
+_STATUSES = json.loads((_SHARED / "job-statuses.json").read_text(encoding="utf-8"))
+JOB_STATUSES = frozenset(status for group in _STATUSES.values() for status in group)
+TERMINAL = frozenset(_STATUSES["terminal"])
+
+
+def stage_fields(value):
+    code = value if value in _STAGES else None
+    return {"stage": _STAGES[code][diagnostic_language.get()] if code else value, "stage_code": code}
+
+
+def event_fields(code, *, count=None, hint=None):
+    """Persist typed parameters only. The timeline renders in the viewer's language."""
+    if not isinstance(code, str) or code not in _EVENTS:
+        raise ValueError("Unknown job message code")
+    template = _EVENTS[code]["en"]
+    params = {}
+    if ("{{hint}}" in template) != (hint is not None):
+        raise ValueError("Incorrect review reason for job message")
+    if hint is not None:
+        if not isinstance(hint, str) or hint not in REVIEW_HINTS:
+            raise ValueError("Unknown review reason")
+        params["hint"] = hint
+        template = REVIEW_HINTS[hint]["en"]
+    if ("{{count}}" in template) != (count is not None):
+        raise ValueError("Incorrect job message count")
+    if count is not None:
+        if type(count) is not int or count < 0:
+            raise ValueError("Invalid job message count")
+        params["count"] = count
+    return {"code": f"events.{code}", "params": params}
+
+
+def message_fields(code, count=None):
+    """Reports and AI inputs also need a readable string outside the UI."""
+    fields = event_fields(code, count=count)
+    template = _EVENTS[code][diagnostic_language.get()]
+    if count is not None:
+        template = template.replace("{{count}}", str(count))
+    return {**fields, "message": template}
+
+
+def event_message(message, failure=None):
+    if failure and failure.get("error_code"):
+        return {"code": "errors." + failure["error_code"], "params": failure.get("error_params", {})}
+    cause = public_diagnostic(message)
+    if cause:
+        return {"code": f"errors.{cause.code}", "params": cause.fields()["error_params"]}
+    return {"message": message} if message else {}
 
 
 class EventPage(NamedTuple):
@@ -71,28 +127,37 @@ class Store:
         if row is None:
             return None
         value = dict(row)
+        value.update(stage_fields(value["stage"]))
         for key in ["options", "result"]:
             if value[key]:
                 value[key] = json.loads(value[key])
         return value
 
     async def create(
-        self, job_id, name, options, message="户型图上传成功，任务已加入队列"
+        self, job_id, name, options, message=None, *, message_code=None
     ):
+        if message is not None and message_code is not None:
+            raise ValueError("Job message and message code are mutually exclusive")
+        event = {
+            "job_id": job_id, "status": "queued", "stage_code": "queued",
+            "progress": 0, "agent": None, "result": None, "error": None,
+            **(event_message(message) if message else event_fields(message_code if message_code is not None else "uploaded")),
+        }
         db = await self.connect()
         try:
             await db.execute("BEGIN IMMEDIATE")
             cursor = await db.execute("SELECT COUNT(*) FROM jobs WHERE status IN ('queued','running')")
             if (await cursor.fetchone())[0] >= 64:
-                raise HTTPException(429, "生成队列已满，请等待或取消部分任务后再提交")
+                raise ApiError(429, "busy")
             await db.execute(
-                "INSERT INTO jobs VALUES(?,?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO jobs(id,name,options,status,stage,progress,result,error,created_at,updated_at) "
+                "VALUES(?,?,?,?,?,?,?,?,?,?)",
                 (
                     job_id,
                     name,
                     json.dumps(options, ensure_ascii=False),
                     "queued",
-                    "等待处理",
+                    "queued",
                     0,
                     None,
                     None,
@@ -106,10 +171,13 @@ class Store:
                     "INSERT INTO creation_jobs VALUES(?,?,?,?)",
                     (context["key"], context["route"], context["fingerprint"], job_id),
                 )
+            await db.execute(
+                "INSERT INTO events(job_id,payload,created_at) VALUES(?,?,?)",
+                (job_id, json.dumps(event, ensure_ascii=False), now()),
+            )
             await db.commit()
         finally:
             await db.close()
-        await self.update(job_id, message=message)
 
     async def get(self, job_id):
         db = await self.connect()
@@ -137,15 +205,32 @@ class Store:
         job_id,
         *,
         status=None,
-        stage=None,
+        stage_code=None,
         progress=None,
         result=None,
         error=None,
         message=None,
+        message_code=None,
+        params=None,
         agent=None,
+        agent_code=None,
         layoutlens=None,
         expected_status=None,
     ):
+        if message is not None and message_code is not None:
+            raise ValueError("Job message and message code are mutually exclusive")
+        if message_code is not None or params is not None:
+            fields = event_fields(message_code, **(params or {}))
+        elif status == "failed" and result:
+            fields = event_message(message, result.get("failure"))
+        else:
+            fields = event_message(message)
+        if agent_code is not None and agent_code not in _EVENTS:
+            raise ValueError("Unknown agent code")
+        if status is not None and status not in JOB_STATUSES:
+            raise ValueError("Unknown job status")
+        if stage_code is not None and stage_code not in _STAGES:
+            raise ValueError("Unknown job stage code")
         db = await self.connect()
         try:
             await db.execute("BEGIN IMMEDIATE")
@@ -159,7 +244,7 @@ class Store:
             job = dict(row)
             for key, value in [
                 ("status", status),
-                ("stage", stage),
+                ("stage", stage_code),
                 ("progress", progress),
                 ("error", error),
             ]:
@@ -183,13 +268,16 @@ class Store:
             event = {
                 "job_id": job_id,
                 "status": job["status"],
-                "stage": job["stage"],
+                "stage_code": job["stage"],
                 "progress": job["progress"],
-                "message": message or stage or job["stage"],
-                "agent": agent,
+                **fields,
                 "result": result,
                 "error": job["error"],
             }
+            if agent_code is not None:
+                event["agent_code"] = agent_code
+            elif agent:
+                event["agent"] = agent
             if layoutlens is not None:
                 event["layoutlens"] = layoutlens
             if result is None and job["result"]:
@@ -243,7 +331,7 @@ class Store:
             async with db.execute("SELECT status FROM jobs WHERE id=?", (job_id,)) as cursor:
                 status = await cursor.fetchone()
             if status is None:
-                raise HTTPException(404, "任务不存在")
+                raise ApiError(404, "notFound")
             finished = status["status"] in TERMINAL and not more
             job = None
             if compact and not recent and not more and (rows or finished):
@@ -259,7 +347,8 @@ class Store:
                 item["result"] = json.loads(row["saved_result"]) if row["saved_result"] else None
             if item.get("error"):
                 item["error"] = public_message(item["error"])
-                item["message"] = public_message(item.get("message", ""))
+                if "message" in item:
+                    item["message"] = public_message(item["message"])
             items.append({"id": row["id"], **item, "created_at": row["created_at"]})
         return EventPage(items, job, finished, more)
 
@@ -279,10 +368,10 @@ class Store:
                 return False
             cursor = await db.execute("SELECT COUNT(*) FROM jobs WHERE status IN ('queued','running')")
             if (await cursor.fetchone())[0] >= 64:
-                raise HTTPException(429, "生成队列已满，请等待部分任务完成后继续")
+                raise ApiError(429, "queueBusy")
             result = dict(job.get("result") or {})
             result.pop("failure", None)
-            stage = "等待继续生成"
+            stage = "resume_pending"
             stamp = now()
             await db.execute(
                 "UPDATE jobs SET status='queued',stage=?,error=NULL,result=?,updated_at=? WHERE id=?",
@@ -291,10 +380,10 @@ class Store:
             await db.execute(
                 "INSERT INTO events(job_id,payload,created_at) VALUES(?,?,?)",
                 (job_id, json.dumps({
-                    "job_id": job_id, "status": "queued", "stage": stage,
+                    "job_id": job_id, "status": "queued", "stage_code": stage,
                     "progress": job["progress"], "result": result or None,
                     "error": None, "agent": None,
-                    "message": "沿用原设置，检查已完成步骤后继续生成；已有设计版本保持保留",
+                    **event_fields("resume"),
                 }, ensure_ascii=False), stamp),
             )
             await db.commit()
@@ -307,7 +396,7 @@ class Store:
         try:
             await db.execute("BEGIN IMMEDIATE")
             stamp = now()
-            stage = "识别结果需要你确认"
+            stage = "review_recognition"
             cursor = await db.execute(
                 "UPDATE jobs SET status='awaiting_review',stage=?,progress=12,error=NULL,result=?,updated_at=? WHERE id=? AND status='failed' AND updated_at=?",
                 (stage, json.dumps(result, ensure_ascii=False), stamp, job_id, revision),
@@ -316,9 +405,9 @@ class Store:
                 await db.rollback()
                 return False
             await db.execute("INSERT INTO events(job_id,payload,created_at) VALUES(?,?,?)", (
-                job_id, json.dumps({"job_id": job_id, "status": "awaiting_review", "stage": stage,
+                job_id, json.dumps({"job_id": job_id, "status": "awaiting_review", "stage_code": stage,
                     "progress": 12, "result": result, "error": None, "agent": None,
-                    "message": result["recognition_review"]["message"]}, ensure_ascii=False), stamp))
+                    **event_message(result["recognition_review"]["message"])}, ensure_ascii=False), stamp))
             await db.commit()
             return True
         finally:
@@ -338,7 +427,7 @@ class Store:
             await self.update(
                 job_id,
                 status="queued",
-                stage="服务已恢复，等待继续处理",
-                message="服务已恢复，正在检查已完成步骤并继续处理，无需重新上传",
+                stage_code="recovered",
+                message_code="restored",
             )
         return ids

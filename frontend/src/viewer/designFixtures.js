@@ -29,8 +29,8 @@ export function designFixture(item) {
   const surface = furnitureShapes();
   const metal = furnitureShapes();
   if (wall) {
-    basin(surface, key, h, metal);
-    add(surface, "陶瓷盆", 0xf4f5f1, 0.25);
+    basin(surface, key, metal);
+    add(surface, "ceramic_basin", 0xf4f5f1, 0.25);
   } else {
     const cabinet = furnitureShapes();
     let top = 1 - 0.035 / h;
@@ -38,9 +38,9 @@ export function designFixture(item) {
     else if (key === "hobCounter") {
       const hob = furnitureShapes();
       top = cooktop(surface, w, d, h, hob);
-      add(hob, "灶盘", 0x292e31, 0.27, 0.25);
+      add(hob, "burner", 0x292e31, 0.27, 0.25);
     } else surface.block(0, top, 0, 1, 1 - top, 1, 0.006);
-    add(surface, "台面", 0xe2ded4, 0.34);
+    add(surface, "countertop", 0xe2ded4, 0.34);
     const plinth = 0.08 / h;
     cabinet.block(0, 0, -0.04, 0.95, plinth, 0.86);
     cabinet.block(0, plinth, -0.05, 0.99, top - plinth, 0.9);
@@ -52,8 +52,8 @@ export function designFixture(item) {
       const handle = Math.min(0.14 / w, panel * 0.55);
       metal.block(x, top - 0.055 / h, 0.48, handle, 0.012 / h, 0.04, 0.004);
     }
-    add(cabinet, "柜体", 0xcbb497, 0.55);
+    add(cabinet, "cabinet", 0xcbb497, 0.55);
   }
-  add(metal, "五金", 0x858b89, 0.29, 0.52);
+  add(metal, "hardware", 0x858b89, 0.29, 0.52);
   return { parts, box, size: box.getSize(new Vector3()) };
 }

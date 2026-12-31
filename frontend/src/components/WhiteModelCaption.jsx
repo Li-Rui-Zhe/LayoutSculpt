@@ -1,12 +1,14 @@
+import { useTranslation } from "react-i18next";
 import { Box } from "lucide-react";
 import "./white-model-caption.css";
 
 export default function WhiteModelCaption() {
+  const { t } = useTranslation();
   return (
     <span className="white-model-caption">
       <Box size={14} aria-hidden="true" />
-      白模预览
-      <span>核对户型与家具摆放</span>
+      {t("versions.whiteModelPreview")}
+      <span>{t("versions.checkTheLayoutAndFurniturePlacement")}</span>
     </span>
   );
 }

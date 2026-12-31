@@ -1,3 +1,6 @@
+import { diagnosticList, displayApiError } from "../apiErrors.js";
+import { eventMessage, jobWarnings, scaleNote } from "../i18n/jobEvents.js";
+import { useTranslation } from "react-i18next";
 import { InlineProgress } from "./LoadingProgress.jsx";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
@@ -6,14 +9,11 @@ import { api } from "../api.js";
 import SourceOverlay from "./SourceOverlay.jsx";
 import RetryDialog from "./RetryDialog.jsx";
 import DoorLeafLines from "./DoorLeafLines.jsx";
-import { toDraft, openingNames, openingPoints } from "../editor/geometry.js";
-import {
-  balconyNames,
-  boundaryNames,
-  isGlassBoundary,
-} from "../editor/balcony.js";
+import { toDraft, openingPoints } from "../editor/geometry.js";
+import { isGlassBoundary } from "../editor/balcony.js";
 
 export function StructurePlan({ layout }) {
+  const { t } = useTranslation();
   const points = layout.outline;
   const x = Math.min(...points.map((p) => p.x)),
     y = Math.min(...points.map((p) => p.y));
@@ -24,7 +24,7 @@ export function StructurePlan({ layout }) {
     <svg
       viewBox={`${x - 0.3} ${y - 0.3} ${width + 0.6} ${height + 0.6}`}
       role="img"
-      aria-label="识别出的墙体、房间和门窗结构图"
+      aria-label={t("review.structure")}
     >
       <polygon
         points={points.map((p) => `${p.x},${p.y}`).join(" ")}
@@ -76,7 +76,7 @@ export function StructurePlan({ layout }) {
           strokeLinecap="square"
         >
           <title>
-            {w.id} · {boundaryNames[w.boundary_type || "wall"]} ·{" "}
+            {w.id} · {t("review." + (w.boundary_type || "wall"))} ·{" "}
             {w.height.toFixed(2)} m
           </title>
         </line>
@@ -87,7 +87,7 @@ export function StructurePlan({ layout }) {
         const [a, b] = openingPoints(opening, wall);
         return (
           <g key={i}>
-            <title>{openingNames[opening.kind]}</title>
+            <title>{t("review." + opening.kind)}</title>
             <line
               x1={a.x}
               y1={a.y}
@@ -133,12 +133,16 @@ export default function StructureReview({
   inRoam = false,
   actionsHost,
 }) {
+  const { t, i18n } = useTranslation();
+  const separator = i18n.language === "zh" ? "；" : "; ";
   const checkpoint = job.result?.recognition_review;
   const [chosenView, setComparisonView] = useState(null);
   const [selectingModel, setSelectingModel] = useState(false);
+  const review = job.result?.ai_review;
+  const reviewText = review && (eventMessage(review, t) || review.summary);
   const showDifference =
     job.result?.source_alignment_url &&
-    (["needs_review", "estimated"].includes(job.result?.ai_review?.status) ||
+    (["needs_review", "estimated"].includes(review?.status) ||
       checkpoint);
   const comparisonView =
     chosenView ?? (showDifference && !inRoam ? "overlay" : "side");
@@ -158,7 +162,7 @@ export default function StructureReview({
         }
       })
       .catch((e) => {
-        if (alive) setError(e.message);
+        if (alive) setError(e);
       });
     return () => {
       alive = false;
@@ -175,7 +179,7 @@ export default function StructureReview({
         revision: job.result.revision,
       });
     } catch (e) {
-      setError(e.message);
+      setError(e);
     } finally {
       setBusy(false);
     }
@@ -186,7 +190,7 @@ export default function StructureReview({
     try {
       await projects.cancel(job.id);
     } catch (e) {
-      setError(e.message);
+      setError(e);
     } finally {
       setBusy(false);
     }
@@ -194,7 +198,7 @@ export default function StructureReview({
   const editButton = (
     <button className="secondary-button" disabled={busy} onClick={onEdit}>
       <PencilRuler size={16} />
-      {checkpoint ? "调整平面图" : "调整识别结构"}
+      {checkpoint ? t("review.editPlan") : t("review.edit")}
     </button>
   );
   const confirmButton = (
@@ -210,10 +214,10 @@ export default function StructureReview({
         fallback={<Check size={16} />}
       />
       {inRoam
-        ? "确认并生成白模"
+        ? t("review.confirmWhite")
         : checkpoint
-          ? "接受平面图，继续生成 3D"
-          : "已核对，继续生成"}
+          ? t("review.accept")
+          : t("review.confirm")}
     </button>
   );
   const actions = (
@@ -224,9 +228,7 @@ export default function StructureReview({
           {editButton}
         </>
       )}
-      {!checkpoint &&
-        job.options?.recognition_mode !== "precise" &&
-        projects.health?.capabilities?.includes("evidence_recognition") && (
+      {!checkpoint && job.options?.recognition_mode !== "precise" && (
           <button
             className="secondary-button"
             disabled={busy}
@@ -239,13 +241,13 @@ export default function StructureReview({
                   reidentify: true,
                 });
               } catch (e) {
-                setError(e.message);
+                setError(e);
               } finally {
                 setBusy(false);
               }
             }}
           >
-            重新识别并对照原图
+            {t("review.recheck")}
           </button>
         )}
       {(checkpoint || job.options?.recognition_mode === "precise") && (
@@ -258,13 +260,13 @@ export default function StructureReview({
             try {
               await projects.retry(job.id, { reidentify: true });
             } catch (e) {
-              setError(e.message);
+              setError(e);
             } finally {
               setBusy(false);
             }
           }}
         >
-          重新识别
+          {t("review.rescan")}
         </button>
       )}
       {showDifference && (
@@ -274,7 +276,7 @@ export default function StructureReview({
           disabled={busy}
           onClick={() => setSelectingModel(true)}
         >
-          更换模型重新识别
+          {t("review.otherModel")}
         </button>
       )}
       <button
@@ -282,7 +284,7 @@ export default function StructureReview({
         disabled={busy}
         onClick={cancel}
       >
-        停止此任务
+        {t("review.stop")}
       </button>
       {!inRoam && (
         <>
@@ -298,44 +300,46 @@ export default function StructureReview({
       aria-labelledby="structure-title"
     >
       <div className="review-heading">
-        {!inRoam && <span className="eyebrow">02 · 核对户型</span>}
+        {!inRoam && <span className="eyebrow">{t("review.step")}</span>}
         <h2 id="structure-title">
           {checkpoint
-            ? "识别遇到卡点，请先看看平面图"
+            ? t("review.checkpoint")
             : inRoam
-              ? "核对户型"
-              : "先确认结构，再生成三维"}
+              ? t("review.heading")
+              : t("review.confirmFirst")}
         </h2>
         <p>
-          {inRoam
-            ? "对照原图检查墙体、门窗和房间。"
-            : "这是生成过程中的唯一一次确认。可以先调整平面图，确认后将自动完成三维生成。"}
-          {comparisonView === "side" &&
-            "蓝色是窗，金色实线是门，玫红色短虚线是无门通道。"}
+          {inRoam ? t("review.tourHint") : t("review.once")}
+          {comparisonView === "side" && (i18n.language === "en" ? " " : "")}
+          {comparisonView === "side" && t("review.legend")}
         </p>
-        {job.result?.ai_review?.status === "completed" &&
-          job.result.ai_review.summary && (
-            <p className="review-ai-summary">
-              AI 复核：{job.result.ai_review.summary}
-            </p>
-          )}
+        {review?.status === "completed" && reviewText && (
+          <p className="review-ai-summary">
+            {t("review.ai", { summary: reviewText })}
+          </p>
+        )}
       </div>
       {checkpoint && (
         <div className="review-status-warning" role="status">
-          <strong>{checkpoint.message}</strong>
+          <strong>{t("review.checkAttempts", { count: checkpoint.attempts.length })}</strong>
           <ol>
             {checkpoint.attempts.map((attempt) => (
               <li key={attempt.attempt}>
-                第 {attempt.attempt} 次：{attempt.issues.join("；")}
+                {t("review.attempt", {
+                  number: attempt.attempt,
+                  issues: diagnosticList(attempt, "issues", t).join(separator),
+                })}
               </li>
             ))}
           </ol>
-          {checkpoint.candidate_note && <p>{checkpoint.candidate_note}</p>}
+          {checkpoint.candidate_attempt && (
+            <p>{t("review.savedAttempt", { number: checkpoint.candidate_attempt })}</p>
+          )}
           {!!checkpoint.adjustments.length && (
             <>
-              <p>下方平面图包含以下微调，接受后才会用于建模：</p>
+              <p>{t("review.changes")}</p>
               <ul>
-                {checkpoint.adjustments.map((text, i) => (
+                {diagnosticList(checkpoint, "adjustments", t).map((text, i) => (
                   <li key={i}>{text}</li>
                 ))}
               </ul>
@@ -343,24 +347,25 @@ export default function StructureReview({
           )}
           {!checkpoint.can_continue && (
             <p>
-              暂时无法建模：{checkpoint.blocking_issues.join("；")}
-              。请先调整平面图，或点击“重新识别”。
+              {t("review.blocked", {
+                issues: diagnosticList(checkpoint, "blocking_issues", t).join(separator),
+              })}
             </p>
           )}
         </div>
       )}
       {["timed_out", "incomplete", "needs_review", "estimated"].includes(
-        job.result?.ai_review?.status,
+        review?.status,
       ) && (
         <div className="review-status-warning" role="status">
           <strong>
-            {job.result?.ai_review?.status === "needs_review"
-              ? "原图对照发现差异，请先检查平面图"
-              : job.result.ai_review.status === "estimated"
-                ? "平面图包含估算，疑点已列在下方"
-                : "AI 复核未完成，请人工核对"}
+            {review?.status === "needs_review"
+              ? t("review.differences")
+              : review.status === "estimated"
+                ? t("review.estimated")
+                : t("review.incomplete")}
           </strong>
-          <p>{job.result.ai_review.message || job.result.ai_review.summary}</p>
+          <p>{reviewText}</p>
         </div>
       )}
       {data ? (
@@ -369,39 +374,42 @@ export default function StructureReview({
             <div
               className="review-view-tabs"
               role="group"
-              aria-label="户型对照方式"
+              aria-label={t("review.mode")}
             >
               <button
                 type="button"
                 aria-pressed={comparisonView === "side"}
                 onClick={() => setComparisonView("side")}
               >
-                并排对照
+                {t("review.side")}
               </button>
               <button
                 type="button"
                 aria-pressed={comparisonView === "overlay"}
                 onClick={() => setComparisonView("overlay")}
               >
-                原图叠加
+                {t("workspace.overlay")}
               </button>
             </div>
           )}
           <div className="structure-pair" hidden={comparisonView !== "side"}>
             <figure>
-              <figcaption>原始户型图</figcaption>
+              <figcaption>{t("workspace.originalPlan")}</figcaption>
               <a
                 href={job.source_url}
                 target="_blank"
                 rel="noreferrer"
-                aria-label="放大原始户型图"
+                aria-label={t("review.zoom")}
               >
-                <img src={job.source_url} alt="用于核对的原始户型图" />
+                <img src={job.source_url} alt={t("review.source")} />
               </a>
             </figure>
             <figure>
               <figcaption>
-                识别结构 · {data.rooms.length} 个空间 / {data.walls.length} 道墙
+                {t("review.counts", {
+                  rooms: data.rooms.length,
+                  walls: data.walls.length,
+                })}
               </figcaption>
               <StructurePlan layout={data} />
             </figure>
@@ -412,16 +420,16 @@ export default function StructureReview({
           <div className="review-notes">
             {data.rooms.some((room) => room.kind === "balcony") && (
               <details open={!inRoam}>
-                <summary>阳台围护与高度核对</summary>
+                <summary>{t("review.balcony")}</summary>
                 <p>
                   {data.rooms
                     .filter((room) => room.kind === "balcony")
                     .map(
                       (room) =>
-                        `${room.name}：${balconyNames[room.balcony_type || "unknown"]}`,
+                        `${room.name}${i18n.language === "zh" ? "：" : " · "}${t("review." + (room.balcony_type || "unknown"))}`,
                     )
-                    .join("；")}
-                  。请对照原图核对外侧栏板、封窗及两端实墙；蓝色墙线表示玻璃围护，可在结构图上查看各段类型和高度，有偏差时进入“调整识别结构”。
+                    .join(separator)}
+                  {t("review.balconyHint")}
                 </p>
                 <ul>
                   {data.walls
@@ -431,49 +439,47 @@ export default function StructureReview({
                     )
                     .map((wall) => (
                       <li key={wall.id}>
-                        {wall.id} · {boundaryNames[wall.boundary_type]} · 总高{" "}
-                        {wall.height.toFixed(2)} m
+                        {wall.id} · {t("review." + wall.boundary_type)} ·{" "}
+                        {t("review.height")} {wall.height.toFixed(2)} m
                         {isGlassBoundary(wall) &&
-                          ` · 基座 ${(wall.sill_height || 0).toFixed(2)} m`}
+                          t("review.sill", {
+                            height: (wall.sill_height || 0).toFixed(2),
+                          })}
                       </li>
                     ))}
                 </ul>
               </details>
             )}
-            <p>{data.scale_note}</p>
+            <p>{scaleNote({ ...job.result, scale_note: data.scale_note }, t)}</p>
             {job.result.warnings?.length > 0 && (
               <details open={!inRoam}>
                 <summary>
-                  需要留意的 {job.result.warnings.length} 项说明
+                  {t("review.warnings", { count: job.result.warnings.length })}
                 </summary>
                 <ul>
-                  {job.result.warnings.map((text, i) => (
+                  {jobWarnings(job.result, t, i18n.language).map((text, i) => (
                     <li key={i}>{text}</li>
                   ))}
                 </ul>
               </details>
             )}
           </div>
-          {!inRoam && (
-            <p className="field-note">
-              核对墙体、房间和门窗后，点击“已核对，继续生成”；有偏差可先调整结构。
-            </p>
-          )}
+          {!inRoam && <p className="field-note">{t("review.next")}</p>}
           {actionsHost
             ? createPortal(actions, actionsHost)
             : !inRoam && actions}
         </>
       ) : (
-        !error && <p role="status">正在读取识别结构…</p>
+        !error && <p role="status">{t("review.reading")}</p>
       )}
       {error && (
         <div className="form-error" role="alert">
-          {error}
+          {displayApiError(error, t)}
           <button
             className="text-button"
             onClick={() => setRevision((v) => v + 1)}
           >
-            重新读取
+            {t("review.reload")}
           </button>
         </div>
       )}

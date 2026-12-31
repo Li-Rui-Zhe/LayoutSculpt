@@ -1,3 +1,4 @@
+import { furnitureName } from "../library/furnitureName.js";
 import * as THREE from "three";
 
 export const planOrigin = (doc) => {
@@ -94,7 +95,8 @@ export function bindLiveFurniture(model, snapshot) {
     if (!source) continue;
     node.userData.furniture_kind = source.kind;
     node.userData.placement_surface = source.placement_surface;
-    node.userData.furniture_name = source.name;
+    node.userData.furniture_name = furnitureName(source);
+    node.userData.auto_name = source.auto_name;
     const key = liveKey(source, index);
     let pivot = groups.get(key);
     if (!pivot) {

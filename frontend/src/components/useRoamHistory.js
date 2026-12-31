@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api } from "../api.js";
 import { pollInteriorHistory } from "./interiorImageState.js";
 import { useRoamInheritance } from "./useRoamInheritance.js";
 import {
@@ -9,15 +8,17 @@ import {
   roomLookup,
 } from "./roamRooms.js";
 
-function roamBrief({ prompt, exterior, exteriorDescription } = {}) {
+function roamBrief({ stylePreset, prompt, exterior, exteriorDescription } = {}) {
+  const preset = Object.hasOwn(homeStyles, stylePreset) ? stylePreset : undefined;
   return {
-    prompt: prompt ?? homeStyles.原木奶油,
+    stylePreset: preset,
+    prompt: preset ? homeStyles[preset] : (prompt ?? ""),
     exterior: exterior || "auto",
     exteriorDescription: exteriorDescription ?? "",
   };
 }
 
-const defaultBrief = roamBrief();
+const defaultBrief = roamBrief({ stylePreset: "woodCream" });
 
 function savedBrief(record) {
   return roamBrief({ ...record.context, prompt: record.prompt });
@@ -53,10 +54,10 @@ export function useRoamHistory({
   useEffect(() => {
     const controller = new AbortController();
     const stop = pollInteriorHistory({
-      load: () => api("/interior-images", { signal: controller.signal }),
+      signal: controller.signal,
       onData: (value) => {
         setRecords(value.items);
-        setQueuePause(value.queue_pause || "");
+        setQueuePause(value.queue_pause && { code: value.queue_pause_code, message: value.queue_pause });
         setHistoryLoaded(true);
         setHistoryError(false);
       },

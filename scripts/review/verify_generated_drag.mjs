@@ -1,7 +1,7 @@
 // 只读载入实际生成成果及草稿，在隔离任务里验收；全部写请求拦截。
 // node scripts/review/verify_generated_drag.mjs <本地项目 ID>
 import { expect } from "@playwright/test";
-import { launchReviewBrowser } from "./browser.mjs";
+import { developmentUrl, launchReviewBrowser } from "./browser.mjs";
 import { findPython } from "../python.mjs";
 import { execFileSync } from "node:child_process";
 import { readFile, mkdir } from "node:fs/promises";
@@ -11,7 +11,7 @@ import { identifyObjects } from "../../frontend/src/editor/objectIdentity.js";
 
 const sourceId = process.argv[2];
 if (!/^[a-f0-9]{32}$/.test(sourceId || "")) throw Error("请指定本地项目 ID");
-const base = process.env.STUDIO_BASE_URL || "http://127.0.0.1:5176";
+const base = await developmentUrl(process.env.STUDIO_BASE_URL);
 const source = path.resolve("data/jobs", sourceId);
 const fixture = JSON.parse(await readFile(path.join(source, "layout.json"), "utf8"));
 const model = await readFile(path.join(source, "model.glb"));

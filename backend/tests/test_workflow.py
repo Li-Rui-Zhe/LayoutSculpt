@@ -1,7 +1,7 @@
 import asyncio
 import json
-import time
 import re
+import time
 from dataclasses import replace
 from io import BytesIO
 
@@ -10,12 +10,12 @@ from fastapi.testclient import TestClient
 from PIL import Image
 from pydantic import ValidationError
 
+from backend.app.ai_contracts import CHECKS, LayoutReviewPatch, pack_layout
 from backend.app.config import Settings
 from backend.app.main import create_app
 from backend.app.schemas import Furnishing, Layout, validate_furnishing
 from backend.app.skills import SkillRegistry
 from backend.app.store import Store
-from backend.app.ai_contracts import pack_layout, LayoutReviewPatch, CHECKS
 
 
 def layout_data():
@@ -135,8 +135,10 @@ class FakeCodex:
         if self.malformed:
             return "{broken JSON"
         title = kwargs["schema"]["title"]
-        if title == "Furnishing":
+        if title in {"Furnishing", "FurnishingPlan"}:
             output = furniture_data()
+            if title == "FurnishingPlan":
+                output["design_intent"] = {"style_only": False, "rooms": []}
         elif title in {"SourceEvidence", "PixelLayoutExtraction"}:
             size = (120, 90)
             if kwargs.get("image"):
@@ -158,7 +160,7 @@ class FakeCodex:
                           "dimensions": [{"a": px([0, 0]), "b": px([8, 0]), "meters": 8, "evidence": "上方总宽标注 8 米"}],
                           "regions": [], "warnings": []}
             else:
-                from backend.app.source_evidence import PixelRoom, PixelOpening
+                from backend.app.source_evidence import PixelOpening, PixelRoom
                 data.pop("lights", None)
                 data["outline"] = [px(p) for p in data["outline"]]
                 for room in data["rooms"]:
@@ -520,6 +522,18 @@ async def test_terminal_state_is_monotonic_and_recovery(tmp_path):
     assert (await store.get("one"))["status"] == "cancelled"
 
 
+def test_project_skills_share_english_instructions_and_select_output_language():
+    registry = SkillRegistry(Settings().skills_dir)
+    names = [skill["id"] for skill in registry.list()]
+    assert names
+    english, manifest = registry.compose(*names, output_language="en")
+    chinese, default_manifest = registry.compose(*names)
+    assert manifest == default_manifest
+    assert english.rsplit("\n\n", 1)[0] == chinese.rsplit("\n\n", 1)[0]
+    assert not re.search(r"[\u3400-\u9fff]", english)
+    assert "output_language=en" in english and "output_language=zh" in chinese
+
+
 def test_skill_registry_rejects_path_escape():
     registry = SkillRegistry(Settings().skills_dir)
     with pytest.raises(ValueError):
@@ -549,7 +563,8 @@ def test_rebuild_reuses_geometry_without_codex_and_retry_retains_seed(tmp_path):
         response = client.post(f"/api/jobs/{source['id']}/rebuild")
         assert response.status_code == 201, response.text
         rebuild = wait_job(client, response.json()["id"])
-        assert rebuild["status"] == "failed" and rebuild["rebuild_of"] == source["id"]
+        assert rebuild["operation"] == "rebuild"
+        assert rebuild["status"] == "failed" and rebuild["parent_id"] == source["id"]
         failure["enabled"] = False
         codex.malformed = True  # 重建/重试都不应再次调用识别模型。
         retried = client.post(f"/api/jobs/{rebuild['id']}/retry")
@@ -557,7 +572,8 @@ def test_rebuild_reuses_geometry_without_codex_and_retry_retains_seed(tmp_path):
         result = wait_job(client, retried.json()["id"])
         assert result["status"] == "succeeded", result
         assert result["result"]["furniture"]["mode"] == "library"
-        assert result["result"]["rebuild_of"] == source["id"]
+        assert result["result"]["operation"] == "rebuild"
+        assert result["result"]["parent_id"] == source["id"]
         assert len(codex.calls) == count
         assert client.get(f"/api/jobs/{source['id']}").json()["status"] == "succeeded"
         assert (
@@ -593,7 +609,8 @@ def test_replan_preserves_structure_and_runs_only_furniture_agent(tmp_path):
         assert response.status_code == 201
         improved = wait_job(client, response.json()["id"])
         assert improved["status"] == "succeeded", improved
-        assert improved["refine_of"] == source["id"]
+        assert improved["operation"] == "refine"
+        assert improved["parent_id"] == source["id"]
         assert len(codex.calls) == before + 1
         assert codex.calls[-1]["schema"]["title"] == "Furnishing"
         original = client.get(source["result"]["layout_url"]).json()
@@ -620,8 +637,10 @@ def test_structure_review_creates_version_and_runs_review_before_furniture(tmp_p
         assert response.status_code == 201
         reviewed = wait_job(client, response.json()["id"])
         assert reviewed["status"] == "succeeded", reviewed
-        assert reviewed["restructure_of"] == source["id"]
-        assert reviewed["result"]["restructure_of"] == source["id"]
+        assert reviewed["operation"] == "restructure"
+        assert reviewed["parent_id"] == source["id"]
+        assert reviewed["result"]["operation"] == "restructure"
+        assert reviewed["result"]["parent_id"] == source["id"]
         assert [call["schema"]["title"] for call in codex.calls[before:]] == ["LayoutReviewPatch", "Furnishing"]
         assert client.get(source["result"]["layout_url"]).content == original
 
@@ -648,7 +667,7 @@ def test_manual_edit_isolated_materials_passage_and_retry_without_codex(tmp_path
             "furniture": furniture_data(),
         }
         payload["layout"]["rooms"][0]["floor_finish"] = "walnut"
-        payload["layout"]["rooms"][0]["floor_material"] = "honey"
+        payload["layout"]["rooms"][0]["floor_material"] = "floor-oak"
         payload["layout"]["walls"][0]["finish"] = "sage"
         payload["layout"]["walls"][0]["wall_material"] = "wall-oak"
         payload["layout"]["walls"][1]["wall_material"] = "wall-lime"
@@ -658,7 +677,26 @@ def test_manual_edit_isolated_materials_passage_and_retry_without_codex(tmp_path
         response = client.post(f"/api/jobs/{source['id']}/edit", json=payload)
         assert response.status_code == 201, response.text
         edited = wait_job(client, response.json()["id"])
-        assert edited["status"] == "failed" and edited["edited_of"] == source["id"]
+        assert edited["operation"] == "edit"
+        assert edited["status"] == "failed" and edited["parent_id"] == source["id"]
+        seed_path = settings.workspace(edited["id"]) / "rebuild-seed.json"
+        original_seed = seed_path.read_bytes()
+        for invalid_origin in [{"operation": "unknown"}, {"parent_id": "../other"}, {"operation": None}]:
+            invalid = {**json.loads(original_seed), **invalid_origin}
+            seed_path.write_text(json.dumps(invalid), encoding="utf-8")
+            assert client.post(f"/api/jobs/{edited['id']}/retry").status_code == 409
+        for field, value in [
+            ("asset_family", "沙发"),
+            ("white_template", "沙发"),
+            ("white_template", "missing_template"),
+            ("use_id", "沙发床"),
+            ("room_id", "missing_room"),
+        ]:
+            invalid = json.loads(original_seed)
+            invalid["furniture"]["items"][0][field] = value
+            seed_path.write_text(json.dumps(invalid), encoding="utf-8")
+            assert client.post(f"/api/jobs/{edited['id']}/retry").status_code == 409
+        seed_path.write_bytes(original_seed)
         assert (
             client.post(f"/api/jobs/{edited['id']}/edit", json=payload).status_code
             == 409
@@ -667,16 +705,21 @@ def test_manual_edit_isolated_materials_passage_and_retry_without_codex(tmp_path
         retried = client.post(f"/api/jobs/{edited['id']}/retry")
         result = wait_job(client, retried.json()["id"])
         assert result["status"] == "succeeded", result
-        assert result["result"]["edited_of"] == source["id"]
+        assert result["result"]["operation"] == "edit"
+        assert result["result"]["parent_id"] == source["id"]
         data = client.get(f"/api/jobs/{result['id']}/artifacts/layout.json").json()
         assert data["rooms"][0]["floor_finish"] == "walnut"
-        assert data["rooms"][0]["floor_material"] == "honey"
+        assert data["rooms"][0]["floor_material"] == "floor-oak"
         assert data["walls"][0]["finish"] == "sage"
         assert data["walls"][0]["wall_material"] == "wall-oak"
         assert data["walls"][1]["wall_material"] == "wall-lime"
         assert data["walls"][2]["wall_material"] is None
         assert data["openings"][0]["kind"] == "passage"
         assert data["furniture"][0]["x"] == 3
+        assert data["rooms"][0]["id"] == data["furniture"][0]["room_id"] == "living"
+        copied = json.loads((settings.workspace(result["id"]) / "rebuild-seed.json").read_bytes())
+        assert copied == json.loads(original_seed)
+        assert seed_path.read_bytes() == original_seed
         assert len(codex.calls) == count
         assert (
             client.get(f"/api/jobs/{source['id']}/artifacts/layout.json").content

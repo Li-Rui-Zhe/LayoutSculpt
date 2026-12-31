@@ -1,0 +1,11 @@
+{
+  "importedTexture": { "zh": "本机导入 · 可重复铺贴", "en": "Local import · Tileable" },
+  "wallAndFloor": { "zh": "墙面与地板", "en": "Walls and floors" },
+  "textureInfo": { "zh": "{{origin}} · {{repeat}} 倍纹理 · {{rotation}}°", "en": "{{origin}} · {{repeat}}× repeat · {{rotation}}°" },
+  "origin_preset": { "zh": "自主设计", "en": "Custom design" },
+  "origin_draw": { "zh": "手绘材质", "en": "Hand-drawn texture" },
+  "origin_ai": { "zh": "AI 材质", "en": "AI texture" },
+  "origin_upload": { "zh": "导入创作", "en": "Imported design" },
+  "usage_walls": { "zh": "墙面饰面", "en": "Wall finish" },
+  "usage_floor": { "zh": "地板铺装", "en": "Floor covering" }
+}

@@ -1,4 +1,8 @@
-import { launchReviewBrowser } from "./browser.mjs";
+import {
+  developmentUrl,
+  isolateReviewDrafts,
+  launchReviewBrowser,
+} from "./browser.mjs";
 import { expect } from "@playwright/test";
 import { mkdir, writeFile } from "node:fs/promises";
 
@@ -62,6 +66,7 @@ const fixture = {
   ],
   furniture_notes: [],
 };
+const base = await developmentUrl(process.env.REVIEW_URL);
 const browser = await launchReviewBrowser();
 const errors = [],
   checks = [];
@@ -69,13 +74,8 @@ try {
   const page = await browser.newPage({
     viewport: { width: 1600, height: 1050 },
   });
+  await isolateReviewDrafts(page);
   page.on("pageerror", (error) => errors.push(error.message));
-  // The fixture must never replace the chosen project's real draft.
-  await page.route("**/api/drafts/**", (route) =>
-    route.fulfill({
-      json: { revision: 0, document: null, updated_at: null },
-    }),
-  );
   await page.addInitScript(
     (jobId) => localStorage.setItem("habitat-job", jobId),
     id,
@@ -83,9 +83,7 @@ try {
   await page.route(`**/api/jobs/${id}/artifacts/layout.json`, (route) =>
     route.fulfill({ json: fixture }),
   );
-  await page.goto(
-    `${process.env.REVIEW_URL || "http://127.0.0.1:5173"}/?project=${id}&tab=design`,
-  );
+  await page.goto(`${base}/?project=${id}&tab=design`);
   await page.getByRole("button", { name: "编辑布局", exact: true }).click();
   const svg = page.getByRole("application", { name: "人工设计平面图" });
   await expect(svg).toBeVisible({ timeout: 30000 });
@@ -331,9 +329,7 @@ try {
   checks.push("先选墙体再切到门窗时，保留安装目标，不被已有门窗覆盖");
   await page.screenshot({ path: `${output}/openings.png` });
 
-  const jobs = await (
-    await page.request.get("http://127.0.0.1:8000/api/jobs")
-  ).json();
+  const jobs = await (await page.request.get(`${base}/api/jobs`)).json();
   const reviewJob = jobs.items.find((job) => job.status === "awaiting_review");
   if (!reviewJob) throw new Error("缺少待核对任务，无法验证结构确认模式。");
   const reviewContext = await browser.newContext({
@@ -349,6 +345,7 @@ try {
     }
     return route.fallback();
   });
+  await isolateReviewDrafts(reviewPage);
   const reviewFixture = structuredClone(fixture);
   reviewFixture.walls.at(-1).end.x = 3;
   await reviewPage.route(
@@ -359,7 +356,7 @@ try {
     (jobId) => localStorage.setItem("habitat-job", jobId),
     reviewJob.id,
   );
-  await reviewPage.goto("http://127.0.0.1:5173/");
+  await reviewPage.goto(base + "/");
   await reviewPage
     .getByRole("button", { name: "调整识别结构", exact: true })
     .click();
@@ -446,7 +443,7 @@ try {
   expect(
     (
       await (
-        await page.request.get(`http://127.0.0.1:8000/api/jobs/${reviewJob.id}`)
+        await page.request.get(`${base}/api/jobs/${reviewJob.id}`)
       ).json()
     ).status,
   ).toBe("awaiting_review");

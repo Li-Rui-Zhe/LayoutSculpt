@@ -2,6 +2,7 @@
 
 import numpy as np
 from PIL import Image, ImageDraw
+
 from .library_models import load_glb
 
 

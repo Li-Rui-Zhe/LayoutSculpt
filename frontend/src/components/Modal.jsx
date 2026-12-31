@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useId } from "react";
 import { X } from "lucide-react";
 
@@ -8,6 +9,7 @@ export default function Modal({
   className = "",
   focusTitle = false,
 }) {
+  const { t } = useTranslation();
   const ref = useRef(null);
   const titleRef = useRef(null);
   const close = useRef(onClose);
@@ -55,7 +57,7 @@ export default function Modal({
         >
           {title}
         </h2>
-        <button type="button" onClick={onClose} aria-label="关闭">
+        <button type="button" onClick={onClose} aria-label={t("library.close")}>
           <X size={20} />
         </button>
       </div>

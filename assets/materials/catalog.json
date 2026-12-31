@@ -33,141 +33,6 @@
   },
   "items": [
     {
-      "id": "ivory",
-      "name": "山岚白",
-      "sub": "细腻乳胶漆",
-      "color": "#e6e5df",
-      "texture": "",
-      "type": "walls",
-      "legacy": true
-    },
-    {
-      "id": "sage",
-      "name": "雾岛绿",
-      "sub": "哑光艺术漆",
-      "color": "#c7cec0",
-      "texture": "",
-      "type": "walls",
-      "legacy": true
-    },
-    {
-      "id": "sand",
-      "name": "暖砂岩",
-      "sub": "天然石材",
-      "color": "#d1b594",
-      "texture": "stone",
-      "type": "walls",
-      "legacy": true
-    },
-    {
-      "id": "oak",
-      "name": "自然橡木",
-      "sub": "实木纹理",
-      "color": "#ab7340",
-      "texture": "wood",
-      "type": "floor",
-      "legacy": true
-    },
-    {
-      "id": "gray",
-      "name": "晨雾灰",
-      "sub": "微水泥",
-      "color": "#aebac2",
-      "texture": "stone",
-      "type": "walls",
-      "legacy": true
-    },
-    {
-      "id": "cream",
-      "name": "奶油白",
-      "sub": "柔光饰面",
-      "color": "#edeee7",
-      "texture": "",
-      "type": "walls",
-      "legacy": true
-    },
-    {
-      "id": "linen",
-      "name": "织云白",
-      "sub": "亚麻织物",
-      "color": "#d8d6c8",
-      "texture": "linen",
-      "type": "fabric",
-      "legacy": true
-    },
-    {
-      "id": "rust",
-      "name": "陶土棕",
-      "sub": "温润肌理",
-      "color": "#b46b3f",
-      "texture": "",
-      "type": "walls",
-      "legacy": true
-    },
-    {
-      "id": "walnut",
-      "name": "烟熏胡桃",
-      "sub": "天然木皮",
-      "color": "#785137",
-      "texture": "wood",
-      "type": "floor",
-      "legacy": true
-    },
-    {
-      "id": "blue",
-      "name": "暮山蓝",
-      "sub": "哑光饰面",
-      "color": "#465969",
-      "texture": "",
-      "type": "walls",
-      "legacy": true
-    },
-    {
-      "id": "gold",
-      "name": "麦穗黄",
-      "sub": "温暖色彩",
-      "color": "#cfa84d",
-      "texture": "",
-      "type": "walls",
-      "legacy": true
-    },
-    {
-      "id": "honey",
-      "name": "蜂蜜橡木",
-      "sub": "实木纹理",
-      "color": "#d49c57",
-      "texture": "wood",
-      "type": "floor",
-      "legacy": true
-    },
-    {
-      "id": "charcoal",
-      "name": "岩墨黑",
-      "sub": "深色饰面",
-      "color": "#303d46",
-      "texture": "",
-      "type": "walls",
-      "legacy": true
-    },
-    {
-      "id": "teal",
-      "name": "远山青",
-      "sub": "棉麻织物",
-      "color": "#698b8d",
-      "texture": "linen",
-      "type": "fabric",
-      "legacy": true
-    },
-    {
-      "id": "warm",
-      "name": "燕麦米",
-      "sub": "绒感织物",
-      "color": "#c4b497",
-      "texture": "linen",
-      "type": "fabric",
-      "legacy": true
-    },
-    {
       "id": "wall-white",
       "name": "纯白乳胶漆",
       "sub": "干净白色 · 细腻哑光",
@@ -175,8 +40,8 @@
       "surface": "plaster",
       "texture": "plaster",
       "type": "walls",
-      "family": "乳胶漆",
-      "finish": "哑光",
+      "family": "latex_paint",
+      "finish": "matte",
       "usage": "客厅、卧室、书房和过道的通用白墙",
       "roughness": 0.92,
       "normalStrength": 0.08
@@ -189,8 +54,8 @@
       "surface": "plaster",
       "texture": "plaster",
       "type": "walls",
-      "family": "乳胶漆",
-      "finish": "哑光",
+      "family": "latex_paint",
+      "finish": "matte",
       "usage": "客厅、卧室的日常墙面",
       "roughness": 0.92,
       "normalStrength": 0.08
@@ -203,8 +68,8 @@
       "surface": "plaster",
       "texture": "plaster",
       "type": "walls",
-      "family": "乳胶漆",
-      "finish": "哑光",
+      "family": "latex_paint",
+      "finish": "matte",
       "usage": "客厅、卧室和书房的浅色墙面，可搭配白色顶面与木地板",
       "roughness": 0.92,
       "normalStrength": 0.08
@@ -217,8 +82,8 @@
       "surface": "limewash",
       "texture": "limewash",
       "type": "walls",
-      "family": "艺术漆",
-      "finish": "哑光",
+      "family": "decorative_paint",
+      "finish": "matte",
       "usage": "客厅、卧室的背景墙",
       "roughness": 0.94,
       "normalStrength": 0.18
@@ -231,8 +96,8 @@
       "surface": "cement",
       "texture": "cement",
       "type": "walls",
-      "family": "微水泥",
-      "finish": "哑光",
+      "family": "microcement",
+      "finish": "matte",
       "usage": "简约客厅、过道墙面",
       "roughness": 0.86,
       "normalStrength": 0.12
@@ -245,8 +110,8 @@
       "surface": "veneer",
       "texture": "veneer",
       "type": "walls",
-      "family": "木饰面",
-      "finish": "柔光",
+      "family": "wood_veneer",
+      "finish": "satin",
       "usage": "书房、电视背景墙",
       "roughness": 0.57,
       "normalStrength": 0.16
@@ -259,8 +124,8 @@
       "surface": "veneer",
       "texture": "veneer",
       "type": "walls",
-      "family": "木饰面",
-      "finish": "柔光",
+      "family": "wood_veneer",
+      "finish": "satin",
       "usage": "书房、局部背景墙",
       "roughness": 0.55,
       "normalStrength": 0.16
@@ -273,8 +138,8 @@
       "surface": "woven",
       "texture": "woven",
       "type": "walls",
-      "family": "墙布",
-      "finish": "织物哑光",
+      "family": "wall_covering",
+      "finish": "matte_fabric",
       "usage": "卧室、干区背景墙",
       "roughness": 0.98,
       "normalStrength": 0.23
@@ -287,8 +152,8 @@
       "surface": "tiles",
       "texture": "tiles",
       "type": "walls",
-      "family": "墙砖",
-      "finish": "亮光",
+      "family": "wall_tile",
+      "finish": "glossy",
       "usage": "厨房、卫生间的墙面，白色砖面搭配浅灰砖缝",
       "roughness": 0.24,
       "normalStrength": 0.12
@@ -301,8 +166,8 @@
       "surface": "marble",
       "texture": "marble",
       "type": "walls",
-      "family": "墙砖",
-      "finish": "柔光",
+      "family": "wall_tile",
+      "finish": "satin",
       "usage": "卫生间、厨房墙面，也可用于客厅局部背景墙",
       "roughness": 0.4,
       "normalStrength": 0.06
@@ -315,8 +180,8 @@
       "surface": "boards",
       "texture": "boards",
       "type": "floor",
-      "family": "木地板",
-      "finish": "柔光",
+      "family": "wood_flooring",
+      "finish": "satin",
       "usage": "客厅、卧室、书房",
       "roughness": 0.57,
       "normalStrength": 0.2
@@ -329,8 +194,8 @@
       "surface": "boards",
       "texture": "boards",
       "type": "floor",
-      "family": "木地板",
-      "finish": "哑光",
+      "family": "wood_flooring",
+      "finish": "matte",
       "usage": "卧室、客厅和书房，适合浅色原木搭配",
       "roughness": 0.66,
       "normalStrength": 0.18
@@ -343,8 +208,8 @@
       "surface": "boards",
       "texture": "boards",
       "type": "floor",
-      "family": "木地板",
-      "finish": "柔光",
+      "family": "wood_flooring",
+      "finish": "satin",
       "usage": "客厅、卧室、书房",
       "roughness": 0.53,
       "normalStrength": 0.2
@@ -357,8 +222,8 @@
       "surface": "herringbone",
       "texture": "herringbone",
       "type": "floor",
-      "family": "木地板",
-      "finish": "柔光",
+      "family": "wood_flooring",
+      "finish": "satin",
       "usage": "客厅、餐厅、书房",
       "roughness": 0.57,
       "normalStrength": 0.2
@@ -371,8 +236,8 @@
       "surface": "tiles",
       "texture": "tiles",
       "type": "floor",
-      "family": "瓷砖",
-      "finish": "柔光",
+      "family": "tile",
+      "finish": "satin",
       "usage": "厨房、餐厅、过道",
       "roughness": 0.52,
       "normalStrength": 0.15
@@ -385,8 +250,8 @@
       "surface": "tiles",
       "texture": "tiles",
       "type": "floor",
-      "family": "瓷砖",
-      "finish": "哑光",
+      "family": "tile",
+      "finish": "matte",
       "usage": "厨房、浴室、阳台",
       "roughness": 0.79,
       "normalStrength": 0.15
@@ -399,8 +264,8 @@
       "surface": "marble_tiles",
       "texture": "marble_tiles",
       "type": "floor",
-      "family": "瓷砖",
-      "finish": "柔光",
+      "family": "tile",
+      "finish": "satin",
       "usage": "客厅、餐厅、玄关和过道；可在人工设计中设置实际铺贴尺寸",
       "roughness": 0.43,
       "normalStrength": 0.12
@@ -413,8 +278,8 @@
       "surface": "travertine",
       "texture": "travertine",
       "type": "floor",
-      "family": "石材",
-      "finish": "哑光",
+      "family": "stone",
+      "finish": "matte",
       "usage": "客厅、玄关",
       "roughness": 0.78,
       "normalStrength": 0.22
@@ -427,8 +292,8 @@
       "surface": "terrazzo",
       "texture": "terrazzo",
       "type": "floor",
-      "family": "水磨石",
-      "finish": "柔光",
+      "family": "terrazzo",
+      "finish": "satin",
       "usage": "餐厅、玄关、厨房",
       "roughness": 0.67,
       "normalStrength": 0.1
@@ -441,8 +306,8 @@
       "surface": "cement",
       "texture": "cement",
       "type": "floor",
-      "family": "微水泥",
-      "finish": "哑光",
+      "family": "microcement",
+      "finish": "matte",
       "usage": "客厅、书房、过道",
       "roughness": 0.86,
       "normalStrength": 0.12
@@ -455,8 +320,8 @@
       "surface": "woven",
       "texture": "woven",
       "type": "fabric",
-      "family": "软装搭配",
-      "finish": "织物哑光",
+      "family": "textile_palette",
+      "finish": "matte_fabric",
       "usage": "沙发、靠枕、床品、窗帘与地毯分层搭配",
       "roughness": 0.96,
       "normalStrength": 0.22,
@@ -501,8 +366,8 @@
       "surface": "boucle",
       "texture": "boucle",
       "type": "fabric",
-      "family": "软装搭配",
-      "finish": "织物哑光",
+      "family": "textile_palette",
+      "finish": "matte_fabric",
       "usage": "沙发、靠枕、床品、窗帘与地毯分层搭配",
       "roughness": 0.96,
       "normalStrength": 0.22,
@@ -547,8 +412,8 @@
       "surface": "wool",
       "texture": "wool",
       "type": "fabric",
-      "family": "软装搭配",
-      "finish": "织物哑光",
+      "family": "textile_palette",
+      "finish": "matte_fabric",
       "usage": "沙发、靠枕、床品、窗帘与地毯分层搭配",
       "roughness": 0.96,
       "normalStrength": 0.22,
@@ -593,8 +458,8 @@
       "surface": "woven",
       "texture": "woven",
       "type": "fabric",
-      "family": "软装搭配",
-      "finish": "织物哑光",
+      "family": "textile_palette",
+      "finish": "matte_fabric",
       "usage": "沙发、靠枕、床品、窗帘与地毯分层搭配",
       "roughness": 0.96,
       "normalStrength": 0.22,
@@ -631,37 +496,5 @@
         }
       }
     }
-  ],
-  "legacy_categories": {
-    "walls": [
-      "ivory",
-      "sage",
-      "gray",
-      "linen",
-      "blue",
-      "gold",
-      "rust",
-      "charcoal"
-    ],
-    "floor": [
-      "oak",
-      "walnut",
-      "honey",
-      "sand",
-      "gray",
-      "cream",
-      "ivory",
-      "charcoal"
-    ],
-    "fabric": [
-      "cream",
-      "linen",
-      "warm",
-      "teal",
-      "blue",
-      "rust",
-      "sage",
-      "gray"
-    ]
-  }
+  ]
 }

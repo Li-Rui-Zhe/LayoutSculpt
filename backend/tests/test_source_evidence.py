@@ -19,6 +19,8 @@ from backend.app.config import Settings
 from backend.app.consistency import source_hash, structure_hash
 from backend.app.local_structure_repair import needs_fresh_read
 from backend.app.main import create_app
+from backend.app.public_errors import diagnostic_language
+from backend.app.schemas import Layout
 from backend.app.source_evidence import (
     DetailRegion,
     ImageLabel,
@@ -79,6 +81,28 @@ def test_registration_uses_one_scale_and_missing_dimensions_require_confirmation
     assert any(f["code"] == "scale_uncertain" for f in compare_source(layout_data(), source, estimated)["findings"])
 
 
+def test_scale_refinement_removes_only_the_structured_estimate_after_a_language_change():
+    from backend.app.source_evidence import DimensionEvidence, audit_calibration
+
+    source = evidence()
+    audit = source.model_copy(deep=True)
+    audit.dimensions.append(DimensionEvidence(a=[20, 10], b=[20, 130], meters=6, evidence="6 m marked"))
+    source.dimensions = []
+    token = diagnostic_language.set("en")
+    try:
+        alignment = alignment_from_evidence(source, (200, 150))
+        estimate = alignment["warnings"][0]
+        assert estimate.code == "scale_long_edge"
+        assert "10 m" in estimate
+        alignment["warnings"].append(str(estimate))
+    finally:
+        diagnostic_language.reset(token)
+    refined = audit_calibration(alignment, audit)
+    assert not refined["scale_uncertain"]
+    assert refined["warnings"].count(estimate) == 1
+    assert all(getattr(note, "code", None) != "scale_long_edge" for note in refined["warnings"])
+
+
 def test_comparison_catches_filled_concavity_extra_bedroom_and_missing_kitchen():
     source = evidence()
     alignment = alignment_from_evidence(source, (200, 150))
@@ -123,7 +147,8 @@ def test_faint_detail_crop_enhances_tones_without_moving_evidence(tmp_path):
     raw, raw_views = detail_views(path, tmp_path, source, prefix="independent-audit")
     crops, views = detail_views(path, tmp_path, source, contrast_regions=[region])
     assert views[0]["box"] == raw_views[0]["box"]
-    assert views[0]["reason"].endswith("坐标不变）")
+    assert views[0]["reason"] == raw_views[0]["reason"] == source.regions[0].reason
+    assert views[0]["contrast_enhanced"] and not raw_views[0]["contrast_enhanced"]
     left, top, *_ = views[0]["box"]
     with Image.open(raw[0]) as original, Image.open(crops[0]) as enhanced:
         assert original.size == enhanced.size
@@ -234,6 +259,10 @@ def test_pixel_door_pose_follows_visible_leaf(wall_a, wall_b, offset, hinge, tip
     assert "leaf_px" not in door
 
 
+def is_source_audit(request):
+    return request["schema"]["title"] == "SourceEvidence" and '"image_views":' in request["prompt"]
+
+
 class PreciseReader(FakeCodex):
     wrong_audit = False
     audit_window = False
@@ -244,7 +273,7 @@ class PreciseReader(FakeCodex):
         result = await super().generate(**kwargs)
         if kwargs["schema"]["title"] == "SourceEvidence":
             data = json.loads(result)
-            audit = "不参考之前的识别结果" in kwargs["prompt"]
+            audit = is_source_audit(kwargs)
             assert "请凭空增加一个房间" not in kwargs["prompt"]
             if self.rejected:
                 data.update(input_check={"status": "rejected", "reason": "not_floorplan", "evidence": "图片只有人物没有墙体"}, outline_px=[], walls_px=[], labels=[], dimensions=[], regions=[])
@@ -274,17 +303,43 @@ def test_precise_workflow_independent_read_and_user_confirmation(tmp_path):
         # 首读完成后，像素定位和独立审图并行，二者的启动顺序由调度器决定。
         first, *parallel = ai.calls
         assert first["schema"]["title"] == "SourceEvidence"
-        assert "不参考之前的识别结果" not in first["prompt"]
+        assert not is_source_audit(first)
         assert sorted(call["schema"]["title"] for call in parallel) == ["PixelLayoutExtraction", "SourceEvidence"]
         audit = next(call for call in parallel if call["schema"]["title"] == "SourceEvidence")
-        assert "不参考之前的识别结果" in audit["prompt"]
+        assert is_source_audit(audit)
         alignment = client.get(job["result"]["source_alignment_url"]).json()
         assert alignment["independent_review"]
         assert not alignment["findings"]
         assert alignment["views"][0]["image_index"] == 2
         assert job["result"]["ai_review"]["method"] == "independent_source_comparison"
-        assert wait_job(client, job_id)["status"] == "succeeded"
+        expected = {
+            "error_code": "source_low_resolution",
+            "error_params": {"width": 120, "height": 90},
+            "source": "layout",
+            "message": job["result"]["warnings"][0],
+        }
+        assert job["result"]["warnings_entries"][0] == expected
+        delivered = wait_job(client, job_id)
+        assert delivered["status"] == "succeeded"
+        assert delivered["result"]["warnings_entries"][0] == expected
         assert len(ai.calls) == 4
+        for path in ("rebuild", "rebuild?replan=true"):
+            revision = client.post(f"/api/jobs/{job_id}/{path}")
+            assert revision.status_code == 201
+            rebuilt = wait_job(client, revision.json()["id"])
+            assert rebuilt["status"] == "succeeded"
+            assert rebuilt["result"]["warnings_entries"][0] == expected
+        data = client.get(delivered["result"]["layout_url"]).json()
+        layout = {key: data[key] for key in Layout.model_fields if key in data}
+        layout["warnings"] = ["请保留我的原始说明"]
+        edited = client.post(f"/api/jobs/{job_id}/edit", json={
+            "name": "Manual edit", "layout": layout,
+            "furniture": {"items": data["furniture"], "notes": data["furniture_notes"]},
+        })
+        assert edited.status_code == 201
+        result = wait_job(client, edited.json()["id"])["result"]
+        assert result["warnings"][0] == layout["warnings"][0]
+        assert result["warnings_entries"][0] == {"message": layout["warnings"][0], "source": "layout"}
 
 
 def test_independent_disagreement_delivers_estimate_without_confirmation(tmp_path):
@@ -295,6 +350,9 @@ def test_independent_disagreement_delivers_estimate_without_confirmation(tmp_pat
         job = wait_for(client, job_id, lambda j: j["status"] in {"awaiting_review", "failed", "succeeded"})
         assert job["status"] == "succeeded", job
         assert job["result"]["ai_review"]["status"] == "estimated"
+        entries = job["result"]["warnings_entries"]
+        assert entries[0]["error_code"] == "source_low_resolution"
+        assert any(entry.get("error_code") == "source_bedroom_count" for entry in entries)
         assert any("卧室" in note for note in job["result"]["warnings"])
         assert job["result"]["consistency"]["confirmation"] is None
         assert len(ai.calls) == 5
@@ -306,7 +364,7 @@ def test_audit_deadline_and_auth_failure_do_not_start_a_second_review(tmp_path, 
         audits = 0
 
         async def generate(self, **kwargs):
-            if "不参考之前的识别结果" in kwargs["prompt"]:
+            if is_source_audit(kwargs):
                 self.audits += 1
                 if failure == "timeout":
                     await asyncio.sleep(5)
@@ -333,7 +391,7 @@ def test_default_upload_retries_only_interrupted_audit(tmp_path, recovers):
         audits = 0
 
         async def generate(self, **kwargs):
-            if kwargs["schema"]["title"] == "SourceEvidence" and "不参考之前的识别结果" in kwargs["prompt"]:
+            if is_source_audit(kwargs):
                 self.audits += 1
                 if self.audits < 3 or not recovers:
                     raise CodexError("HTTP 429 rate limit")
@@ -353,7 +411,7 @@ def test_default_upload_retries_only_interrupted_audit(tmp_path, recovers):
         assert job["result"]["ai_review"]["status"] == ("completed" if recovers else "incomplete")
         assert ai.audits == (3 if recovers else 4)
         assert sum(c["schema"]["title"] == "PixelLayoutExtraction" for c in ai.calls) == 1
-        assert sum(c["schema"]["title"] == "SourceEvidence" and "不参考之前的识别结果" not in c["prompt"] for c in ai.calls) == 1
+        assert sum(c["schema"]["title"] == "SourceEvidence" and not is_source_audit(c) for c in ai.calls) == 1
         assert not any(c["schema"]["title"] == "LayoutReviewPatch" for c in ai.calls)
         assert client.get(job["result"]["model_url"]).status_code == 200
 
@@ -382,13 +440,13 @@ def test_precise_local_repair_applies_audited_window_and_preserves_other_geometr
         async def generate(self, **kwargs):
             data = json.loads(await super().generate(**kwargs))
             title = kwargs["schema"]["title"]
-            if title == "SourceEvidence" and "不参考之前的识别结果" in kwargs["prompt"]:
+            if is_source_audit(kwargs):
                 data["openings_px"].append({"kind": "window", "a": [66, 9], "b": [78, 9], "certainty": "clear"})
             if title == "PixelLayoutExtraction":
                 self.reads += 1
                 if self.reads == 1:
                     data["openings"] = [] # The first read must be retried.
-            if title == "LayoutReviewPatch" and "根据原图裁定剩余疑点" not in kwargs["prompt"]:
+            if title == "LayoutReviewPatch" and '"geometry_checks":' not in kwargs["prompt"]:
                 assert [path.name for path in kwargs["reference_images"]] == ["structure-detail-1.png"]
                 assert kwargs["model"] == "test-chosen"
                 window = {"wall_id": "w0", "kind": "window", "offset": 4.5, "width": 1, "height": 1.4, "bottom": .9}
@@ -406,7 +464,7 @@ def test_precise_local_repair_applies_audited_window_and_preserves_other_geometr
         requests = [c for c in ai.calls if c["schema"]["title"] == "LayoutReviewPatch"]
         assert len(requests) == (2 if unrelated else 1)
         if unrelated:
-            assert "仅修改指定裁图内" in requests[1]["prompt"]
+            assert "repair_out_of_scope" in requests[1]["prompt"]
             metrics = job["result"]["pipeline_metrics"]["stages"]
             stage = next(t for t in metrics if t["role"] == "structure_detail")
             assert [v["code"] for v in stage["validation_issues"]] == ["repair_out_of_scope"] * 2
@@ -450,7 +508,7 @@ def test_room_and_window_conflicts_share_one_review_with_original_crop(tmp_path,
         async def generate(self, **kwargs):
             data = json.loads(await super().generate(**kwargs))
             title = kwargs["schema"]["title"]
-            if title == "SourceEvidence" and "不参考之前的识别结果" in kwargs["prompt"]:
+            if is_source_audit(kwargs):
                 data["labels"][0].update(name="厨房", kind="kitchen")
                 data["openings_px"].append({"kind": "window", "a": [66, 9], "b": [78, 9], "certainty": "clear"})
             if title == "LayoutReviewPatch":
@@ -485,7 +543,7 @@ def test_precise_read_repairs_a_missing_door_or_keeps_candidate_for_review(tmp_p
             if kwargs["schema"]["title"] == "PixelLayoutExtraction":
                 self.reads += 1
                 if self.reads == 2:
-                    assert "整图像素范围" in kwargs["prompt"]
+                    assert "Full-image pixel bounds: [" in kwargs["prompt"]
                 if self.reads == 1 or not repairs_door:
                     data = json.loads(result)
                     data["openings"] = []
@@ -507,7 +565,10 @@ def test_precise_read_repairs_a_missing_door_or_keeps_candidate_for_review(tmp_p
             assert job["result"]["ai_review"]["status"] == "estimated"
             assert not job["result"]["consistency"]["source_reviewed"]
             alignment = client.get(job["result"]["source_alignment_url"]).json()
-            assert any(f["code"] == "opening_mismatch" and f["box"] for f in alignment["findings"])
+            finding = next(f for f in alignment["findings"] if f["code"] == "opening_mismatch")
+            assert finding["box"]
+            assert finding["error_code"] == "source_opening_missing"
+            assert finding["error_params"]["opening"]["error_code"] == "opening_door"
 
 
 @pytest.mark.parametrize("adds_unrelated", [False, True])
@@ -517,7 +578,7 @@ def test_final_decision_repairs_missing_door_and_rejects_unrelated_change(tmp_pa
             data = json.loads(await super().generate(**kwargs))
             if kwargs["schema"]["title"] == "PixelLayoutExtraction":
                 data["openings"] = []
-            if kwargs["schema"]["title"] == "LayoutReviewPatch" and "根据原图裁定剩余疑点" in kwargs["prompt"]:
+            if kwargs["schema"]["title"] == "LayoutReviewPatch" and '"geometry_checks":' in kwargs["prompt"]:
                 data["openings"] = [{"wall_id": "w0", "values": layout_data()["openings"],
                                      "evidence": "原图该段墙有门扇弧线和门垛"}]
                 if adds_unrelated:
@@ -548,10 +609,10 @@ def test_wall_repair_only_reads_disputed_region_and_retains_safe_candidate(tmp_p
             data = json.loads(await super().generate(**kwargs))
             title = kwargs["schema"]["title"]
             if title == "SourceEvidence":
-                audit = "不参考之前的识别结果" in kwargs["prompt"]
+                audit = is_source_audit(kwargs)
                 if reader == "both" or reader == ("audit" if audit else "primary") or (reader == "primary_only" and not audit):
                     data["walls_px"].append({"a": [12, 45], "b": [48, 45]})
-            if title == "LayoutReviewPatch" and "根据原图裁定剩余疑点" not in kwargs["prompt"]:
+            if title == "LayoutReviewPatch" and '"geometry_checks":' not in kwargs["prompt"]:
                 assert len(kwargs["reference_images"]) == 1
                 crop, = kwargs["reference_images"]
                 assert crop.name == "wall-detail-1.png"
@@ -591,7 +652,7 @@ def test_wall_repair_only_reads_disputed_region_and_retains_safe_candidate(tmp_p
         requests = [c for c in ai.calls if c["schema"]["title"] == "LayoutReviewPatch"]
         assert len(requests) == (2 if repair in {"unrelated", "room_outside"} else 1)
         if len(requests) == 2:
-            assert "上次复核未通过校验" in requests[-1]["prompt"]
+            assert "patch failed validation" in requests[-1]["prompt"]
         if not fixed:
             assert job["result"]["ai_review"]["status"] == (
                 "estimated" if repair == "uncertain" else "incomplete"
@@ -618,7 +679,7 @@ def test_rejected_independent_source_cannot_be_delivered(tmp_path, review_mode):
     class RejectedAudit(PreciseReader):
         async def generate(self, **kwargs):
             data = json.loads(await super().generate(**kwargs))
-            if kwargs["schema"]["title"] == "SourceEvidence" and "不参考之前的识别结果" in kwargs["prompt"]:
+            if is_source_audit(kwargs):
                 data["input_check"] = {"status": "rejected", "reason": "not_floorplan", "evidence": "图片中没有住宅结构"}
             return json.dumps(data)
 
@@ -634,7 +695,7 @@ def test_unmappable_pixel_coordinates_are_recovered_from_source(tmp_path):
     class Displaced(PreciseReader):
         async def generate(self, **kwargs):
             data = json.loads(await super().generate(**kwargs))
-            if kwargs["schema"]["title"] == "PixelLayoutExtraction" and "对照原图修正候选结构" not in kwargs["prompt"]:
+            if kwargs["schema"]["title"] == "PixelLayoutExtraction" and '"candidate":' not in kwargs["prompt"]:
                 data["walls"][0]["b"][0] = 300
             return json.dumps(data)
 
@@ -669,13 +730,15 @@ def test_repair_timeout_keeps_first_displayable_pixel_candidate(tmp_path):
             if kwargs["schema"]["title"] == "PixelLayoutExtraction":
                 self.pixel_calls += 1
                 if self.pixel_calls > 1:
-                    await asyncio.sleep(2)
+                    # Expire only the repair call. A shared 500 ms budget also
+                    # timed out the first read on loaded machines.
+                    async with asyncio.timeout(0):
+                        await asyncio.sleep(0)
             return await super().generate(**kwargs)
 
     ai = SlowRepair()
     ai.invalid_pixels = True
-    app = create_app(replace(Settings(), data_dir=tmp_path, codex_timeout=0.5), client=ai, model_builder=fake_builder)
-    with TestClient(app) as client:
+    with TestClient(app_for(tmp_path, ai)) as client:
         job_id = upload(client, recognition_mode="precise")
         job = wait_for(client, job_id, lambda j: j["status"] in {"awaiting_review", "failed", "succeeded"})
         assert job["status"] == "succeeded", job
@@ -797,7 +860,8 @@ def test_explicit_reidentify_does_not_reuse_valid_but_unaccepted_perception_cach
         assert response.status_code == 201, response.text
         new_id = response.json()["id"]
         new = wait_for(client, new_id, lambda j: j["status"] == "awaiting_review")
-        assert new["reidentify_of"] == old_id
+        assert new["operation"] == "reidentify"
+        assert new["parent_id"] == old_id
         assert len(ai.calls) == before + 4
         assert all(not stage["cache_hit"] for stage in new["result"]["pipeline_metrics"]["stages"])
         assert client.get(f"/api/jobs/{old_id}").json()["status"] == "awaiting_review"
@@ -886,7 +950,7 @@ def test_local_geometry_hints_reach_the_detailed_reader_without_biasing_the_audi
         assert alignment["independent_review"]
         assert alignment["audit_views"] == alignment["views"]
         detailed = next(call for call in ai.calls if call["schema"]["title"] == "PixelLayoutExtraction")
-        audit = next(call for call in ai.calls if "不参考之前的识别结果" in call["prompt"])
+        audit = next(call for call in ai.calls if is_source_audit(call))
         assert "local_aperture_candidates" in detailed["prompt"]
         assert "local_aperture_candidates" not in audit["prompt"]
         assert "local_outline_checks" not in audit["prompt"]
@@ -1008,7 +1072,7 @@ def test_preview_during_combined_review_then_targeted_retry(tmp_path, provider):
             if title == "Furnishing":
                 while not self.finish:
                     await asyncio.sleep(.01)
-            if title == "SourceEvidence" and "不参考之前" in kwargs["prompt"]:
+            if is_source_audit(kwargs):
                 result["labels"][0].update(name="厨房", kind="kitchen")
                 result["openings_px"].append({"kind": "window", "a": [66, 9], "b": [78, 9], "certainty": "clear"})
             if title == "LayoutReviewPatch":
@@ -1018,7 +1082,7 @@ def test_preview_during_combined_review_then_targeted_retry(tmp_path, provider):
                 while not self.released:
                     await asyncio.sleep(.01)
                 if self.attempts == 2:
-                    assert "offset" in kwargs["prompt"] and "原墙长 8.0 米" in kwargs["prompt"]
+                    assert "offset" in kwargs["prompt"] and "layout.walls[0]: 8.0 m" in kwargs["prompt"]
                 window = {"wall_id": "w0", "kind": "window", "offset": 7.9 if self.attempts == 1 else 4.5,
                           "width": 1, "height": 1.4, "bottom": .9}
                 result["openings"] = [{"wall_id": "w0", "values": [*layout_data()["openings"], window],
@@ -1074,13 +1138,18 @@ def test_failed_schema_repair_records_safe_paths_only(tmp_path):
         assert "private-" not in json.dumps(review)
         assert all(i["fields"] == ["checks"] and i["code"] == "schema_invalid"
                    for i in review["validation_issues"])
+        events = client.get(f"/api/jobs/{job['id']}/timeline").json()["items"]
+        retries = [event for event in events if event.get("params", {}).get("hint") == "schema_invalid"]
+        assert [event["code"] for event in retries] == ["events.reviewCorrecting", "events.reviewKept"]
+        assert all("private-" not in str(event) for event in retries)
+        assert job["result"]["ai_review"]["code"] == "events.reviewIncomplete"
 
 
 def test_insufficient_evidence_does_not_spend_a_second_request(tmp_path):
     class NoImprovement(PreciseReader):
         async def generate(self, **kwargs):
             data = json.loads(await super().generate(**kwargs))
-            if kwargs["schema"]["title"] == "SourceEvidence" and "不参考之前" in kwargs["prompt"]:
+            if is_source_audit(kwargs):
                 data["openings_px"].append({"kind": "window", "a": [66, 9], "b": [78, 9], "certainty": "clear"})
             if kwargs["schema"]["title"] == "LayoutReviewPatch":
                 data["scale_note"] = "无法确认开口，仅补充比例说明"
@@ -1096,7 +1165,7 @@ def test_insufficient_evidence_does_not_spend_a_second_request(tmp_path):
 
 
 def test_audit_calibrates_missing_scale_without_moving_origin_or_counting_duplicates():
-    from backend.app.source_evidence import audit_calibration, DimensionEvidence
+    from backend.app.source_evidence import DimensionEvidence, audit_calibration
     source = evidence()
     audit = source.model_copy(deep=True)
     source.dimensions = []
@@ -1116,8 +1185,9 @@ def test_audit_calibrates_missing_scale_without_moving_origin_or_counting_duplic
 
 
 def test_local_diagonal_loss_or_filled_notch_survives_high_global_agreement():
-    from backend.app.local_structure_repair import outline_differences
     from shapely.geometry import Polygon, box
+
+    from backend.app.local_structure_repair import outline_differences
     full = box(0, 0, 400, 300)
     angled = Polygon([(0, 0), (335, 0), (400, 55), (400, 300), (0, 300)])
     for a, b in [(full, angled), (angled, full)]:
@@ -1148,12 +1218,12 @@ def test_account_interruption_resumes_review_before_furnishing(tmp_path, provide
 
         async def generate(self, **kwargs):
             title = kwargs["schema"]["title"]
-            audit = title == "SourceEvidence" and "不参考之前" in kwargs["prompt"]
+            audit = is_source_audit(kwargs)
             role = "audit" if audit else "final" if title == "LayoutReviewPatch" else title
             calls.append(role)
             if role == interruption and not self.recovered:
                 if provider.startswith("deepseek"):
-                    raise CodexError("DeepSeek 账户余额不足，请充值后重试。")
+                    raise CodexError("DeepSeek 账户余额不足，请充值后重试。", http_status=402)
                 raise CodexError("quota", detail={"codexErrorInfo": "usageLimitExceeded"})
             result = json.loads(await super().generate(**kwargs))
             if audit:
@@ -1184,7 +1254,7 @@ def test_verified_audit_scale_applies_to_walls_and_openings(tmp_path, provider):
         async def generate(self, **kwargs):
             result = json.loads(await super().generate(**kwargs))
             if kwargs["schema"]["title"] == "SourceEvidence":
-                if "不参考之前" in kwargs["prompt"]:
+                if is_source_audit(kwargs):
                     points = result["outline_px"]
                     result["dimensions"].append({
                         "a": points[0], "b": points[-1], "meters": 6, "evidence": "左侧总高标注六米",

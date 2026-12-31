@@ -48,6 +48,17 @@ test("初始落点只给建议不添加家具，优先目标空间并拒绝占�
   d.layout.rooms[1].edit_hidden = true;
   assert.equal(initialPlacement(d, chair, "other"), null);
 });
+test("旋转餐桌旁的第二个餐椅建议方向保持在可保存范围内", () => {
+  const d = doc();
+  d.furniture.items.push({
+    ...chair, kind: "table", room_id: "r", width: 1.5, depth: 1,
+    x: 3, y: 3, rotation: 270,
+  });
+  const first = placeLibraryFurniture(d, chair, "r");
+  const second = placeLibraryFurniture(first, chair, "r");
+  assert.equal(first.furniture.items.at(-1).rotation, 270);
+  assert.equal(second.furniture.items.at(-1).rotation, 90);
+});
 test("预览不修改原稿，确认按落点新增且可旋转", () => {
   const d = doc(),
     original = structuredClone(d);

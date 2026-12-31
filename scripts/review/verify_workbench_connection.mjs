@@ -1,9 +1,10 @@
 import { expect } from "@playwright/test";
-import { launchReviewBrowser } from "./browser.mjs";
+import { developmentUrl, launchReviewBrowser } from "./browser.mjs";
 import { mkdir, writeFile } from "node:fs/promises";
 
 const output = "data/visual-review/workbench-connection";
 await mkdir(output, { recursive: true });
+const base = await developmentUrl(process.env.REVIEW_URL);
 const browser = await launchReviewBrowser();
 const errors = [],
   requests = [];
@@ -31,7 +32,9 @@ try {
     if (request.method() !== "GET")
       throw new Error("Unexpected write: " + url.pathname);
     if (hangReads && url.pathname !== "/api/client-access") {
-      await new Promise((resolve) => heldReads.push({ route, resolve }));
+      await new Promise((resolve) =>
+        heldReads.push({ route, resolve, path: url.pathname }),
+      );
       return;
     }
     if (offline) return route.abort("connectionrefused");
@@ -73,7 +76,7 @@ try {
       });
     return fulfill({ items: [], cursor: "0", before: null, more: false });
   });
-  await page.goto("http://127.0.0.1:5173/", { waitUntil: "domcontentloaded" });
+  await page.goto(base + "/", { waitUntil: "domcontentloaded" });
   const status = page.locator(".header-meta .connection");
   await expect(status).toHaveText("正在连接工作台");
   release();
@@ -143,9 +146,12 @@ try {
   hangReads = true;
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect.poll(() => heldReads.length).toBe(3);
-  const pendingCount = requests.length;
+  // The independent client-access check can run on its own 30-second timer.
+  const pendingPaths = () => heldReads.map(({ path }) => path).sort();
+  const expectedPaths = ["/api/health", "/api/jobs/changes", "/api/project-metadata"];
+  expect(pendingPaths()).toEqual(expectedPaths);
   await page.clock.fastForward(12001);
-  expect(requests.length).toBe(pendingCount);
+  expect(pendingPaths()).toEqual(expectedPaths);
   await page.clock.fastForward(4000);
   await expect(status).toHaveText("工作台未连接");
   hangReads = false;

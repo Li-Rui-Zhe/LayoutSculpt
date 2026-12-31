@@ -1,16 +1,20 @@
+import { useTranslation } from "react-i18next";
 import { useContext, useEffect, useRef, useState } from "react";
 import { LiveParameterContext } from "./LiveParameterContext.js";
 import { UnitContext } from "./UnitContext.js";
 import { round } from "./geometry.js";
 export default function NumberField({
   label,
+  field,
   value,
+  disabled = false,
   onCommit,
   min = -60,
   max = 60,
   unit = "m",
   normalize = round,
 }) {
+  const { t } = useTranslation();
   const live = useContext(LiveParameterContext);
   const timer = useRef(null);
   const preferred = useContext(UnitContext),
@@ -22,6 +26,7 @@ export default function NumberField({
   const cancel = () => clearTimeout(timer.current);
   const commit = (input) => {
     cancel();
+    if (disabled || input === String(round(value * factor))) return;
     const number = Number(input);
     if (
       !input.trim() ||
@@ -30,7 +35,11 @@ export default function NumberField({
       number > (max + 1e-9) * factor
     ) {
       setInvalid(
-        `请输入 ${round(min * factor)}～${round(max * factor)} ${displayUnit}`,
+        t("live.enter", {
+          min: round(min * factor),
+          max: round(max * factor),
+          unit: displayUnit,
+        }),
       );
       return;
     }
@@ -40,7 +49,7 @@ export default function NumberField({
       setInvalid(
         typeof result === "string"
           ? result
-          : "当前修改未应用，请检查对象状态。",
+          : t("live.changeNotAppliedCheckObjectStatus"),
       );
       return;
     }
@@ -62,7 +71,9 @@ export default function NumberField({
       <span>{label}</span>
       <div>
         <input
+          data-field={field}
           type="number"
+          disabled={disabled}
           required
           aria-invalid={!!invalid}
           aria-label={label}

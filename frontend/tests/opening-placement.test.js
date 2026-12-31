@@ -40,6 +40,13 @@ test("1 米墙能放入 0.9 米门，正好占满墙长也允许，不强制隐�
   );
 });
 
+test("手动新增门窗与构件库同样保护已锁定和承重的墙段", () => {
+  for (const field of ["edit_locked", "load_bearing"]) {
+    const target = { ...wall, [field]: true };
+    assert.match(validateOpening(layout([], target), candidate).join(), /锁定或标记为承重/);
+  }
+});
+
 test("可用墙段合并重叠占用、包含通道并裁切越界数据，不改变原始开口", () => {
   const original = [
     { ...candidate, offset: 0.3, width: 0.3, kind: "passage" },

@@ -10,7 +10,7 @@ from backend.app.consistency import verify_export
 from backend.tests.test_workflow import layout_data
 
 
-def test_wall_material_validation_and_legacy_default():
+def test_wall_material_validation_and_default():
     wall = layout_data()["walls"][0]
     assert Wall.model_validate(wall).wall_material is None
     for identifier in WALL_MATERIALS:
@@ -46,16 +46,18 @@ def test_each_wall_keeps_its_material_and_openings_in_real_glb(tmp_path, first, 
             for wall_id in meta["wall_ids"]:
                 exported[wall_id] = mesh.visual.material.name
     assert exported == {
-        data["walls"][0]["id"]: f"墙面_素材_{first}",
-        data["walls"][1]["id"]: f"墙面_素材_{second}",
+        data["walls"][0]["id"]: f"wall_material_{first}",
+        data["walls"][1]["id"]: f"wall_material_{second}",
     }
     assert data["walls"][2]["wall_material"] is None
     assert data["openings"][0]["offset"] == original["openings"][0]["offset"]
 
 
-def test_floor_catalog_validation_and_legacy_compatibility():
+def test_floor_catalog_validation_rejects_obsolete_palette():
     room = layout_data()["rooms"][0]
     assert Room.model_validate(room).floor_material is None
+    with pytest.raises(ValidationError):
+        Room.model_validate({**room, "floor_material": "oak"})
     for identifier in FLOOR_MATERIALS:
         assert Room.model_validate({**room, "floor_material": identifier}).floor_material == identifier
         material = floor_material(identifier)
@@ -72,13 +74,13 @@ def test_floor_catalog_validation_and_legacy_compatibility():
             floor_material(invalid)
 
 
-@pytest.mark.parametrize("bedroom_material", ["charcoal", "color:#739ac4", "floor-herringbone", "floor-ivory-tile", "floor-travertine", "floor-light-oak", "floor-marble-tile"])
+@pytest.mark.parametrize("bedroom_material", ["floor-walnut", "color:#739ac4", "floor-herringbone", "floor-ivory-tile", "floor-travertine", "floor-light-oak", "floor-marble-tile"])
 def test_different_room_floors_survive_real_glb_export(tmp_path, bedroom_material):
     data = layout_data()
     def polygon(x0, x1):
         return [{"x": x, "y": y} for x, y in [(x0, 0), (x1, 0), (x1, 6), (x0, 6)]]
     data["rooms"] = [
-        {"id": "living", "name": "客厅", "kind": "living", "polygon": polygon(0, 4), "floor_material": "honey"},
+        {"id": "living", "name": "客厅", "kind": "living", "polygon": polygon(0, 4), "floor_material": "floor-oak"},
         {"id": "bedroom", "name": "卧室", "kind": "bedroom", "polygon": polygon(4, 8), "floor_material": bedroom_material},
     ]
     data = Layout.model_validate(data).model_dump()
@@ -94,8 +96,8 @@ def test_different_room_floors_survive_real_glb_export(tmp_path, bedroom_materia
             mesh = scene.geometry[scene.graph[node][1]]
             exported[meta["room_id"]] = mesh.visual.material
             assert meta["room_name"] in {"客厅", "卧室"}
-    assert exported["living"].name == "地板_素材_honey"
-    assert exported["bedroom"].name == f"地板_素材_{bedroom_material}"
+    assert exported["living"].name == "floor_material_floor-oak"
+    assert exported["bedroom"].name == f"floor_material_{bedroom_material}"
     assert exported["bedroom"].baseColorFactor.tolist() == floor_material(bedroom_material).baseColorFactor.tolist()
     assert exported["living"].baseColorTexture is not None
     assert (exported["bedroom"].baseColorTexture is not None) == bedroom_material.startswith("floor-")

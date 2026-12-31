@@ -61,9 +61,10 @@ test("室内顶面遮住向上的窗景，按实际墙高生成，不改原模�
 });
 
 test("阳台、露台、庭院与明确室外标记保持敞开；没有墙高不猜顶面", () => {
-  for (const name of ["阳台", "露台", "庭院", "花园", "balcony"]) {
+  for (const name of ["阳台", "露台", "庭院", "花园", "balcony", "卧室"]) {
     const { model, floor } = fixture();
     floor.userData.room_name = name;
+    floor.userData.room_type = "balcony";
     const ceiling = new TourCeiling(new THREE.Scene(), model);
     assert.equal(ceiling.root.children.length, 0, name);
     ceiling.dispose();

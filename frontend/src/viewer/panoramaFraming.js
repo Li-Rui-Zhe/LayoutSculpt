@@ -75,8 +75,4 @@ export function panoramaFocus(landmarks) {
     const target = landmarks.find((item) => item.kind === kind);
     if (target) return target;
   }
-  return landmarks.find(
-    ({ kind, label }) =>
-      !kind && /床$|沙发|餐桌|浴缸|水槽|洗手盆|书桌|工作台/.test(label),
-  );
 }

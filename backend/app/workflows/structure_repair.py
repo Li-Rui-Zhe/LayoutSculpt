@@ -8,8 +8,8 @@ from ..ai_contracts import (
     LayoutReviewPatch,
     apply_review_patch,
 )
-from ..ai_requests import layout_input
 from ..ai_failures import require_account_access
+from ..ai_requests import layout_input
 from ..codex import CodexError
 from ..consistency import structure_hash
 from ..local_structure_repair import (
@@ -23,6 +23,8 @@ from ..opening_review import (
 from ..outline_recesses import (
     layout_recess_findings,
 )
+from ..public_errors import diagnostic
+from ..review_diagnostics import StructureError
 from ..source_evidence import (
     DetailRegion,
     compare_source,
@@ -104,10 +106,10 @@ def create_repair_steps(settings, store, run_agent):
             return None
         await store.update(
             state["job_id"],
-            stage="核对并修正局部结构",
+            stage_code="repair_structure",
             progress=32,
-            agent="局部结构修正",
-            message="对照门窗、墙线和外轮廓的局部原图；其余结构保留",
+            agent_code="localAgent",
+            message_code="local",
         )
 
         validated = None
@@ -116,7 +118,7 @@ def create_repair_steps(settings, store, run_agent):
             nonlocal validated
             if keeps_original(patch):
                 if not patch.warnings and any(t["code"] == "outline_mismatch" for t in targets):
-                    raise ValueError("未说明局部外轮廓分歧")
+                    raise StructureError("outline_unresolved", diagnostic("outlineUnresolved"))
                 validated = apply_review_patch(candidate, patch).model_dump()
                 return
             layout = apply_local_structure(
@@ -135,14 +137,14 @@ def create_repair_steps(settings, store, run_agent):
                 if any(
                     not any(same_place(f, previous) for previous in old) for f in new
                 ):
-                    raise ValueError("局部修正引入了新的原图分歧")
+                    raise StructureError("new_conflict", diagnostic("new_conflict"))
                 improved |= any(
                     any(same_place(f, target) for target in targets)
                     and not any(same_place(f, current) for current in new)
                     for f in old
                 )
             if not improved:
-                raise ValueError("局部修正后没有证据表明疑点减少")
+                raise StructureError("no_improvement", diagnostic("noRepairImprovement"))
             validated = layout
 
         alignment["local_repair"] = {
@@ -159,10 +161,22 @@ def create_repair_steps(settings, store, run_agent):
                     "floorplan-review",
                     LayoutReviewPatch,
                     {
-                        "task": "复核所列的局部结构疑点。以原图和对应裁图为证据。先核对是否真有墙或门窗，再作最小补丁；开放通道可以缩短误画的延长墙；对照粗外墙线保留真实实墙，门窗须有可辨认的洞口；凸出空间须同时核对外轮廓、墙、房间和出入口。允许只修正有把握的部分，含糊的结构保留待核对。补丁使用布局原有米制坐标。",
+                        "task": (
+                            "Review the listed local issues against the source and matching crops. "
+                            "Verify walls and openings before making minimal patches. Shorten walls "
+                            "incorrectly extended across open passages. Preserve solid walls indicated "
+                            "by thick exterior lines. Doors and windows require visible openings. "
+                            "For projections, verify the outline, walls, rooms and access together. "
+                            "Only fix confirmed issues, leaving uncertain geometry for review. "
+                            "Use the layout's original meter coordinates for patches."
+                        ),
                         **(
                             {
-                                "recess_rule": "path_px 是凹口的三段连续外墙。同步修正外轮廓、墙段和贴邻房间。凹口中部通向室外。用 origin_px 和 meters_per_pixel 换算补丁坐标。"
+                                "recess_rule": (
+                                    "path_px traces three consecutive exterior walls of a recess open "
+                                    "to the outdoors. Update the outline, walls and adjacent rooms together. "
+                                    "Use origin_px and meters_per_pixel to convert patch coordinates."
+                                )
                             }
                             if any(
                                 f["code"] == "outline_recess_mismatch" for f in targets
@@ -216,10 +230,10 @@ def create_repair_steps(settings, store, run_agent):
             return None
         await store.update(
             state["job_id"],
-            stage="核对疑似漏墙",
+            stage_code="check_walls",
             progress=32,
-            agent="墙段复核",
-            message="正在对照疑似缺墙的位置及两端交点，检查墙段、门洞和家具边线",
+            agent_code="wallAgent",
+            message_code="checkWalls",
         )
 
         observations = [evidence, audit] if audit else [evidence]
@@ -255,13 +269,13 @@ def create_repair_steps(settings, store, run_agent):
                     span.intersection(LineString(f["span_px"])).length >= 8
                     for f in remaining
                 ):
-                    raise ValueError("修正后疑点位置仍有墙线缺失")
+                    raise StructureError("missing_wall_unresolved", diagnostic("missingWallUnresolved"))
             for old, new in zip(baseline, checks):
                 if any(
                     f["blocking"] and f["code"] != "missing_wall" and f not in old
                     for f in new
                 ):
-                    raise ValueError("修正引入了新的原图分歧，请核对候选结构")
+                    raise StructureError("new_conflict", diagnostic("new_conflict"))
             validated = data
 
         alignment["local_repair"] = {
@@ -278,7 +292,13 @@ def create_repair_steps(settings, store, run_agent):
                     "floorplan-review",
                     LayoutReviewPatch,
                     {
-                        "task": "仅复核所列墙段。第一张是整图，其后局部图按 image_views 对应。只补有图像依据的实墙，保留门窗、无门通道和无关结构。能确认时只新增墙段或延长原墙，warnings 留空。拿不准时保留原结构并在 warnings 说明。",
+                        "task": (
+                            "Review only the listed wall spans. The first image is the full plan, "
+                            "followed by crops in image_views order. Preserve doors, windows, open "
+                            "passages and unrelated structures. Only add or extend walls supported "
+                            "by clear image evidence and leave warnings empty for confirmed repairs. "
+                            "When uncertain, preserve the original structure and explain in warnings."
+                        ),
                         "layout": layout_input(candidate),
                         "base_revision": structure_hash(candidate),
                         "local_findings": findings,

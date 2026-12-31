@@ -1,3 +1,4 @@
+import { i18n } from "../i18n/index.js";
 // 初次打开时服务离线也能编辑；恢复读取只执行一次，不负责覆盖本地文档。
 export function createDraftReconnect(read, connected, delay = 1500) {
   const abort = new AbortController();
@@ -14,7 +15,7 @@ export function createDraftReconnect(read, connected, delay = 1500) {
       .then((remote) => {
         if (closed) return;
         if (!Number.isInteger(remote?.revision) || remote.revision < 0)
-          throw new Error("草稿服务返回无效版本");
+          throw new Error(i18n.t("draft.invalidVersionFromDraftService"));
         connected(remote);
         closed = true;
       })

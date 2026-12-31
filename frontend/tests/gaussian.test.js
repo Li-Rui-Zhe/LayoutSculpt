@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { readAsset, exportAsset } from "../src/diy/gaussian/asset.js";
 import { reconstruct } from "../src/diy/gaussian/reconstruct.js";
+import { reconstructPhoto } from "../src/diy/gaussian/capture.js";
+import { displayApiError } from "../src/apiErrors.js";
+import { i18n } from "../src/i18n/index.js";
 
 const fields =
   "x y z scale_0 scale_1 scale_2 rot_0 rot_1 rot_2 rot_3 f_dc_0 f_dc_1 f_dc_2 opacity".split(
@@ -61,7 +64,11 @@ test("导出包含用户选择的高度、落地位置和旋转，原文件保�
   );
 });
 test("错误文件、非有限坐标、不可见点和普通 PLY 给出有效提示", () => {
-  assert.throws(() => readAsset(new ArrayBuffer(33), "bad.splat"), /长度/);
+  assert.throws(() => readAsset(new ArrayBuffer(33), "bad.splat"), (error) => {
+    assert.match(error.message, /长度/);
+    assert.match(displayApiError(error, i18n.getFixedT("en")), /SPLAT length/);
+    return true;
+  });
   const bytes = new ArrayBuffer(32);
   assert.throws(() => readAsset(bytes, "empty.splat"), /可见/);
   new Float32Array(bytes)[0] = NaN;
@@ -70,6 +77,30 @@ test("错误文件、非有限坐标、不可见点和普通 PLY 给出有效提
     "ply\nformat ascii 1.0\nelement vertex 1\nproperty float x\nend_header\n0\n",
   );
   assert.throws(() => readAsset(plain.buffer, "cloud.ply"), /普通点云/);
+});
+test("高斯单图接口保留错误码，已显示的错误可切换语言", async (t) => {
+  t.mock.method(globalThis, "fetch", async (url) =>
+    url.startsWith("/api/client-access")
+      ? Response.json({
+          application: "layoutsculpt",
+          protocol: 1,
+          origin: "",
+          write_allowed: true,
+        })
+      : Response.json(
+          { error_code: "singlePhotoBackground", detail: "原始诊断" },
+          { status: 422 },
+        ),
+  );
+  await assert.rejects(
+    reconstructPhoto(new Blob(["photo"]), new AbortController().signal),
+    (error) => {
+      assert.equal(error.code, "singlePhotoBackground");
+      assert.match(displayApiError(error, i18n.getFixedT("zh")), /背景/);
+      assert.match(displayApiError(error, i18n.getFixedT("en")), /background/);
+      return true;
+    },
+  );
 });
 function image(angle, clip = false) {
   const w = 80,

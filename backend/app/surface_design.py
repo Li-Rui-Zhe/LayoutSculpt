@@ -8,6 +8,7 @@ from typing import Literal
 from PIL import Image, ImageChops, PngImagePlugin
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from .public_errors import diagnostic
 from .spatial.surface_catalog import FLOOR_MATERIALS, MATERIALS, ROOT, WALL_MATERIALS
 from .surface_optics import SurfaceOptics
 
@@ -27,12 +28,12 @@ class SurfaceDesign(BaseModel):
     @model_validator(mode="after")
     def valid_base(self):
         if not self.name.strip():
-            raise ValueError("请填写材质名称")
+            raise ValueError(diagnostic("surfaceNameRequired"))
         allowed = WALL_MATERIALS if self.category == "walls" else FLOOR_MATERIALS
         if self.base_id not in allowed and not re.fullmatch(
             r"(?:source|texture):[a-f0-9]{64}", self.base_id
         ):
-            raise ValueError("基础材质不属于当前墙面或地板分类")
+            raise ValueError(diagnostic("surfaceBaseCategory"))
         self.name = self.name.strip()
         return self
 
@@ -47,7 +48,7 @@ def render_surface(design: SurfaceDesign, data_dir=None, *, size=2160):
     }.get(item.get("texture"))
     # 720 用于编辑预览，2160 用于保存；均能整除 1..6，铺贴不留半块接缝。
     if size not in {720, 2160}:
-        raise ValueError("不支持的材质分辨率")
+        raise ValueError(diagnostic("surfaceResolution"))
     path = ROOT / f"public/materials/{surface}_color.png" if surface else None
     if design.base_id.startswith(("source:", "texture:")):
         root = data_dir if data_dir is not None else ROOT / "data"
@@ -56,16 +57,16 @@ def render_surface(design: SurfaceDesign, data_dir=None, *, size=2160):
         )
         path = root / folder / f"{design.base_id.split(':')[1]}.png"
         if not path.is_file():
-            raise ValueError("创作底图已丢失，请重新导入或从已保存素材继续绘制")
+            raise ValueError(diagnostic("surfaceBaseMissing"))
         with Image.open(path) as source:
             metadata = json.loads(source.info.get("surface_source", "null") or "null")
             parameters = source.info.get("surface_parameters")
         if metadata and metadata.get("category") != design.category:
-            raise ValueError("创作底图与当前墙面/地板用途不匹配")
+            raise ValueError(diagnostic("surfaceBaseMismatch"))
         if folder == "materials":
             previous = embedded_design(path)
             if previous and previous.category != design.category:
-                raise ValueError("创作底图与当前墙面/地板用途不匹配")
+                raise ValueError(diagnostic("surfaceBaseMismatch"))
     if path:
         with Image.open(path) as source:
             tile = source.convert("RGB").resize(

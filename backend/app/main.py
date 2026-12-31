@@ -1,7 +1,7 @@
 import asyncio
 import warnings
 from contextlib import AsyncExitStack, asynccontextmanager
-from functools import partial
+from functools import cache, partial
 from io import BytesIO
 
 from fastapi import FastAPI
@@ -31,16 +31,21 @@ from .frontend_files import FrontendFiles
 from .furniture_local import install_furniture_local
 from .gaussian_refinement import install_gaussian_refinement
 from .gaussian_routes import install_gaussian_routes
-from .generation_errors import generation_validation_message
+from .generation_errors import generation_validation_payload
 from .idempotency import install_idempotency
 from .instance_lock import instance_lock
 from .interior_image import install_interior_image_route
 from .library import LibraryService, install_library_routes
 from .local_review import install_local_review_routes
 from .project_transfer import install_transfer_routes
-from .public_errors import public_message
+from .public_errors import (
+    ApiError,
+    PublicInputError,
+    diagnostic_language,
+    error_payload,
+)
 from .request_limits import RequestLimits
-from .skills import SkillRegistry
+from .skills import SkillRegistry, request_language
 from .store import Store
 from .surface_ai import SurfaceGenerationService, install_surface_creation_routes
 from .texture_assets import install_texture_routes
@@ -59,9 +64,9 @@ def normalize_image(content: bytes) -> bytes:
             warnings.simplefilter("error", Image.DecompressionBombWarning)
             with Image.open(BytesIO(content)) as image:
                 if image.format not in {"PNG", "JPEG", "WEBP"}:
-                    raise ValueError("仅支持 PNG、JPG 和 WebP 户型图")
+                    raise PublicInputError("imageType")
                 if image.width * image.height > 40_000_000:
-                    raise ValueError("图片像素过大，请缩小至 4000 万像素以内")
+                    raise PublicInputError("pixelLimit")
                 image.load()
                 image = ImageOps.exif_transpose(image).convert("RGBA")
                 background = Image.new("RGBA", image.size, "white")
@@ -76,7 +81,7 @@ def normalize_image(content: bytes) -> bytes:
         Image.DecompressionBombError,
         Image.DecompressionBombWarning,
     ) as exc:
-        raise ValueError("图片损坏或尺寸过大，请上传有效的户型图片") from exc
+        raise PublicInputError("invalidImage") from exc
 
 
 def create_app(settings=None, *, client=None, model_builder=None):
@@ -148,23 +153,25 @@ def create_app(settings=None, *, client=None, model_builder=None):
             async with service_lifespan(app):
                 yield
 
-    app = FastAPI(title="LayoutSculpt户型工作台", version="2.1.0", lifespan=lifespan)
+    app = FastAPI(title="LayoutSculpt", version="2.1.0", lifespan=lifespan)
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request, exc):
         return JSONResponse(
-            {"detail": generation_validation_message(exc.errors())}, status_code=422
+            generation_validation_payload(exc.errors()), status_code=422
         )
 
     @app.exception_handler(StarletteHTTPException)
     async def http_error(request, exc):
-        detail = (
-            public_message(exc.detail)
-            if isinstance(exc.detail, str)
-            else "请求参数无效，请检查后重试。"
-        )
+        if isinstance(exc, ApiError):
+            payload = error_payload(exc.code, cause=exc.diagnostic)
+            if exc.has_detail and exc.diagnostic is None:
+                payload.update(detail=exc.detail, detail_language=diagnostic_language.get())
+            return JSONResponse(payload, status_code=exc.status_code, headers=exc.headers)
         return JSONResponse(
-            {"detail": detail}, status_code=exc.status_code, headers=exc.headers
+            error_payload("notFound" if exc.status_code == 404 else "invalidRequest"),
+            status_code=exc.status_code,
+            headers=exc.headers,
         )
 
     @app.exception_handler(Exception)
@@ -172,10 +179,10 @@ def create_app(settings=None, *, client=None, model_builder=None):
         import logging
 
         logging.getLogger(__name__).error(
-            "请求失败 %s %s (%s)", request.method, request.url.path, type(exc).__name__
+            "Request failed: %s %s (%s)", request.method, request.url.path, type(exc).__name__
         )
         return JSONResponse(
-            {"detail": "本地服务暂时无法完成此操作，请稍后重试；当前设计已保留。"},
+            error_payload("internal"),
             status_code=500,
         )
 
@@ -203,6 +210,13 @@ def create_app(settings=None, *, client=None, model_builder=None):
     )
 
     @app.middleware("http")
+    async def local_requests(request, call_next):
+        token = diagnostic_language.set(request_language(request))
+        try:
+            return await restrict_local_writes(request, call_next)
+        finally:
+            diagnostic_language.reset(token)
+
     async def restrict_local_writes(request, call_next):
         if (
             request.method not in {"GET", "HEAD", "OPTIONS"}
@@ -210,9 +224,7 @@ def create_app(settings=None, *, client=None, model_builder=None):
             and request.headers["origin"] not in allowed_origins
         ):
             return JSONResponse(
-                {
-                    "detail": "当前页面地址与服务配置不一致，保存或添加未执行。请保留当前编辑内容，从 http://127.0.0.1:8000 打开工作台；开发模式请统一 STUDIO_FRONTEND_PORT 并重启前后端。"
-                },
+                error_payload("originMismatch"),
                 status_code=403,
             )
         return await call_next(request)
@@ -247,11 +259,16 @@ def create_app(settings=None, *, client=None, model_builder=None):
         resolve_model=resolve_model,
     )
 
-    if (ROOT / "dist" / "index.html").exists():
-        app.mount(
-            "/", FrontendFiles(directory=ROOT / "dist", html=True), name="frontend"
-        )
+    app.mount(
+        "/", FrontendFiles(directory=ROOT / "dist", html=True, check_dir=False), name="frontend"
+    )
     return app
 
 
-app = create_app()
+@cache
+def __getattr__(name):
+    # Keep the uvicorn main:app entry point. Importing the factory for an
+    # isolated workspace must not initialize a second, default workspace.
+    if name == "app":
+        return create_app()
+    raise AttributeError(name)

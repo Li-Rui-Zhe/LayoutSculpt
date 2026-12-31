@@ -2,8 +2,11 @@
 
 import math
 
+from .report_labels import REPORT_LABELS
 
-def dimension_label(data):
+
+def dimension_label(data, lang="zh"):
+    labels = REPORT_LABELS[lang]
     basis = data.get("dimension_basis") or {}
     anchors = basis.get("anchors") or []
     if basis.get("source") == "user_reference" and anchors:
@@ -22,24 +25,21 @@ def dimension_label(data):
                 )
                 > 0.02
             ):
-                return "参考墙已变化，请重新校准"
-        source = "用户实测" if all(a["source"] == "measured" for a in anchors) else "图纸"
-        return f"已按{source}参考长度校准；其他墙段、净空和高度仍需核实"
+                return labels["recalibrate"]
+        measured = all(a["source"] == "measured" for a in anchors)
+        return labels["measured" if measured else "fromPlan"]
     if basis.get("source") == "image_dimensions":
-        return (
-            "图上尺寸比例不一致，待核对"
-            if basis.get("inconsistent")
-            else "AI 读取图上标注换算，未实测"
-        )
+        return labels["inconsistent" if basis.get("inconsistent") else "fromImage"]
     if basis.get("source") == "estimated":
-        return "尺寸估算，尚未校准"
-    return "尺寸依据待核实"
+        return labels["estimated"]
+    return labels["unknown"]
 
 
-def furniture_size_label(item):
+def furniture_size_label(item, lang="zh"):
+    labels = REPORT_LABELS[lang]
     ref = item.get("size_reference")
     if not ref:
-        return "模型尺寸，未核对商品"
+        return labels["model"]
     if any(abs(item[k] - ref[k]) > 0.00001 for k in ("width", "depth", "height")):
-        return "尺寸已改动，请重新核对"
-    return "用户录入实测尺寸" if ref["source"] == "measured" else "用户录入商品尺寸"
+        return labels["resized"]
+    return labels["userSize" if ref["source"] == "measured" else "product"]

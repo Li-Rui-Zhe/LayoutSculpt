@@ -1,3 +1,4 @@
+import { i18n } from "../i18n/index.js";
 import { lockedChange } from "./objectIdentity.js";
 
 export const referenceLength = (wall) =>
@@ -24,45 +25,51 @@ export function dimensionStatus(layout) {
     });
     return {
       label: stale
-        ? "参考墙已变化 · 请重新校准"
-        : `已按${basis.anchors.length > 1 ? "两向" : "一段"}${basis.anchors.every((a) => a.source === "measured") ? "用户实测" : "图纸"}参考长度校准`,
-      detail:
-        "校准仅调整平面比例，不代表所有墙段、净空和高度均已实测。购买前仍需核对摆放位置。",
+        ? i18n.t("calibration.referenceWallChangedRecalibrate")
+        : i18n.t("calibration.calibratedFromReference", {
+            directions:
+              basis.anchors.length > 1
+                ? i18n.t("calibration.twoDirections")
+                : i18n.t("calibration.oneSegment"),
+            source: basis.anchors.every((a) => a.source === "measured")
+              ? i18n.t("calibration.siteMeasurement")
+              : i18n.t("calibration.drawing"),
+          }),
+      detail: i18n.t("calibration.calibrationAdjustsPlanScaleOnlyCheck"),
     };
   }
   if (basis?.source === "image_dimensions")
     return {
       label: basis.inconsistent
-        ? "图上尺寸比例不一致 · 待核对"
-        : "图上标注换算 · 未实测",
-      detail:
-        "标注由 AI 读取，可能读错数字或对应墙段。请用已知墙长校准，并核对其他方向。",
+        ? i18n.t("calibration.inconsistentDrawingScaleReviewNeeded")
+        : i18n.t("calibration.fromDrawingDimensionsUnmeasured"),
+      detail: i18n.t("calibration.aiMayMisreadNumbersOrWall"),
     };
-  if (
-    basis?.source === "estimated" ||
-    /长边\s*10\s*米/.test(layout.scale_note || "")
-  )
+  if (basis?.source === "estimated")
     return {
-      label: "尺寸估算 · 尚未校准",
+      label: i18n.t("calibration.estimatedUncalibrated"),
       detail:
-        layout.scale_note || "图中缺少可靠尺寸，可选一段墙，用已知长度校准。",
+        layout.scale_note ||
+        i18n.t("calibration.noReliableDimensionsCalibrateUsingA"),
     };
   return {
-    label: "待核实",
-    detail: "此方案未记录可追溯的尺寸依据；可选择墙体，按已知长度校准。",
+    label: i18n.t("calibration.unverified"),
+    detail: i18n.t("calibration.noRecordedDimensionSourceSelectA"),
   };
 }
 
 export function furnitureSizeStatus(item) {
   const ref = item.size_reference;
-  if (!ref) return "模型尺寸 · 未核对商品";
+  if (!ref) return i18n.t("calibration.modelSizeProductUnverified");
   if (
     ["width", "depth", "height"].some(
       (k) => Math.abs(item[k] - ref[k]) > 0.00001,
     )
   )
-    return "尺寸已改动 · 请重新核对";
-  return ref.source === "measured" ? "用户录入实测尺寸" : "用户录入商品尺寸";
+    return i18n.t("calibration.dimensionsChangedVerifyAgain");
+  return ref.source === "measured"
+    ? i18n.t("calibration.userEnteredMeasurements")
+    : i18n.t("calibration.userEnteredProductDimensions");
 }
 
 export function calibrate(document, measured, actual, options = {}) {
@@ -70,10 +77,10 @@ export function calibrate(document, measured, actual, options = {}) {
     ![measured, actual].every((v) => Number.isFinite(v) && v > 0) ||
     actual > 60
   )
-    throw Error("请填写有效的参考长度（大于 0、不超过 60 米）。");
+    throw Error(i18n.t("calibration.enterAReferenceLengthAbove0"));
   const ratio = actual / measured;
   if (ratio < 0.1 || ratio > 10)
-    throw Error("校准比例需在 0.1–10 倍之间，请核对实际长度");
+    throw Error(i18n.t("calibration.scaleMustBe0110"));
   const wall =
     options.wallId &&
     document.layout.walls.find((w) => w.id === options.wallId);
@@ -81,7 +88,7 @@ export function calibrate(document, measured, actual, options = {}) {
     options.wallId &&
     (!wall || Math.abs(referenceLength(wall) - measured) > 0.00001)
   )
-    throw Error("参考墙已变化，请重新选择并填写长度。");
+    throw Error(i18n.t("calibration.referenceWallChangedSelectItAgain"));
   const anchors = wall
     ? [
         {
@@ -96,14 +103,16 @@ export function calibrate(document, measured, actual, options = {}) {
       (w) => w.id === options.secondWallId,
     );
     if (!wall || !second || !differentDirection(wall, second))
-      throw Error("请选择另一方向的墙体作为复核参考。");
+      throw Error(i18n.t("calibration.selectAWallInAnotherDirection"));
     const value = options.secondActual;
     if (!Number.isFinite(value) || value <= 0 || value > 60)
-      throw Error("请填写第二段参考长度。");
+      throw Error(i18n.t("calibration.enterTheSecondReferenceLength"));
     const error = Math.abs((referenceLength(second) * ratio) / value - 1);
     if (error > 0.02)
       throw Error(
-        `两段比例相差 ${(error * 100).toFixed(1)}%，暂不应用。请检查墙段、标注或图片是否被拉伸；2% 是一致性提醒阈值，不是精度保证。`,
+        i18n.t("calibration.scalesDifferByCalibrationPausedCheck", {
+          percent: (error * 100).toFixed(1),
+        }),
       );
     anchors.push({
       wall_id: second.id,
@@ -141,7 +150,8 @@ export function calibrate(document, measured, actual, options = {}) {
   const moved = new Map();
   const move = (f, seen = new Set()) => {
     if (moved.has(f)) return;
-    if (seen.has(f)) throw Error("家具联动存在循环，请先解除循环关系。");
+    if (seen.has(f))
+      throw Error(i18n.t("calibration.removeCircularFurnitureLinksFirst"));
     seen.add(f);
     const before = old.get(f.edit_id),
       parent = next.furniture.items.find(
@@ -179,11 +189,9 @@ export function calibrate(document, measured, actual, options = {}) {
       (p) => ![p.x, p.y].every((v) => Number.isFinite(v) && Math.abs(v) <= 60),
     )
   )
-    throw Error("校准后对象将超出 ±60 米坐标范围，请核对参考长度。");
+    throw Error(i18n.t("calibration.calibrationWouldMoveObjectsBeyond60"));
   if (next.layout.walls.some((w) => w.thickness < 0.06 || w.thickness > 0.6))
-    throw Error(
-      "校准后墙厚超出支持范围（6～60 厘米），请核对参考长度或先调整墙厚。",
-    );
+    throw Error(i18n.t("calibration.wallThicknessWouldExceed660"));
   if (
     next.layout.openings.some((o) => o.offset > 60 || o.width > 60) ||
     next.layout.walls.some((w) =>
@@ -192,14 +200,22 @@ export function calibrate(document, measured, actual, options = {}) {
       ),
     )
   )
-    throw Error("校准后门窗或局部饰面尺寸超出支持范围，请核对参考长度。");
+    throw Error(i18n.t("calibration.openingOrFinishDimensionsWouldExceed"));
   const violation = lockedChange(document, next);
-  if (violation) throw Error(`无法校准：${violation} 请先解除相关对象锁定。`);
+  if (violation)
+    throw Error(
+      i18n.t("calibration.calibrationBlockedUnlockAffectedObjectsFirst", {
+        reason: violation,
+      }),
+    );
   next.layout.dimension_basis = {
     source: anchors.length ? "user_reference" : "unknown",
     anchors,
     inconsistent: false,
   };
-  next.layout.scale_note = `用户按参考长度校准平面：${measured.toFixed(3)} m → ${actual.toFixed(3)} m；家具尺寸及所有高度未缩放，其他墙段与净空仍需核实。`;
+  next.layout.scale_note = i18n.t("calibration.userCalibratedPlanMMFurniture", {
+    before: measured.toFixed(3),
+    after: actual.toFixed(3),
+  });
   return next;
 }

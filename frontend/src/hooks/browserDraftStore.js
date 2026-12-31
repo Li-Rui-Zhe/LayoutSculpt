@@ -1,0 +1,40 @@
+import { i18n } from "../i18n/index.js";
+
+function open(name) {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(name, 1);
+    request.onupgradeneeded = () => request.result.createObjectStore("drafts");
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+    request.onblocked = () => {
+      // 已告知调用方失败。旧页面释放连接后不能再执行这次写入。
+      request.onsuccess = () => request.result.close();
+      reject(new Error(i18n.t("renders.closeOtherOlderWorkspaceTabsAnd")));
+    };
+  });
+}
+
+async function transaction(name, mode, action) {
+  const db = await open(name);
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction("drafts", mode);
+      const request = action(tx.objectStore("drafts"));
+      tx.oncomplete = () => resolve(request.result);
+      tx.onerror = tx.onabort = () =>
+        reject(tx.error || new Error(i18n.t("renders.draftSaveInterrupted")));
+    });
+  } finally {
+    db.close();
+  }
+}
+
+// 每个数据库独立排队。单次读写失败后，后续操作仍能继续。
+export function browserDraftStore(name) {
+  let queue = Promise.resolve();
+  return (mode, action) => {
+    const result = queue.then(() => transaction(name, mode, action));
+    queue = result.catch(() => {});
+    return result;
+  };
+}

@@ -1,11 +1,16 @@
+import { displayApiError } from "../apiErrors.js";
+import { limitText, searchKey } from "../text.js";
+import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import { Settings2 } from "lucide-react";
 import Modal from "../components/Modal.jsx";
 import { api } from "../api.js";
 import { loadCustomTextures } from "../materials/customTextures.js";
+import storageLabels from "../i18n/storage.json";
 import { fileSizeLabel } from "./catalogFilters.js";
 
 export default function AssetManager({ onChange }) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [data, setData] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -13,11 +18,13 @@ export default function AssetManager({ onChange }) {
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState(null);
   const [name, setName] = useState("");
-  const cacheBytes = data?.usage.find((group) => group.name === "AI 结果缓存")?.bytes ?? 0;
+  const cacheBytes =
+    data?.usage.find((group) => group.code === "ai_cache")?.bytes ?? 0;
+  const needle = searchKey(query);
   const matches = data?.items.filter((item) =>
-    `${item.name} ${item.kind}`
-      .toLowerCase()
-      .includes(query.trim().toLowerCase()),
+    searchKey(
+      [item.name, ...Object.values(storageLabels[item.kind_code] || {})].join(" "),
+    ).includes(needle),
   );
   const run = async (action) => {
     if (busy) return;
@@ -31,7 +38,7 @@ export default function AssetManager({ onChange }) {
       }
       setData(await api("/library/manage"));
     } catch (e) {
-      setError(e.message);
+      setError(e);
     } finally {
       setBusy(false);
     }
@@ -56,34 +63,33 @@ export default function AssetManager({ onChange }) {
         }}
       >
         <Settings2 size={14} />
-        素材管理
+        {t("storage.manage")}
       </button>
       {open && (
         <Modal
           className="workspace-help asset-manager"
-          title="本机素材与空间"
+          title={t("storage.title")}
           onClose={() => {
             setEditing(null);
             setQuery("");
             setOpen(false);
           }}
         >
-          <p>
-            归档会从选材目录中隐藏素材，已有方案仍可正常显示；可随时恢复。DIY
-            家具请在创作页管理。
-          </p>
+          <p>{t("storage.tip")}</p>
           {error && (
             <p role="alert" className="form-error">
-              {error}
+              {displayApiError(error, t)}
             </p>
           )}
-          {busy && <p role="status">正在处理…</p>}
+          {busy && <p role="status">{t("storage.working")}</p>}
           {data && (
             <>
               <div className="storage-usage">
                 {data.usage.map((g) => (
                   <span key={g.name}>
-                    {g.name} · {fileSizeLabel(g.bytes)} · {g.files} 个文件
+                    {t("storage." + g.code, { defaultValue: g.name })} ·{" "}
+                    {fileSizeLabel(g.bytes)} ·{" "}
+                    {t("storage.files", { count: g.files })}
                   </span>
                 ))}
               </div>
@@ -94,15 +100,13 @@ export default function AssetManager({ onChange }) {
                   run(() => api("/maintenance/cache", { method: "POST" }))
                 }
               >
-                清理可重建的 AI 缓存（{fileSizeLabel(cacheBytes)}）
+                {t("storage.clean", { size: fileSizeLabel(cacheBytes) })}
               </button>
-              <p>
-                清理范围仅限可重新生成的 AI 结果缓存。方案、素材和草稿会保留。
-              </p>
+              <p>{t("storage.cleanNote")}</p>
               <input
                 type="search"
-                aria-label="搜索可管理素材"
-                placeholder="搜索导入家具或墙地面材质"
+                aria-label={t("storage.searchManaged")}
+                placeholder={t("storage.searchHint")}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
@@ -110,7 +114,8 @@ export default function AssetManager({ onChange }) {
                 {matches.map((i) => (
                   <div key={i.id}>
                     <span>
-                      {i.kind} · {i.name} {i.archived ? "（已归档）" : ""}
+                      {t("storage." + i.kind_code, { defaultValue: i.kind })} ·{" "}
+                      {i.name} {i.archived ? t("storage.archived") : ""}
                     </span>
                     {editing === i.id ? (
                       <form
@@ -120,16 +125,15 @@ export default function AssetManager({ onChange }) {
                         }}
                       >
                         <input
-                          aria-label="素材新名称"
+                          aria-label={t("storage.newName")}
                           value={name}
-                          maxLength={60}
-                          onChange={(e) => setName(e.target.value)}
+                          onChange={(e) => setName(limitText(e.target.value, 60))}
                         />
                         <button type="submit" disabled={busy || !name.trim()}>
-                          保存名称
+                          {t("storage.save")}
                         </button>
                         <button type="button" onClick={() => setEditing(null)}>
-                          取消
+                          {t("storage.cancel")}
                         </button>
                       </form>
                     ) : (
@@ -140,7 +144,7 @@ export default function AssetManager({ onChange }) {
                           setName(i.name);
                         }}
                       >
-                        重命名
+                        {t("storage.rename")}
                       </button>
                     )}
                     {editing !== i.id && (
@@ -148,7 +152,9 @@ export default function AssetManager({ onChange }) {
                         disabled={busy}
                         onClick={() => change(i.id, { archived: !i.archived })}
                       >
-                        {i.archived ? "恢复" : "归档"}
+                        {i.archived
+                          ? t("storage.restore")
+                          : t("storage.archive")}
                       </button>
                     )}
                   </div>
@@ -156,9 +162,7 @@ export default function AssetManager({ onChange }) {
               </div>
               {!matches.length && (
                 <p role="status">
-                  {data.items.length
-                    ? "没有匹配的素材，请更换关键词。"
-                    : "尚无导入家具或自定义墙地面素材。"}
+                  {data.items.length ? t("storage.none") : t("storage.empty")}
                 </p>
               )}
             </>

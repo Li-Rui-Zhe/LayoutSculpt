@@ -1,5 +1,6 @@
 """卫浴造型：连续陶瓷曲面、薄座圈与完整玻璃淋浴房。"""
 import math
+
 import bpy
 from asset_geometry import box, cylinder, sphere
 from asset_materials import material
@@ -84,6 +85,10 @@ def shower(m, pipe, style="enclosed"):
     tile = material("卫浴_暖灰瓷板", (.69, .70, .68), .56)
     grout = material("卫浴_瓷板细缝", (.43, .46, .44), .72)
     clear = material("卫浴_无色透明玻璃", (.79, .89, .9), .12)
+    tile["finish_id"] = "shower_tile"
+    grout["finish_id"] = "shower_grout"
+    frame["finish_id"] = "shower_frame"
+    clear["finish_id"] = "shower_glass"
     shader = clear.node_tree.nodes.get("Principled BSDF")
     shader.inputs["Alpha"].default_value = .14
     clear.diffuse_color = (.79, .89, .9, .14)

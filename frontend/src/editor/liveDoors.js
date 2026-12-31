@@ -59,7 +59,7 @@ function partsFor(opening, wall, origin) {
     const width = Math.max(0.03, opening.width - 0.04);
     return [
       {
-        name: "门扇_",
+        role: "leaf",
         rotation,
         center: new THREE.Vector3(
           wall.start.x +
@@ -79,7 +79,7 @@ function partsFor(opening, wall, origin) {
     const at = opening.offset + p.position[0],
       depth = p.position[2];
     return {
-      name: p.name,
+      role: p.role,
       rotation: angle + p.angle,
       center: new THREE.Vector3(
         wall.start.x + (dx * at - dz * depth) / length - origin.x,
@@ -106,20 +106,26 @@ export function bindLiveDoors(model, document) {
     if (!wall) return;
     const parts = partsFor(opening, wall, origin),
       nodes = [];
-    let unsupported = false,
-      leaves = 0;
+    const moving = new Set();
+    parts.forEach((part, i) => {
+      if (part.role !== "fixed") moving.add(i);
+    });
+    let unsupported = false;
     model.traverse((node) => {
-      if (
-        !node.isMesh ||
-        node.userData.editor_proxy ||
-        node.userData.opening_index !== index
-      )
+      const data = node.userData;
+      if (!node.isMesh || data.editor_proxy || data.opening_index !== index)
         return;
-      // 固定门套不旋转；玻璃门的扇框、把手与门扇一起移动。
-      const moving = /^(门扇_|单开门扇|双开门扇|扇竖框|扇横框|把手)/.test(
-        node.name,
-      );
-      if (!moving) return;
+      if (data.opening_part === "fixed") return;
+      // A split leaf can have several meshes. Bind all of them to the same part.
+      const part = data.opening_part_index;
+      if (
+        !Number.isInteger(part) ||
+        !parts[part] ||
+        parts[part].role !== data.opening_part
+      ) {
+        unsupported = true;
+        return;
+      }
       const matrix = new THREE.Matrix4().multiplyMatrices(
         inverse,
         node.matrixWorld,
@@ -128,36 +134,15 @@ export function bindLiveDoors(model, document) {
       const center = node.geometry.boundingBox
         .getCenter(new THREE.Vector3())
         .applyMatrix4(matrix);
-      const candidates = parts
-        .map((p, i) => ({ p, i }))
-        .filter(({ p }) => node.name.startsWith(p.name));
-      candidates.sort(
-        (a, b) =>
-          a.p.center.distanceToSquared(center) -
-          b.p.center.distanceToSquared(center),
-      );
-      const match = candidates[0];
-      if (
-        !match ||
-        Math.hypot(match.p.center.x - center.x, match.p.center.z - center.z) >
-          0.015
-      ) {
+      const expected = parts[part].center;
+      if (Math.hypot(expected.x - center.x, expected.z - center.z) > 0.015) {
         unsupported = true;
         return;
       }
-      nodes.push({ node, matrix, part: match.i });
-      if (/^(门扇_|单开门扇|双开门扇)/.test(node.name)) leaves++;
+      moving.delete(part);
+      nodes.push({ node, matrix, part });
     });
-    const movingParts = parts
-      .map((part, i) => ({ part, i }))
-      .filter(({ part }) =>
-        /^(门扇_|单开门扇|双开门扇|扇竖框|扇横框|把手)/.test(part.name),
-      );
-    if (
-      !unsupported &&
-      leaves &&
-      movingParts.every(({ i }) => nodes.some((node) => node.part === i))
-    )
+    if (!unsupported && nodes.length && !moving.size)
       bindings.set(index, { model, opening, wall, parts, nodes, origin });
   });
   return bindings;

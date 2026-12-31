@@ -1,3 +1,5 @@
+import { displayApiError } from "../apiErrors.js";
+import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import { ImagePlus, X } from "lucide-react";
 import { api } from "../api.js";
@@ -8,6 +10,7 @@ export default function DiyReferenceImage({
   disabled,
   onBusyChange,
 }) {
+  const { t } = useTranslation();
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const controller = useRef(null),
@@ -24,11 +27,11 @@ export default function DiyReferenceImage({
     if (!file || disabled || busy) return;
     setError("");
     if (!/\.(png|jpe?g|webp)$/i.test(file.name)) {
-      setError("请选择 PNG、JPG 或 WebP 图片");
+      setError({ localKey: "diy.chooseAPngJpgOrWebp" });
       return;
     }
     if (file.size > 10 * 1024 * 1024) {
-      setError("参考图片不能超过 10 MB");
+      setError({ localKey: "diy.referenceImageMustBe10Mb" });
       return;
     }
     const current = new AbortController();
@@ -45,7 +48,7 @@ export default function DiyReferenceImage({
       });
       if (controller.current === current) onChange(result.id);
     } catch (e) {
-      if (!current.signal.aborted) setError(e.message);
+      if (!current.signal.aborted) setError(e);
     } finally {
       if (controller.current === current) {
         controller.current = null;
@@ -55,10 +58,13 @@ export default function DiyReferenceImage({
     }
   };
   return (
-    <section className="diy-reference" aria-label="家具参考图片">
+    <section
+      className="diy-reference"
+      aria-label={t("diy.furnitureReferenceImage")}
+    >
       <div className="diy-reference-heading">
         <strong>
-          参考图片 <small>可选</small>
+          {t("diy.referenceImage")} <small>{t("diy.optional")}</small>
         </strong>
         <button
           type="button"
@@ -67,13 +73,17 @@ export default function DiyReferenceImage({
           onClick={() => input.current?.click()}
         >
           <ImagePlus size={15} />
-          {busy ? "正在上传…" : value ? "更换参考图片" : "上传参考图片"}
+          {busy
+            ? t("diy.uploading")
+            : value
+              ? t("diy.changeReference")
+              : t("diy.uploadReference")}
         </button>
         <input
           ref={input}
           type="file"
           hidden
-          aria-label="上传家具参考图片"
+          aria-label={t("diy.uploadFurnitureReference")}
           accept="image/png,image/jpeg,image/webp"
           disabled={disabled || busy}
           onChange={(event) => {
@@ -89,15 +99,15 @@ export default function DiyReferenceImage({
             href={`/api/diy/references/${value}.png`}
             target="_blank"
             rel="noreferrer"
-            aria-label="查看参考原图"
+            aria-label={t("diy.viewOriginalReference")}
           >
             <img
               src={`/api/diy/references/${value}.png`}
-              alt="当前家具生成参考图"
+              alt={t("diy.referenceForThisFurniture")}
             />
           </a>
           <div>
-            <p>AI 将参考图片中的主体造型、比例和材质。</p>
+            <p>{t("diy.aiUsesTheShapeProportionsAnd")}</p>
             <button
               type="button"
               className="text-button"
@@ -108,18 +118,16 @@ export default function DiyReferenceImage({
               }}
             >
               <X size={14} />
-              移除参考图片
+              {t("diy.removeReference")}
             </button>
           </div>
         </div>
       )}
-      <p className="field-note">
-        可只上传图片，也可补充尺寸、颜色或想修改的部位。支持 PNG / JPG /
-        WebP，最大 10 MB。生成的是可编辑模型，遮挡细节会合理补全。
-      </p>
+      <p className="field-note">{t("diy.uploadAnImageAloneOrAdd")}</p>
       {error && (
         <p role="alert" className="field-error">
-          {error}；原有参考图保持不变。
+          {displayApiError(error, t)}
+          {t("diy.yourPreviousReferenceIsPreserved")}
         </p>
       )}
     </section>

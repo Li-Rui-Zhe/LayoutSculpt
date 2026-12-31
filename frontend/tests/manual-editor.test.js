@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { i18n } from "../src/i18n/index.js";
 import {
   clone,
   moveSelection,
@@ -87,6 +88,30 @@ test("家具支持名称、类型、所属空间查询且保留准确索引", ()
     assert.equal(searchEntries(entries, q, d.layout.rooms)[0].index, 0);
   assert.deepEqual(searchEntries(entries, "不存在"), []);
 });
+test("切换语言后仍可用中英文搜索同一批设计对象和白模", async () => {
+  const d = fixture();
+  d.layout.rooms[0].kind = "living";
+  d.furniture.items.push(
+    { kind: "model", white_template: "towerAC", name: "A" },
+    { kind: "model", asset_family: "airConditioner", name: "B" },
+  );
+  const original = clone(d);
+  const matches = (tool, query) =>
+    searchEntries(objectEntries(d, tool), query, d.layout.rooms).map((v) => v.index);
+  for (const language of ["zh", "en", "zh"]) {
+    await i18n.changeLanguage(language);
+    for (const query of ["椅子", "chair", "客厅 chair", "living room 椅子"])
+      assert.deepEqual(matches("furniture", query), [0]);
+    for (const query of ["空调", "air conditioner"])
+      assert.deepEqual(matches("furniture", query), [1, 2]);
+    for (const query of ["外墙", "exterior wall"])
+      assert.deepEqual(matches("walls", query), [0, 1]);
+    for (const query of ["窗户", "window"])
+      assert.deepEqual(matches("openings", query), [0]);
+  }
+  assert.deepEqual(d, original);
+});
+
 test("拆分空间自动归属家具，跨家具的拆分被拒绝且不改原数据", () => {
   const d = fixture(),
     original = clone(d);

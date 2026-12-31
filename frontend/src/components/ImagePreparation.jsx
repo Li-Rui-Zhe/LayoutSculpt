@@ -1,7 +1,10 @@
+import { displayApiError } from "../apiErrors.js";
+import { useTranslation } from "react-i18next";
 import { useLayoutEffect, useRef, useState } from "react";
 import Modal from "./Modal.jsx";
 
 export default function ImagePreparation({ file, preview, onApply, onClose }) {
+  const { t } = useTranslation();
   const canvas = useRef(null);
   const [crop, setCrop] = useState({ left: 0, top: 0, right: 0, bottom: 0 });
   const [angle, setAngle] = useState(0),
@@ -13,7 +16,8 @@ export default function ImagePreparation({ file, preview, onApply, onClose }) {
     try {
       const radians = (angle * Math.PI) / 180;
       const width = (image.naturalWidth * (100 - crop.left - crop.right)) / 100;
-      const height = (image.naturalHeight * (100 - crop.top - crop.bottom)) / 100;
+      const height =
+        (image.naturalHeight * (100 - crop.top - crop.bottom)) / 100;
       const boundsW =
         Math.abs(width * Math.cos(radians)) +
         Math.abs(height * Math.sin(radians));
@@ -43,7 +47,7 @@ export default function ImagePreparation({ file, preview, onApply, onClose }) {
       );
       setError("");
     } catch {
-      setError("无法绘制预览，请重新选择图片。");
+      setError({ localKey: "utility.cannotDrawPreviewSelectTheImage" });
     }
   }, [preview, crop, angle]);
 
@@ -54,35 +58,43 @@ export default function ImagePreparation({ file, preview, onApply, onClose }) {
       if (canvas.current !== output) return;
       setSaving(false);
       if (!blob?.size) {
-        setError("图片导出失败，请调整裁剪范围后重试。");
+        setError({ localKey: "utility.imageExportFailedAdjustTheCrop" });
         return;
       }
       onApply(
-        new File([blob], file.name.replace(/\.[^.]+$/, "-已整理.png"), {
-          type: "image/png",
-        }),
+        new File(
+          [blob],
+          file.name.replace(/\.[^.]+$/, t("utility.preparedPng")),
+          {
+            type: "image/png",
+          },
+        ),
       );
     }, "image/png");
   }
   return (
-    <Modal title="整理户型图" onClose={onClose} className="workspace-help">
-      <p>拖动滑块裁去边框，调整角度校正倾斜。确认后替换待上传的图片。</p>
+    <Modal
+      title={t("utility.prepareFloorPlan")}
+      onClose={onClose}
+      className="workspace-help"
+    >
+      <p>{t("utility.useTheSlidersToCropThe")}</p>
       <canvas
         ref={canvas}
-        aria-label="裁剪与旋转预览"
+        aria-label={t("utility.cropAndRotationPreview")}
         className="image-crop-preview"
       />
       <div className="image-crop-controls">
         {Object.entries({
-          left: "左侧",
-          right: "右侧",
-          top: "顶部",
-          bottom: "底部",
+          left: t("utility.left"),
+          right: t("utility.right"),
+          top: t("utility.top"),
+          bottom: t("utility.bottom"),
         }).map(([key, label]) => (
           <label key={key}>
-            {label}裁去 {crop[key]}%
+            {t("utility.cropLabel", { side: label })} {crop[key]}%
             <input
-              aria-label={`${label}裁剪`}
+              aria-label={t("utility.cropLabel", { side: label })}
               type="range"
               disabled={saving}
               min="0"
@@ -94,9 +106,9 @@ export default function ImagePreparation({ file, preview, onApply, onClose }) {
         ))}
       </div>
       <label>
-        旋转角度（°）{" "}
+        {t("utility.rotation")}{" "}
         <input
-          aria-label="图片旋转角度"
+          aria-label={t("utility.imageRotation")}
           type="number"
           disabled={saving}
           min="-180"
@@ -108,13 +120,13 @@ export default function ImagePreparation({ file, preview, onApply, onClose }) {
           }}
         />
       </label>
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{displayApiError(error, t)}</p>}
       <button
         className="primary-button"
         disabled={saving || !!error}
         onClick={apply}
       >
-        {saving ? "正在处理…" : "使用处理后的图片"}
+        {saving ? t("utility.processing") : t("utility.applyChanges")}
       </button>
     </Modal>
   );

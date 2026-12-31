@@ -151,7 +151,11 @@ test("家具改尺寸后确认依据失效，旧数据不凭空升级为实测",
   assert.match(furnitureSizeStatus(item), /重新核对/);
   assert.match(dimensionStatus(make().layout).label, /待核实/);
   assert.match(
-    dimensionStatus({ scale_note: "暂按建筑长边 10 米估算" }).label,
+    dimensionStatus({ scale_note: "并未按长边 10 米估算" }).label,
+    /待核实/,
+  );
+  assert.match(
+    dimensionStatus({ dimension_basis: { source: "estimated" }, scale_note: "Estimate" }).label,
     /估算/,
   );
   assert.match(

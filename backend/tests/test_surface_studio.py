@@ -46,6 +46,12 @@ def test_surface_preview_save_reopen_and_actual_model(tmp_path):
         stored = tmp_path / "materials" / (item["id"].split(":")[1] + ".png")
         assert Image.open(stored).size == (2160, 2160)
         assert item["id"] == "texture:" + hashlib.sha256(stored.read_bytes()).hexdigest()
+        renamed = {"id": item["id"], "name": "Hall finish", "archived": True}
+        assert client.post("/api/library/manage", json=renamed).is_success
+        restored = client.post("/api/materials/design", json=recipe()).json()
+        assert restored["id"] == item["id"]
+        assert restored["name"] == "Hall finish"
+        assert not restored.get("archived")
         assert item["categories"] == ["floor"]
         assert item["recipe"] == recipe()
         assert (
@@ -128,12 +134,12 @@ def test_generated_job_uses_selected_materials(tmp_path):
 
 def test_furniture_finishes_are_separate_and_exportable():
     assert {m["family"] for m in FURNITURE_MATERIALS.values()} == {
-        "木材",
-        "布艺",
-        "皮革",
-        "金属",
-        "玻璃",
-        "台面石材",
+        "wood",
+        "fabric",
+        "leather",
+        "metal",
+        "glass",
+        "countertop_stone",
     }
     assert not any(
         "地板" in m["name"] or "墙" in m["name"] for m in FURNITURE_MATERIALS.values()

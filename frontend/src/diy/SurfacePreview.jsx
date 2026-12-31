@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useImperativeHandle, useRef } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -6,15 +7,26 @@ import { applyOptics } from "../materials/optics.js";
 import { environmentTarget } from "../viewer/environment.js";
 
 // 与保存材质使用同一张烘焙贴图和粗糙度，拖动可检查墙角与铺装。
-export default function SurfacePreview({ url, roughness, optics, category, snapshotRef }) {
+export default function SurfacePreview({
+  url,
+  roughness,
+  optics,
+  category,
+  snapshotRef,
+}) {
+  const { t } = useTranslation();
   const host = useRef(null),
     runtime = useRef(null);
-  useImperativeHandle(snapshotRef, () => () => {
-    const rt = runtime.current;
-    if (!rt || rt.loadedUrl !== url) return null;
-    rt.render();
-    return rt.renderer.domElement.toDataURL("image/png");
-  }, [url]);
+  useImperativeHandle(
+    snapshotRef,
+    () => () => {
+      const rt = runtime.current;
+      if (!rt || rt.loadedUrl !== url) return null;
+      rt.render();
+      return rt.renderer.domElement.toDataURL("image/png");
+    },
+    [url],
+  );
   useEffect(() => {
     const element = host.current;
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -199,7 +211,9 @@ export default function SurfacePreview({ url, roughness, optics, category, snaps
       className="surface-three-preview"
       ref={host}
       role="img"
-      aria-label={`${category === "walls" ? "墙面" : "地板"}三维材质预览，可拖动旋转`}
+      aria-label={t("surfaces.value3DMaterialPreviewDragTo", {
+        surface: category === "walls" ? t("diy.wall") : t("diy.floor"),
+      })}
     />
   );
 }

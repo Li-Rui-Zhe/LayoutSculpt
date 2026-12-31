@@ -19,6 +19,22 @@
 - 共享自己制作的素材时，仅将确认可公开的 GLB 放入资源目录，并记录来源；不要上传整个本机素材数据库。
 - `.gitattributes` 统一文本换行，`.cmd` / `.bat` 使用 CRLF；模型和图片保持二进制。`.editorconfig` 供编辑器采用相同格式。
 
+## 界面翻译
+
+在 `frontend/src/i18n/` 对应功能的 JSON 文件里成对维护中英文。使用稳定的英文键名，保持占位符一致。任务阶段、进度事件和接口错误使用稳定编号，分别在 `shared/job-stages.json`、`shared/job-events.json` 和 `shared/api-errors.json` 注册双语文案。动态值通过结构化参数传递，业务判断只用标识符。
+
+每项任务维护一份英文 Skill，原样传递用户要求，通过 `output_language` 指定 `zh` 或 `en`。房间和家具使用稳定 ID。家具自动命名时设置 `auto_name=true`，用户改名时设为 `false`，即使新名称恰好与默认名称相同。
+
+在接收 AI 结果时统一处理新生成的编号及其引用，模型回包和缓存命中共用校验规则。编辑、导入、重建和重试时校验已有编号，拒绝无效值。`editor_fields()` 中的字段由编辑器管理。
+
+报告和清单文案在 `shared/report.json` 中维护。
+
+动态提示保存翻译键和参数，例如 `{ localKey: "tours.preparingRoom", values: { room, current, total } }`，在渲染时通过 `displayApiError` 取当前语言。运行 `pnpm test:frontend` 检查双语词条、占位符、静态引用和 JSX 硬编码文字（含无障碍标签）。仅对必要的专名、单位设置例外。
+
+内置素材按稳定的英文标识筛选和保存。家具分类、款式与搜索标签分别维护在 `shared/furniture-facets.json` 和 `shared/furniture-tags.json`，材质分类和光泽度维护在 `shared/material-facets.json`。修改目录时同步更新生成脚本及对应的英文名称文件（`shared/furniture.en.json`、`shared/materials.en.json`、`frontend/src/library/*.en.json` 或 `architectureLabels.js`）。保留用户命名、导入文件名和已保存的标识。用中英文搜索同一素材，核对选中的 ID。
+
+后端测试 `backend/tests/test_business_identifiers.py` 检查接口和 AI 契约、内置目录及代码中的业务标识。新增字段时，将显示名放进翻译表。生成表单字段的双语名称由前后端共用 `shared/generation-fields.json`。
+
 ## 提交前验证
 
 ```sh
@@ -26,6 +42,7 @@ pnpm test:backend
 pnpm test:frontend
 pnpm build
 pnpm test:prelaunch
+node scripts/prelaunch.mjs --bilingual
 git diff --check
 git diff --cached --check
 git diff --cached --stat

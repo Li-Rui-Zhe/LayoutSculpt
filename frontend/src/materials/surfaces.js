@@ -22,16 +22,6 @@ export function surfaceProfile(material, category, role = "upholstery") {
   };
 }
 
-export function softRole(name) {
-  if (/画|艺术|色块|paper|artwork|painting/i.test(name)) return "keep";
-  if (/窗帘|纱帘|curtain|drape/i.test(name)) return "curtain";
-  if (/地毯|脚垫|rug|carpet/i.test(name)) return "rug";
-  if (/靠枕|抱枕|搭毯|针织毯|配色|accent|cushion|throw/i.test(name))
-    return "accent";
-  if (/床|枕头|床品|被|bed|duvet|pillow/i.test(name)) return "bedding";
-  return "upholstery";
-}
-
 // A sofa and a curtain may share one GLTF material. Split by use before recoloring.
 export function isolateSoftSurfaces(model) {
   if (model.userData.softSurfacesIsolated) return;
@@ -40,12 +30,8 @@ export function isolateSoftSurfaces(model) {
   model.traverse((obj) => {
     if (!obj.isMesh) return;
     const list = [obj.material].flat().map((material) => {
-      if (
-        material.userData.surface_category !== "fabric" &&
-        !material.name.startsWith("软装")
-      )
-        return material;
-      const role = softRole(`${obj.name} ${obj.userData.furniture_name || ""}`);
+      if (material.userData.surface_category !== "fabric") return material;
+      const role = obj.userData.soft_role || material.userData.soft_role || "upholstery";
       const key = `${material.uuid}:${role}`;
       if (!clones.has(key)) {
         const clone = material.clone();

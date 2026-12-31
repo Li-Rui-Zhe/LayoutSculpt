@@ -56,6 +56,9 @@ def test_review_gate_survives_restart_and_blocks_unconfirmed_model(tmp_path):
         assert client.post(path, json=request).status_code == 409
         final = wait_job(client, job["id"])
         assert final["status"] == "succeeded", final
+        events = client.portal.call(client.app.state.store.events, job["id"])
+        progress = [event["progress"] for event in events if "progress" in event]
+        assert progress == sorted(progress)
         proof = final["result"]["consistency"]
         assert proof["source_reviewed"]
         assert proof["confirmation"]["structure_hash"] == expected
@@ -120,7 +123,7 @@ def test_added_window_without_door_defaults_survives_confirmation_and_reload(tmp
         assert structure_hash(delivered) == final["result"]["consistency"]["confirmation"]["structure_hash"]
 
 
-def test_retry_compatibility_with_legacy_integer_defaults_keeps_human_confirmation(tmp_path):
+def test_retry_rejects_noncanonical_confirmation_hash(tmp_path):
     failing = {"enabled": True}
     async def builder(settings, workspace, *args, **kwargs):
         if failing["enabled"]:
@@ -147,11 +150,8 @@ def test_retry_compatibility_with_legacy_integer_defaults_keeps_human_confirmati
         response = client.post(f"/api/jobs/{job['id']}/retry")
         assert response.status_code == 201
         final = wait_job(client, response.json()["id"])
-        assert final["status"] == "succeeded", final
-        proof = final["result"]["consistency"]
-        assert proof["source_reviewed"]
-        assert proof["confirmation"]["legacy_structure_hash"] == legacy
-        assert proof["confirmation"]["structure_hash"] == structure_hash(seed["layout"])
+        assert final["status"] == "failed", final
+        assert "重新确认" in final["error"]
         assert path.read_bytes() == original
 
 
@@ -248,8 +248,11 @@ def test_failed_review_can_recover_without_repeating_ai_or_changing_original(tmp
         job = pending(client, response.json()["id"])
         assert len(codex.calls) == 2
         assert job["result"]["ai_review"]["status"] == "incomplete"
-        assert job["result"]["recovered_structure_of"] == failed["id"]
-        assert response.json()["recovered_structure_of"] == job["recovered_structure_of"] == failed["id"]
+        assert job["result"]["operation"] == "recover"
+        assert job["result"]["parent_id"] == failed["id"]
+        assert job["result"]["warnings_entries"][0]["code"] == "events.restoreIncomplete"
+        assert job["operation"] == "recover"
+        assert response.json()["parent_id"] == job["parent_id"] == failed["id"]
         assert structure_hash(client.get(job["result"]["layout_url"]).json()) == structure_hash(Layout.model_validate_json(original))
         assert client.get(f"/api/jobs/{failed['id']}").json() == failed
         assert (settings.workspace(failed["id"]) / "recognition.json").read_bytes() == original

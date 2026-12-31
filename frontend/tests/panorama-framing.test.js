@@ -45,12 +45,12 @@ test("站位在圆桌包围盒的空角仍保留原视角", () => {
   );
 });
 
-test("书房优先看书桌，卧室排除名称带床的柜子，兼容仅提供名称的旧沙发", () => {
+test("书房优先看书桌，卧室排除名称带床的柜子，忽略只有名称的沙发", () => {
   const desk = { kind: "desk", label: "临窗工作台" };
   const chair = { kind: "chair", label: "工作椅" };
   const cabinet = { kind: "cabinet", label: "床尾胡桃木斗柜" };
   const sofa = { label: "三人沙发" };
   assert.equal(panoramaFocus([chair, desk]), desk);
   assert.equal(panoramaFocus([cabinet]), undefined);
-  assert.equal(panoramaFocus([cabinet, sofa]), sofa);
+  assert.equal(panoramaFocus([cabinet, sofa]), undefined);
 });

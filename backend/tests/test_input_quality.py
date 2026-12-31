@@ -41,6 +41,7 @@ def test_rejected_image_stops_before_review_furniture_and_model(tmp_path, reason
         assert job["stage"] == "请更换户型图"
         assert job["result"]["input_check"] == check
         assert job["result"]["failure"]["code"] == "input_image_rejected"
+        assert job["result"]["failure"]["error_code"] == "input_" + job["result"]["input_check"]["reason"]
         assert job["options"] == original["options"]
         assert len(ai.calls) == 1  # 不进行纠错重试、复核或家具规划
         assert client.get(job["source_url"]).status_code == 200

@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { displayApiError } from "../src/apiErrors.js";
+import { i18n } from "../src/i18n/index.js";
 import {
   checkConnection,
   guardedFetch,
@@ -128,7 +130,13 @@ test("离线与非 JSON 服务返回可恢复错误；取消请求不继续写�
   t.mock.method(globalThis, "fetch", async () => {
     throw new TypeError("offline");
   });
-  await assert.rejects(checkConnection(), { code: "unavailable", status: 503 });
+  await assert.rejects(checkConnection(), (error) => {
+    assert.equal(error.code, "unavailable");
+    assert.equal(error.status, 503);
+    assert.equal(displayApiError(error, i18n.getFixedT("en")), "Workspace service unavailable.");
+    assert.equal(displayApiError(error, i18n.getFixedT("zh")), "暂时无法连接工作台服务。");
+    return true;
+  });
   t.mock.method(
     globalThis,
     "fetch",

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useId, useMemo, useState } from "react";
 import {
   targetGroups,
@@ -15,6 +16,7 @@ export default function ProjectTargetSelect({
   disabled = false,
   allowReview = false,
 }) {
+  const { t } = useTranslation();
   const selectId = useId();
   const [query, setQuery] = useState("");
   const [history, setHistory] = useState(false);
@@ -34,8 +36,8 @@ export default function ProjectTargetSelect({
           type="search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="搜索项目名称"
-          aria-label="搜索目标项目"
+          placeholder={t("library.projectSearch")}
+          aria-label={t("library.targetSearch")}
           disabled={disabled}
         />
       )}
@@ -46,7 +48,7 @@ export default function ProjectTargetSelect({
         disabled={disabled}
         onChange={(event) => onChange(event.target.value)}
       >
-        <option value="">选择目标项目与版本</option>
+        <option value="">{t("library.chooseTarget")}</option>
         {visibleTargets(groups, { query, history, selected: value }).map(
           (group) => (
             <optgroup
@@ -57,13 +59,15 @@ export default function ProjectTargetSelect({
                 <option key={job.id} value={job.id}>
                   {cleanVersionName(job.name || group.name)} · V{job.version}
                   {job.id === currentId
-                    ? " · 当前编辑"
+                    ? t("library.editing")
                     : job.id === group.latestVersionId
-                      ? " · 最新版本"
+                      ? t("library.latest")
                       : ""}
                   {job.updated_at ? ` · ${job.updated_at.slice(0, 10)}` : ""}
                   {` · ${job.id.slice(0, 6)}`}
-                  {job.status === "awaiting_review" ? " · 待核对" : ""}
+                  {job.status === "awaiting_review"
+                    ? t("library.pendingReview")
+                    : ""}
                 </option>
               ))}
             </optgroup>
@@ -78,7 +82,7 @@ export default function ProjectTargetSelect({
             onChange={(event) => setHistory(event.target.checked)}
             disabled={disabled}
           />
-          显示历史版本
+          {t("library.versions")}
         </label>
       )}
     </div>

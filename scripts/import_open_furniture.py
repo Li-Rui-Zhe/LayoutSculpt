@@ -19,6 +19,7 @@ import trimesh
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from backend.app.glb_names import normalize_glb_names
 from backend.app.library_models import load_glb
 from scripts.render_asset_thumbnails import render
 from tools.home_collection import VERSION
@@ -58,7 +59,7 @@ def convert(source, yaw=0):
     low, high = clean.bounds
     offset = np.array([(low[0] + high[0]) / 2, low[1], (low[2] + high[2]) / 2])
     clean.apply_translation(-offset)
-    payload = clean.export(file_type="glb", include_normals=True)
+    payload = clean.export(file_type="glb", include_normals=True, tree_postprocessor=normalize_glb_names)
     checked = load_glb(payload)
     triangles = sum(len(m.faces) for m in checked.geometry.values())
     if triangles > 100_000 or len(payload) > 8 * 1024 * 1024:
@@ -70,6 +71,7 @@ def convert(source, yaw=0):
 
 def build(only=None):
     folder = ROOT / "assets/furniture"
+    tags = json.loads((ROOT / "shared/furniture-tags.json").read_text(encoding="utf-8"))
     manifest = json.loads(
         (folder / "external-sources.json").read_text(encoding="utf-8")
     )
@@ -102,11 +104,13 @@ def build(only=None):
                 "category": item["category"],
                 "family": item["family"],
                 "variant": item["variant"],
-                "style": "实景质感",
+                "style": "realistic",
                 "styles": item["styles"],
                 "rooms": [item["category"]],
-                "tags": [item["category"], item["family"], item["variant"], "精细模型"],
-                "description": f"{item['variant']}，保留完整纹理与真实比例。尺寸为模型外廓，用于布局参考，非具体商品采购规格。",
+                "tags": [
+                    item["category"], item["family"], item["variant"], "detailed",
+                ],
+                "description": f"{tags[item['variant']]['zh']}，保留完整纹理与真实比例。尺寸为模型外廓，用于布局参考，非具体商品采购规格。",
                 "revision": VERSION,
                 "generator": "external",
                 "source": "scripts/import_open_furniture.py",

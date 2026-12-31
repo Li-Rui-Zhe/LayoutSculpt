@@ -1,10 +1,12 @@
+import { limitText } from "../text.js";
+import { useTranslation } from "react-i18next";
 import { useRef, useState } from "react";
 import { SlidersHorizontal } from "lucide-react";
 import {
   exteriorDescriptionLimit,
   interiorExteriors,
 } from "../hooks/interiorDraft.js";
-import { homeStyles } from "./roamRooms.js";
+import { displayBrief, homeStyles } from "./roamRooms.js";
 
 export default function RoamStyleFields({
   brief,
@@ -13,16 +15,15 @@ export default function RoamStyleFields({
   hasBrief,
   styleChanged,
 }) {
+  const { t } = useTranslation();
   const { prompt, exterior, exteriorDescription } = brief;
   const [settingsOpen, setSettingsOpen] = useState(false);
   const customPrompt = useRef("");
-  const selectedStyle =
-    Object.keys(homeStyles).find((name) => homeStyles[name] === prompt) ||
-    "custom";
+  const selectedStyle = brief.stylePreset || "custom";
   return (
     <>
       <div className="roam-style-heading">
-        <label htmlFor="roam-style">全屋风格</label>
+        <label htmlFor="roam-style">{t("roam.style")}</label>
         <button
           type="button"
           className="text-button"
@@ -31,7 +32,7 @@ export default function RoamStyleFields({
           onClick={() => setSettingsOpen(!settingsOpen)}
         >
           <SlidersHorizontal size={14} />{" "}
-          {settingsOpen ? "收起设置" : "装修与窗景"}
+          {settingsOpen ? t("roam.collapse") : t("roam.settings")}
         </button>
       </div>
       <select
@@ -42,9 +43,9 @@ export default function RoamStyleFields({
           const next = homeStyles[event.target.value];
           if (next) {
             if (selectedStyle === "custom") customPrompt.current = prompt;
-            updateBrief({ prompt: next });
+            updateBrief({ stylePreset: event.target.value, prompt: next });
           } else {
-            updateBrief({ prompt: customPrompt.current });
+            updateBrief({ stylePreset: undefined, prompt: customPrompt.current });
             setSettingsOpen(true);
             requestAnimationFrame(() =>
               document.getElementById("roam-prompt")?.focus(),
@@ -53,24 +54,28 @@ export default function RoamStyleFields({
         }}
       >
         {Object.keys(homeStyles).map((name) => (
-          <option key={name}>{name}</option>
+          <option key={name} value={name}>
+            {t("roam." + name)}
+          </option>
         ))}
-        <option value="custom">自定义装修描述</option>
+        <option value="custom">{t("roam.customPrompt")}</option>
       </select>
-      {styleChanged && <p>当前显示上一版全景，生成后可查看新风格。</p>}
+      {styleChanged && <p>{t("roam.changed")}</p>}
       <div className="roam-brief" id="roam-settings" hidden={!settingsOpen}>
-        <label htmlFor="roam-prompt">装修想法</label>
+        <label htmlFor="roam-prompt">{t("roam.brief")}</label>
         <textarea
           id="roam-prompt"
-          value={prompt}
+          value={displayBrief(brief, t)}
           onChange={(e) => {
-            updateBrief({ prompt: e.target.value });
+            updateBrief({
+              stylePreset: undefined,
+              prompt: limitText(e.target.value, 1200),
+            });
           }}
-          maxLength={1200}
           rows={5}
           disabled={busy === "batch" || busy === "submit"}
         />
-        <label htmlFor="roam-exterior">窗外景色</label>
+        <label htmlFor="roam-exterior">{t("roam.exterior")}</label>
         <select
           id="roam-exterior"
           value={exterior}
@@ -79,9 +84,9 @@ export default function RoamStyleFields({
           }}
           disabled={busy === "batch" || busy === "submit"}
         >
-          {Object.entries(interiorExteriors).map(([value, label]) => (
+          {Object.keys(interiorExteriors).map((value) => (
             <option key={value} value={value}>
-              {label}
+              {t("roam." + value)}
             </option>
           ))}
         </select>
@@ -89,13 +94,12 @@ export default function RoamStyleFields({
           <input
             id="roam-exterior-description"
             type="text"
-            aria-label="自定义窗外景色"
+            aria-label={t("roam.customView")}
             value={exteriorDescription}
-            maxLength={exteriorDescriptionLimit}
             onChange={(e) => {
-              updateBrief({ exteriorDescription: e.target.value });
+              updateBrief({ exteriorDescription: limitText(e.target.value, exteriorDescriptionLimit) });
             }}
-            placeholder="例如：远处是河岸和树冠"
+            placeholder={t("roam.example")}
             disabled={busy === "batch" || busy === "submit"}
           />
         )}
@@ -115,9 +119,7 @@ export default function RoamStyleFields({
             );
           }}
         >
-          {!prompt.trim()
-            ? "填写装修想法或选择预设风格"
-            : "填写窗外景色或选择自动匹配"}
+          {!prompt.trim() ? t("roam.requireBrief") : t("roam.requireView")}
         </button>
       )}
     </>

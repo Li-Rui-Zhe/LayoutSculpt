@@ -13,7 +13,7 @@ data_dir = Path(os.getenv("STUDIO_TEST_DATA", str(ROOT / "data" / "prelaunch-bro
 
 class BrowserCodex(FakeCodex):
     async def generate(self, **kwargs):
-        if kwargs["schema"]["title"] == "Furnishing":
+        if kwargs["schema"]["title"] in {"Furnishing", "FurnishingPlan"}:
             # 渐进验收读取真实初稿后再释放模拟规划，避免与建模器冷启动竞速。
             gate = data_dir / "wait-for-preview"
             async with asyncio.timeout(125):

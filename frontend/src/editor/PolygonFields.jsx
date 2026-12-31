@@ -1,18 +1,24 @@
+import rules from "../../../shared/space-rules.json" with { type: "json" };
+import { useTranslation } from "react-i18next";
 import { Plus, Trash2 } from "lucide-react";
 import NumberField from "./NumberField.jsx";
 import { clone, round } from "./geometry.js";
 
-export default function PolygonFields({ points, onChange, max = 24 }) {
+export default function PolygonFields({ points, onChange, max = rules.maxRoomCorners }) {
+  const { t } = useTranslation();
   return (
     <details className="edit-vertices">
-      <summary>精确调整角点（{points.length}）</summary>
+      <summary>{t("openings.cornerCount", { number: points.length })}</summary>
       {points.map((point, index) => (
         <div className="vertex-row" key={index}>
           <span>{index + 1}</span>
           {["x", "y"].map((axis) => (
             <NumberField
               key={axis}
-              label={`角点 ${index + 1} ${axis.toUpperCase()}`}
+              label={t("openings.corner", {
+                number: index + 1,
+                axis: axis.toUpperCase(),
+              })}
               value={point[axis]}
               onCommit={(value) => {
                 const next = clone(points);
@@ -22,8 +28,8 @@ export default function PolygonFields({ points, onChange, max = 24 }) {
             />
           ))}
           <button
-            aria-label={`在角点 ${index + 1} 后增加角点`}
-            title="在这条边中间增加角点"
+            aria-label={t("openings.addCornerAfter", { number: index + 1 })}
+            title={t("openings.addCornerAtMidpoint")}
             disabled={points.length >= max}
             onClick={() => {
               const next = clone(points),
@@ -38,8 +44,8 @@ export default function PolygonFields({ points, onChange, max = 24 }) {
             <Plus size={12} />
           </button>
           <button
-            aria-label={`删除角点 ${index + 1}`}
-            title="删除角点"
+            aria-label={t("openings.deleteCorner", { number: index + 1 })}
+            title={t("openings.deleteCornerLabel")}
             disabled={points.length <= 3}
             onClick={() => onChange(points.filter((_, i) => i !== index))}
           >
@@ -47,7 +53,7 @@ export default function PolygonFields({ points, onChange, max = 24 }) {
           </button>
         </div>
       ))}
-      <p className="field-note">每条边均可增加角点；至少保留三个角点。</p>
+      <p className="field-note">{t("openings.addCornersToAnyEdgeKeep")}</p>
     </details>
   );
 }

@@ -49,13 +49,13 @@ test("旧识别档位不再单独产生草稿，重新识别仍保留在原方�
       id: "b",
       name: "重识别",
       created_at: "2026-10-28T00:01:00Z",
-      reidentify_of: "a",
+      operation: "reidentify", parent_id: "a",
     },
     {
       id: "c",
       name: "恢复结构",
       created_at: "2026-10-28T00:02:00Z",
-      recovered_structure_of: "b",
+      operation: "recover", parent_id: "b",
     },
   ]);
   assert.equal(groups.length, 1);
@@ -65,13 +65,13 @@ test("旧识别档位不再单独产生草稿，重新识别仍保留在原方�
   );
 });
 
-test("任务入口优先使用已选类型，旧任务根据实际家具结果推断", () => {
+test("任务入口只使用明确的创建类型", () => {
   const job = {
     options: { furniture_mode: "library" },
     result: { furniture: { mode: "basic" } },
   };
-  assert.equal(taskMode(job), "roam");
-  assert.equal(taskMode({ options: job.options }), "model");
+  assert.equal(taskMode(job), "unknown");
+  assert.equal(taskMode({ options: job.options }), "unknown");
   assert.equal(taskMode({}), "unknown");
   assert.equal(taskMode({ options: { furniture_mode: "other" } }), "unknown");
   assert.equal(
@@ -86,10 +86,10 @@ test("任务入口优先使用已选类型，旧任务根据实际家具结果�
   );
 });
 
-test("兼容旧白模，区分自主 3D 的基础几何和实际生成的家具库模型", () => {
+test("区分自主 3D 的基础几何和实际生成的家具库模型", () => {
   const basic = { furniture_mode: "basic" };
   const roam = { creation_mode: "roam" };
-  assert.equal(usesWhiteModel({ options: basic }), true);
+  assert.equal(usesWhiteModel({ options: basic }), false);
   assert.equal(usesWhiteModel({ options: roam }), true);
   assert.equal(
     usesWhiteModel({ options: { ...basic, creation_mode: "model" } }),

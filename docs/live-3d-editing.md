@@ -1,4 +1,4 @@
-[项目首页](../README.md) / [文档中心](README.md)
+[项目首页](../README.zh-CN.md) / [文档中心](README.md) · [English](live-3d-editing.en.md)
 
 # 三维直接编辑与热更新
 
@@ -107,4 +107,4 @@
 
 ---
 
-[← 文档中心](README.md) · [返回项目首页](../README.md)
+[← 文档中心](README.md) · [返回项目首页](../README.zh-CN.md)

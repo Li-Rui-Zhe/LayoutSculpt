@@ -4,7 +4,6 @@ import {
   chooseEffort,
   chooseModel,
   selectableModel,
-  generationError,
 } from "../src/hooks/modelSelection.js";
 
 test("stale saved model and unusable default fall back to an image model", () => {
@@ -48,10 +47,4 @@ test("unsupported effort falls back to a valid model or service default", () => 
   assert.equal(chooseEffort(model, "medium", "medium").effort, "high");
   assert.equal(chooseEffort({ efforts: ["low"] }, "", "medium").effort, "");
   assert.equal(chooseEffort(undefined, "low", "medium").effort, "");
-});
-
-test("legacy stored unsupported-model errors show a useful explanation", () => {
-  const raw = String.raw`{'message': '{"detail":"The \'gpt-6.1-sol\' model is not supported when using Codex with a ChatGPT account."}'}`;
-  assert.match(generationError(raw), /不支持模型「gpt-6.1-sol」/);
-  assert.equal(generationError("正常记录"), "正常记录");
 });

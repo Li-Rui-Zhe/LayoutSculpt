@@ -1,9 +1,11 @@
+import { i18n } from "../i18n/index.js";
 import { liveKey, liveObjects } from "./liveModel.js";
 import { previewNumber } from "./previewIdentity.js";
+import { furnitureName } from "../library/furnitureName.js";
 
 const types = ["furniture", "lights", "walls", "rooms", "openings"];
 export function sceneObjectSignature(item, type) {
-  const ignore = new Set(["name", "source_asset_id", "asset_family"]);
+  const ignore = new Set(["name", "auto_name", "source_asset_id", "asset_family"]);
   // 家具位置、尺寸和朝向已有实时变换，不必为拖动制造等待提示。
   if (type === "furniture")
     [
@@ -59,16 +61,16 @@ export function pendingSceneObjects(visible, current) {
       )
         return [];
       const label = {
-        furniture: "家具",
-        lights: "灯具",
-        walls: "墙体",
-        rooms: "地板",
+        furniture: i18n.t("versions.furniture"),
+        lights: i18n.t("live.light"),
+        walls: i18n.t("live.wall"),
+        rooms: i18n.t("diy.floor"),
         openings:
           item.kind === "window"
-            ? "窗户"
+            ? i18n.t("live.window")
             : item.kind === "door"
-              ? "门"
-              : "通道",
+              ? i18n.t("live.door")
+              : i18n.t("live.passage"),
       }[type];
       return [
         {
@@ -78,7 +80,8 @@ export function pendingSceneObjects(visible, current) {
           key: `${type}:${key}`,
           objectKey: key,
           signature,
-          name: item.name || `${label} ${index + 1}`,
+          name: (type === "furniture" ? furnitureName(item) : item.name) ||
+            `${label} ${index + 1}`,
           action: previous ? "update" : "add",
           item,
         },

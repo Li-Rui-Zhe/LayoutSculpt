@@ -1,3 +1,6 @@
+import rules from "../../../shared/space-rules.json" with { type: "json" };
+import { limitText } from "../text.js";
+import { useTranslation } from "react-i18next";
 import {
   Plus,
   Trash2,
@@ -37,11 +40,13 @@ export function DiyProperties({
   guard,
   addPart,
 }) {
+  const { t, i18n } = useTranslation();
   const partNumber = (label, key, min, max, unit = "m") => (
     <NumberField
       key={key}
       label={label}
       value={part[key]}
+      disabled={part.edit_locked}
       min={min}
       max={max}
       unit={unit}
@@ -49,16 +54,19 @@ export function DiyProperties({
     />
   );
   return (
-    <aside className="diy-properties" aria-label="家具部件属性">
+    <aside
+      className="diy-properties"
+      aria-label={t("diy.furniturePartProperties")}
+    >
       <div className="creative-panel-heading">
         <SlidersHorizontal size={16} />
-        <h3>设计属性</h3>
+        <h3>{t("diy.designProperties")}</h3>
       </div>
       {design && (
         <details className="diy-finish-panel">
           <summary>
             <Palette size={15} />
-            材质与饰面
+            {t("diy.materialsAndFinishes")}
           </summary>
           <ColorDesigner
             key={`${asset?.id || "draft"}:${baseline}`}
@@ -69,12 +77,15 @@ export function DiyProperties({
           />
         </details>
       )}
-      {design && <h3 className="diy-detail-heading">部件与尺寸</h3>}
+      {design && (
+        <h3 className="diy-detail-heading">{t("diy.partsAndDimensions")}</h3>
+      )}
       {!!versions.length && (
         <label>
-          历史版本
+          {t("diy.versionHistory")}
           <select
-            aria-label="恢复 DIY 历史版本"
+            aria-label={t("diy.restoreADiyVersion")}
+            disabled={busy || generating}
             value=""
             onChange={(e) => {
               const v = versions.find(
@@ -82,16 +93,18 @@ export function DiyProperties({
               );
               if (v)
                 guard(() => {
-                  commit(v.design);
-                  setNotice("已恢复历史造型为当前草稿，保存后生成新修订。");
+                  if (!commit(v.design)) return;
+                  setNotice({
+                    localKey: "diy.historicalDesignRestoredAsADraft",
+                  });
                 });
             }}
           >
-            <option value="">选择历史版本恢复</option>
+            <option value="">{t("diy.selectAVersionToRestore")}</option>
             {versions.map((v) => (
               <option key={v.revision} value={v.revision}>
-                修订 {v.revision} ·{" "}
-                {new Date(v.created_at).toLocaleString("zh-CN")}
+                {t("diy.revision")} {v.revision} ·{" "}
+                {new Date(v.created_at).toLocaleString(i18n.language)}
               </option>
             ))}
           </select>
@@ -102,28 +115,28 @@ export function DiyProperties({
           <div className="diy-inspector-symbol">
             <SlidersHorizontal size={26} strokeWidth={1.4} />
           </div>
-          <h4>让细节，恰到好处</h4>
-          <p>创建设计后，在这里完善每一处细节。</p>
+          <h4>{t("diy.fineTuneTheDetails")}</h4>
+          <p>{t("diy.createADesignToRefineEach")}</p>
           <ol>
             <li>
               <MousePointer2 size={17} />
               <div>
-                <strong>选中一个部件</strong>
-                <span>在三维画面中直接点选</span>
+                <strong>{t("diy.selectAPart")}</strong>
+                <span>{t("diy.clickItInThe3D")}</span>
               </div>
             </li>
             <li>
               <SlidersHorizontal size={17} />
               <div>
-                <strong>调整造型与尺寸</strong>
-                <span>移动、旋转，找到合适的比例</span>
+                <strong>{t("diy.adjustShapeAndSize")}</strong>
+                <span>{t("diy.moveAndRotateToGetThe")}</span>
               </div>
             </li>
             <li>
               <Palette size={17} />
               <div>
-                <strong>搭配喜欢的材质</strong>
-                <span>木材、布艺与金属，自由组合</span>
+                <strong>{t("diy.chooseYourMaterials")}</strong>
+                <span>{t("diy.combineWoodFabricAndMetal")}</span>
               </div>
             </li>
           </ol>
@@ -131,16 +144,18 @@ export function DiyProperties({
       ) : (
         <fieldset disabled={busy || generating}>
           <label>
-            素材名称
+            {t("diy.assetName")}
             <input
-              aria-label="DIY 素材名称"
+              aria-label={t("diy.diyAssetName")}
               value={design.name}
-              maxLength={60}
-              onChange={(e) => commit((d) => ({ ...d, name: e.target.value }))}
+              onChange={(e) => {
+                const name = limitText(e.target.value, 60);
+                commit((d) => ({ ...d, name }));
+              }}
             />
           </label>
           <label>
-            素材分类
+            {t("diy.assetCategory")}
             <select
               value={design.category}
               onChange={(e) =>
@@ -155,28 +170,28 @@ export function DiyProperties({
             </select>
           </label>
           {design.category === "wall_panel" && (
-            <p>
-              此素材是背景墙或屏风等装饰构件。建筑墙与门窗请在人工设计的墙体工具中调整。
-            </p>
+            <p>{t("diy.thisIsADecorativeElementSuch")}</p>
           )}
           <div className="diy-part-toolbar">
-            <h4>部件 {design.parts.length}/48</h4>
+            <h4>
+              {t("diy.parts")} {design.parts.length}/{rules.maxPartsPerAsset}
+            </h4>
             <button
-              aria-label="添加 DIY 部件"
-              disabled={design.parts.length >= 48}
+              aria-label={t("diy.addDiyPart")}
+              disabled={design.parts.length >= rules.maxPartsPerAsset}
               onClick={addPart}
             >
               <Plus size={16} />
             </button>
             <button
-              aria-label="撤销 DIY 修改"
+              aria-label={t("diy.undoDiyEdit")}
               disabled={!history.past.length}
               onClick={undo}
             >
               <Undo2 size={16} />
             </button>
             <button
-              aria-label="重做 DIY 修改"
+              aria-label={t("diy.redoDiyEdit")}
               disabled={!history.future.length}
               onClick={redo}
             >
@@ -185,8 +200,8 @@ export function DiyProperties({
           </div>
           <input
             type="search"
-            aria-label="搜索部件"
-            placeholder="搜索柜门、把手、桌腿…"
+            aria-label={t("diy.searchParts")}
+            placeholder={t("diy.searchDoorsHandlesTableLegs")}
             value={partSearch}
             onChange={(e) => setPartSearch(e.target.value)}
           />
@@ -206,7 +221,7 @@ export function DiyProperties({
                   checked={!!part.edit_locked}
                   onChange={(e) => patchPart("edit_locked", e.target.checked)}
                 />
-                锁定部件
+                {t("diy.lockPart")}
               </label>
               <label>
                 <input
@@ -214,27 +229,27 @@ export function DiyProperties({
                   checked={!!part.edit_hidden}
                   onChange={(e) => patchPart("edit_hidden", e.target.checked)}
                 />
-                编辑时隐藏（导出保留）
+                {t("diy.hideWhileEditingIncludeInExport")}
               </label>
               <label>
-                部件名称
+                {t("diy.partName")}
                 <input
-                  aria-label="DIY 部件名称"
-                  maxLength={60}
+                  aria-label={t("diy.diyPartName")}
+                  disabled={part.edit_locked}
                   value={part.name}
-                  onChange={(e) => patchPart("name", e.target.value)}
+                  onChange={(e) => patchPart("name", limitText(e.target.value, 60))}
                 />
               </label>
               <details>
-                <summary>高级：部件分组与联动</summary>
+                <summary>{t("diy.advancedGroupingAndLinkedEdits")}</summary>
                 <label>
-                  分组路径
+                  {t("diy.groupPath")}
                   <input
-                    aria-label="部件分组路径"
-                    maxLength={120}
-                    placeholder="例如：椅子/支撑"
+                    aria-label={t("diy.partGroupPath")}
+                    disabled={part.edit_locked}
+                    placeholder={t("diy.exampleChairSupports")}
                     value={part.edit_group || ""}
-                    onChange={(e) => patchPart("edit_group", e.target.value)}
+                    onChange={(e) => patchPart("edit_group", limitText(e.target.value, 120))}
                   />
                 </label>
                 {part.edit_group && (
@@ -247,9 +262,10 @@ export function DiyProperties({
                 )}
               </details>
               <label>
-                部件形状
+                {t("diy.partShape")}
                 <select
-                  aria-label="DIY 部件形状"
+                  aria-label={t("diy.diyPartShape")}
+                  disabled={part.edit_locked}
                   value={part.shape}
                   onChange={(e) => patchPart("shape", e.target.value)}
                 >
@@ -261,19 +277,27 @@ export function DiyProperties({
                 </select>
               </label>
               <div className="edit-number-grid">
-                {partNumber("部件宽度", "width", 0.01, 6)}
-                {partNumber("部件进深", "depth", 0.01, 6)}
-                {partNumber("部件高度", "height", 0.01, 3)}
+                {partNumber(t("diy.partWidth"), "width", 0.01, 6)}
+                {partNumber(t("diy.partDepth"), "depth", 0.01, 6)}
+                {partNumber(t("diy.partHeight"), "height", 0.01, 3)}
               </div>
               <details>
-                <summary>精调：位置、朝向与质感</summary>
+                <summary>
+                  {t("diy.fineTunePositionOrientationAndFinish")}
+                </summary>
                 <div className="edit-number-grid">
-                  {partNumber("左右位置 X", "x", -6, 6)}
-                  {partNumber("前后位置 Y", "y", -6, 6)}
-                  {partNumber("底部离地 Z", "z", 0, 3)}
-                  {partNumber("部件朝向", "rotation", -360, 360, "°")}
-                  {partNumber("粗糙度", "roughness", 0, 1, "")}
-                  {partNumber("金属感", "metallic", 0, 1, "")}
+                  {partNumber(t("diy.leftRightX"), "x", -6, 6)}
+                  {partNumber(t("diy.frontBackY"), "y", -6, 6)}
+                  {partNumber(t("diy.baseHeightZ"), "z", 0, 3)}
+                  {partNumber(
+                    t("diy.partOrientation"),
+                    "rotation",
+                    -360,
+                    360,
+                    "°",
+                  )}
+                  {partNumber(t("diy.roughness"), "roughness", 0, 1, "")}
+                  {partNumber(t("diy.metallic"), "metallic", 0, 1, "")}
                 </div>
               </details>
               <div className="diy-materials">
@@ -288,10 +312,10 @@ export function DiyProperties({
                     })
                   }
                 >
-                  左右镜像
+                  {t("diy.mirrorHorizontally")}
                 </button>
                 <button
-                  disabled={part.edit_locked || design.parts.length > 46}
+                  disabled={part.edit_locked || design.parts.length + 2 > rules.maxPartsPerAsset}
                   onClick={() =>
                     commit((d) => {
                       const p = d.parts.find((p) => p.id === partId);
@@ -299,24 +323,27 @@ export function DiyProperties({
                         d.parts.push({
                           ...p,
                           id: crypto.randomUUID(),
-                          name: `${p.name} ${i + 1}`,
+                          name: `${limitText(p.name, 58)} ${i + 1}`,
                           x: p.x + (p.width + 0.03) * i,
                         });
                       return d;
                     })
                   }
                 >
-                  横向阵列 ×3
+                  {t("diy.horizontalArray3")}
                 </button>
               </div>
-              <p>材质预设（颜色与质感）</p>
-              <div className="diy-materials" aria-label="部件材质预设">
+              <p>{t("diy.materialPresetsColorAndFinish")}</p>
+              <div
+                className="diy-materials"
+                aria-label={t("diy.partMaterialPreset")}
+              >
                 {materialPresets.map(({ name, ...material }) => (
                   <button
                     key={name}
                     title={name}
                     disabled={part.edit_locked}
-                    aria-label={`应用${name}材质`}
+                    aria-label={t("diy.applyMaterial", { material: name })}
                     onClick={() =>
                       commit((d) => {
                         Object.assign(
@@ -334,12 +361,12 @@ export function DiyProperties({
               </div>
               <div className="diy-part-actions">
                 <button
-                  disabled={design.parts.length >= 48}
+                  disabled={design.parts.length >= rules.maxPartsPerAsset}
                   onClick={() => {
                     const p = {
                       ...structuredClone(part),
                       id: crypto.randomUUID(),
-                      name: `${part.name.slice(0, 55)} 副本`,
+                      name: t("diy.copy", { name: limitText(part.name, 55) }),
                     };
                     commit((d) => {
                       d.parts.push(p);
@@ -349,7 +376,7 @@ export function DiyProperties({
                   }}
                 >
                   <Copy size={13} />
-                  复制部件
+                  {t("diy.duplicatePart")}
                 </button>
                 <button
                   disabled={part.edit_locked || design.parts.length <= 1}
@@ -364,14 +391,12 @@ export function DiyProperties({
                   }}
                 >
                   <Trash2 size={13} />
-                  删除部件
+                  {t("diy.deletePart")}
                 </button>
               </div>
             </div>
           )}
-          <p>
-            尺寸为部件本体尺寸；底部自动落地，组合居中。整体尺寸随部件变化，放入户型后还能整体缩放、移动和旋转。
-          </p>
+          <p>{t("diy.dimensionsReferToThePartItself")}</p>
         </fieldset>
       )}
     </aside>

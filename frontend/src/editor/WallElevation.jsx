@@ -1,9 +1,12 @@
+import { materialLabel } from "../materials/labels.js";
+import { useTranslation } from "react-i18next";
 import NumberField from "./NumberField.jsx";
 import { materials, materialCategories } from "../catalog.js";
 import { wallLength } from "./geometry.js";
 import { nextWallFinish } from "./designTools.js";
 
 export default function WallElevation({ wall, openings, onChange }) {
+  const { t, i18n } = useTranslation();
   const length = wallLength(wall),
     regions = wall.finish_regions || [];
   const available = nextWallFinish(wall);
@@ -11,12 +14,12 @@ export default function WallElevation({ wall, openings, onChange }) {
     onChange(regions.map((r, i) => (i === index ? { ...r, [key]: value } : r)));
   return (
     <details className="edit-advanced">
-      <summary>局部墙面 / 立面设计</summary>
-      <p>按墙的起点定位局部木饰面、墙裙或背景墙；门窗洞口会自动避开。</p>
+      <summary>{t("structure.wallAccentsElevation")}</summary>
+      <p>{t("structure.positionPanelsWainscotingOrFeatureFinishes")}</p>
       <svg
         viewBox={`-.1 -.1 ${length + 0.2} ${wall.height + 0.2}`}
         style={{ width: "100%", maxHeight: 180, background: "#eeeee6" }}
-        aria-label="墙体立面示意图"
+        aria-label={t("structure.wallElevationDiagram")}
       >
         {regions.map((r, i) => (
           <g key={i}>
@@ -57,22 +60,24 @@ export default function WallElevation({ wall, openings, onChange }) {
       </svg>
       {regions.map((r, i) => (
         <div className="wall-region" key={i}>
-          <strong>饰面区域 {i + 1}</strong>
+          <strong>
+            {t("structure.finishArea")} {i + 1}
+          </strong>
           <label>
-            墙面侧
+            {t("structure.wallSide")}
             <select
               value={r.side}
               onChange={(e) => change(i, "side", e.target.value)}
             >
-              <option value="left">A 面</option>
-              <option value="right">B 面</option>
+              <option value="left">{t("structure.sideA")}</option>
+              <option value="right">{t("structure.sideB")}</option>
             </select>
           </label>
           {[
-            ["offset", "距起点", 0, length],
-            ["width", "区域宽度", 0.05, length],
-            ["bottom", "底部高度", 0, wall.height],
-            ["height", "区域高度", 0.05, wall.height],
+            ["offset", t("structure.fromStart"), 0, length],
+            ["width", t("structure.areaWidth"), 0.05, length],
+            ["bottom", t("structure.baseHeight"), 0, wall.height],
+            ["height", t("structure.areaHeight"), 0.05, wall.height],
           ].map(([key, label, min, max]) => (
             <NumberField
               key={key}
@@ -84,7 +89,7 @@ export default function WallElevation({ wall, openings, onChange }) {
             />
           ))}
           <label>
-            饰面材质
+            {t("structure.finishMaterial")}
             <select
               value={r.material}
               onChange={(e) => change(i, "material", e.target.value)}
@@ -93,19 +98,21 @@ export default function WallElevation({ wall, openings, onChange }) {
                 .filter((m) => materialCategories.walls.includes(m.id))
                 .map((m) => (
                   <option key={m.id} value={m.id}>
-                    {m.name}
+                    {materialLabel(m, i18n.language).name}
                   </option>
                 ))}
             </select>
           </label>
           {(r.offset + r.width > length + 0.001 ||
             r.bottom + r.height > wall.height + 0.001) && (
-            <p role="alert">饰面超出墙体边界，请缩小尺寸。</p>
+            <p role="alert">
+              {t("structure.finishExceedsWallBoundariesReduceIts")}
+            </p>
           )}
           <button
             onClick={() => onChange(regions.filter((_, index) => index !== i))}
           >
-            删除此饰面区域
+            {t("structure.deleteFinishArea")}
           </button>
         </div>
       ))}
@@ -113,7 +120,7 @@ export default function WallElevation({ wall, openings, onChange }) {
         disabled={regions.length >= 8 || !available}
         onClick={() => onChange([...regions, available])}
       >
-        增加局部饰面
+        {t("structure.addLocalFinish")}
       </button>
     </details>
   );

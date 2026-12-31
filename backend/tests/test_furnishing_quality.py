@@ -1,17 +1,29 @@
 """生成质量回归：不压扁、不悬空、不覆盖有效成果，灯光不漏配。"""
 
+import pytest
+
 from backend.app.asset_selection import select_candidates
 from backend.app.furnishing_quality import (
+    CORE_NEEDS,
     functional_gaps,
     mounted_on_wall,
     normalize_catalog_sizes,
 )
+from backend.app.public_errors import diagnostic_language
 from backend.app.quality import (
     finish_design,
     furnishing_issues,
     prepare_generated_furnishing,
 )
-from backend.app.schemas import Furnishing, Furniture, Layout, LightFixture, Opening
+from backend.app.schemas import (
+    DesignIntent,
+    Furnishing,
+    Furniture,
+    Layout,
+    LightFixture,
+    Opening,
+    RoomIntent,
+)
 from backend.app.usability import (
     access_issues,
     complete_missing_furniture,
@@ -23,6 +35,69 @@ from backend.tests.test_workflow import furniture_data, layout_data
 ASSET = "file:" + "a" * 24
 
 
+def room_requirements(use, *excluded):
+    return {"living": RoomIntent(room_id="living", intended_use=use, excluded_furniture=list(excluded))}
+
+
+@pytest.mark.parametrize("use", CORE_NEEDS)
+def test_core_needs_have_display_labels_and_valid_furniture_kinds(use):
+    layout = Layout.model_validate(layout_data())
+    gaps = functional_gaps(layout, Furnishing(items=[], notes=[]), room_requirements(use))
+    assert [gap["need_code"] for gap in gaps] == [need.code for need in CORE_NEEDS[use]]
+    for gap in gaps:
+        assert gap["need"] and gap["kinds"]
+        room_requirements(use, *gap["kinds"])
+
+
+def test_room_requirements_use_ids_and_only_allow_eligible_alternatives():
+    layout = Layout.model_validate(layout_data())
+    layout.rooms[0].name = "Office (west)"
+    plan = Furnishing(items=[], notes=[])
+    intent = room_requirements("study", "table", "bench")
+    assert [gap["kinds"] for gap in functional_gaps(layout, plan, intent)] == [
+        ["desk"], ["armchair", "chair"],
+    ]
+    assert not functional_gaps(layout, plan, room_requirements("study", "desk"))
+    assert [gap["need"] for gap in functional_gaps(layout, plan, room_requirements("study", "chair"))] == ["书桌"]
+    assert layout.rooms[0].kind == "living"
+
+
+def test_automatic_furniture_uses_task_language_without_changing_placement():
+    layout = Layout.model_validate(layout_data())
+    layout.rooms[0].kind = "dining"
+    layout.rooms[0].name = "Dining room"
+    table = Furniture(kind="table", room_id="living", x=4, y=3, width=1.4,
+                      depth=.8, height=.75, rotation=33, edit_locked=True)
+    placements = []
+    for language, need in (("zh", "餐椅"), ("en", "Dining chair")):
+        token = diagnostic_language.set(language)
+        try:
+            plan = Furnishing(items=[table], notes=[])
+            gaps = functional_gaps(layout, plan)
+            assert gaps[0]["need"] == need
+            complete_missing_furniture(plan, layout, gaps, {}, white=True)
+            assert len(plan.items) == 3
+            if language == "en":
+                assert "Dining chair" in plan.notes[0]
+                assert all(item.name.isascii() for item in plan.items)
+            placements.append([item.model_dump(exclude={"name"}) for item in plan.items])
+        finally:
+            diagnostic_language.reset(token)
+    assert placements[0] == placements[1]
+
+
+def test_room_intent_rejects_ambiguous_or_invalid_targets():
+    layout = Layout.model_validate(layout_data())
+    room = room_requirements("study")["living"]
+    for rooms in [[room, room], [room.model_copy(update={"room_id": "other"})]]:
+        with pytest.raises(ValueError, match="room_id"):
+            DesignIntent(style_only=False, rooms=rooms).by_room(layout)
+    with pytest.raises(ValueError, match="style_only"):
+        DesignIntent(style_only=True, rooms=[room]).by_room(layout)
+    with pytest.raises(ValueError, match="excluded_furniture"):
+        room_requirements("study", "椅子")
+
+
 def test_dining_pair_matches_rotated_table_and_preserves_user_choices():
     data = layout_data()
     data["rooms"][0].update(kind="dining", name="餐厅")
@@ -31,9 +106,8 @@ def test_dining_pair_matches_rotated_table_and_preserves_user_choices():
                       depth=.8, height=.75, rotation=33, edit_locked=True)
     plan = Furnishing(items=[table], notes=[])
     before = table.model_dump()
-    assert not functional_gaps(layout, plan, "餐厅不要餐椅")
-    assert not functional_gaps(layout, plan, "不放椅子")
-    assert not functional_gaps(layout, Furnishing(items=[], notes=[]), "不要餐桌")
+    assert not functional_gaps(layout, plan, room_requirements("dining", "chair"))
+    assert not functional_gaps(layout, Furnishing(items=[], notes=[]), room_requirements("dining", "table"))
     gaps = functional_gaps(layout, plan)
     assert [g["need"] for g in gaps] == ["餐椅"]
     complete_missing_furniture(plan, layout, gaps, {}, white=True)
@@ -55,7 +129,7 @@ def test_study_uses_catalog_chair_and_checks_pullout_before_adding():
     desk = Furniture(kind="desk", room_id="living", x=4, y=.45, width=1.4,
                      depth=.65, height=.75, rotation=0)
     plan = Furnishing(items=[desk], notes=[])
-    assert not functional_gaps(layout, plan, "书房站立办公")
+    assert not functional_gaps(layout, plan, room_requirements("study", "chair", "bench", "armchair"))
     assets = {ASSET: {"name": "办公转椅", "dimensions": [.62, .65, 1.12], "asset_id": ASSET,
                       "kind": "chair", "catalog_kind": "office_chair"}}
     gaps = functional_gaps(layout, plan)
@@ -217,10 +291,10 @@ def test_sink_requires_toilet_and_clearance_and_reversed_cabinet_can_turn_in_pla
     assert not access_issues(plan, layout)
 
 
-def test_quality_candidate_ranks_after_fit_and_style_but_keeps_compact_option():
+def test_planner_keeps_detailed_and_compact_options():
     items = [asset(i, 1 + i * 0.1) for i in range(7)]
     items[-1]["quality_tier"] = "detailed"
-    chosen = select_candidates(items, Layout.model_validate(layout_data()))
+    chosen = select_candidates(items)
     assert items[-1]["asset_id"] in {i["asset_id"] for i in chosen}
     assert items[0]["asset_id"] in {i["asset_id"] for i in chosen}
 
@@ -342,6 +416,7 @@ def test_workflow_recovers_only_missing_core_item_and_retains_valid_table(tmp_pa
                 return json.dumps(furniture_data())
             bad = furniture_data()
             bad["items"][0].update(name="客厅沙发", x=20, y=20)
+            bad["notes"] = ["局部补充未完成，用户要求保留这段说明"]
             bad["items"].append(
                 {
                     "name": "保留桌",
@@ -384,3 +459,4 @@ def test_workflow_recovers_only_missing_core_item_and_retains_valid_table(tmp_pa
             quality = json.loads(report.read_text("utf-8"))
             assert quality["remaining"] == []
             assert "暂未放置客厅沙发" not in "".join(quality["notes"])
+            assert "局部补充未完成，用户要求保留这段说明" in quality["notes"]

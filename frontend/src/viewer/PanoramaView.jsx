@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { ArrowUpRight, RotateCcw } from "lucide-react";
@@ -52,6 +53,7 @@ export default function PanoramaView({
   doors = [],
   onRoomChange,
 }) {
+  const { t } = useTranslation();
   const host = useRef(null);
   const hotspotLayer = useRef(null);
   const view = useRef(null);
@@ -77,7 +79,7 @@ export default function PanoramaView({
     );
     const canvas = renderer.domElement;
     canvas.tabIndex = 0;
-    canvas.setAttribute("aria-label", "全景，拖动或用方向键环顾");
+    canvas.setAttribute("aria-label", t("tours.panoramaDragOrUseArrowsTo"));
     container.appendChild(canvas);
     const controls = new OrbitControls(camera, canvas);
     controls.enableZoom = false;
@@ -232,7 +234,12 @@ export default function PanoramaView({
     linkedViews.add(current);
     const sync = () => {
       for (const other of linkedViews) {
-        if (other === current || other.camera.position.distanceToSquared(current.camera.position) < 1e-14) continue;
+        if (
+          other === current ||
+          other.camera.position.distanceToSquared(current.camera.position) <
+            1e-14
+        )
+          continue;
         other.camera.position.copy(current.camera.position);
         other.controls.update();
       }
@@ -305,8 +312,8 @@ export default function PanoramaView({
         <button
           type="button"
           className="roam-reset-view"
-          aria-label="回到初始视角"
-          title="回到初始视角"
+          aria-label={t("tours.resetView")}
+          title={t("tours.resetView")}
           onClick={() => view.current?.reset()}
         >
           <RotateCcw size={17} />
@@ -315,8 +322,8 @@ export default function PanoramaView({
       {state !== "ready" && (
         <p role="status" className="roam-view-message">
           {state === "loading"
-            ? "正在打开全景…"
-            : "全景加载失败，请切换视图重试。"}
+            ? t("tours.openingPanorama")
+            : t("tours.panoramaFailedToLoadSwitchViews")}
         </p>
       )}
     </div>

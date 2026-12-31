@@ -84,7 +84,7 @@ def chair_parts():
         (.477, .380, .340, .05),
     ]:
         rings.append([(x, y, z + .015) for x, z in rounded_ring(w, d, radius)])
-    parts.append(loft("整块圆角软包座垫", "fabric", rings))
+    parts.append(loft("seat_cushion", "fabric", rings))
 
     # A single upholstered panel, gently curved around the sitter and reclined
     # toward the back. No disconnected top rail or tiny floating back cushion.
@@ -108,7 +108,7 @@ def chair_parts():
     def back_surface(point, rear):
         x, y, _ = point
         return (x, y, -.210 - .16 * (y - .535) + .062 * (x / .230) ** 2 + (-.027 if rear else .025))
-    parts.append(loft("完整弧面软包靠背", "fabric", rings, back_surface))
+    parts.append(loft("curved_backrest", "fabric", rings, back_surface))
 
     for side in [-1, 1]:
         for rear in [False, True]:
@@ -122,11 +122,13 @@ def chair_parts():
                        (.410, side * .180, .174, .021)])
             rings = [[(x + dx, y, z + dz) for dx, dz in rounded_ring(r * 2, r * 2, r * .30, 4)]
                      for y, x, z, r in levels]
-            parts.append(loft(f"{'左' if side < 0 else '右'}{'后腿连靠背支柱' if rear else '前实木椅腿'}", "wood", rings))
+            position = "left" if side < 0 else "right"
+            leg = "rear_post" if rear else "front_leg"
+            parts.append(loft(f"{position}_{leg}", "wood", rings))
 
     for name, cx, cz, w, d in [
-        ("前座框", 0, .172, .380, .030), ("后座框", 0, -.164, .380, .030),
-        ("左座框", -.180, .004, .030, .366), ("右座框", .180, .004, .030, .366),
+        ("front_rail", 0, .172, .380, .030), ("rear_rail", 0, -.164, .380, .030),
+        ("left_rail", -.180, .004, .030, .366), ("right_rail", .180, .004, .030, .366),
     ]:
         rings = [[(x + cx, y, z + cz) for x, z in rounded_ring(w, d, .007, 4)] for y in [.371, .416]]
         parts.append(loft(name, "wood", rings))

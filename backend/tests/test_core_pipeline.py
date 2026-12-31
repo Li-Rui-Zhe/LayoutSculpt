@@ -5,7 +5,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.app.ai_contracts import (
-    LayoutExtraction,
     apply_review_patch,
     pack_layout,
     unpack_layout,
@@ -320,3 +319,11 @@ async def test_service_retry_notice_waits_for_terminal_result_and_keeps_details(
     assert events[-1]["code"] == "rate_limited"
     assert "private" not in str(events)
     assert not client.threads
+
+
+def test_structured_error_precedes_incidental_numbers_and_translated_text():
+    assert classify_ai_error(CodexError("房间 401", code="timeout")) == {"code": "timeout", "retryable": True}
+    assert classify_ai_error(CodexError("API key rate limit", http_status=429))["code"] == "rate_limited"
+    assert classify_ai_error(CodexError("任意文字", http_status=429))["code"] == "rate_limited"
+    assert classify_ai_error(ValueError("invalid room 401"))["code"] != "authentication"
+    assert classify_ai_error(TimeoutError("room 401"))["code"] == "timeout"

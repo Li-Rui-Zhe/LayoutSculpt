@@ -6,6 +6,6 @@ self.onmessage = ({ data: { frames, options } }) => {
     );
     self.postMessage({ buffer }, [buffer]);
   } catch (error) {
-    self.postMessage({ error: error.message });
+    self.postMessage({ error: error.message, code: error.code });
   }
 };

@@ -1,10 +1,12 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { frameBounds } from "../viewer/viewFraming.js";
 import { whiteFurnitureGeometry } from "../../../shared/white-model/geometry.js";
 
-export default function WhiteFurniturePreview({ item }) {
+export default function WhiteFurniturePreview({ item, name }) {
+  const { t } = useTranslation();
   const host = useRef(null);
   const [fallback, setFallback] = useState(false);
   useEffect(() => {
@@ -51,8 +53,12 @@ export default function WhiteFurniturePreview({ item }) {
     const shadow = sun.shadow;
     shadow.mapSize.set(1024, 1024);
     Object.assign(shadow.camera, {
-      left: -extent, right: extent, bottom: -extent, top: extent,
-      near: extent * 0.1, far: extent * 4,
+      left: -extent,
+      right: extent,
+      bottom: -extent,
+      top: extent,
+      near: extent * 0.1,
+      far: extent * 4,
     });
     shadow.camera.updateProjectionMatrix();
     sun.castShadow = true;
@@ -122,13 +128,11 @@ export default function WhiteFurniturePreview({ item }) {
         className="white-furniture-stage"
         ref={host}
         role="img"
-        aria-label={`${item.label}白模预览`}
+        aria-label={t("library.whitePreview", { name })}
       >
         {fallback && <img src={item.thumbnail} alt="" />}
       </div>
-      <p>
-        {fallback ? "当前设备显示静态预览。" : "拖动旋转，可缩放查看细节。"}
-      </p>
+      <p>{fallback ? t("library.static") : t("library.drag")}</p>
     </>
   );
 }

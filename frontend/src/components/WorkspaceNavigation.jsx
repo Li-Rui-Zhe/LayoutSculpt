@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Boxes,
@@ -29,6 +30,7 @@ export default function WorkspaceNavigation({
   sampleActive,
   onOpenSample,
 }) {
+  const { t } = useTranslation();
   const defaultMode = surface === "roam" ? "roam" : creationMode;
   const [moreOpen, setMoreOpen] = useState(false);
   const navigation = useRef(null);
@@ -80,14 +82,14 @@ export default function WorkspaceNavigation({
   }, [railOpen, closeRail]);
   const mainLinks = [
     ["workspace", Box, workspaceLabel],
-    ["roam", Compass, "真实漫游"],
-    ["effects", Images, "效果图"],
+    ["roam", Compass, t("shell.roam")],
+    ["effects", Images, t("shell.effects")],
   ];
   const moreLinks = [
-    ["diy", PencilRuler, "DIY 创作"],
-    ["library", Boxes, "素材库"],
-    ["ai", Cable, "AI 接入"],
-    ["help", CircleHelp, "帮助", "使用帮助"],
+    ["diy", PencilRuler, t("shell.diy")],
+    ["library", Boxes, t("shell.library")],
+    ["ai", Cable, t("shell.ai")],
+    ["help", CircleHelp, t("shell.help"), t("shell.helpGuide")],
   ];
   const selectedNav =
     railOpen || (moreOpen && !moreLinks.some(([id]) => id === surface))
@@ -112,7 +114,7 @@ export default function WorkspaceNavigation({
     <button
       key={id}
       data-surface={id}
-      aria-label={accessibleLabel ?? `打开${label}`}
+      aria-label={accessibleLabel ?? t("shell.open", { label })}
       className={selectedNav === id ? "active" : ""}
       aria-current={surface === id ? "page" : undefined}
       onClick={() => {
@@ -126,20 +128,24 @@ export default function WorkspaceNavigation({
   );
   return (
     <>
-      <nav ref={navigation} className="navigation-strip" aria-label="项目导航">
+      <nav
+        ref={navigation}
+        className="navigation-strip"
+        aria-label={t("shell.navigation")}
+      >
         <button
           className={railOpen ? "active" : ""}
           ref={taskMenu}
-          aria-label="我的方案"
+          aria-label={t("shell.projects")}
           aria-expanded={railOpen}
           aria-controls="task-drawer"
           onClick={() => setRailOpen(!railOpen)}
         >
           <FolderOpen size={21} aria-hidden="true" />
-          <span>我的方案</span>
+          <span>{t("shell.projects")}</span>
         </button>
         <button
-          aria-label="新建方案"
+          aria-label={t("shell.newProject")}
           className={
             creating && selectedNav ? "new-project active" : "new-project"
           }
@@ -147,14 +153,14 @@ export default function WorkspaceNavigation({
           onClick={() => newFloorPlan(defaultMode)}
         >
           <Plus size={22} aria-hidden="true" />
-          <span>新建方案</span>
+          <span>{t("shell.newProject")}</span>
         </button>
         <span className="nav-divider" aria-hidden="true" />
         {mainLinks.map(renderLink)}
         <button
           ref={moreToggle}
           className="nav-more"
-          aria-label="更多导航"
+          aria-label={t("shell.moreNavigation")}
           aria-expanded={moreOpen}
           aria-controls="extra-navigation"
           onClick={() => {
@@ -163,7 +169,7 @@ export default function WorkspaceNavigation({
           }}
         >
           <Ellipsis size={21} aria-hidden="true" />
-          <span>更多</span>
+          <span>{t("shell.more")}</span>
         </button>
         <div
           id="extra-navigation"
@@ -177,7 +183,7 @@ export default function WorkspaceNavigation({
       {railOpen && (
         <button
           className="rail-backdrop"
-          aria-label="收起任务栏"
+          aria-label={t("shell.collapse")}
           tabIndex={-1}
           onClick={closeRail}
         />

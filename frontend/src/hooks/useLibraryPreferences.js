@@ -67,28 +67,39 @@ function load() {
       );
       publish({ value, error: "" });
       persist();
-      session = createDraftSession(
+      let scheduled;
+      const draft = createDraftSession(
         "library:new",
         remote.revision,
-        (key, body) =>
-          api(`/drafts/${key}`, {
+        async (key, body) => {
+          // 一次写入可以包含多条最近使用记录。仅确认发送时的操作，保留请求期间的新修改。
+          const sent = scheduled;
+          const result = await api(`/drafts/${key}`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(body),
-          }),
+          });
+          operations = operations.filter((op) => !sent.has(op));
+          persist();
+          return result;
+        },
         (status) => {
-          if (status.syncedDocument) {
-            operations = operations.filter((op) =>
-              op.key === "recent"
-                ? status.syncedDocument.recent?.[0] !== op.id
-                : status.syncedDocument[op.key]?.includes(op.id) !== op.enabled,
-            );
+          // 连续切换回已保存的状态时，草稿会跳过网络请求。
+          if (status.phase === "saved" && !status.syncedDocument) {
+            operations = operations.filter((op) => !scheduled.has(op));
             persist();
           }
           publish({ error: status.error || "" });
         },
         650,
       );
+      session = {
+        close: draft.close,
+        schedule(value) {
+          scheduled = new Set(operations);
+          draft.schedule(value);
+        },
+      };
       if (operations.length || !remote.document) session.schedule(value);
     } catch (e) {
       publish({ error: e.message });

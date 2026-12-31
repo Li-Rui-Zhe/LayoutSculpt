@@ -11,7 +11,7 @@ import { classicShapes, whiteFurnitureCatalog as catalog } from "./templates.js"
 export { whiteFurnitureCatalog, whiteFurnitureKey } from "./templates.js";
 
 // 每件模型合并成一个网格。沙发贵妃位、床头、桌腿间空隙等由模板本身定义。
-export function whiteFurnitureGeometry(key, w, d, h, previousWorktops = false) {
+export function whiteFurnitureGeometry(key, w, d, h) {
   if (
     !Object.hasOwn(catalog, key) ||
     ![w, d, h].every((n) => Number.isFinite(n) && n > 0)
@@ -21,10 +21,10 @@ export function whiteFurnitureGeometry(key, w, d, h, previousWorktops = false) {
     const shapes = furnitureShapes();
     if (
       roomFurniture(key, shapes, w, h) ||
-      fixtureFurniture(key, shapes, w, d, h, previousWorktops)
+      fixtureFurniture(key, shapes, w, d, h)
     )
       return shapes.finish(w, d, h, key === "sinkCounter");
-    throw new Error("缺少白模几何模板：" + key);
+    throw new Error("Missing white model template: " + key);
   }
   const parts = [];
   function part(geometry, x, y, z) {

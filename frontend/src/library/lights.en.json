@@ -1,0 +1,26 @@
+{
+  "floor_lamp": {
+    "name": "Linen reading floor lamp",
+    "description": "A warm white fabric shade, slender metal stem and stable round base for a sofa or reading corner."
+  },
+  "table_lamp": {
+    "name": "Ceramic bedside lamp",
+    "description": "Rounded ceramic base with a linen shade. Adjust the light height to match the tabletop after placement."
+  },
+  "pendant": {
+    "name": "Opal glass pendant",
+    "description": "A milky glass shade, thin suspension cable and metal canopy for over a dining table."
+  },
+  "ceiling": {
+    "name": "Slim flush-mount ceiling light",
+    "description": "A slim warm white rim and full diffuser for bedrooms and hallways."
+  },
+  "downlight": {
+    "name": "Anti-glare downlight",
+    "description": "A slim trim ring, deep recessed reflector and small optical surface for accent lighting."
+  },
+  "bulb": {
+    "name": "Frosted bulb",
+    "description": "A realistically scaled frosted bulb and screw socket for basic illumination."
+  }
+}

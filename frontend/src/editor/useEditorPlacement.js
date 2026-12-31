@@ -1,3 +1,4 @@
+import { i18n } from "../i18n/index.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { initialPlacement } from "../library/initialPlacement.js";
 import {
@@ -55,7 +56,7 @@ export function useEditorPlacement({
   function startPlacement(template) {
     validateFurnitureTemplate(document, template);
     if (!document.layout.rooms.length)
-      throw Error("请先创建空间，再放置家具。");
+      throw Error(i18n.t("draft.createASpaceBeforePlacingFurniture"));
     const suggestion = initialPlacement(document, template, preferredRoomId);
     onBegin("furniture");
     committed.current = false;
@@ -73,7 +74,8 @@ export function useEditorPlacement({
       ? { light_kind: request.lightPreset }
       : request.configuration;
     const target = placementPreset(configuration);
-    if (!target) throw Error("请选择有效的建筑构件。");
+    if (!target)
+      throw Error(i18n.t("placement.chooseAValidArchitecturalElement"));
     const type = target.light
       ? "lights"
       : target.opening
@@ -120,7 +122,7 @@ export function useEditorPlacement({
       changePlacement({ point: { x, y }, rotation, suggested: true });
       setError("");
     } catch (e) {
-      setError(e.message);
+      setError(e);
     }
   }
 
@@ -191,7 +193,7 @@ export function useEditorPlacement({
       }
     } catch (e) {
       if (placement) movePlacement(point);
-      else setError(e.message);
+      else setError(e);
       return;
     }
     committed.current = onPlace(placed);

@@ -1,43 +1,48 @@
 """面向用户的生成表单校验提示，不返回校验库内部信息。"""
 
-from .public_errors import public_message
+import json
+from pathlib import Path
 
-LABELS = {
-    "name": "任务名称",
-    "file": "户型图片",
-    "style": "空间风格",
-    "style_description": "自定义风格描述",
-    "notes": "设计要求",
-    "model": "生成模型",
-    "reasoning_effort": "推理强度",
-    "furniture_mode": "家具方案",
-    "wall_material": "墙面材质",
-    "floor_material": "地板材质",
-    "collaboration": "AI 结构复核设置",
-}
+from .public_errors import (
+    diagnostic_language,
+    error_payload,
+    error_text,
+    public_diagnostic,
+)
+
+LABELS = json.loads(
+    (Path(__file__).resolve().parents[2] / "shared/generation-fields.json").read_text(encoding="utf-8")
+)
 
 
-def generation_validation_message(errors):
+def generation_validation_payload(errors):
+    language = diagnostic_language.get()
     messages = []
+    issues = []
     for error in errors:
         field = next((p for p in error.get("loc", ()) if p in LABELS), None)
-        label = LABELS.get(field, "生成参数")
+        label = LABELS[field][language] if field else error_text("parameters")
         kind = error.get("type", "")
+        params = {"field": field} if field else {}
         if kind == "string_too_long":
-            message = f"{label}最多填写 {error['ctx']['max_length']} 个字符"
-        elif kind == "missing":
-            message = f"请提供{label}"
-        elif (
-            kind == "value_error"
-            and error.get("msg") == "Value error, 请填写自定义空间风格"
-        ):
-            message = "请填写自定义空间风格"
-        elif kind == "literal_error":
-            message = f"{label}选项无效，请重新选择"
-        elif kind == "value_error":
-            message = public_message(error.get("msg", "").removeprefix("Value error, "), f"{label}格式不正确，请检查后重试")
+            params["limit"] = int(error["ctx"]["max_length"])
+        elif kind not in {"missing", "custom_style_required", "literal_error"}:
+            kind = "invalid_format"
+        message = error_text(kind).replace("{{field}}", label)
+        if "limit" in params:
+            message = message.replace("{{limit}}", str(params["limit"]))
+        cause = public_diagnostic(error.get("ctx", {}).get("error"))
+        if cause is not None:
+            issue = error_payload(cause.code, cause=cause)
         else:
-            message = f"{label}格式不正确，请检查后重试"
-        if message not in messages:
-            messages.append(message)
-    return "；".join(messages) or "生成参数不正确，请检查后重试"
+            issue = {"detail": message, "error_code": kind, "error_params": params}
+        if issue["detail"] not in messages:
+            messages.append(issue["detail"])
+            issues.append(issue)
+    if not issues:
+        return error_payload("invalidRequest")
+    payload = {"detail": ("；" if language == "zh" else " ").join(messages)}
+    if len(issues) == 1:
+        return issues[0]
+    payload["issues"] = issues
+    return payload

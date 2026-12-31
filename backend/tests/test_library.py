@@ -138,7 +138,7 @@ def test_external_glb_snapshot_survives_source_removal_and_real_build(tmp_path):
     scene = trimesh.load(workspace / "model.glb", force="scene")
     parts = []
     for node in scene.graph.nodes_geometry:
-        if node.startswith("素材家具_"):
+        if node.startswith("asset_furniture_"):
             transform, geometry = scene.graph[node]
             part = scene.geometry[geometry].copy()
             part.apply_transform(transform)
@@ -169,6 +169,21 @@ def test_glb_external_resources_are_rejected():
         load_glb(data)
 
 
+def test_glb_import_diagnostics_follow_request_language(tmp_path):
+    content = b"[]  "
+    malformed = struct.pack("<4sIIII", b"glTF", 2, 24, 4, 0x4E4F534A) + content
+    with TestClient(app_for(tmp_path, FakeCodex())) as client:
+        for language in ("en", "zh"):
+            result = client.post(
+                "/api/library/import",
+                files={"file": ("invalid.glb", malformed)},
+                headers={"Accept-Language": language},
+            )
+            assert result.status_code == 422
+            assert result.json()["error_code"] == "glbMalformed"
+            assert ("重新导出" if language == "zh" else "Export") in result.json()["detail"]
+
+
 @pytest.mark.parametrize("source", ["builtin", "diy"])
 def test_ai_selects_from_shared_catalog_and_persists_snapshot(tmp_path, source):
     class LibraryCodex(FakeCodex):
@@ -177,7 +192,7 @@ def test_ai_selects_from_shared_catalog_and_persists_snapshot(tmp_path, source):
                 return await super().generate(**kwargs)
             self.calls.append(kwargs)
             payload = json.loads(
-                kwargs["prompt"].split("输入结构数据：\n", 1)[1].strip()
+                kwargs["prompt"].split("Input data:\n", 1)[1].strip()
             )
             if payload.get("completion_only"):
                 assert source == "diy"

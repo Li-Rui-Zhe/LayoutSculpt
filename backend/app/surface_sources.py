@@ -9,10 +9,12 @@ from uuid import uuid4
 
 from PIL import Image, ImageOps, PngImagePlugin, UnidentifiedImageError
 
+from .public_errors import diagnostic
+
 
 def save_source(root: Path, content: bytes, category: str, origin: str, *, parameters=None):
     if len(content) > 10 * 1024 * 1024:
-        raise ValueError("底图不能超过 10 MB")
+        raise ValueError(diagnostic("surfaceSourceLimit"))
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("error", Image.DecompressionBombWarning)
@@ -21,7 +23,7 @@ def save_source(root: Path, content: bytes, category: str, origin: str, *, param
                     source.format not in {"PNG", "JPEG", "WEBP"}
                     or source.width * source.height > 16_000_000
                 ):
-                    raise ValueError("请选择不超过 1600 万像素的 PNG、JPG 或 WebP 图片")
+                    raise ValueError(diagnostic("surfaceSourceFormat"))
                 source = ImageOps.exif_transpose(source).convert("RGBA")
                 # 透明笔画统一合成到白底，避免模型中出现透明洞。
                 image = Image.new("RGBA", source.size, "white")
@@ -36,7 +38,7 @@ def save_source(root: Path, content: bytes, category: str, origin: str, *, param
         Image.DecompressionBombError,
         Image.DecompressionBombWarning,
     ) as exc:
-        raise ValueError("无法读取这张材质底图") from exc
+        raise ValueError(diagnostic("surfaceSourceUnreadable")) from exc
     meta = PngImagePlugin.PngInfo()
     meta.add_text(
         "surface_source", json.dumps({"category": category, "origin": origin})

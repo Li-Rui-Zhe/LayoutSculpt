@@ -1,19 +1,21 @@
+import { useTranslation } from "react-i18next";
 import { Check, X } from "lucide-react";
 import "./floorplanExamples.css";
 
-const examples = [
-  ["clear", "清晰完整", "墙线、房间边界可辨认", true],
-  ["blurred", "严重模糊", "主要墙线已无法分辨", false],
-  ["cropped", "结构截断", "住宅边界缺失", false],
-  ["landscape", "非户型图", "风景、人物照等不适用", false],
-];
-
 export default function FloorplanExamples() {
+  const { t } = useTranslation();
+  const examples = [
+    ["clear", t("create.clearPlan"), t("create.clearHint"), true],
+    ["blurred", t("create.blurred"), t("create.blurredHint"), false],
+    ["cropped", t("create.cropped"), t("create.croppedHint"), false],
+    ["landscape", t("create.landscape"), t("create.landscapeHint"), false],
+  ];
+
   return (
-    <section className="floorplan-examples" aria-label="户型图上传正反示例">
+    <section className="floorplan-examples" aria-label={t("create.examples")}>
       <header>
-        <strong>什么样的图片更合适？</strong>
-        <span>示意对照</span>
+        <strong>{t("create.whatWorks")}</strong>
+        <span>{t("create.comparison")}</span>
       </header>
       <div className="floorplan-example-grid">
         {examples.map(([id, title, note, good]) => (
@@ -40,9 +42,7 @@ export default function FloorplanExamples() {
           </figure>
         ))}
       </div>
-      <p>
-        手绘、黑白、无尺寸也可以，主要结构清楚即可。无法辨认时会提示换图，保留设计偏好。
-      </p>
+      <p>{t("create.exampleHint")}</p>
     </section>
   );
 }

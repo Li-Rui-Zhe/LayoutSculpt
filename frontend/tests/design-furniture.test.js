@@ -82,11 +82,11 @@ test("专用家具只匹配明确用途，试配保护实物、安装面及特�
     ["bedDouble", "bed_storage", "储物床"],
   ]) {
     const item = template(key, assets.get(id).dimensions, name);
-    assert.equal(designAsset(item, {}, assets)?.catalog_kind, id);
-    assert.notEqual(
-      designAsset({ ...item, name: "" }, {}, assets)?.catalog_kind,
-      id,
-    );
+    for (const label of [name, "My custom name", ""]) {
+      const renamed = { ...item, name: label, use_id: id };
+      assert.equal(designAsset(renamed, {}, assets)?.catalog_kind, id);
+    }
+    assert.notEqual(designAsset(item, {}, assets)?.catalog_kind, id);
   }
   for (const change of [
     { asset_id: "snapshot:example" },
@@ -159,6 +159,38 @@ test("窄柜和壁挂盆按尺寸细化，保留旋转、占地与龙头高度�
     assert.ok(box.min.distanceTo(before[index].min) < 1e-5);
     assert.ok(box.max.distanceTo(before[index].max) < 1e-5);
   }
+});
+
+test("编辑草稿按更改后的房间用途选高柜，与已保存布局一致", async (t) => {
+  const item = {
+    ...template("wardrobe", assets.get("pantry").dimensions),
+    room_id: "a",
+  };
+  const layout = {
+    rooms: [{ id: "a", kind: "bedroom" }],
+    room_uses: { a: "kitchen" },
+  };
+  const requested = [];
+  t.mock.method(globalThis, "fetch", async (url) => {
+    if (url === "/api/library/assets") return Response.json({ items });
+    requested.push(url);
+    return new Response(null, { status: 404 });
+  });
+  for (const source of [
+    { layout, furniture: { items: [item] } },
+    { ...layout, furniture: [item] },
+  ]) {
+    const scene = new Group();
+    const mesh = new Mesh(new BoxGeometry());
+    mesh.userData = {
+      white_template: "wardrobe",
+      room_id: "a",
+      furniture_index: 0,
+    };
+    scene.add(mesh);
+    await applyDesignFurniture(scene, source);
+  }
+  assert.deepEqual(requested, Array(2).fill(assets.get("pantry").model_url));
 });
 
 test("实测 GLB 复用不同方向的高柜，单款失败和来源不符保留原件，编辑仍可单独移动", async (t) => {

@@ -6,6 +6,7 @@ from pathlib import Path
 from PIL import Image
 from trimesh.visual.material import PBRMaterial
 
+from .public_errors import diagnostic
 from .spatial.surface_catalog import (
     CATALOG,
     CUSTOM_COLOR_PATTERN,
@@ -39,11 +40,11 @@ def surface_material(identifier, category="floor", texture_root=None):
         root = Path(texture_root) if texture_root else ROOT / "data/materials"
         path = root / f"{identifier.split(':')[1]}.png"
         if not path.is_file():
-            raise ValueError("此自定义贴图缺失，请重新导入素材或恢复项目包")
+            raise ValueError(diagnostic("surfaceTextureMissing"))
         design = embedded_design(path)
         with Image.open(path) as image:
             return PBRMaterial(
-                name=f"{'地板' if category == 'floor' else '墙面'}_素材_{identifier}",
+                name=f"{'floor' if category == 'floor' else 'wall'}_material_{identifier}",
                 baseColorFactor=[255, 255, 255, 255],
                 roughnessFactor=design.roughness if design else 0.8,
                 metallicFactor=design.optics.metalness if design and design.optics else 0,
@@ -55,7 +56,7 @@ def surface_material(identifier, category="floor", texture_root=None):
     elif identifier in (FLOOR_MATERIALS if category == "floor" else WALL_MATERIALS):
         item = MATERIALS[identifier]
     else:
-        raise ValueError("未知的表面材质")
+        raise ValueError(diagnostic("surfaceUnknown"))
     rgb = [int(item["color"][i : i + 2], 16) / 255 for i in (1, 3, 5)]
     linear = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in rgb]
     surface = item.get("surface") or {
@@ -63,9 +64,9 @@ def surface_material(identifier, category="floor", texture_root=None):
         "stone": "stone",
         "linen": "linen",
     }.get(item["texture"])
-    prefix = "地板" if category == "floor" else "墙面"
+    prefix = "floor" if category == "floor" else "wall"
     kwargs = {
-        "name": f"{prefix}_素材_{identifier}",
+        "name": f"{prefix}_material_{identifier}",
         "baseColorFactor": [*linear, 1.0],
         "metallicFactor": 0,
         "roughnessFactor": item.get(
@@ -93,7 +94,7 @@ def wall_material(identifier, texture_root=None):
     if identifier not in WALL_MATERIALS and not re.fullmatch(
         TEXTURE_PATTERN, identifier or ""
     ):
-        raise ValueError("未知的墙面素材")
+        raise ValueError(diagnostic("wallMaterialUnknown"))
     return surface_material(identifier, "walls", texture_root)
 
 
@@ -101,15 +102,35 @@ def apply_surface_optics(tree, texture_root):
     """trimesh 不写透射扩展，在最终 glTF 材质表中补齐，并保留金属度。"""
     from .surface_optics import gltf_optics
 
+    # glTF references materials by index. Names are freely editable display labels.
+    materials = tree.get("materials", [])
+    for node in tree.get("nodes", []):
+        meta = node.get("extras", {})
+        if "mesh" not in node:
+            continue
+        for primitive in tree["meshes"][node["mesh"]]["primitives"]:
+            if "material" not in primitive:
+                continue
+            material = materials[primitive["material"]]
+            category = meta.get("surface_category")
+            if category:
+                extras = material.setdefault("extras", {})
+                extras["surface_category"] = category
+                identifier = meta.get("wall_material") or meta.get("floor_material")
+                if identifier:
+                    extras["surface_id"] = identifier
+            if "normal_strength" in meta and "normalTexture" in material:
+                material["normalTexture"]["scale"] = meta["normal_strength"]
+
     cache = {}
-    for material in tree.get("materials", []):
-        name = material.get("name", "")
-        if not name.startswith(("墙面_素材_", "地板_素材_")):
+    for material in materials:
+        identifier = material.get("extras", {}).get("surface_id", "")
+        if "normalTexture" in material:
+            normal = material["normalTexture"]
+            normal.setdefault("scale", MATERIALS.get(identifier, {}).get("normalStrength", 0.18))
+        if not re.fullmatch(TEXTURE_PATTERN, identifier):
             continue
-        match = re.search(r"texture:([a-f0-9]{64})(?:_|$)", name)
-        if not match:
-            continue
-        digest = match[1]
+        digest = identifier.split(":")[1]
         if digest not in cache:
             path = Path(texture_root) / f"{digest}.png"
             cache[digest] = embedded_design(path) if path.is_file() else None

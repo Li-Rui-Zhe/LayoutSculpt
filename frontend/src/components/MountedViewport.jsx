@@ -1,3 +1,4 @@
+import { i18n } from "../i18n/index.js";
 import {
   forwardRef,
   useLayoutEffect,
@@ -57,7 +58,9 @@ export default forwardRef(function MountedViewport(
       engine.current.attach(host.current, handlers);
     } catch (error) {
       callbacks.current.onLoading?.(false);
-      callbacks.current.onError?.(`无法初始化三维视图：${error.message}`);
+      callbacks.current.onError?.(
+        i18n.t("renders.cannotInitialize3DView", { reason: error.message }),
+      );
     }
     return () => {
       engine.current?.detach();
@@ -129,7 +132,11 @@ export default forwardRef(function MountedViewport(
   );
   return (
     <>
-      <div ref={host} id="viewport" aria-label="可旋转的三维户型模型">
+      <div
+        ref={host}
+        id="viewport"
+        aria-label={i18n.t("renders.rotatable3DFloorPlan")}
+      >
         {whiteModel && <WhiteModelCaption />}
       </div>
       <ContextRecovery

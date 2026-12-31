@@ -1,3 +1,6 @@
+import { limitText, textLength } from "../text.js";
+import { displayApiError } from "../apiErrors.js";
+import { useTranslation } from "react-i18next";
 import { InlineProgress } from "../components/LoadingProgress.jsx";
 import { useId, useState } from "react";
 import { Sparkles, ImagePlus } from "lucide-react";
@@ -6,12 +9,7 @@ import { useModels } from "../hooks/useModels.js";
 import { api } from "../api.js";
 import DiyReferenceImage from "./DiyReferenceImage.jsx";
 import { promptExamples } from "./design.js";
-import {
-  labels,
-  json,
-  requestDescription,
-  modificationInstructions,
-} from "./diyRequests.js";
+import { labels, json } from "./diyRequests.js";
 
 export function DiyRequest({
   promptInput,
@@ -32,6 +30,7 @@ export function DiyRequest({
   request,
   setRequest,
 }) {
+  const { t } = useTranslation();
   const {
     modifyScope = "all",
     preserveAiSize = true,
@@ -46,12 +45,8 @@ export function DiyRequest({
   const selectedOnly = !!design && modifyScope === "selected";
   const targetPart = selectedOnly ? part : null;
   const targetUnavailable = selectedOnly && (!part || part.edit_locked);
-  const instructions = modificationInstructions(
-    targetPart,
-    design && preserveAiSize,
-  );
-  const promptLimit = 3000 - instructions.length;
-  const promptTooLong = prompt.trim().length > promptLimit;
+  const promptLimit = 3000;
+  const promptTooLong = textLength(prompt.trim()) > promptLimit;
   const generateDisabled =
     busy ||
     generating ||
@@ -67,7 +62,7 @@ export function DiyRequest({
       const value = await api(
         "/diy/generate",
         json({
-          prompt: prompt.trim() + instructions,
+          prompt: prompt.trim(),
           model: models.model,
           reasoning_effort: models.effort || null,
           base: current,
@@ -96,29 +91,33 @@ export function DiyRequest({
         {generating
           ? labels[asset.status]
           : design
-            ? "用 AI 修改当前家具"
-            : "描述想做的家具"}
-        <span aria-hidden="true">{requestExpanded ? "收起" : "展开"}</span>
+            ? t("diy.editThisFurnitureWithAi")
+            : t("diy.describeYourFurniture")}
+        <span aria-hidden="true">
+          {requestExpanded ? t("diy.collapse") : t("diy.expand")}
+        </span>
       </summary>
       <div className="diy-request">
         {design && (
           <div className="diy-modify-scope">
             <label>
-              修改范围
+              {t("diy.editScope")}
               <select
-                aria-label="修改范围"
+                aria-label={t("diy.editScope")}
                 value={modifyScope}
                 disabled={busy || generating}
                 onChange={(e) => change({ modifyScope: e.target.value })}
               >
-                <option value="all">整件家具</option>
+                <option value="all">{t("diy.wholeItem")}</option>
                 <option value="selected" disabled={!part}>
-                  {part ? `只改 · ${part.name}` : "请先选择部件"}
+                  {part
+                    ? t("diy.only", { part: part.name })
+                    : t("diy.selectAPartFirst")}
                 </option>
               </select>
             </label>
             {targetUnavailable && (
-              <p role="alert">请先解锁该部件，或选择其他部件。</p>
+              <p role="alert">{t("diy.unlockThisPartOrSelectAnother")}</p>
             )}
             <label>
               <input
@@ -127,29 +126,40 @@ export function DiyRequest({
                 disabled={busy || generating}
                 onChange={(e) => change({ preserveAiSize: e.target.checked })}
               />
-              保持家具整体尺寸
+              {t("diy.keepOverallDimensions")}
             </label>
           </div>
         )}
         <textarea
           ref={promptInput}
           id={`${formId}-prompt`}
-          aria-label={design ? "告诉 AI 还想怎么改" : "描述想设计的家具"}
-          maxLength={3000}
+          aria-label={
+            design
+              ? t("diy.tellAiWhatElseToChange")
+              : t("diy.describeTheFurnitureYouWant")
+          }
           disabled={busy || generating}
           value={prompt}
-          onChange={(e) => change({ prompt: e.target.value })}
+          onChange={(e) =>
+            change({ prompt: limitText(e.target.value, promptLimit) })
+          }
           placeholder={
             design
-              ? "想怎么改？例如，把原木色改成深胡桃木色"
-              : "例如，1.2 米宽的原木玄关柜，双开门，底部留出放鞋空间"
+              ? t("diy.whatWouldYouChangeForExample")
+              : t("diy.forExampleA12M")
           }
         />
         {promptTooLong && (
-          <p role="alert">请将描述缩短至 {promptLimit} 字以内。</p>
+          <p role="alert">
+            {t("diy.shortenTheDescriptionTo")} {promptLimit}{" "}
+            {t("diy.charactersOrFewer")}
+          </p>
         )}
         {!design && !generating && (
-          <div className="diy-examples" aria-label="设计描述示例">
+          <div
+            className="diy-examples"
+            aria-label={t("diy.sampleDescriptions")}
+          >
             {promptExamples.map((example) => (
               <button
                 key={example.name}
@@ -164,7 +174,7 @@ export function DiyRequest({
         <details className="diy-reference-disclosure">
           <summary>
             <ImagePlus size={14} />
-            添加参考图片 <small>可选</small>
+            {t("diy.addReference")} <small>{t("diy.optional")}</small>
           </summary>
           <DiyReferenceImage
             key={`${asset?.id || "new"}:${referenceVersion}`}
@@ -176,17 +186,17 @@ export function DiyRequest({
         </details>
         {design && asset?.request?.prompt && (
           <details className="diy-original-request">
-            <summary>查看原始设计要求</summary>
-            <p>{requestDescription(asset.request) || "参考图片"}</p>
+            <summary>{t("diy.viewOriginalRequirements")}</summary>
+            <p>{asset.request.prompt}</p>
           </details>
         )}
         <details className="diy-models">
           <summary aria-live="polite">
             {models.loading
-              ? "正在读取 AI 模型…"
+              ? t("diy.loadingAiModels")
               : models.ready
                 ? `${models.provider === "deepseek" ? "DeepSeek" : "Codex"} · ${models.selected.name || models.model}`
-                : "模型不可用，展开检查或切换"}
+                : t("diy.modelUnavailableExpandToCheckOr")}
           </summary>
           <ModelFields models={models} idPrefix={formId} purpose="diy" />
         </details>
@@ -206,8 +216,8 @@ export function DiyRequest({
             {generating
               ? labels[asset.status]
               : design
-                ? "AI 生成修改版"
-                : "AI 生成素材"}
+                ? t("diy.editWithAi")
+                : t("diy.generateWithAi")}
           </button>
           {generating && (
             <button
@@ -215,23 +225,24 @@ export function DiyRequest({
               disabled={busy}
               onClick={() => act(() => changeGeneration("cancel"))}
             >
-              取消生成
+              {t("renders.cancelGeneration")}
             </button>
           )}
         </div>
         {generating && (
-          <p role="status">
-            任务已保存，关闭此窗口仍会继续生成；重新打开素材库可查看进度。
-          </p>
+          <p role="status">{t("diy.taskSavedGenerationContinuesWhenYou")}</p>
         )}
         {["failed", "cancelled"].includes(asset?.status) && (
           <div>
-            <p role="alert">{asset.error} 修改描述后可重新生成。</p>
+            <p role="alert">
+              {displayApiError(asset, t)}{" "}
+              {t("diy.editTheDescriptionAndGenerateAgain")}
+            </p>
             <button
               disabled={busy}
               onClick={() => guard(() => act(() => changeGeneration("retry")))}
             >
-              按原参数重新生成
+              {t("diy.regenerateWithOriginalSettings")}
             </button>
           </div>
         )}

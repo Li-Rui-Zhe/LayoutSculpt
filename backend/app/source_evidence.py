@@ -5,6 +5,7 @@ model observations, never a claim that the original image has been verified.
 """
 
 import copy
+import json
 import math
 from statistics import median
 from typing import Annotated, Literal
@@ -17,12 +18,25 @@ from shapely.geometry import LineString, Point, Polygon
 from .architecture import wall_line
 from .floorplan_inference import classify_points
 from .input_quality import InputCheck, SourceImageRejected
+from .public_errors import diagnostic, public_diagnostic
 from .recognition_contract import RecognitionOpening, RecognitionRoom
-from .schemas import StrictModel
+from .schemas import MAX_ROOMS, RoomKind, StrictModel
+from .spatial.rules import RULES
+from .store import message_fields
 from .wall_evidence import wall_findings
 
 Pixel = Annotated[float, Field(ge=0, le=4096, allow_inf_nan=False)]
 PixelPoint = Annotated[list[Pixel], Field(min_length=2, max_length=2)]
+
+
+def opening_name(kind):
+    codes = {
+        "wall": "wall_label",
+        "window": "opening_window",
+        "door": "opening_door",
+        "passage": "opening_passage",
+    }
+    return diagnostic(codes[kind])
 
 
 class ImageWall(StrictModel):
@@ -39,7 +53,7 @@ class ImageOpening(StrictModel):
 
 class ImageLabel(StrictModel):
     name: str = Field(min_length=1, max_length=60)
-    kind: Literal["living", "dining", "bedroom", "kitchen", "bathroom", "balcony", "hall", "study", "other"]
+    kind: RoomKind
     point: PixelPoint
     certainty: Literal["clear", "uncertain"]
 
@@ -52,31 +66,31 @@ class DimensionEvidence(StrictModel):
 
 
 class DetailRegion(StrictModel):
-    box: Annotated[list[Pixel], Field(min_length=4, max_length=4)] = Field(description="原图矩形 [left,top,right,bottom]，不是宽高")
+    box: Annotated[list[Pixel], Field(min_length=4, max_length=4)] = Field(description="Original image box [left,top,right,bottom] using coordinates of both corners")
     reason: str = Field(min_length=4, max_length=180)
 
 
 class SourceEvidence(StrictModel):
     input_check: InputCheck
-    outline_px: list[PixelPoint] = Field(max_length=512, description="真实建筑外轮廓，保留室外凹口；拒绝图片时为空")
-    walls_px: list[ImageWall] = Field(max_length=120, description="可见墙中心线，不根据房间功能补墙")
-    openings_px: list[ImageOpening] = Field(default_factory=list, max_length=80, description="门、窗和通道在墙线上的洞口两端，使用整图像素。只记录图上可辨认的位置。")
-    labels: list[ImageLabel] = Field(max_length=35, description="原图可见房间名称或可辨认功能的中心位置，不编造新房间")
-    dimensions: list[DimensionEvidence] = Field(max_length=12, description="可靠尺寸标注与对应的像素跨度；读不清则留空")
-    regions: list[DetailRegion] = Field(max_length=3, description="需要局部细读的密集或不清晰区域，清晰简单图可为空")
+    outline_px: list[PixelPoint] = Field(max_length=RULES["maxOutlinePoints"], description="Actual outline with external recesses. Leave empty on rejection.")
+    walls_px: list[ImageWall] = Field(max_length=RULES["maxWalls"], description="Visible wall centerlines only, independent of room function")
+    openings_px: list[ImageOpening] = Field(default_factory=list, max_length=RULES["maxOpenings"], description="Both endpoints of visible doors, windows and passages on wall lines in full-image pixels.")
+    labels: list[ImageLabel] = Field(max_length=MAX_ROOMS, description="Centers of rooms with visible names or recognizable uses only")
+    dimensions: list[DimensionEvidence] = Field(max_length=12, description="Reliable dimension annotations and corresponding pixel spans. Omit illegible values.")
+    regions: list[DetailRegion] = Field(max_length=3, description="Dense or unclear areas needing a closer look. Leave empty for clear, simple plans.")
     warnings: list[str] = Field(max_length=15)
 
 
 class PixelRoom(RecognitionRoom):
-    polygon: list[PixelPoint] = Field(min_length=3, max_length=24)
+    polygon: list[PixelPoint] = Field(min_length=3, max_length=RULES["maxRoomCorners"])
 
 
 class PixelWall(StrictModel):
     id: str = Field(min_length=1, max_length=40)
     a: PixelPoint
     b: PixelPoint
-    t: float = Field(gt=0, le=256, description="原图墙厚，单位像素")
-    h: float = Field(ge=0.3, le=4.5, description="墙高，单位米")
+    t: float = Field(gt=0, le=256, description="Wall thickness in original pixels")
+    h: float = Field(ge=0.3, le=4.5, description="Wall height in meters")
     ext: bool
     boundary_type: Literal["wall", "parapet", "glass_railing", "glazing"] = "wall"
     sill_height: float = Field(default=0, ge=0, le=4.5)
@@ -96,9 +110,9 @@ class DoorLeafPixels(StrictModel):
 
 
 class PixelOpening(RecognitionOpening):
-    offset: float = Field(ge=0, le=8192, description="沿所属墙起点的距离，单位原图像素")
-    width: float = Field(gt=0, le=8192, description="开口宽度，单位原图像素")
-    leaf_px: DoorLeafPixels | None = Field(default=None, description="清晰单开平开门的门轴和已打开门扇的自由端，使用整图像素坐标；其余填 null")
+    offset: float = Field(ge=0, le=8192, description="Distance along the wall from its start in original pixels")
+    width: float = Field(gt=0, le=8192, description="Opening width in original pixels")
+    leaf_px: DoorLeafPixels | None = Field(default=None, description="Pivot and tip of a visible open single hinged door leaf in full-image pixels, otherwise null")
 
 
 class PixelLayoutExtraction(StrictModel):
@@ -107,10 +121,10 @@ class PixelLayoutExtraction(StrictModel):
     confidence: float = Field(ge=0, le=1)
     scale_note: str = Field(max_length=800)
     warnings: list[str] = Field(max_length=30)
-    outline: list[PixelPoint] = Field(max_length=512)
-    rooms: list[PixelRoom] = Field(max_length=35)
-    walls: list[PixelWall] = Field(max_length=120)
-    openings: list[PixelOpening] = Field(max_length=80)
+    outline: list[PixelPoint] = Field(max_length=RULES["maxOutlinePoints"])
+    rooms: list[PixelRoom] = Field(max_length=MAX_ROOMS)
+    walls: list[PixelWall] = Field(max_length=RULES["maxWalls"])
+    openings: list[PixelOpening] = Field(max_length=RULES["maxOpenings"])
 
 
 def validate_evidence(evidence, image_size):
@@ -120,20 +134,20 @@ def validate_evidence(evidence, image_size):
     points = [*evidence.outline_px, *(p for w in evidence.walls_px for p in (w.a, w.b)), *(l.point for l in evidence.labels), *(p for d in evidence.dimensions for p in (d.a, d.b))]
     points.extend(p for o in evidence.openings_px for p in (o.a, o.b))
     if any(p[0] > width or p[1] > height for p in points):
-        raise ValueError("原图定位坐标超出图片边界，请使用实际图片像素坐标")
+        raise ValueError(diagnostic("source_pixel_bounds"))
     if len(evidence.outline_px) < 3:
-        raise ValueError("缺少完整的原图外轮廓")
+        raise ValueError(diagnostic("source_outline_missing"))
     if any(w.a == w.b for w in evidence.walls_px):
-        raise ValueError("原图墙线不能是零长度")
+        raise ValueError(diagnostic("source_zero_wall"))
     if any(o.a == o.b for o in evidence.openings_px):
-        raise ValueError("请标出洞口在墙上的两个不同端点")
+        raise ValueError(diagnostic("source_opening_endpoints"))
     shape = Polygon(evidence.outline_px)
     if not shape.is_valid or shape.area < 16:
-        raise ValueError("原图外轮廓自交或范围过小，请重新沿真实建筑边缘定位")
+        raise ValueError(diagnostic("source_outline_invalid"))
     for region in evidence.regions:
         left, top, right, bottom = region.box
         if not (left < right <= width and top < bottom <= height):
-            raise ValueError("局部细读区域超出原图或没有面积")
+            raise ValueError(diagnostic("source_region_invalid"))
     return evidence
 
 
@@ -162,9 +176,6 @@ def _width_cluster(spans):
     return cluster if len(cluster) >= max(3, math.ceil(len(doors) * 2 / 3)) else []
 
 
-LONG_EDGE_WARNING = "未读到可靠尺寸，暂按建筑长边 10 米估算，请确认实际尺寸。"
-
-
 def alignment_from_evidence(evidence, image_size):
     xs, ys = zip(*evidence.outline_px)
     # A reversed or repeated measurement is not independent support for a scale.
@@ -188,7 +199,7 @@ def alignment_from_evidence(evidence, image_size):
             basis.update(anchor_count=len(inliers), excluded_count=len(ratios) - len(inliers))
         if max(ratios) / min(ratios) > 1.08 or len(inliers) < len(ratios):
             uncertain_scale = True
-            warnings.append("不同尺寸标注推算的比例不一致，请对照原图确认尺寸。")
+            warnings.append(diagnostic("scale_inconsistent"))
     else:
         scale = 10 / max(max(xs) - min(xs), max(ys) - min(ys))
         basis["method"] = "estimated_long_edge_10m"
@@ -199,9 +210,9 @@ def alignment_from_evidence(evidence, image_size):
             basis.update(method="estimated_door_width", door_count=len(widths), assumed_width_m=0.85)
             warnings.append(door_scale_note(basis))
         else:
-            warnings.append(LONG_EDGE_WARNING)
+            warnings.append(diagnostic("scale_long_edge"))
     if min(image_size) < 700:
-        warnings.append(f"原图为 {image_size[0]}×{image_size[1]} 像素，小字和门窗细节可能不清楚；有高清原图时建议替换。")
+        warnings.append(diagnostic("source_low_resolution", width=image_size[0], height=image_size[1]))
     return {"version": 1, "image_width": image_size[0], "image_height": image_size[1],
             "origin_px": [min(xs), min(ys)], "meters_per_pixel": scale,
             "scale_uncertain": uncertain_scale, "warnings": list(dict.fromkeys(warnings)),
@@ -210,8 +221,18 @@ def alignment_from_evidence(evidence, image_size):
 
 
 def door_scale_note(basis):
-    return (f"图中缺少可靠尺寸，参考 {basis['door_count']} 处宽度相近的门洞，"
-            f"暂按典型门宽 {basis['assumed_width_m']:.2f} 米估算整屋比例，可用已知墙长校准。")
+    return diagnostic(
+        "scale_door_width", doors=basis["door_count"], width=f"{basis['assumed_width_m']:.2f}"
+    )
+
+
+def _without_estimate(warnings):
+    # Refinement runs before persistence. Remove only our typed estimate, not
+    # free text from the image reader, even if it contains the same wording.
+    return [
+        note for note in warnings
+        if getattr(note, "code", None) not in {"scale_long_edge", "scale_door_width"}
+    ]
 
 
 def _door_leaf_pose(opening, wall, leaf, alignment):
@@ -255,16 +276,12 @@ def audit_calibration(alignment, audit):
     basis = other["scale_basis"]
     if basis["anchor_count"] < 2 or other["scale_uncertain"]:
         return alignment
-    previous = alignment["scale_basis"]
-    obsolete = {LONG_EDGE_WARNING}
-    if previous["method"] == "estimated_door_width":
-        obsolete.add(door_scale_note(previous))
     return {
         **alignment,
         "meters_per_pixel": other["meters_per_pixel"],
         "scale_basis": {**basis, "read": "source_audit"},
         "scale_uncertain": False,
-        "warnings": [w for w in alignment["warnings"] if w not in obsolete],
+        "warnings": _without_estimate(alignment["warnings"]),
     }
 
 
@@ -299,7 +316,7 @@ def refine_estimated_scale(output, alignment):
         return alignment
     basis = {"method": "estimated_door_width", "anchor_count": 0, "door_count": len(widths),
              "assumed_width_m": 0.85, "evidence": "pixel_door_leaves"}
-    warnings = [w for w in alignment["warnings"] if w != LONG_EDGE_WARNING]
+    warnings = _without_estimate(alignment["warnings"])
     return {**alignment, "meters_per_pixel": 0.85 / median(widths), "scale_basis": basis,
             "warnings": [*warnings, door_scale_note(basis)]}
 
@@ -358,15 +375,15 @@ def pixel_wire(output, alignment):
     basis = alignment.get("scale_basis", {}).get("method")
     count = alignment.get("scale_basis", {}).get("anchor_count", 0)
     if basis == "median_read_dimensions":
-        data["scale_note"] = f"尺寸由程序根据 AI 读取的 {count} 条图上标注统一估算，实际尺寸仍需对照原图核对。"
+        data["scale_note"] = message_fields("estimatedScale", count)["message"]
     elif basis == "estimated_door_width":
         data["scale_note"] = door_scale_note(alignment["scale_basis"])
     else:
-        data["scale_note"] = "未读取可靠尺寸，暂按建筑长边 10 米估算，请确认实际尺寸。"
+        data["scale_note"] = message_fields("defaultScale")["message"]
 
     def point(p):
         if p[0] > alignment["image_width"] or p[1] > alignment["image_height"]:
-            raise ValueError("识别坐标超出原图范围")
+            raise ValueError(diagnostic("source_position_invalid"))
         return [(p[0] - origin[0]) * scale, (p[1] - origin[1]) * scale]
 
     data["outline"] = [point(p) for p in data["outline"]]
@@ -408,16 +425,19 @@ def detail_views(source, workspace, evidence, *, prefix="recognition-detail", co
                 continue
             path = workspace / f"{prefix}-{len(views) + 1}.png"
             crop = image.crop(box)
-            reason = region.reason
-            # Make faint wall strokes visible without changing the crop's pixels
-            # coordinates. The independent reader still uses the untouched source.
-            if region.box in contrast_regions:
+            # Contrast enhancement preserves pixel positions and the original reason.
+            enhanced = region.box in contrast_regions
+            if enhanced:
                 crop = ImageOps.autocontrast(crop.convert("L"), cutoff=1)
-                reason += "（灰阶对比已增强，坐标不变）"
             crop.save(path)
             paths.append(path)
-            views.append({"image_index": len(views) + 2, "box": list(box), "reason": reason,
-                          "coordinate_rule": "局部图坐标加 [left,top] 回到整图；所有输出仍使用整图像素坐标"})
+            views.append({
+                "image_index": len(views) + 2,
+                "box": list(box),
+                "reason": region.reason,
+                "contrast_enhanced": enhanced,
+                "coordinate_rule": "Add [left,top] to crop coordinates and return all points in full-image pixels.",
+            })
     return paths, views
 
 
@@ -514,20 +534,19 @@ def opening_findings(layout, evidence, alignment):
         return False
 
     findings = []
-    names = {"door": "门", "window": "窗", "passage": "通道"}
     for i, o in enumerate(clear):
         if match(i, set()):
             continue
         xs, ys = zip(o.a, o.b)
         padding = max(4, math.dist(o.a, o.b) * 0.25)
-        name = names[o.kind]
-        message = f"原图此处标有{name}，当前结构缺少位置和宽度相符的{name}。"
+        name = opening_name(o.kind)
+        message = diagnostic("source_opening_missing", opening=name)
         if len(other_kinds[i]) == 1 and not choices[i]:
-            actual = names[next(iter(other_kinds[i]))]
-            message = f"原图此处标为{name}，当前结构识别为{actual}，请核对类型。"
+            actual = opening_name(next(iter(other_kinds[i])))
+            message = diagnostic("source_opening_kind", opening=name, actual=actual)
         constraint = opening_constraint(o, walls, (ox, oy), scale)
         if constraint and constraint["out_of_bounds"]:
-            message = f"读图中的{name}跨过候选墙端，请对照原图核对墙端和洞口，不能直接套用。"
+            message = diagnostic("source_opening_overhang", opening=name)
         findings.append({
             "code": "opening_mismatch", "blocking": True, "expected_kind": o.kind,
             "wall_projection": constraint,
@@ -553,13 +572,18 @@ def compare_source(layout, evidence, alignment, *, source=None):
     regions = outline_differences(actual, expected, scale) if overlap < 1 else []
     findings.extend(regions)
     if overlap < 0.9 and not regions:
-        findings.append({"code": "outline_mismatch", "message": "识别外轮廓与独立读图的边界差异较大，请检查凹口是否被填平或漏掉。", "blocking": True})
+        findings.append({
+            "code": "outline_mismatch", "message": diagnostic("source_outline_mismatch"), "blocking": True
+        })
     clear = [label for label in evidence.labels if label.certainty == "clear"]
     expected_beds = sum(label.kind == "bedroom" for label in clear)
     actual_beds = sum(room["kind"] == "bedroom" for room in layout["rooms"])
     uncertain_bedrooms = any(label.kind == "bedroom" and label.certainty == "uncertain" for label in evidence.labels)
     if expected_beds and not uncertain_bedrooms and expected_beds != actual_beds:
-        findings.append({"code": "bedroom_count", "message": f"独立读图发现 {expected_beds} 个卧室，当前结果有 {actual_beds} 个，请检查是否多分或漏分。", "blocking": True})
+        findings.append({
+            "code": "bedroom_count", "blocking": True,
+            "message": diagnostic("source_bedroom_count", expected=expected_beds, actual=actual_beds),
+        })
     for label in clear:
         if label.kind in {"hall", "other"}:
             continue
@@ -569,11 +593,15 @@ def compare_source(layout, evidence, alignment, *, source=None):
         # entire room of slack. Unknown functions remain user decisions.
         if not any(shape.buffer(3).covers(Point(label.point)) for shape in shapes):
             x, y = label.point
-            findings.append({"code": "room_position", "expected_kind": label.kind, "message": f"原图“{label.name}”的位置与当前房间划分不同，请对照检查。", "blocking": True,
-                             "box": [max(0, x - 20), max(0, y - 20), min(alignment["image_width"], x + 20), min(alignment["image_height"], y + 20)]})
+            findings.append({
+                "code": "room_position", "expected_kind": label.kind, "blocking": True,
+                "message": diagnostic("source_room_position", name=label.name),
+                "box": [max(0, x - 20), max(0, y - 20),
+                        min(alignment["image_width"], x + 20), min(alignment["image_height"], y + 20)],
+            })
     findings.extend(wall_findings(layout, evidence, alignment, source=source))
     if alignment["scale_uncertain"]:
-        findings.append({"code": "scale_uncertain", "message": "尺寸比例为估算，可用已知墙长校准。",
+        findings.append({"code": "scale_uncertain", "message": diagnostic("scale_estimated"),
                          "blocking": bool(alignment.get("scale_basis", {}).get("anchor_count"))})
     return {"outline_overlap": round(overlap, 4), "findings": findings}
 
@@ -654,11 +682,28 @@ def image_wall_findings(source, layout, alignment, *, mask=None):
                 continue
             support = sum(samples) / len(samples)
             findings.append({"code": "weak_image_wall", "wall_id": wall["id"], "support": round(support, 3),
-                "message": f"墙体 {wall['id']} 在原图对应位置的墙线证据较弱，请检查是否错位或多画。",
+                "message": diagnostic("source_wall_weak", wall=wall['id']),
                 "blocking": support < 0.1,
                 "box": [max(0, float(min(a[0], b[0])) - radius), max(0, float(min(a[1], b[1])) - radius),
                         min(gray.shape[1], float(max(a[0], b[0])) + radius), min(gray.shape[0], float(max(a[1], b[1])) + radius)]})
     return sorted(findings, key=lambda f: f["support"])[:6]
+
+
+def save_alignment(workspace, alignment):
+    """Add translation data only to the overlay artifact, outside AI inputs."""
+    def with_diagnostics(group):
+        findings = []
+        for finding in group.get("findings", []):
+            message = public_diagnostic(finding.get("message"))
+            findings.append({**finding, **message.fields()} if message else finding)
+        return {**group, "findings": findings}
+
+    artifact = with_diagnostics(alignment)
+    if alignment.get("local_segmentation"):
+        artifact["local_segmentation"] = with_diagnostics(alignment["local_segmentation"])
+    (workspace / "source-alignment.json").write_text(
+        json.dumps(artifact, ensure_ascii=False), encoding="utf-8"
+    )
 
 
 def update_comparison(alignment, comparison, *, independent=False):

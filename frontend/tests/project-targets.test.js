@@ -8,14 +8,14 @@ test("失败的中间版本不拆散项目，版本编号稳定，最新可用�
     {
       id: "b",
       name: "家 · 设计",
-      edited_of: "a",
+      operation: "edit", parent_id: "a",
       status: "failed",
       created_at: "2026-01-02",
     },
     {
       id: "c",
       name: "家 · 设计 · V3",
-      edited_of: "b",
+      operation: "edit", parent_id: "b",
       status: "succeeded",
       created_at: "2026-01-03",
     },
@@ -36,7 +36,7 @@ test("失败的中间版本不拆散项目，版本编号稳定，最新可用�
     ],
   );
 });
-test("新名称去掉交错的旧后缀，并为版本号保留长度", () => {
-  assert.equal(nextDesignName("家 · V2 · 设计 · 微调", 4), "家 · V4");
+test("新名称保留用户输入的中文后缀，并为版本号保留长度", () => {
+  assert.equal(nextDesignName("家 · 设计 · 微调 · V2", 4), "家 · 设计 · 微调 · V4");
   assert.equal(nextDesignName("家".repeat(120), 12).length, 120);
 });

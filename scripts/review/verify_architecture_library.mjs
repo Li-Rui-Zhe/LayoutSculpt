@@ -1,6 +1,6 @@
 // Uses isolated browser responses and local fixture models; never edits user tasks.
 import { expect as baseExpect } from "@playwright/test";
-import { launchReviewBrowser } from "./browser.mjs";
+import { developmentUrl, launchReviewBrowser } from "./browser.mjs";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
@@ -11,9 +11,8 @@ const expect = baseExpect.configure({ timeout: 30000 });
 const output = path.join(root, "data/visual-review/architecture-library");
 await mkdir(output, { recursive: true });
 const id = "ba1c0000000000000000000000000001";
-const base = process.env.STUDIO_BASE_URL || "http://127.0.0.1:5173";
+const base = await developmentUrl(process.env.STUDIO_BASE_URL);
 const health = await (await fetch(`${base}/api/health`)).json();
-let supportsOpenings = true;
 const fixture = {
   title: "阳台围护验收",
   confidence: 1,
@@ -147,16 +146,7 @@ try {
       url = new URL(request.url()),
       p = url.pathname;
     const json = (value) => route.fulfill({ json: value });
-    if (p === "/api/health")
-      return json({
-        ...health,
-        capabilities: [
-          ...(health.capabilities || []).filter(
-            (value) => value !== "architecture_openings",
-          ),
-          ...(supportsOpenings ? ["architecture_openings"] : []),
-        ],
-      });
+    if (p === "/api/health") return json(health);
     if (p === "/api/jobs/page")
       return json({ items: [job], before: null, cursor: "fixture" });
     if (p === "/api/jobs/changes")
@@ -288,6 +278,19 @@ assert verify_export(doc,folder/'model.glb')['geometry_verified']
   expect(applied.layout.walls[3].sill_height).toBe(0.25);
   expect(applied.layout.walls[0].height).toBe(2.7);
   await expect(page.locator(".scene-editor-canvas canvas")).toBeVisible();
+  const previewCount = previews.length;
+  await page.getByRole("button", { name: "Switch to English" }).click();
+  await expect(page.getByLabel("Enclosure type")).toHaveValue("glass_railing");
+  await expect(
+    page.getByRole("button", { name: "3D editor", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+  await expect(
+    page.getByRole("button", { name: "Undo design edit", exact: true }),
+  ).toBeEnabled();
+  await page.screenshot({ path: path.join(output, "editor-en.png") });
+  await page.getByRole("button", { name: "切换到简体中文" }).click();
+  await expect(page.getByLabel("围护形式")).toHaveValue("glass_railing");
+  expect(previews.length).toBe(previewCount);
   await page.screenshot({ path: path.join(output, "applied.png") });
   await page.getByRole("button", { name: "撤销设计", exact: true }).click();
   await page
@@ -411,13 +414,29 @@ assert verify_export(doc,folder/'model.glb')['geometry_verified']
       { x, y },
     );
   const openPlacement = async (name, view) => {
-    await page.getByRole("button", { name: `${view}设计`, exact: true }).click();
-    const category = /门|窗/.test(name) ? "门窗" : /通道/.test(name) ? "通道" : "墙体";
-    await page.locator(".edit-tool-tabs").getByRole("button", { name: category, exact: true }).click();
+    await page
+      .getByRole("button", { name: `${view}设计`, exact: true })
+      .click();
+    const category = /门|窗/.test(name)
+      ? "门窗"
+      : /通道/.test(name)
+        ? "通道"
+        : "墙体";
+    await page
+      .locator(".edit-tool-tabs")
+      .getByRole("button", { name: category, exact: true })
+      .click();
     await page.getByRole("button", { name: "添加", exact: true }).click();
-    await page.getByLabel("选择建筑构件", { exact: true }).getByRole("button", { name: new RegExp(`^${name}`) }).click();
+    await page
+      .getByLabel("选择建筑构件", { exact: true })
+      .getByRole("button", { name: new RegExp(`^${name}`) })
+      .click();
     await expect(placementBar).toBeVisible();
-    await expect(page.locator(".edit-history").getByRole("button", { name: "建筑构件", exact: true })).toHaveCount(0);
+    await expect(
+      page
+        .locator(".edit-history")
+        .getByRole("button", { name: "建筑构件", exact: true }),
+    ).toHaveCount(0);
   };
   await openPlacement("半高隔墙", "平面");
   const center = await planPoint(2, 1.5);
@@ -493,7 +512,12 @@ assert verify_export(doc,folder/'model.glb')['geometry_verified']
   await placeScene();
   await expect.poll(() => draft?.layout.walls.length).toBe(6);
   const placedWall = draft.layout.walls[5];
-  expect(Math.hypot(placedWall.end.x - placedWall.start.x, placedWall.end.y - placedWall.start.y)).toBeCloseTo(1.6, 2);
+  expect(
+    Math.hypot(
+      placedWall.end.x - placedWall.start.x,
+      placedWall.end.y - placedWall.start.y,
+    ),
+  ).toBeCloseTo(1.6, 2);
   await page
     .getByRole("button", { name: "删除墙体及附着对象", exact: true })
     .click();
@@ -515,9 +539,14 @@ assert verify_export(doc,folder/'model.glb')['geometry_verified']
       timeout: 30000,
     })
     .toBe(true);
-  await page.locator(".edit-tool-tabs").getByRole("button", { name: "灯具", exact: true }).click();
+  await page
+    .locator(".edit-tool-tabs")
+    .getByRole("button", { name: "灯具", exact: true })
+    .click();
   await page.getByRole("button", { name: "添加", exact: true }).click();
-  await page.getByRole("button", { name: "从灯具素材库选择", exact: true }).click();
+  await page
+    .getByRole("button", { name: "从灯具素材库选择", exact: true })
+    .click();
   await expect(page.getByLabel("灯具素材列表").getByRole("button")).toHaveCount(
     6,
   );
@@ -540,7 +569,9 @@ assert verify_export(doc,folder/'model.glb')['geometry_verified']
   await lightSearch.fill("无此灯具");
   await expect(page.locator(".lighting-inspector")).toBeHidden();
   await lightSearch.fill("台灯");
-  await expect(page.locator(".lighting-inspector h2")).toHaveText("陶瓷床头台灯");
+  await expect(page.locator(".lighting-inspector h2")).toHaveText(
+    "陶瓷床头台灯",
+  );
   await page.getByRole("button", { name: "在三维中放置", exact: true }).click();
   await expect(scene).toBeVisible();
   await placeScene(lightBar);
@@ -569,30 +600,15 @@ assert verify_export(doc,folder/'model.glb')['geometry_verified']
   checks.push(
     "三维画布新增栏板、墙面安装磨砂窗、真实 GLB 预览、保存请求及刷新后的草稿恢复通过",
   );
-  supportsOpenings = false;
-  await page.goto(`${base}/?project=${id}&assetType=architecture#library`);
-  await page
-    .getByLabel("建筑构件分类")
-    .getByRole("button", { name: /^门/ })
-    .click();
-  await page
-    .getByLabel("建筑构件列表")
-    .getByRole("button", { name: /^单开平开门/ })
-    .click();
-  await page.getByLabel("建筑构件应用墙段").selectOption("back");
-  await expect(page.getByText(/新增门窗样式需要重启项目后端/)).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "安装到选中墙段", exact: true }),
-  ).toBeDisabled();
-  supportsOpenings = true;
-  checks.push("旧后端保留样板浏览并提示重启，阻止发送不兼容的门窗参数");
   await page.goto(`${base}/?project=sample&assetType=architecture#library`);
   await expect(page.getByText(/现在可以先浏览、旋转和调整样板/)).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByLabel("搜索建筑构件").fill("无此构件");
   await expect(page.locator(".architecture-inspector")).toBeHidden();
   await page.getByLabel("搜索建筑构件").fill("封窗");
-  await expect(page.locator(".architecture-inspector h2")).toHaveText("阳台封窗玻璃");
+  await expect(page.locator(".architecture-inspector h2")).toHaveText(
+    "阳台封窗玻璃",
+  );
   await expect(page.getByLabel("建筑构件列表").getByRole("button")).toHaveCount(
     1,
   );

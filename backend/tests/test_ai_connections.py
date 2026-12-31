@@ -68,7 +68,7 @@ def connection_app(tmp_path, *, truncate_first=False):
             result = json.dumps(
                 {
                     "name": "暖白哑光墙面",
-                    "kind": "乳胶漆",
+                    "material_name": "乳胶漆",
                     "preset": "paint",
                     "color": "#e8e3d7",
                     "accent": "#ddd7c8",
@@ -264,6 +264,15 @@ def test_failed_change_is_atomic_and_errors_are_redacted(tmp_path):
         assert invalid.status_code == 503
         assert KEY not in invalid.text and "invalid-test-value" not in invalid.text
         assert "密钥无效" in invalid.text
+        assert invalid.json()["error_code"] == "deepseekAuth"
+        translated = client.post(
+            "/api/ai/test",
+            json={"provider": "deepseek", "api_key": "invalid-test-value"},
+            headers={"Accept-Language": "en"},
+        )
+        assert translated.json()["error_code"] == "deepseekAuth"
+        assert "Invalid or expired" in translated.json()["detail"]
+        assert KEY not in translated.text and "invalid-test-value" not in translated.text
         assert (tmp_path / "ai" / "connections.json").read_bytes() == old_file
         stale = client.post(
             "/api/ai/settings", json={"provider": "codex", "revision": 0}
@@ -375,7 +384,7 @@ def test_deepseek_runs_recognition_review_and_furnishing_without_local_cli(
         ]
         assert len(wire) == (4 if truncate_first else 3)
         if truncate_first:
-            assert "上次结果未通过校验" in wire[1]["messages"][1]["content"][0]["text"]
+            assert "The previous result failed validation" in wire[1]["messages"][1]["content"][0]["text"]
         assert all(
             body["model"] == "vision" and body["reasoning_effort"] == "high"
             for body in wire

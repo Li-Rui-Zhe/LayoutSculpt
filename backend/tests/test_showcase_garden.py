@@ -5,6 +5,7 @@ import pytest
 import trimesh
 from shapely.geometry import box
 
+from backend.app.glb_builder import asset_tags
 from scripts.build_showcase import ROOT, SHOWCASE_ID, document
 
 
@@ -12,10 +13,14 @@ from scripts.build_showcase import ROOT, SHOWCASE_ID, document
 def parts():
     scene = trimesh.load(ROOT / f"public/models/{SHOWCASE_ID}.glb", force="scene")
     result = []
+    metadata = asset_tags(scene)
     for node in scene.graph.nodes_geometry:
         transform, geometry = scene.graph[node]
         mesh = scene.geometry[geometry].copy()
         mesh.apply_transform(transform)
+        tags = metadata[node]
+        if tags.get("wall_id") == "terrace" and tags.get("opening_part") == "leaf":
+            node = "terrace_door_leaf"
         result.append((node, mesh.bounds))
     return result
 
@@ -27,18 +32,18 @@ def bounds(parts, prefix):
 
 
 def test_outdoor_seats_have_grounded_legs_supported_cushions_and_backrests(parts):
-    for prefix, ground in [("露台双人柚木沙发", .082), ("露台柚木休闲椅", .082)]:
-        legs = bounds(parts, prefix + "落地支腿")
-        boards = bounds(parts, prefix + "承重座板")
-        seat = bounds(parts, prefix + "坐垫")
-        back = bounds(parts, prefix + "靠背软垫")
-        uprights = bounds(parts, prefix + "靠背立柱")
+    for prefix, ground in [("terrace_sofa", .082), ("terrace_armchair", .082)]:
+        legs = bounds(parts, prefix + "_leg")
+        boards = bounds(parts, prefix + "_support_board")
+        seat = bounds(parts, prefix + "_seat_cushion")
+        back = bounds(parts, prefix + "_back_cushion")
+        uprights = bounds(parts, prefix + "_back_post")
         assert legs[0, 1] == pytest.approx(ground, abs=1e-5)
         assert legs[1, 1] >= boards[0, 1]
         assert 0 <= seat[0, 1] - boards[1, 1] < .006
         assert back[0, 1] <= seat[1, 1]  # Back cushion rests on the seat.
         assert uprights[1, 1] > back[1, 1] - .06
-    assert not any("露台长凳" in name or "庭院石钵" in name for name, _ in parts)
+    assert not any("terrace_bench" in name or "stone_bowl" in name for name, _ in parts)
 
 
 def test_terrace_keeps_an_eighty_centimetre_access_route(parts):
@@ -48,7 +53,7 @@ def test_terrace_keeps_an_eighty_centimetre_access_route(parts):
     route = box(3.66, 7.08, 4.46, 8.45)
     assert any(o["wall_id"] == "terrace" and o["kind"] == "door" and o["door_material"] == "glass"
                for o in doc["openings"])
-    for prefix in ["露台双人柚木沙发", "露台柚木休闲椅", "露台薄边洞石茶桌", "单开门扇"]:
+    for prefix in ["terrace_sofa", "terrace_armchair", "terrace_coffee_table", "terrace_door_leaf"]:
         extent = bounds(parts, prefix)[:, [0, 2]] + center
         footprint = box(*extent.flatten())
         assert not footprint.intersects(route), prefix

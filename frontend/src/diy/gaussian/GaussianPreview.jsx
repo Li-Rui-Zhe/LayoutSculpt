@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import {
   useCallback,
   useEffect,
@@ -92,6 +93,7 @@ export default function GaussianPreview({
   snapshotRef,
   frontView,
 }) {
+  const { t } = useTranslation();
   const host = useRef(null),
     runtime = useRef(null);
   const { tilt, turn } = settings;
@@ -105,7 +107,7 @@ export default function GaussianPreview({
     },
     [],
   );
-  const [message, setMessage] = useState("正在打开三维预览…");
+  const [message, setMessage] = useState("gaussian.opening3DPreview");
   const [fullscreen, setFullscreen] = useState(false);
   const [fullscreenError, setFullscreenError] = useState(false);
   useEffect(() => {
@@ -148,7 +150,7 @@ export default function GaussianPreview({
     let dead = false,
       cleanup = () => {};
     const element = host.current;
-    setMessage("正在打开三维预览…");
+    setMessage("gaussian.opening3DPreview");
     async function start() {
       const renderer = new WebGPURenderer({
         antialias: true,
@@ -157,7 +159,7 @@ export default function GaussianPreview({
       let geometry, model, controls, shadow, backdrop, observer, frames;
       const lost = (event) => {
         event.preventDefault();
-        if (!dead) setMessage("显卡上下文已中断，请重新打开预览。");
+        if (!dead) setMessage("gaussian.graphicsContextLostReopenThePreview");
       };
       cleanup = () => {
         runtime.current = null;
@@ -211,7 +213,10 @@ export default function GaussianPreview({
       scene.add(shadow);
       const camera = new PerspectiveCamera(38, 1, 0.005, 200);
       const canvas = renderer.domElement;
-      canvas.setAttribute("aria-label", "可拖动旋转和缩放的高斯家具");
+      canvas.setAttribute(
+        "aria-label",
+        t("gaussian.gaussianFurnitureDragToRotateAnd"),
+      );
       canvas.tabIndex = 0;
       canvas.addEventListener("webglcontextlost", lost);
       element.appendChild(canvas);
@@ -240,7 +245,7 @@ export default function GaussianPreview({
       setMessage("");
     }
     start().catch(() => {
-      if (!dead) setMessage("三维预览未能启动，请检查浏览器图形加速后重试。");
+      if (!dead) setMessage("gaussian.cannotStart3DPreviewCheck");
     });
     return () => {
       dead = true;
@@ -252,10 +257,10 @@ export default function GaussianPreview({
       <div className="gs-canvas" ref={host} />
       {message ? (
         <div className="gs-preview-status" role="status">
-          {message}
-          {!message.startsWith("正在") && (
+          {t(message)}
+          {message !== "gaussian.opening3DPreview" && (
             <button type="button" onClick={() => setRetry((n) => n + 1)}>
-              重试预览
+              {t("surfaces.retryPreview")}
             </button>
           )}
         </div>
@@ -265,16 +270,24 @@ export default function GaussianPreview({
             <button
               type="button"
               onClick={resetView}
-              aria-label="复位家具视角"
-              title="复位视角"
+              aria-label={t("gaussian.resetFurnitureView")}
+              title={t("gaussian.resetView")}
             >
               <RotateCcw size={17} />
             </button>
             {document.fullscreenEnabled && (
               <button
                 type="button"
-                title={fullscreen ? "退出全屏" : "全屏预览"}
-                aria-label={fullscreen ? "退出全屏" : "全屏预览"}
+                title={
+                  fullscreen
+                    ? t("gaussian.exitFullScreen")
+                    : t("gaussian.fullScreen")
+                }
+                aria-label={
+                  fullscreen
+                    ? t("gaussian.exitFullScreen")
+                    : t("gaussian.fullScreen")
+                }
                 onClick={async () => {
                   try {
                     setFullscreenError(false);
@@ -292,8 +305,8 @@ export default function GaussianPreview({
           <span className="gs-hint">
             <Rotate3D size={16} />
             {fullscreenError
-              ? "当前浏览器无法全屏"
-              : "拖动旋转 · 滚轮或双指缩放"}
+              ? t("gaussian.fullScreenUnavailable")
+              : t("gaussian.dragToRotateScrollOrPinch")}
           </span>
         </>
       )}

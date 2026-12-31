@@ -6,16 +6,20 @@ from shapely.geometry import Polygon
 from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
 
+from .furnishing_quality import mounted_on_wall, room_use, supports_device
 from .opening_visuals import opening_parts
 from .placement_geometry import (
     door_clearances,
-    excessive_overlap,
     footprint,
+    furniture_collision,
     solid_walls,
     walls_at_height,
 )
+from .public_errors import diagnostic, diagnostic_language
+from .report_labels import builtin_name, template_name
 from .schemas import Furniture
 from .spatial.constraints import furnishing_issues
+from .spatial.rules import RULES
 from .walking_routes import walking_issues
 from .white_furniture import TEMPLATE_BY_ASSET, WHITE_FURNITURE
 
@@ -36,7 +40,7 @@ def door_sweeps(layout):
         for angle in range(0, math.ceil(max(90, opening.angle)) + 1, 5):
             data = {**opening.model_dump(), "angle": min(angle, max(90, opening.angle))}
             for part in opening_parts(data, wall.thickness):
-                if part["name"] not in {"单开门扇", "双开门扇"}:
+                if part["role"] != "leaf":
                     continue
                 ca, sa = math.cos(part["angle"]), math.sin(part["angle"])
                 points = []
@@ -113,8 +117,8 @@ def access_issues(plan, layout, *, sweeps=None, wall_spans=None, only_index=None
     if sweeps is None:
         sweeps = door_sweeps(layout)
     for index, blocked in door_blockers(items, sweeps):
-        names = "、".join(name for _, name in blocked[:3])
-        warn("door_swing", f"门 {index+1} 的开启范围可能碰到{names}，建议检查开门方向或家具位置", "openings", index)
+        names = ("、" if diagnostic_language.get() == "zh" else ", ").join(name for _, name in blocked[:3])
+        warn("door_swing", diagnostic("door_swing", number=index + 1, names=names), "openings", index)
 
     def walls(bottom, top):
         span = (bottom, top)
@@ -152,7 +156,7 @@ def access_issues(plan, layout, *, sweeps=None, wall_spans=None, only_index=None
                 standing = zone(item, -w+.06, d+.4, w-.06, d+1.0)
                 blocked = blocked or obstructed(standing, index, 0, 1.8)
             if blocked:
-                warn("front_access", f"{label}正面约 60 cm 使用空间可能受挡，请检查开门、取物是否方便", "furniture", index)
+                warn("front_access", diagnostic("front_access", label=label), "furniture", index)
             elif not wall_mounted:
                 destinations.append((index, label, [area]))
         if item.kind == "bed":
@@ -160,35 +164,50 @@ def access_issues(plan, layout, *, sweeps=None, wall_spans=None, only_index=None
             head = zone(item, -w-.85, -d-.2, w+.85, -d+min(.6, item.depth * .35))
             clear = [side for side in bedside_zones(item) if not obstructed(side, index, head=head)]
             if not clear:
-                warn("bed_access", f"{label}两侧的上下床空间都比较紧，建议至少留出一侧约 55 cm", "furniture", index)
+                warn("bed_access", diagnostic("bed_access", label=label), "furniture", index)
             else:
                 destinations.append((index, label, clear))
         if item.kind == "chair" and obstructed(chair_pullout(item), index):
-            warn("chair_access", f"{label}后方拉椅空间可能不足，建议留出约 50 cm", "furniture", index)
+            warn("chair_access", diagnostic("chair_access", label=label), "furniture", index)
     if only_index is None and items:
         for issue in walking_issues(layout, items, walls(.05, 1.8), destinations):
             warn(*issue)
     return issues
 
 
-def fixture_sizes(kind, assets, white):
-    if assets:
-        variants = {"bed", "bed_queen", "bed_single"} if kind == "bed" else {"sink"}
-        for asset in assets.values():
-            if asset.get("kind") == kind and asset.get("catalog_kind") in variants:
-                yield asset["name"], asset["dimensions"], {"asset_id": asset["asset_id"]}
-        return
-    sizes = [
-        ("bedDouble", WHITE_FURNITURE["bedDouble"]["size"]),
-        ("bedDouble", (1.5, 2, 1)),
-        ("bedSingle", WHITE_FURNITURE["bedSingle"]["size"]),
-        ("bedSingle", (.9, 1.9, .9)),
-    ] if kind == "bed" else [
-        ("basin", WHITE_FURNITURE["basin"]["size"]),
-        ("basin", (.55, .4, .88)),
-    ]
-    for key, size in sizes:
-        yield WHITE_FURNITURE[key]["label"], size, {"white_template": key if white else None}
+def access_signature(plan, layout, sweeps, wall_spans):
+    """Compare placements by affected objects, including every door blocker."""
+    items = access_items(plan)
+    issues = access_issues(plan, layout, sweeps=(), wall_spans=wall_spans, items=items)
+    signature = {(issue["code"], issue["index"]) for issue in issues}
+    signature.update(
+        ("door_swing", door, index)
+        for door, blocked in door_blockers(items, sweeps)
+        for index, _ in blocked
+    )
+    return signature
+
+
+def template_sizes(keys, assets, white):
+    """从模板目录取标准款和紧凑尺寸，专用款留给明确的设计要求。"""
+    language = diagnostic_language.get()
+    for key in keys:
+        entry = WHITE_FURNITURE[key]
+        if assets:
+            for asset in assets.values():
+                variant = asset.get("catalog_kind")
+                if (asset.get("kind") == entry["kind"] and TEMPLATE_BY_ASSET.get(variant) == key
+                        and (len(entry["catalog"]) == 1 or variant not in entry.get("uses", {}))):
+                    name = asset["name"]
+                    if asset.get("source") == "builtin":
+                        name = builtin_name(variant, language) or name
+                    yield name, asset["dimensions"], {"asset_id": asset["asset_id"]}
+        else:
+            fields = {"white_template": key if white else None}
+            name = template_name(key, language)
+            yield name, entry["size"], fields
+            if "compact_size" in entry:
+                yield name, entry["compact_size"], fields
 
 
 def wall_candidates(room, kind, free, sizes, *, back_gap=.025):
@@ -217,14 +236,13 @@ def wall_candidates(room, kind, free, sizes, *, back_gap=.025):
                 cy = y + offset * s + (depth / 2 + back_gap) * c
                 if max(abs(cx), abs(cy)) > 60:
                     continue
-                yield Furniture(room_id=room.id, name=name, kind=kind, x=cx, y=cy,
+                yield Furniture(room_id=room.id, name=name, auto_name=True, kind=kind, x=cx, y=cy,
                                 width=width, depth=depth, height=height, placement_surface="floor",
                                 rotation=math.degrees(math.atan2(s, c)), **fields)
 
 
 def bathroom_options(item, room, free, layout, children):
     """仅允许自动白模沿原安装面小幅调整，保留安装高度和朝向。"""
-    from .furnishing_quality import mounted_on_wall
 
     yield item
     if (item.white_template not in {"wallBasin", "openShower"} or item.edit_locked
@@ -256,7 +274,6 @@ def bathroom_options(item, room, free, layout, children):
 
 def complete_bathroom(plan, room, layout, free, obstacles, sweeps, baseline, wall_spans):
     """先找空位，再尝试调整同室盆、花洒。只接受整组净空和全屋检查都通过的方案。"""
-    from .furnishing_quality import mounted_on_wall
     from .shower_layout import SHOWER_KINDS, entrance
 
     fixtures = [(i, item) for i, item in enumerate(plan.items)
@@ -291,8 +308,8 @@ def complete_bathroom(plan, room, layout, free, obstacles, sweeps, baseline, wal
         options.append(list(islice(filter(None, valid), 8)))
     if not all(options) or furnishing_issues(plan, layout):
         return
-    sizes = [("坐便器", WHITE_FURNITURE["toilet"]["size"], {"white_template": "toilet"}),
-             ("紧凑坐便器", (.4, .58, .75), {"white_template": "toilet"})]
+    sizes = [(diagnostic("toilet_label"), WHITE_FURNITURE["toilet"]["size"], {"white_template": "toilet"}),
+             (diagnostic("compact_toilet_label"), (.4, .58, .75), {"white_template": "toilet"})]
     toilets = []
     for candidate in islice(wall_candidates(room, "toilet", free, sizes), 400):
         space = spaces(candidate)
@@ -332,25 +349,18 @@ def complete_bathroom(plan, room, layout, free, obstacles, sweeps, baseline, wal
             proposed = plan.model_copy(update={"items": items})
             if furnishing_issues(proposed, layout):
                 continue
-            if access_issues(proposed, layout, sweeps=sweeps, wall_spans=wall_spans) != baseline:
+            if access_signature(proposed, layout, sweeps, wall_spans) != baseline:
                 continue
             plan.items = items
-            action = "调整洁具布局并" if cost(group) else ""
-            plan.notes = [f"已在{room.name}{action}补放{toilet.name}。", *plan.notes][:20]
+            action = diagnostic("fixtures_rearranged") if cost(group) else ""
+            note = diagnostic("toilet_added", room=room.name, action=action, toilet=toilet.name)
+            plan.notes = [note, *plan.notes][:20]
             return
 
 
 def seat_sizes(room, assets, white):
     keys = ["officeChair", "chair"] if room.kind == "study" else ["chair"]
-    for key in keys:
-        if not assets:
-            entry = WHITE_FURNITURE[key]
-            yield entry["label"], entry["size"], {"white_template": key if white else None}
-            continue
-        for asset in assets.values():
-            if (asset.get("kind") == "chair" and asset.get("catalog_kind") != "kids_chair"
-                    and TEMPLATE_BY_ASSET.get(asset.get("catalog_kind")) == key):
-                yield asset["name"], asset["dimensions"], {"asset_id": asset["asset_id"]}
+    return template_sizes(keys, assets, white)
 
 
 def complete_seating(plan, layout, room, free, assets, white, sweeps, baseline, wall_spans):
@@ -361,9 +371,9 @@ def complete_seating(plan, layout, room, free, assets, white, sweeps, baseline, 
     if not tables:
         return
     table = max(tables, key=lambda t: (t.kind == "desk" and room.kind == "study", t.width * t.depth))
-    pairs = room.kind == "dining" and len(plan.items) <= 88
+    pairs = room.kind == "dining" and len(plan.items) + 2 <= RULES["maxFurniture"]
     for name, (width, depth, height), fields in seat_sizes(room, assets, white):
-        if not .65 <= height <= 1.2:
+        if not RULES["chairHeight"][0] <= height <= RULES["chairHeight"][1]:
             continue
         for gap in (.025, -min(.12, depth * .25)):
             seats = {}
@@ -377,7 +387,7 @@ def complete_seating(plan, layout, room, free, assets, white, sweeps, baseline, 
                 y = table.y - math.cos(math.radians(angle)) * distance
                 if max(abs(x), abs(y)) > 60:
                     continue
-                seat = Furniture(kind="chair", name=name, room_id=room.id, placement_surface="floor",
+                seat = Furniture(kind="chair", name=name, auto_name=True, room_id=room.id, placement_surface="floor",
                                  x=x, y=y,
                                  rotation=angle, width=width, depth=depth, height=height, **fields)
                 pull = zone(seat, -width/2, -depth/2-.5, width/2, depth/2)
@@ -390,16 +400,17 @@ def complete_seating(plan, layout, room, free, assets, white, sweeps, baseline, 
                     continue
                 items = [*plan.items, *(seats[side] for side in sides)]
                 proposal = plan.model_copy(update={"items": items})
-                if access_issues(proposal, layout, sweeps=sweeps, wall_spans=wall_spans) != baseline:
+                if access_signature(proposal, layout, sweeps, wall_spans) != baseline:
                     continue
                 if furnishing_issues(proposal, layout, check_sizes=False):
                     continue
                 plan.items = items
-                plan.notes = [f"已在{room.name}桌边补放{len(sides)}把{name}。", *plan.notes][:20]
+                note = diagnostic("chair_added", room=room.name, quantity=len(sides), name=name)
+                plan.notes = [note, *plan.notes][:20]
                 return
 
 
-def complete_missing_furniture(plan, layout, gaps, assets, *, white, allow_relayout=True):
+def complete_missing_furniture(plan, layout, gaps, assets, *, white, allow_relayout=True, room_intents=None):
     """局部补放核心家具，只有自动白模的紧凑卫浴允许调整盆和花洒。"""
 
     targets = {gap["room_id"]: gap["kinds"][0] for gap in gaps
@@ -414,10 +425,13 @@ def complete_missing_furniture(plan, layout, gaps, assets, *, white, allow_relay
     obstacles = [door for _, door in door_clearances(layout)]
     obstacles.extend(sweep for _, _, sweep in sweeps)
     wall_spans = {}
-    baseline = access_issues(plan, layout, sweeps=sweeps, wall_spans=wall_spans)
+    baseline = access_signature(plan, layout, sweeps, wall_spans)
     for room in layout.rooms:
+        use = room_use(room, room_intents or {})
+        if use != room.kind:
+            room = room.model_copy(update={"kind": use})
         kind = targets.get(room.id)
-        if not kind or room.edit_hidden or room.edit_locked or len(plan.items) >= 90:
+        if not kind or room.edit_hidden or room.edit_locked or len(plan.items) >= RULES["maxFurniture"]:
             continue
         existing = [item for item in plan.items if item.room_id == room.id]
         if any(item.kind == kind for item in existing):
@@ -438,7 +452,8 @@ def complete_missing_furniture(plan, layout, gaps, assets, *, white, allow_relay
                     if not item.edit_hidden and item.kind != "rug" and item.elevation < 1.8]
         occupied.extend(zone(i, -.3, i.depth / 2, .3, i.depth / 2 + .55) for i in toilets)
         clear = free.difference(unary_union([*obstacles, *occupied]))
-        for item in wall_candidates(room, kind, free, fixture_sizes(kind, assets, white)):
+        keys = ["bedDouble", "bedSingle"] if kind == "bed" else ["basin"]
+        for item in wall_candidates(room, kind, free, template_sizes(keys, assets, white)):
             if not clear.covers(footprint(item)):
                 continue
             if kind == "sink":
@@ -446,11 +461,11 @@ def complete_missing_furniture(plan, layout, gaps, assets, *, white, allow_relay
                 if not free.covers(front) or any(front.intersects(shape) for shape in occupied):
                     continue
             proposed = plan.model_copy(update={"items": [*plan.items, item]})
-            warnings = access_issues(proposed, layout, sweeps=sweeps, wall_spans=wall_spans)
+            warnings = access_signature(proposed, layout, sweeps, wall_spans)
             if warnings != baseline or furnishing_issues(proposed, layout):
                 continue
             plan.items.append(item)
-            plan.notes = [f"已按{room.name}的可用空间靠墙补放{item.name}。", *plan.notes][:20]
+            plan.notes = [diagnostic("wall_item_added", room=room.name, item=item.name), *plan.notes][:20]
             break
 
 
@@ -486,7 +501,7 @@ def furniture_sets(plan, items):
             anchor = next((i for i, other, surface in items
                            if other.room_id == item.room_id and other.kind in {"desk", "table"}
                            and abs(other.height + other.elevation - item.elevation) < .02
-                           and surface.buffer(.015).covers(shape)), None)
+                           and supports_device(other, item, surface, shape)), None)
         elif item.kind in {"nightstand", "coffee_table"}:
             kind, distance = ("bed", .35) if item.kind == "nightstand" else ("sofa", .7)
             nearby = [(surface.distance(shape), i) for i, other, surface in items
@@ -506,7 +521,7 @@ def furniture_sets(plan, items):
 def access_candidates(item, *, grouped=False):
     # 柜门贴墙时先就地换朝向，床优先横移，保留床头方向。
     if item.kind in {"cabinet", "shoe_cabinet", "refrigerator", "washing_machine"}:
-        yield item.model_copy(update={"rotation": item.rotation % 360 - 180}), "调整正面朝向"
+        yield item.model_copy(update={"rotation": item.rotation % 360 - 180}), diagnostic("furniture_rotate")
     angle = math.radians(item.rotation)
     c, s = math.cos(angle), math.sin(angle)
     directions = [(c, s), (-c, -s)]
@@ -518,7 +533,7 @@ def access_candidates(item, *, grouped=False):
             yield item.model_copy(update={
                 "x": round(item.x + dx * step, 6),
                 "y": round(item.y + dy * step, 6),
-            }), f"微调 {cm} cm"
+            }), diagnostic("furniture_shift", distance=cm)
 
 
 def moved_set(plan, group, anchor):
@@ -558,7 +573,7 @@ def table_options(plan, group):
                     "rotation": math.remainder(item.rotation + turn, 360),
                 })
                 moved.append((i, candidate, footprint(candidate)))
-            yield moved, "调整桌椅角度与间距"
+            yield moved, diagnostic("seating_adjustment")
 
 
 def group_options(plan, group, room, layout, allow_relayout):
@@ -572,13 +587,12 @@ def group_options(plan, group, room, layout, allow_relayout):
     if len(group) == 1 and item.kind in {"refrigerator", "washing_machine"}:
         for turn in (90, -90):
             candidate = item.model_copy(update={"rotation": math.remainder(item.rotation + turn, 360)})
-            yield moved_set(plan, group, candidate), "调整电器开门方向"
+            yield moved_set(plan, group, candidate), diagnostic("appliance_adjustment")
     fridge = item.kind == "refrigerator" and room.kind == "kitchen"
     bedroom = room.kind == "bedroom" and item.kind in {"bed", "cabinet"}
     if len(group) != 1 or not (fridge or bedroom):
         return
     # 微调仍无法开门或通行时，仅为独立落地家具尝试相邻实墙，保留型号与尺寸。
-    from .furnishing_quality import mounted_on_wall
 
     free = Polygon([(p.x, p.y) for p in room.polygon]).difference(solid_walls(layout))
     sizes = [(item.name, (item.width, item.depth, item.height), {})]
@@ -588,7 +602,7 @@ def group_options(plan, group, room, layout, allow_relayout):
             break
         candidate = item.model_copy(update={"x": position.x, "y": position.y, "rotation": position.rotation})
         if free.covers(footprint(candidate)) and mounted_on_wall(candidate, layout):
-            yield moved_set(plan, group, candidate), "重新靠墙摆放"
+            yield moved_set(plan, group, candidate), diagnostic("furniture_relocate")
 
 
 def secondary_targets(plan, items, baseline):
@@ -702,10 +716,8 @@ def improve_access(plan, layout, *, allow_relayout=True, sweeps=None):
             trial = stationary + moved
             if not blocked and len(clearance) == len(related) and all(still_tight(trial, i, .025) for i in clearance):
                 continue
-            if any(excessive_overlap(changed, shape, other, obstacle)
-                   for _, changed, shape in moved for _, other, obstacle in stationary
-                   if min(changed.elevation + changed.height, other.elevation + other.height)
-                   > max(changed.elevation, other.elevation) + 1e-6):
+            if any(furniture_collision(changed, shape, other, obstacle)
+                   for _, changed, shape in moved for _, other, obstacle in stationary):
                 continue
             # 提示容忍少量擦边，但实际选位时优先腾出完整的拉椅、开柜和上下床空间。
             tight = sum(still_tight(trial, i, .0001) for i in clearance)
@@ -728,10 +740,10 @@ def improve_access(plan, layout, *, allow_relayout=True, sweeps=None):
             _, baseline, proposal, items, action = best
             rug_moved = follow_centered_rug(plan, proposal, group, fixed, polygon, layout)
             plan.items = proposal.items
-            reason = "避让门扇开启范围" if blocked else "为使用空间留出余量"
+            reason = diagnostic("adjustment_door") if blocked else diagnostic("adjustment_access")
             label = item.name or item.kind
             count = len(group) + int(rug_moved)
             if count > 1:
-                label += f"等 {count} 件家具整体"
-            changes.append(f"{label}{action}，{reason}")
+                label = diagnostic("adjustment_group", label=label, quantity=count)
+            changes.append(diagnostic("adjustment_summary", label=label, action=action, reason=reason))
     return changes

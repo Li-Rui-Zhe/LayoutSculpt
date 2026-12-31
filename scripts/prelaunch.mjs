@@ -86,7 +86,16 @@ try {
   }
   if (!ready) throw new Error(`验收服务启动超时：${serverLog}`);
   process.env.REVIEW_URL = base;
-  if (process.argv.includes("--placement")) {
+  if (process.argv.includes("--bilingual")) {
+    const gate = path.join(testData, "wait-for-preview");
+    await writeFile(gate, "");
+    try {
+      const { reviewLanguages } = await import("./review/verify_languages.mjs");
+      await reviewLanguages(() => rm(gate, { force: true }));
+    } finally {
+      await rm(gate, { force: true });
+    }
+  } else if (process.argv.includes("--placement")) {
     process.env.STUDIO_BASE_URL = base;
     await import("./review/verify_architecture_library.mjs");
   } else if (process.argv.includes("--panorama")) {

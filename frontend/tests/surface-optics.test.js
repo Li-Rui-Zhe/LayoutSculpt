@@ -14,7 +14,8 @@ import { sourceRecipe, restoreSurfaces } from "../src/diy/surfaceWorkspace.js";
 test("共享墙材质升级保留贴图，切换玻璃和普通材质恢复光学参数与投影", () => {
   const model = new THREE.Group();
   const standard = new THREE.MeshStandardMaterial({
-    name: "墙面_素材_wall-matte",
+    name: "Renamed surface",
+    userData: { surface_category: "walls" },
     map: new THREE.Texture(),
   });
   for (let i = 0; i < 2; i++) {

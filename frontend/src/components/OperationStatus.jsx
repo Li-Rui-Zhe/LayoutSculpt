@@ -1,3 +1,4 @@
+import { i18n } from "../i18n/index.js";
 import { useEffect, useState } from "react";
 import LoadingProgress from "./LoadingProgress.jsx";
 import { useProgressLifecycle } from "./useProgressLifecycle.js";
@@ -13,7 +14,7 @@ export default function OperationStatus({
   failed = false,
   cancelled = false,
   operationKey = null,
-  successLabel = "已完成",
+  successLabel = i18n.t("renders.completed"),
   className = "",
   estimated = false,
   estimateFrom = 4,

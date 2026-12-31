@@ -25,14 +25,14 @@ test("自定义颜色可持久化且按房间隔离，非法色号不进入草�
   const draft = applyFloorDraft(
     {
       layout: {
-        rooms: [{ id: "bedroom" }, { id: "living", floor_material: "oak" }],
+        rooms: [{ id: "bedroom" }, { id: "living", floor_material: "floor-oak" }],
       },
     },
     state,
   );
   assert.equal(draft.layout.rooms[0].floor_material, custom.id);
   assert.equal(floorColor(draft.layout.rooms[0], "#000000"), "#a1b2c3");
-  assert.equal(draft.layout.rooms[1].floor_material, "oak");
+  assert.equal(draft.layout.rooms[1].floor_material, "floor-oak");
   for (const bad of [
     "color:#xyzxyz",
     "color:#12345678",
@@ -41,8 +41,9 @@ test("自定义颜色可持久化且按房间隔离，非法色号不进入草�
   ])
     assert.throws(() => materialSelection(initialStudio, bad, "walls"));
   assert.throws(() => customMaterial("red"));
-  assert.equal(resolveMaterial("oak").id, "oak");
+  assert.equal(resolveMaterial("floor-oak").id, "floor-oak");
   assert.equal(resolveMaterial("missing"), undefined);
+  assert.equal(resolveMaterial("oak"), undefined);
   for (const category of ["walls", "fabric"])
     assert.equal(
       materialSelection(initialStudio, custom.id, category).selected[category],
@@ -50,23 +51,23 @@ test("自定义颜色可持久化且按房间隔离，非法色号不进入草�
     );
 });
 
-test("单房间、全屋替换和还原不会混淆，旧存储兼容且不修改历史状态", () => {
+test("单房间、全屋替换和还原不会混淆，不修改历史状态", () => {
   const base = structuredClone(initialStudio);
-  const all = materialSelection(base, "oak", "floor");
-  const bedroom = materialSelection(all, "gray", "floor", "bedroom");
-  assert.equal(selectedFloor(bedroom, "living"), "oak");
-  assert.equal(selectedFloor(bedroom, "bedroom"), "gray");
+  const all = materialSelection(base, "floor-oak", "floor");
+  const bedroom = materialSelection(all, "floor-gray-tile", "floor", "bedroom");
+  assert.equal(selectedFloor(bedroom, "living"), "floor-oak");
+  assert.equal(selectedFloor(bedroom, "bedroom"), "floor-gray-tile");
   assert.deepEqual(base.roomFloors, {});
   const restored = materialSelection(bedroom, null, "floor", "bedroom");
   assert.equal(selectedFloor(restored, "bedroom"), null);
-  assert.equal(selectedFloor(restored, "living"), "oak");
+  assert.equal(selectedFloor(restored, "living"), "floor-oak");
   assert.deepEqual(
-    materialSelection(restored, "sand", "floor", "all").roomFloors,
+    materialSelection(restored, "floor-ivory-tile", "floor", "all").roomFloors,
     {},
   );
   assert.equal(
-    selectedFloor({ selected: { floor: "walnut" } }, "living"),
-    "walnut",
+    selectedFloor({ selected: { floor: "floor-walnut" } }, "living"),
+    "floor-walnut",
   );
   assert.throws(() => materialSelection(base, "teal", "floor"));
 });
@@ -105,10 +106,10 @@ test("共享 GLTF 材质按房间隔离，应用与还原真实材质不串色�
     },
   });
   engine.apply(
-    materialSelection(initialStudio, "charcoal", "floor", "bedroom"),
+    materialSelection(initialStudio, "floor-walnut", "floor", "bedroom"),
   );
   assert.equal(living.material.color.getHexString(), "eeeeee");
-  assert.equal(bedroom.material.color.getHexString(), "303d46");
+  assert.equal(bedroom.material.color.getHexString(), "96765a");
   engine.apply(
     materialSelection(
       initialStudio,
@@ -131,25 +132,25 @@ test("预览地板写入人工草稿时保留其他编辑、停用地板和原�
     layout: {
       rooms: [
         { id: "living", floor_finish: "oak", name: "编辑后的客厅" },
-        { id: "bedroom", floor_material: "gray" },
+        { id: "bedroom", floor_material: "floor-gray-tile" },
         { id: "off", floor_enabled: false },
       ],
     },
     furniture: { items: [{ name: "用户家具" }] },
   };
   const state = materialSelection(
-    materialSelection(initialStudio, "honey", "floor"),
+    materialSelection(initialStudio, "floor-light-oak", "floor"),
     null,
     "floor",
     "bedroom",
   );
   const result = applyFloorDraft(document, state, [
-    { id: "bedroom", floor_finish: "walnut" },
+    { id: "bedroom", floor_finish: "floor-walnut" },
   ]);
-  assert.equal(result.layout.rooms[0].floor_material, "honey");
+  assert.equal(result.layout.rooms[0].floor_material, "floor-light-oak");
   assert.equal(result.layout.rooms[0].name, "编辑后的客厅");
   assert.equal(result.layout.rooms[1].floor_material, null);
-  assert.equal(result.layout.rooms[1].floor_finish, "walnut");
+  assert.equal(result.layout.rooms[1].floor_finish, "floor-walnut");
   assert.equal(result.layout.rooms[2].floor_material, undefined);
   assert.equal(document.layout.rooms[0].floor_material, undefined);
   assert.deepEqual(result.furniture, document.furniture);

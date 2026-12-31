@@ -1,5 +1,6 @@
 import os
 import socket
+from http.client import BadStatusLine, IncompleteRead
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -31,6 +32,15 @@ def test_reuses_healthy_project_without_spawning_or_stopping(setup, monkeypatch)
     assert launcher.reused
     assert launcher.owned == []
     launcher.stop_owned()
+
+
+@pytest.mark.parametrize("error", [BadStatusLine("unexpected"), IncompleteRead(b"")])
+def test_unrelated_listener_is_reported_as_occupied(setup, monkeypatch, error):
+    opener = Mock()
+    opener.open.side_effect = error
+    monkeypatch.setattr(startup, "build_opener", lambda *_: opener)
+    monkeypatch.setattr(startup, "port_available", lambda _: False)
+    assert startup.inspect_service(setup) == "occupied"
 
 
 @pytest.mark.parametrize("state", ["occupied", "other-project", "starting"])
@@ -157,3 +167,15 @@ def test_start_timeout_and_exit_are_actionable(setup, tmp_path):
     process.returncode = 1
     with pytest.raises(startup.StartupError, match="缺少依赖"):
         launcher.wait_ready(setup, process)
+
+
+def test_locked_directory_is_reported_before_and_during_startup(setup, tmp_path, monkeypatch):
+    monkeypatch.setattr(startup, "inspect_service", lambda *_: "free")
+    launcher = startup.Launcher()
+    with startup.instance_lock(setup.data_dir), pytest.raises(startup.StartupError, match="数据目录"):
+        launcher.start()
+    log = tmp_path / "failed.log"
+    log.write_text("backend.app.instance_lock.DataDirectoryInUse: localized message")
+    launcher.logs.append(log)
+    with pytest.raises(startup.StartupError, match="数据目录"):
+        launcher.wait_ready(setup, SimpleNamespace(poll=lambda: 1, returncode=1))

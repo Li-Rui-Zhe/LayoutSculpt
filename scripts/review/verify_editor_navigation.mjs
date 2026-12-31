@@ -1,4 +1,8 @@
-import { launchReviewBrowser } from "./browser.mjs";
+import {
+  developmentUrl,
+  isolateReviewDrafts,
+  launchReviewBrowser,
+} from "./browser.mjs";
 import { expect } from "@playwright/test";
 import { mkdir, writeFile } from "node:fs/promises";
 
@@ -7,6 +11,7 @@ if (!/^[a-f0-9]{32}$/.test(id || ""))
   throw new Error("请提供已有成功任务 ID。");
 const output = "data/visual-review/editor-navigation";
 await mkdir(output, { recursive: true });
+const base = await developmentUrl(process.env.REVIEW_URL);
 const browser = await launchReviewBrowser();
 const errors = [],
   checks = [];
@@ -14,17 +19,22 @@ try {
   const page = await browser.newPage({
     viewport: { width: 1600, height: 1050 },
   });
+  await isolateReviewDrafts(page);
   page.on("pageerror", (error) => errors.push(error.message));
   await page.addInitScript(
     (jobId) => localStorage.setItem("habitat-job", jobId),
     id,
   );
-  await page.goto("http://127.0.0.1:5173/");
+  await page.goto(base + "/");
   await page.getByRole("button", { name: "编辑布局", exact: true }).click();
   const svg = page.getByRole("application", { name: "人工设计平面图" });
   await expect(svg).toBeVisible({ timeout: 30000 });
   const saved = () =>
-    page.evaluate((jobId) => localStorage.getItem(`habitat-edit:${jobId}`), id);
+    page.evaluate(
+      (jobId) =>
+        JSON.parse(localStorage.getItem(`habitat-edit:${jobId}`))?.document ?? null,
+      id,
+    );
   await expect.poll(saved).not.toBeNull();
   const baseline = await saved();
   const fit = () =>
@@ -55,7 +65,7 @@ try {
   expect(Math.hypot(projected.x - mouse.x, projected.y - mouse.y)).toBeLessThan(
     0.75,
   );
-  expect(await saved()).toBe(baseline);
+  expect(await saved()).toEqual(baseline);
   checks.push("滚轮以鼠标指向位置缩放，锚点漂移小于 0.75 像素且不修改草稿");
 
   const drag = async (x, y, button = "left", dx = 60, dy = 35) => {
@@ -70,7 +80,7 @@ try {
   const afterPan = await screenPoint(anchor);
   expect(Math.abs(afterPan.x - beforePan.x - 60)).toBeLessThan(0.75);
   expect(Math.abs(afterPan.y - beforePan.y - 35)).toBeLessThan(0.75);
-  expect(await saved()).toBe(baseline);
+  expect(await saved()).toEqual(baseline);
   checks.push("空白拖动精确平移，不产生设计修改");
 
   const furniture = svg.locator('g[aria-label^="选择家具"]').first();
@@ -88,12 +98,12 @@ try {
   await drag(p.x, p.y);
   await page.keyboard.up("Space");
   await expect(svg).not.toHaveAttribute("viewBox", original);
-  expect(await saved()).toBe(baseline);
+  expect(await saved()).toEqual(baseline);
   checks.push("空格拖动家具区域只平移视图，不误移动家具");
   await fit();
   await drag(bounds.x + 25, bounds.y + 25, "middle");
   await expect(svg).not.toHaveAttribute("viewBox", original);
-  expect(await saved()).toBe(baseline);
+  expect(await saved()).toEqual(baseline);
   checks.push("鼠标中键可平移画布");
   await fit();
   await expect(
@@ -108,10 +118,10 @@ try {
   ).toHaveAttribute("aria-pressed", "true");
   await svg.focus();
   await page.keyboard.press("ArrowRight");
-  expect(await saved()).toBe(baseline);
+  expect(await saved()).toEqual(baseline);
   p = await furniturePoint();
   await drag(p.x, p.y);
-  expect(await saved()).toBe(baseline);
+  expect(await saved()).toEqual(baseline);
   await page.getByRole("button", { name: "选择并编辑", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "平移画布", exact: true }),
@@ -122,10 +132,10 @@ try {
   p = await furniturePoint();
   await page.mouse.click(p.x, p.y);
   await drag(p.x, p.y, "left", 15, 8);
-  await expect.poll(saved).not.toBe(baseline);
+  await expect.poll(saved).not.toEqual(baseline);
   await expect(svg).toHaveAttribute("viewBox", original);
   await page.getByRole("button", { name: "撤销设计", exact: true }).click();
-  await expect.poll(saved).toBe(baseline);
+  await expect.poll(saved).toEqual(baseline);
   checks.push("编辑模式仍可拖动家具且可撤销，视图平移不占用撤销历史");
 
   await svg.focus();

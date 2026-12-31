@@ -1,11 +1,13 @@
+import { limitText, searchKey } from "../text.js";
+import { i18n } from "../i18n/index.js";
 import { projectGroups } from "../projects.js";
 
 export function cleanVersionName(name = "") {
   return (
     name
-      .replace(/(?: · (?:设计|微调|V\d+))+$/u, "")
+      .replace(/(?: · V\d+)+$/u, "")
       .replace(/\.(png|jpe?g|webp)$/iu, "")
-      .trim() || "未命名设计"
+      .trim() || i18n.t("placement.untitledDesign")
   );
 }
 
@@ -24,7 +26,7 @@ export function targetGroups(jobs, statuses = ["succeeded"]) {
 
 export function nextDesignName(name, version) {
   const suffix = ` · V${version}`;
-  return cleanVersionName(name).slice(0, 120 - suffix.length) + suffix;
+  return limitText(cleanVersionName(name), 120 - suffix.length) + suffix;
 }
 
 // 过滤列表不改选择值；旧版本被选中时仍保留，避免误存到最新版。
@@ -32,7 +34,7 @@ export function visibleTargets(
   groups,
   { query = "", history = false, selected = "" } = {},
 ) {
-  const needle = query.trim().toLocaleLowerCase();
+  const needle = searchKey(query);
   return groups
     .map((group) => ({
       ...group,
@@ -41,9 +43,9 @@ export function visibleTargets(
         (job, index) =>
           job.id === selected ||
           ((history || index === 0) &&
-            `${group.name} ${job.name || ""} ${job.id} ${group.id}`
-              .toLocaleLowerCase()
-              .includes(needle)),
+            searchKey(
+              `${group.name} ${job.name || ""} ${job.id} ${group.id}`,
+            ).includes(needle)),
       ),
     }))
     .filter((group) => group.versions.length);

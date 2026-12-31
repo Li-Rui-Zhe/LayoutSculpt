@@ -58,7 +58,14 @@ def test_manual_save_keeps_clearance_advice_without_moving_furniture(tmp_path):
         ]
         checked = client.post("/api/design/check", json=body)
         assert checked.status_code == 200, checked.text
-        assert any("入口受阻" in item["text"] for item in checked.json()["issues"])
+        report = checked.json()
+        index = next(i for i, issue in enumerate(report["issues"]) if "入口受阻" in issue["text"])
+        cause = report["issues"][index]
+        assert cause["error_code"] == "furniture_entrance_blocked"
+        english = client.post("/api/design/check", json=body, headers={"Accept-Language": "en"}).json()
+        assert english["issues"][index]["error_code"] == cause["error_code"]
+        assert english["issues"][index]["error_params"] == cause["error_params"]
+        assert "入口受阻" not in english["issues"][index]["text"]
         response = client.post(f"/api/jobs/{source['id']}/edit", json=body)
         assert response.status_code == 201, response.text
         result = wait_job(client, response.json()["id"])

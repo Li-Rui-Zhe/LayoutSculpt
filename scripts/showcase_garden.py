@@ -35,7 +35,8 @@ class Garden:
         self.number += 1
         key = f"{name}_{self.number}"
         self.a.scene.add_geometry(mesh, node_name=key, geom_name=key, transform=transform,
-            metadata={"room_id": "terrace", "decoration_kind": "showcase_garden", "garden_group": group})
+            metadata={"room_id": "terrace", "decoration_kind": "showcase_garden", "garden_group": group,
+                      **self.a.surface_tags(mat)})
 
     def timber(self, name, center, extents, origin, angle=0, group="terrace"):
         mesh = trimesh.creation.box(extents=extents)
@@ -49,14 +50,14 @@ class Garden:
         side = width / 2 - .035
         for sx in [-side, side]:
             for sz in [-.30, .30]:
-                self.timber(name + "落地支腿", [sx, .22, sz], [.065, .44, .065], origin, angle, name)
+                self.timber(name + "_leg", [sx, .22, sz], [.065, .44, .065], origin, angle, name)
             self.timber(name + "侧扶手", [sx, .59, 0], [.075, .055, .79], origin, angle, name)
             self.timber(name + "扶手前立柱", [sx, .48, -.30], [.05, .22, .05], origin, angle, name)
-            self.timber(name + "靠背立柱", [sx, .64, .33], [.055, .58, .055], origin, angle, name)
+            self.timber(name + "_back_post", [sx, .64, .33], [.055, .58, .055], origin, angle, name)
         for sz in [-.30, .30]:
             self.timber(name + "座框横梁", [0, .32, sz], [width, .09, .055], origin, angle, name)
         for sz in np.linspace(-.29, .29, 7):
-            self.timber(name + "承重座板", [0, .365, sz], [width - .09, .025, .065], origin, angle, name)
+            self.timber(name + "_support_board", [0, .365, sz], [width - .09, .025, .065], origin, angle, name)
         for sx in np.linspace(-side + .09, side - .09, max(5, int(width / .12))):
             self.timber(name + "靠背木条", [sx, .64, .345], [.055, .50, .025], origin, angle, name)
         self.timber(name + "靠背顶梁", [0, .91, .345], [width, .055, .055], origin, angle, name)
@@ -64,8 +65,8 @@ class Garden:
         for i in range(seats):
             cx = (i - (seats - 1) / 2) * cushion_width
             for label, radii, center in [
-                ("坐垫", [cushion_width / 2 - .012, .065, .32], [cx, .445, -.015]),
-                ("靠背软垫", [cushion_width / 2 - .014, .23, .075], [cx, .72, .26]),
+                ("_seat_cushion", [cushion_width / 2 - .012, .065, .32], [cx, .445, -.015]),
+                ("_back_cushion", [cushion_width / 2 - .014, .23, .075], [cx, .72, .26]),
             ]:
                 mesh = cushion_mesh(radii, subdivisions=3)
                 plane = [axis for axis in range(3) if axis != int(np.argmin(radii))]
@@ -75,7 +76,7 @@ class Garden:
         # One small accent cushion rests against the upholstered back.
         pillow = cushion_mesh([.18, .18, .07], subdivisions=3)
         pillow.apply_translation([-.38 if seats > 1 else 0, .675, .12])
-        self.mesh(name + "苔绿腰枕", pillow, self.a.cushion_olive, origin, angle, name)
+        self.mesh(name + "_lumbar_pillow", pillow, self.a.cushion_olive, origin, angle, name)
 
     def cup(self, x, z, base):
         # Hollow cup with a rounded lip and a real handle, at 7 cm diameter.
@@ -135,14 +136,14 @@ class Garden:
             a.block("露台柚木长板", float(x), 8.38, .135, 2.17, .025, .046,
                     "wood", self.teak, .004, metadata={"floor_room_id": "terrace"})
         a.block("露台平织户外毯", 2.02, 8.39, 3.45, 1.94, .009, .073, "fabric", a.rug, .035)
-        self.seat("露台双人柚木沙发", .92, 8.38, 1.88, seats=2, angle=-math.pi / 2)
-        self.seat("露台柚木休闲椅", 3.10, 8.75, .79, angle=math.pi / 2)
+        self.seat("terrace_sofa", .92, 8.38, 1.88, seats=2, angle=-math.pi / 2)
+        self.seat("terrace_armchair", 3.10, 8.75, .79, angle=math.pi / 2)
         # Four slim legs visibly connect to the frame and the thin stone top.
         for dx in [-.17, .17]:
             for dz in [-.36, .36]:
                 self.timber("露台茶桌桌腿", [dx, .15, dz], [.045, .30, .045], (2.05, .082, 8.45))
         self.timber("露台茶桌承重框", [0, .29, 0], [.42, .055, .88], (2.05, .082, 8.45))
-        a.block("露台薄边洞石茶桌", 2.05, 8.45, .59, 1.05, .035, .40, "stone", radius=.22)
+        a.block("terrace_coffee_table", 2.05, 8.45, .59, 1.05, .035, .40, "stone", radius=.22)
         a.block("露台茶托", 2.05, 8.63, .31, .20, .012, .436, "wood", self.teak, .045)
         self.cup(1.98, 8.63, .45)
         self.cup(2.12, 8.63, .45)

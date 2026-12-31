@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { displayApiError } from "../apiErrors.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { mergeJobs, projectGroups } from "../projects.js";
 import { api } from "../api.js";
@@ -25,7 +27,13 @@ export function useProjects() {
   const healthTime = useRef(0);
   const healthSnapshot = useRef(null);
   const [health, setHealth] = useState(null);
-  const [error, setError] = useState("");
+  const { t } = useTranslation();
+  const [failure, setError] = useState("");
+  const error = failure?.sections
+    ? t("draft.cannotSyncTryAgainYourWork", {
+        sections: failure.sections.map((key) => t(key)).join(t("draft.and")),
+      })
+    : displayApiError(failure, t);
   const [loading, setLoading] = useState(true);
   const [detailFailure, setDetailFailure] = useState(null);
   const [detailAttempt, setDetailAttempt] = useState(0);
@@ -34,9 +42,10 @@ export function useProjects() {
     setDetailAttempt((attempt) => attempt + 1);
   }, []);
   const selectedJob = jobs.find((job) => job.id === selectedId);
-  const detailError = !selectedJob && detailFailure?.id === selectedId
-    ? detailFailure.message
-    : "";
+  const detailError =
+    !selectedJob && detailFailure?.id === selectedId
+      ? t(detailFailure.localKey)
+      : "";
   const selection = useRef(selectedId);
   useEffect(() => writeContext({ project: selectedId }), [selectedId]);
   const listRequest = useRef(0);
@@ -110,20 +119,20 @@ export function useProjects() {
         merge(j.value.items);
       }
       const failed = [
-        j.status === "rejected" && "任务记录",
-        m.status === "rejected" && "项目信息",
+        j.status === "rejected" && "draft.taskHistory",
+        m.status === "rejected" && "draft.projectDetails",
       ].filter(Boolean);
       setError(
         !healthSnapshot.current
-          ? "工作台未连接，任务记录将在连接恢复后同步。"
+          ? { localKey: "draft.disconnectedHistorySyncsWhenConnected" }
           : failed.length
-            ? `${failed.join("和")}暂时无法同步，请重试。当前页面内容仍保留。`
+            ? { sections: failed }
             : "",
       );
     } catch {
       if (token !== listRequest.current) return;
       healthTime.current = 0;
-      setError("任务同步出现异常，请重试。当前页面内容仍保留。");
+      setError({ localKey: "draft.taskSyncFailedTryAgainYour" });
     } finally {
       if (token === listRequest.current) {
         activeRefresh.current = 0;
@@ -149,7 +158,8 @@ export function useProjects() {
   useEffect(() => {
     const changed = (event) => {
       // 切回标签页时，visibilitychange 和 focus 往往连续触发。
-      const returning = event.type === "focus" || event.type === "visibilitychange";
+      const returning =
+        event.type === "focus" || event.type === "visibilitychange";
       if (document.hidden || (returning && activeRefresh.current)) return;
       void recheck();
     };
@@ -208,7 +218,9 @@ export function useProjects() {
         setDetailFailure({
           id: selectedId,
           missing,
-          message: missing ? "当前工作台找不到这个方案" : "暂时无法读取方案",
+          localKey: missing
+            ? "draft.designMissingFromThisWorkspace"
+            : "draft.cannotReadDesign",
         });
       });
     return () => controller.abort();
@@ -275,7 +287,7 @@ export function useProjects() {
       setHistoryBefore(page.before);
       setError("");
     } catch (e) {
-      setError(e.message);
+      setError(e);
     } finally {
       historyLock.current = false;
       setHistoryLoading(false);
@@ -308,7 +320,9 @@ export function useProjects() {
     select,
     create,
     copySample: async (mode = "model") => {
-      const item = await api(`/projects/sample?creation_mode=${mode}`, { method: "POST" });
+      const item = await api(`/projects/sample?creation_mode=${mode}`, {
+        method: "POST",
+      });
       merge([item]);
       return item;
     },

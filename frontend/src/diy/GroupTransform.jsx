@@ -1,8 +1,10 @@
+import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import NumberField from "../editor/NumberField.jsx";
 import { normalizeGroup, transformPartGroup } from "./partGroups.js";
 
 export default function GroupTransform({ design, group, onCommit, onError }) {
+  const { t } = useTranslation();
   const [offset, setOffset] = useState({ x: 0, y: 0, z: 0 }),
     [angle, setAngle] = useState(15),
     [scale, setScale] = useState(100);
@@ -25,11 +27,11 @@ export default function GroupTransform({ design, group, onCommit, onError }) {
   };
   return (
     <details className="edit-advanced">
-      <summary>整组移动、旋转与缩放</summary>
+      <summary>{t("diy.moveRotateAndScaleGroup")}</summary>
       <label>
-        变换层级
+        {t("diy.transformLevel")}
         <select
-          aria-label="变换分组层级"
+          aria-label={t("diy.groupLevelToTransform")}
           value={target}
           onChange={(e) => setScope(e.target.value)}
         >
@@ -38,18 +40,16 @@ export default function GroupTransform({ design, group, onCommit, onError }) {
           ))}
         </select>
       </label>
-      <p className="field-note">
-        包含所选层级的全部子组。含锁定部件时拒绝操作；旋转以组合中心为轴，缩放保持底部高度。
-      </p>
+      <p className="field-note">{t("diy.includesAllSubgroupsAtThisLevel")}</p>
       <div className="edit-number-grid">
         {[
-          ["x", "左右位移"],
-          ["y", "前后位移"],
-          ["z", "上下位移"],
+          ["x", t("diy.horizontalOffset")],
+          ["y", t("diy.depthOffset")],
+          ["z", t("diy.verticalOffset")],
         ].map(([key, label]) => (
           <NumberField
             key={key}
-            label={`整组${label}`}
+            label={t("diy.group", { transform: label })}
             value={offset[key]}
             min={-6}
             max={6}
@@ -61,10 +61,10 @@ export default function GroupTransform({ design, group, onCommit, onError }) {
         className="secondary-button"
         onClick={() => apply("move", offset)}
       >
-        应用整组位移
+        {t("diy.moveGroup")}
       </button>
       <NumberField
-        label="整组旋转角度"
+        label={t("diy.groupRotationAngle")}
         unit="°"
         min={-360}
         max={360}
@@ -75,10 +75,10 @@ export default function GroupTransform({ design, group, onCommit, onError }) {
         className="secondary-button"
         onClick={() => apply("rotate", angle)}
       >
-        应用整组旋转
+        {t("diy.rotateGroup")}
       </button>
       <NumberField
-        label="整组缩放比例"
+        label={t("diy.groupScale")}
         unit="%"
         min={10}
         max={300}
@@ -89,7 +89,7 @@ export default function GroupTransform({ design, group, onCommit, onError }) {
         className="secondary-button"
         onClick={() => apply("scale", scale / 100)}
       >
-        应用整组缩放
+        {t("diy.scaleGroup")}
       </button>
     </details>
   );

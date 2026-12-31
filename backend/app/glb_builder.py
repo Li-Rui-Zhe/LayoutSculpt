@@ -15,25 +15,30 @@ from shapely.geometry import Point, Polygon
 from shapely.ops import unary_union
 
 from backend.app.surface_materials import (
-    MATERIALS as SURFACE_MATERIALS,
-)
-from backend.app.surface_materials import (
     apply_surface_optics,
     floor_material,
     wall_material,
 )
 
-from .architecture import BOUNDARY_GLASS, section_finish, wall_footprint, wall_sections
+from .architecture import (
+    BOUNDARY_GLASS,
+    section_finish,
+    visible_document,
+    wall_footprint,
+    wall_sections,
+)
 from .balcony import add_boundary_frames
 from .config import ROOT
 from .diy_geometry import design_meshes
 from .diy_schema import DiyDesign
 from .furniture_details import construct, construct_basic, kitchen_details
+from .glb_names import MATERIAL_NAMES as NAMES
+from .glb_names import normalize_glb_names
 from .library_models import snapshot_file
 from .opening_visuals import add_opening_variant
 from .spatial.white_meshes import white_meshes
 from .wall_surfaces import add_wall_surfaces
-from .white_furniture import WHITE_FURNITURE
+from .white_furniture import TEMPLATE_BY_ASSET, WHITE_FURNITURE
 
 CUT_HEIGHT = 1.2
 WALL_GRID_METERS = 1e-6
@@ -61,21 +66,6 @@ PALETTES = {
         "accent": (0.21, 0.31, 0.37),
     },
 }
-NAMES = {
-    "wall": "墙面_乳胶漆",
-    "wood": "木材_实木",
-    "floor": "地板_拼接木纹",
-    "fabric": "软装_织物",
-    "accent": "软装_配色织物",
-    "stone": "石材_细纹",
-    "white": "陶瓷_暖白",
-    "metal": "金属_拉丝黄铜",
-    "glass": "玻璃_浅蓝",
-    "leaf": "植物_叶片",
-    "base": "建筑_炭黑",
-    "dark": "细节_石墨",
-    "soil": "植物_土壤",
-}
 FIXED = {
     "stone": (0.76, 0.75, 0.70),
     "white": (0.90, 0.91, 0.88),
@@ -93,7 +83,36 @@ NORMALS = {
     "accent": "linen",
     "stone": "stone",
 }
-ROLE_BY_NAME = {name: role for role, name in NAMES.items()}
+SURFACE_CATEGORIES = {"wall": "walls", "floor": "floor", "fabric": "fabric", "accent": "fabric"}
+
+
+def asset_surface(kind, tags):
+    palette = tags.get("collection_material")
+    role = tags.get("asset_role")
+    metadata = {key: tags[key] for key in ("normal_strength", "surface_category", "soft_role") if key in tags}
+    if palette:
+        metadata["normal_strength"] = 1.0
+        if palette in {"linen", "cream", "sage"}:
+            role = "fabric"
+    if role in {"fabric", "accent"}:
+        metadata["surface_category"] = "fabric"
+        metadata["soft_role"] = soft_role(kind, role)
+    return metadata
+
+
+def asset_tags(scene):
+    return {
+        child: edge.get("metadata") or {}
+        for (_, child), edge in scene.graph.transforms.edge_data.items()
+    }
+
+
+def soft_role(kind, role):
+    if kind == "rug":
+        return "rug"
+    if kind == "bed":
+        return "bedding"
+    return "accent" if role == "accent" else "upholstery"
 
 
 @lru_cache(maxsize=2)
@@ -213,7 +232,13 @@ class Builder:
             if library_dir
             else ROOT / "data/materials"
         )
-        self.document = document
+        self.document = visible_document(document)
+        # The editor resolves GLB selections against the full layout.json arrays.
+        self.openings = document.get("openings", [])
+        self.furniture_indices = [
+            index for index, item in enumerate(document.get("furniture", []))
+            if not item.get("edit_hidden")
+        ]
         self.scene = trimesh.Scene()
         self.style = document.get("style", "natural")
         self.materials = {role: _material(role, self.style) for role in NAMES}
@@ -221,7 +246,7 @@ class Builder:
         self.catalog = json.loads(self.catalog_path.read_text(encoding="utf-8"))
         self.entries = {entry["kind"]: entry for entry in self.catalog["items"]}
         self.asset_cache = {}
-        self.white_meshes = white_meshes(document.get("furniture", []))
+        self.white_meshes = white_meshes(self.document["furniture"])
         self.asset_hashes = {}
         self.instances = []
         self.fallback = []
@@ -269,6 +294,11 @@ class Builder:
                 transform if transform is not None else np.eye(4)
             )
         metadata = {**(self.part_metadata or {}), **(metadata or {})}
+        if role in SURFACE_CATEGORIES and not metadata.get("boundary_glass"):
+            metadata["surface_category"] = SURFACE_CATEGORIES[role]
+            if role in {"fabric", "accent"} and "furniture_index" in metadata:
+                item = self.document["furniture"][metadata["furniture_index"]]
+                metadata["soft_role"] = soft_role(item["kind"], role)
         # Scene graph node names are identifiers, not labels: duplicate names replace
         # earlier transforms. Every wall piece, window frame and lamp must be unique.
         self.node_index += 1
@@ -289,8 +319,16 @@ class Builder:
         transform[:3, 3] = center
         self.add(name, mesh, role, transform, metadata=metadata, material=material)
 
-    def architectural_box(self, name, center, size, role, angle=0, material=None):
+    def architectural_box(
+        self, name, center, size, role, angle=0, material=None, *,
+        opening_part="fixed", opening_part_index=None,
+    ):
         """Export full architecture; split at the viewer's cut plane with solid caps."""
+        metadata = dict(self.cut_metadata or {})
+        if "opening_index" in metadata:
+            metadata["opening_part"] = opening_part
+            if opening_part_index is not None:
+                metadata["opening_part_index"] = opening_part_index
         bottom, top = center[1] - size[1] / 2, center[1] + size[1] / 2
         for low, high in [
             (bottom, min(top, CUT_HEIGHT)),
@@ -305,7 +343,7 @@ class Builder:
                 role,
                 angle,
                 material,
-                {**(self.cut_metadata or {}), "cutaway_upper": low >= CUT_HEIGHT and not (self.cut_metadata or {}).get("cutaway_keep")},
+                {**metadata, "cutaway_upper": low >= CUT_HEIGHT and not metadata.get("cutaway_keep")},
             )
 
     def cylinder(self, name, center, radius, height, role, metadata=None):
@@ -344,17 +382,18 @@ class Builder:
 
     def library_furniture(self, item, number, placement):
         if self.library_dir is None:
-            raise ValueError("未配置家具副本目录")
+            raise ValueError("Furniture snapshot directory is not configured")
         identifier = item["asset_id"]
         if identifier not in self.asset_cache:
             path = snapshot_file(self.library_dir, identifier)
             scene = trimesh.load(path, force="scene")
+            tags = asset_tags(scene)
             parts = []
             for index, node in enumerate(scene.graph.nodes_geometry):
                 transform, geometry = scene.graph[node]
                 name = f"library_{identifier.split(':')[1]}_{index}"
                 self.scene.geometry[name] = scene.geometry[geometry].copy(include_cache=True)
-                parts.append((name, transform))
+                parts.append((name, transform, tags.get(node, {})))
             self.asset_cache[identifier] = (scene.extents, parts)
         extents, parts = self.asset_cache[identifier]
         scale = np.diag(
@@ -365,8 +404,17 @@ class Builder:
                 1,
             ]
         )
-        for index, (geometry, transform) in enumerate(parts):
-            name = f"素材家具_{number}_{index}"
+        catalog_kind = (item.get("panorama_asset") or {}).get("catalog_kind")
+        template = WHITE_FURNITURE.get(TEMPLATE_BY_ASSET.get(catalog_kind))
+        kind = template["kind"] if template else item["kind"]
+        for index, (geometry, transform, tags) in enumerate(parts):
+            name = f"asset_furniture_{number}_{index}"
+            # Uploaded models always keep their authored finish.
+            surfaces = (
+                {"surface_category": "fixed"}
+                if item.get("source_asset_id") and not catalog_kind
+                else asset_surface(kind, tags)
+            )
             self.scene.graph.update(
                 frame_to=name,
                 geometry=geometry,
@@ -376,6 +424,7 @@ class Builder:
                     "furniture_index": number - 1,
                     "furniture_name": item.get("name", ""),
                     "asset_id": identifier,
+                    **surfaces,
                 },
             )
         self.asset_hashes[identifier] = identifier.split(":")[1]
@@ -413,7 +462,7 @@ class Builder:
                 mesh.visual = trimesh.visual.TextureVisuals(material=self.materials["white"])
                 self.scene.geometry[name] = mesh
             self.scene.graph.update(
-                frame_to=f"白模家具_{number}",
+                frame_to=f"white_furniture_{number}",
                 matrix=placement,
                 geometry=name,
                 metadata={
@@ -464,6 +513,11 @@ class Builder:
                 detailed = False if use_updated_asset else construct(self, item)
             if not detailed and self.document.get("furniture_mode") == "basic":
                 detailed = construct_basic(self, item)
+            elif not detailed and not entry:
+                # Preserve the fallback report while using the same parts as the basic model.
+                construct_basic(self, item)
+                self.fallback.append(item["kind"])
+                return
         finally:
             self.part_transform = None
             self.part_metadata = None
@@ -480,38 +534,41 @@ class Builder:
         if self.document.get("furniture_mode", "library") == "library" and entry:
             path = self.catalog_path.parent / "glb" / f"{entry['kind']}.glb"
             if not path.is_file():
-                raise FileNotFoundError(f"家具资产缺失：{path.name}")
+                raise FileNotFoundError(f"Missing furniture asset: {path.name}")
             if entry["kind"] not in self.asset_cache:
                 self.asset_hashes[entry["kind"]] = hashlib.sha256(
                     path.read_bytes()
                 ).hexdigest()
                 asset = trimesh.load(path, force="scene")
+                tags = asset_tags(asset)
                 parts = []
                 for index, node in enumerate(asset.graph.nodes_geometry):
                     transform, geometry = asset.graph[node]
                     mesh = asset.geometry[geometry].copy(include_cache=True)
-                    role = ROLE_BY_NAME.get(mesh.visual.material.name)
-                    if role:
+                    part_tags = tags.get(node, {})
+                    role = part_tags.get("asset_role")
+                    if role in self.materials:
                         mesh.visual.material = self.materials[role]
                     geom_name = f"asset_{entry['kind']}_{index}"
                     self.scene.geometry[geom_name] = mesh
-                    parts.append((geom_name, transform, node.rsplit("_", 1)[0]))
+                    surfaces = asset_surface(item["kind"], part_tags)
+                    parts.append((geom_name, transform, surfaces))
                 self.asset_cache[entry["kind"]] = parts
             scale = trimesh.transformations.scale_matrix(1)
             scale[0, 0] = item["width"] / entry["dimensions"][0]
             scale[1, 1] = item["height"] / entry["dimensions"][2]
             scale[2, 2] = item["depth"] / entry["dimensions"][1]
             place = placement @ scale
-            for part, transform, role in self.asset_cache[entry["kind"]]:
+            for part, transform, surfaces in self.asset_cache[entry["kind"]]:
                 self.scene.graph.update(
-                    frame_to=f"家具_{item['room_id']}_{number}_{part}",
+                    frame_to=f"furniture_{item['room_id']}_{number}_{part}",
                     matrix=place @ transform,
                     geometry=part,
                     metadata={
                         "room_id": item["room_id"],
                         "furniture_index": number - 1,
                         "asset_id": entry["id"],
-                        "panorama_part": role,
+                        **surfaces,
                     },
                 )
             self.part_transform = placement
@@ -530,20 +587,6 @@ class Builder:
                 }
             )
             return
-        if not entry and self.document.get("furniture_mode", "library") == "library":
-            self.fallback.append(item["kind"])
-        self.box(
-            f"基础家具_{number}",
-            [
-                item["x"] - self.cx,
-                item["height"] / 2 + 0.035 + item.get("elevation", 0),
-                item["y"] - self.cz,
-            ],
-            [item["width"], item["height"], item["depth"]],
-            "wood",
-            -math.radians(item["rotation"]),
-            metadata={"furniture_index": number - 1, "room_id": item["room_id"]},
-        )
 
     def light_fixture(self, fixture):
         from .fixture_models import add_fixture
@@ -576,17 +619,6 @@ class Builder:
                     part.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [1, 0, 0]))
                     part.apply_translation([-self.cx, top, -self.cz])
                     retained.setdefault(finish, []).append(part)
-            color = colors.get(finish)
-            material = (
-                trimesh.visual.material.PBRMaterial(
-                    name=f"墙面_微调_{finish}",
-                    baseColorFactor=[*(round(c * 255) for c in color), 255],
-                    roughnessFactor=0.75,
-                    metallicFactor=0,
-                )
-                if color
-                else None
-            )
             polygons = [shape] if shape.geom_type == "Polygon" else list(shape.geoms)
             for polygon in polygons:
                 if polygon.geom_type != "Polygon" or polygon.area < 1e-8:
@@ -618,12 +650,12 @@ class Builder:
                             )
                         )
                         skirt.apply_translation([-self.cx, 0.115, -self.cz])
-                        self.add("连续踢脚线", skirt, "white")
+                        self.add("skirting", skirt, "white", metadata={"structure_kind": "skirting"})
         for finish in sorted({finish for finish, _ in groups}):
             color = colors.get(finish)
             material = (
                 trimesh.visual.material.PBRMaterial(
-                    name=f"墙面_微调_{finish}",
+                    name=f"wall_finish_{finish}",
                     baseColorFactor=[*(round(c * 255) for c in color), 255],
                     roughnessFactor=0.75,
                     metallicFactor=0,
@@ -637,7 +669,7 @@ class Builder:
                 )
             if finish == BOUNDARY_GLASS:
                 material = trimesh.visual.material.PBRMaterial(
-                    name="阳台_清透玻璃", baseColorFactor=[183, 219, 223, 48],
+                    name="balcony_glass", baseColorFactor=[183, 219, 223, 48],
                     alphaMode="BLEND", doubleSided=True,
                     roughnessFactor=0.12, metallicFactor=0,
                 )
@@ -674,7 +706,7 @@ class Builder:
                 else:
                     cutaway = {"cutaway_upper": preview is not None}
                 self.add(
-                    "墙体_连续结构", part, "wall", material=material,
+                    "wall_network", part, "wall", material=material,
                     metadata={**metadata, **cutaway},
                 )
 
@@ -683,20 +715,21 @@ class Builder:
         from .sample_layers import add_presentation_layers
         add_presentation_layers(self)
         self.slab(
-            "建筑基座",
+            "foundation",
             doc["outline"],
             -0.04,
             0.28,
             "base",
             metadata={"structure_kind": "outline"},
         )
-        self.slab("未铺设地板的基层", doc["outline"], 0.015, 0.065, "stone")
+        self.slab("subfloor", doc["outline"], 0.015, 0.065, "stone", metadata={"structure_kind": "subfloor"})
         for room in doc["rooms"]:
             if not room.get("floor_enabled", True):
                 continue
             finish = room.get("floor_finish", "default")
             if finish == "default" and room["kind"] in {
                 "bathroom",
+                "shower_room",
                 "kitchen",
                 "balcony",
             }:
@@ -709,9 +742,9 @@ class Builder:
             if room.get("floor_pattern") == "tiles":
                 from .floor_tiling import tiled_material
 
-                material = tiled_material(material or self.materials["floor"], room)
+                material = tiled_material(material or self.materials["floor"], room, finish=finish)
             self.slab(
-                room["name"],
+                "room_floor",
                 room["polygon"],
                 0.028,
                 0.015,
@@ -722,6 +755,8 @@ class Builder:
                     "room_id": room["id"],
                     "room_name": room["name"],
                     "room_type": room["kind"],
+                    "intended_use": doc.get("room_uses", {}).get(room["id"], room["kind"]),
+                    "floor_material": room.get("floor_material"),
                     "floor_rotation": room.get("floor_rotation", 0),
                     "floor_scale": room.get("floor_scale", 1),
                     "floor_pattern": room.get("floor_pattern", "texture"),
@@ -760,7 +795,7 @@ class Builder:
             for opening in openings:
                 self.cut_metadata = {
                     **self.cut_metadata,
-                    "opening_index": doc["openings"].index(opening),
+                    "opening_index": self.openings.index(opening),
                     "opening_kind": opening["kind"],
                     "opening_glass": opening["kind"] == "window" or opening.get("door_material") == "glass",
                 }
@@ -788,7 +823,7 @@ class Builder:
                     )
                     width = max(0.03, opening["width"] - 0.04)
                     self.architectural_box(
-                        f"门扇_{wall['id']}",
+                        f"door_leaf_{wall['id']}",
                         [
                             hx + math.cos(leaf_angle) * width / 2,
                             opening["height"] / 2,
@@ -797,11 +832,13 @@ class Builder:
                         [width, opening["height"] - 0.02, 0.035],
                         "wood",
                         leaf_angle,
+                        opening_part="leaf",
+                        opening_part_index=0,
                     )
                 if opening["kind"] == "door":
                     for edge in [start, end]:
                         self.architectural_box(
-                            "门套",
+                            "door_casing",
                             [
                                 a["x"] + dx * edge / length - self.cx,
                                 opening["height"] / 2,
@@ -812,7 +849,7 @@ class Builder:
                             angle,
                         )
                     self.architectural_box(
-                        "门楣",
+                        "door_header",
                         [
                             a["x"] + dx * (start + end) / 2 / length - self.cx,
                             opening["height"] + 0.025,
@@ -826,7 +863,7 @@ class Builder:
                     t = (start + end) / 2 / length
                     px, pz = a["x"] + dx * t - self.cx, a["y"] + dz * t - self.cz
                     self.architectural_box(
-                        "窗玻璃",
+                        "window_glass",
                         [px, (bottom + top) / 2, pz],
                         [end - start, top - bottom, 0.025],
                         "glass",
@@ -834,14 +871,14 @@ class Builder:
                     )
                     for level in [bottom, top]:
                         self.architectural_box(
-                            "窗横框",
+                            "window_transom",
                             [px, level, pz],
                             [end - start + 0.035, 0.035, 0.07],
                             "white",
                             angle,
                         )
                     self.architectural_box(
-                        "窗台石",
+                        "window_sill",
                         [px, bottom - 0.025, pz],
                         [end - start + 0.07, 0.05, wall["thickness"] + 0.10],
                         "stone",
@@ -850,7 +887,7 @@ class Builder:
                     for offset in (start, end, (start + end) / 2):
                         t = offset / length
                         self.architectural_box(
-                            "窗框",
+                            "window_frame",
                             [
                                 a["x"] + dx * t - self.cx,
                                 (bottom + top) / 2,
@@ -875,38 +912,20 @@ class Builder:
                 index = meta.get("furniture_index")
                 if isinstance(index, int) and 0 <= index < len(doc["furniture"]):
                     item = doc["furniture"][index]
+                    meta["furniture_index"] = self.furniture_indices[index]
                     meta["furniture_kind"] = item["kind"]
                     meta["furniture_name"] = item.get("name", "")
+                    if item.get("auto_name"):
+                        meta["auto_name"] = True
+                    source = item.get("panorama_asset")
+                    if source and source.get("snapshot") == item.get("asset_id"):
+                        meta["builtin_kind"] = source["catalog_kind"]
+                    if item.get("use_id"):
+                        meta["use_id"] = item["use_id"]
                     if item.get("placement_surface"):
                         meta["placement_surface"] = item["placement_surface"]
             apply_surface_optics(tree, self.texture_root)
-            for material in tree.get("materials", []):
-                name = material.get("name", "")
-                if "normalTexture" in material:
-                    finish = SURFACE_MATERIALS.get(
-                        name.removeprefix("地板_素材_").removeprefix("墙面_素材_"), {}
-                    )
-                    material["normalTexture"]["scale"] = finish.get(
-                        "normalStrength", 1.0 if name.startswith("家居系列_") else 0.18
-                    )
-                role = next(
-                    (key for key, value in NAMES.items() if name.startswith(value)),
-                    None,
-                )
-                if name in {"家居系列_linen", "家居系列_cream", "家居系列_sage"}:
-                    role = "fabric"
-                if name.startswith(("墙面_微调_", "墙面_素材_")):
-                    role = "wall"
-                elif name.startswith(("地板_微调_", "地板_素材_")):
-                    role = "floor"
-                category = {
-                    "wall": "walls",
-                    "floor": "floor",
-                    "fabric": "fabric",
-                    "accent": "fabric",
-                }.get(role)
-                if category:
-                    material["extras"] = {"surface_category": category}
+            normalize_glb_names(tree)
 
         output.mkdir(parents=True, exist_ok=True)
         (output / "model.glb").write_bytes(
@@ -942,4 +961,8 @@ def main():
 
 
 if __name__ == "__main__":
+    from .public_errors import diagnostic_language
+
+    # This process writes only the modeling log. The parent localizes user errors.
+    diagnostic_language.set("en")
     main()

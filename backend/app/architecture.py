@@ -1,9 +1,22 @@
 """Wall footprints and height sections shared by modeling and structure checks."""
 
 import math
+from itertools import pairwise
 
 from shapely.geometry import LineString, Polygon
 from shapely.ops import unary_union
+
+from .public_errors import diagnostic
+
+
+def visible_document(document):
+    """Keep hidden objects in the editable source, outside the rendered scene."""
+    visible = document.copy()
+    for key in ("rooms", "walls", "openings", "furniture", "lights"):
+        visible[key] = [item for item in document.get(key, []) if not item.get("edit_hidden")]
+    walls = {wall["id"] for wall in visible["walls"]}
+    visible["openings"] = [o for o in visible["openings"] if o["wall_id"] in walls]
+    return visible
 
 
 def wall_line(wall):
@@ -61,7 +74,7 @@ def wall_sections(document, cut_height=1.2):
                      *(o["bottom"] for o in document["openings"]),
                      *(o["bottom"] + o["height"] for o in document["openings"])})
     sections = []
-    for bottom, top in zip(levels, levels[1:]):
+    for bottom, top in pairwise(levels):
         # 相同设计高度的浮点计算可能相差约 1e-16 米，不能挤出零厚度墙片。
         if top - bottom <= 1e-8:
             continue
@@ -87,7 +100,10 @@ def wall_sections(document, cut_height=1.2):
 
 def structure_issues(layout, *, include_access=True):
     """Conservative feedback; proximity alone never deletes a real partition."""
-    data = layout.model_dump()
+    return visible_structure_issues(visible_document(layout.model_dump()), include_access=include_access)
+
+
+def visible_structure_issues(data, *, include_access=True):
     walls = data["walls"]
     issues = []
     balcony_findings = []
@@ -96,7 +112,7 @@ def structure_issues(layout, *, include_access=True):
             continue
         boundary = balcony_walls(room, walls)
         if room.get("balcony_type", "unknown") == "unknown":
-            balcony_findings.append(f"{room['name']} 的开放/封闭形式尚未确认，请核对外侧是实体栏板、玻璃栏板还是封窗，以及实际高度")
+            balcony_findings.append(diagnostic("balcony_type_unknown", room=room['name']))
         if room.get("balcony_type") == "open":
             for wall in boundary:
                 if not wall["exterior"] or wall["height"] < 1.8 or wall.get("boundary_type") == "glazing":
@@ -105,7 +121,9 @@ def structure_issues(layout, *, include_access=True):
                 # it and avoid treating it as the balcony's outer guard.
                 if any(other["id"] != room["id"] and wall in balcony_walls(other, [wall]) for other in data["rooms"]):
                     continue
-                balcony_findings.append(f"{room['name']} 外侧 {wall['id']} 高 {wall['height']:.2f} 米，请核对是否把栏板识别成层高实墙；侧面实墙按原图保留")
+                balcony_findings.append(diagnostic(
+                    "balcony_height_check", room=room["name"], wall=wall["id"], height=f"{wall['height']:.2f}"
+                ))
     for i, wall in enumerate(walls):
         line = wall_line(wall)
         a, b = line.coords
@@ -118,14 +136,16 @@ def structure_issues(layout, *, include_access=True):
                 continue
             separation = line.distance(previous)
             half_widths = (wall["thickness"] + other["thickness"]) / 2
-            positions = sorted(((p[0] - a[0]) * dx + (p[1] - a[1]) * dy for p in [c, d]))
+            positions = sorted((p[0] - a[0]) * dx + (p[1] - a[1]) * dy for p in [c, d])
             overlap = min(line.length, positions[1]) - max(0, positions[0])
             # A centimetre sliver between almost touching parallel walls is
             # typically a duplicated shared boundary, not a usable corridor.
             if 0.01 < separation < half_widths + 0.06 and overlap > 0.6:
                 gap = max(0, separation - half_widths)
-                issues.append(f"墙体 {wall['id']} 与 {other['id']} 平行重叠 {overlap:.2f} 米，"
-                              f"净间距仅 {gap:.2f} 米；请对照原图确认共享墙是否重复识别")
+                issues.append(diagnostic(
+                    "parallel_wall_overlap", wall=wall["id"], other=other["id"],
+                    length=f"{overlap:.2f}", gap=f"{gap:.2f}",
+                ))
     if include_access:
         openings = [opening_footprint(wall, opening).buffer(0.22)
                     for opening in data["openings"]
@@ -134,11 +154,11 @@ def structure_issues(layout, *, include_access=True):
                     for wall in walls if wall["id"] == opening["wall_id"]]
         connected = rooms_with_open_access(data)
         for room in data["rooms"]:
-            if room["kind"] not in {"bedroom", "bathroom", "kitchen", "balcony"}:
+            if room["kind"] not in {"bedroom", "bathroom", "shower_room", "sauna", "kitchen", "balcony"}:
                 continue
             shape = Polygon([(point["x"], point["y"]) for point in room["polygon"]])
             if room["id"] not in connected and not any(shape.intersection(door).area > 0.01 for door in openings):
-                issues.append(f"{room['name']} 未识别到门或通道，请对照原图确认出入口")
+                issues.append(diagnostic("room_no_entrance", room=room['name']))
     return issues + balcony_findings
 
 

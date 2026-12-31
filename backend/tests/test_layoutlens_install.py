@@ -108,13 +108,22 @@ def test_network_failure_keeps_job_running_and_allows_retry(tmp_path, release):
         job_id = upload(client, recognition_mode="precise")
         assert wait_job(client, job_id)["status"] == "succeeded"
         timeline = client.get(f"/api/jobs/{job_id}/timeline?recent=true")
-        statuses = [item["layoutlens"] for item in timeline.json()["items"] if "layoutlens" in item]
-        assert statuses == ["checking", "network"]
+        events = [item for item in timeline.json()["items"] if "layoutlens" in item]
+        assert [item["layoutlens"] for item in events] == ["checking", "network"]
+        assert events[-1]["code"] == "errors.continueRecognition"
+        assert events[-1]["params"]["reason"] == {
+            "error_code": "lensNetwork", "error_params": {}
+        }
         assert "private proxy details" not in timeline.text
         state = client.post(f"{API}/install").json()
         assert state["status"] == "network"
+        assert state["message_code"] == "lensNetwork"
         assert "网络或代理" in state["message"]
         assert "private proxy details" not in state["message"]
+        en = client.post(f"{API}/install", headers={"Accept-Language": "en-US"}).json()
+        assert en["message_code"] == state["message_code"]
+        assert "network or proxy" in en["message"]
+        assert "private proxy details" not in en["message"]
         assert not model.exists()
 
         handler.side_effect = None

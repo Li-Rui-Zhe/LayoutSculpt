@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { i18n } from "../i18n/index.js";
 import { useEffect, useRef, useState } from "react";
 import { Check, Sparkles } from "lucide-react";
 import { progressTween, PROGRESS_FINISH_MS } from "./progressMotion.js";
@@ -60,6 +62,7 @@ export function InlineProgress({
   operationKey = null,
   fallback = null,
 }) {
+  const { t } = useTranslation();
   const lifecycle = useProgressLifecycle({
     active,
     failed,
@@ -83,8 +86,8 @@ export function InlineProgress({
       aria-hidden="true"
       title={
         lifecycle.complete && value >= 100
-          ? "已完成"
-          : `预计 ${Math.floor(value)}%`
+          ? t("renders.completed")
+          : t("renders.estimated", { percent: Math.floor(value) })
       }
       data-settled={lifecycle.phase === "settled"}
       data-complete={lifecycle.complete && value >= 100}
@@ -95,7 +98,7 @@ export function InlineProgress({
 }
 
 export default function LoadingProgress({
-  label = "正在准备",
+  label = i18n.t("renders.preparingLabel"),
   detail = null,
   progress = null,
   steps = null,
@@ -112,6 +115,7 @@ export default function LoadingProgress({
   showSlow = true,
   indeterminate = false,
 }) {
+  const { t } = useTranslation();
   const [slow, setSlow] = useState(false);
   const known = Number.isFinite(progress);
   const pending = indeterminate && !complete;
@@ -154,8 +158,8 @@ export default function LoadingProgress({
         {!pending && (
           <span>
             {finished
-              ? "100% · 已完成"
-              : `${!complete && (estimated || !known) ? "预计 " : ""}${Math.floor(value)}%`}
+              ? t("renders.value100Completed")
+              : `${!complete && (estimated || !known) ? t("renders.estimatedLabel") + " " : ""}${Math.floor(value)}%`}
           </span>
         )}
       </div>
@@ -169,7 +173,7 @@ export default function LoadingProgress({
         aria-valuetext={
           pending
             ? undefined
-            : `${(estimated || !known) && !complete ? "预计进度 " : ""}${Math.floor(value)}%`
+            : `${(estimated || !known) && !complete ? t("renders.estimatedProgress") + " " : ""}${Math.floor(value)}%`
         }
       >
         <span
@@ -179,7 +183,10 @@ export default function LoadingProgress({
         />
       </div>
       {steps && (
-        <div className="loading-progress-steps" aria-label="处理阶段">
+        <div
+          className="loading-progress-steps"
+          aria-label={t("renders.processingStage")}
+        >
           {steps.map((text, index) => (
             <span
               key={text}
@@ -195,7 +202,7 @@ export default function LoadingProgress({
       {detail && <p className="loading-progress-detail">{detail}</p>}
       {showSlow && slow && !complete && (
         <small className="loading-progress-slow" role="status">
-          这一步耗时稍长，完成后会自动更新。
+          {t("renders.thisStepTakesALittleLonger")}
         </small>
       )}
     </div>

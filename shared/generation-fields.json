@@ -1,0 +1,16 @@
+{
+  "name": { "zh": "任务名称", "en": "task name" },
+  "file": { "zh": "户型图片", "en": "floor plan image" },
+  "style": { "zh": "空间风格", "en": "interior style" },
+  "style_description": { "zh": "自定义风格描述", "en": "custom style description" },
+  "notes": { "zh": "设计要求", "en": "design requirements" },
+  "model": { "zh": "生成模型", "en": "generation model" },
+  "reasoning_effort": { "zh": "推理强度", "en": "reasoning effort" },
+  "furniture_mode": { "zh": "家具方案", "en": "furniture layout" },
+  "wall_material": { "zh": "墙面材质", "en": "wall material" },
+  "floor_material": { "zh": "地板材质", "en": "floor material" },
+  "creation_mode": { "zh": "创建模式", "en": "creation mode" },
+  "review_mode": { "zh": "核对方式", "en": "review mode" },
+  "recognition_mode": { "zh": "识别方式", "en": "recognition mode" },
+  "collaboration": { "zh": "AI 结构复核设置", "en": "AI layout review setting" }
+}

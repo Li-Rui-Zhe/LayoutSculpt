@@ -14,10 +14,11 @@ from tempfile import TemporaryDirectory
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import File, Form, HTTPException, Request, UploadFile
+from fastapi import File, Form, Request, UploadFile
 from fastapi.responses import Response
 
 from .disconnect import while_connected
+from .public_errors import ApiError
 
 PHOTO_PROGRESS = re.compile(
     rb"(segment|load|shape|coarse|detail|mesh|color|finish) (\d{1,9}) (\d{1,9})"
@@ -35,7 +36,7 @@ async def reserve_worker(lock):
         async with asyncio.timeout(1):
             await lock.acquire()
     except TimeoutError as exc:
-        raise HTTPException(409, "本机正在重建另一件家具，请稍后重试。") from exc
+        raise ApiError(409, "reconstructionBusy") from exc
     try:
         yield
     finally:
@@ -89,11 +90,9 @@ async def run_worker(root, filename, *args, progress=None):
             )
         if filename == "gaussian_single.py":
             if code == 2:
-                raise HTTPException(
-                    422, "无法从照片分离出完整家具，请换一张主体清晰、背景简洁的照片。"
-                )
-            raise HTTPException(503, "单图模型运行失败，请检查本机内存和模型文件。")
-        raise HTTPException(422, "照片未能可靠对齐，已转为环拍轮廓重建")
+                raise ApiError(422, "singlePhotoBackground")
+            raise ApiError(503, "singlePhotoFailed")
+        raise ApiError(422, "alignmentFailed")
 
 
 async def reconstruct_locally(root, strategy):
@@ -152,13 +151,11 @@ def install_gaussian_routes(app):
         progress_id: Annotated[UUID | None, Form()] = None,
     ):
         if not single_available():
-            raise HTTPException(
-                503, "本机尚未安装单图模型，请按 README 的高斯溅射说明安装 TripoSR。"
-            )
+            raise ApiError(503, "singlePhotoMissing")
         async with reserve_worker(lock):
             data = await photo.read(20 * 1024 * 1024 + 1)
             if not 0 < len(data) <= 20 * 1024 * 1024:
-                raise HTTPException(422, "请上传 20 MB 以内的家具照片。")
+                raise ApiError(422, "singlePhotoLimit")
             with TemporaryDirectory(prefix="layoutsculpt-single-") as directory:
                 root = Path(directory)
                 await asyncio.to_thread((root / "input.frame").write_bytes, data)
@@ -170,9 +167,9 @@ def install_gaussian_routes(app):
                 try:
                     await task
                 except asyncio.CancelledError as exc:
-                    raise HTTPException(499, "已取消单图生成。") from exc
+                    raise ApiError(499, "singlePhotoCancelled") from exc
                 except TimeoutError as exc:
-                    raise HTTPException(408, "单图生成超时，请稍后重试。") from exc
+                    raise ApiError(408, "singlePhotoTimeout") from exc
                 finally:
                     active_photos.pop(progress_id, None)
                 # Mesh indices reference the very same vertices as the SPLAT rows.
@@ -196,9 +193,9 @@ def install_gaussian_routes(app):
         ] = "default",
     ):
         if not 8 <= len(frames) <= 48:
-            raise HTTPException(422, "一圈需要 8 至 48 张照片")
+            raise ApiError(422, "orbitCount")
         if not available():
-            raise HTTPException(503, "当前环境未安装 COLMAP")
+            raise ApiError(503, "colmapMissing")
         async with reserve_worker(lock):
             with TemporaryDirectory(prefix="layoutsculpt-gaussian-") as directory:
                 root = Path(directory)
@@ -208,7 +205,7 @@ def install_gaussian_routes(app):
                 for index, frame in enumerate(frames):
                     data = await frame.read(8 * 1024 * 1024 + 1)
                     if not 0 < len(data) <= 8 * 1024 * 1024:
-                        raise HTTPException(422, "单个环拍帧尺寸无效")
+                        raise ApiError(422, "orbitFrame")
                     digest.update(len(data).to_bytes(8, "big"))
                     digest.update(data)
                     await asyncio.to_thread(
@@ -240,6 +237,4 @@ def install_gaussian_routes(app):
                                 poses.popitem(last=False)
                     return result
                 except TimeoutError as exc:
-                    raise HTTPException(
-                        408, "本机对齐超时，已转为环拍轮廓重建"
-                    ) from exc
+                    raise ApiError(408, "alignmentTimeout") from exc

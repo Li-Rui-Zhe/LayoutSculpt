@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import { readInteriorDraft, writeInteriorDraft } from "./interiorDraft.js";
 
@@ -9,6 +10,7 @@ const empty = {
   submissionId: null,
 };
 export default function useInteriorDraft() {
+  const { t } = useTranslation();
   const [value, setValue] = useState(empty);
   const [loaded, setLoaded] = useState(false);
   const [status, setStatus] = useState("");
@@ -20,11 +22,11 @@ export default function useInteriorDraft() {
       .then((saved) => {
         if (alive && !touched.current && saved) {
           setValue(saved);
-          setStatus("已恢复上次取景与描述");
+          setStatus("draft.lastViewAndDescriptionRestored");
         }
       })
       .catch(() => {
-        if (alive) setStatus("浏览器暂时无法读取草稿，请保持页面打开");
+        if (alive) setStatus("draft.cannotReadDraftKeepThisPage");
       })
       .finally(() => {
         if (alive) setLoaded(true);
@@ -36,15 +38,17 @@ export default function useInteriorDraft() {
   useEffect(() => {
     if (!loaded || !touched.current) return;
     const id = ++sequence.current;
-    setStatus("正在保存草稿…");
+    setStatus("draft.savingDraft");
     writeInteriorDraft(value)
       .then(() => {
         if (sequence.current === id)
-          setStatus(value.reference ? "取景与描述已保存到本机" : "");
+          setStatus(
+            value.reference ? "draft.viewAndDescriptionSavedLocally" : "",
+          );
       })
       .catch(() => {
         if (sequence.current === id)
-          setStatus("草稿未能保存，请保持页面打开后重试");
+          setStatus("draft.draftSaveFailedKeepThisPage");
       });
     return () => {
       sequence.current++;
@@ -69,5 +73,12 @@ export default function useInteriorDraft() {
       v.reference === reference ? { ...v, submissionId: id } : v,
     );
   }
-  return { ...value, loaded, status, update, choose, submitted };
+  return {
+    ...value,
+    loaded,
+    status: status ? t(status) : "",
+    update,
+    choose,
+    submitted,
+  };
 }

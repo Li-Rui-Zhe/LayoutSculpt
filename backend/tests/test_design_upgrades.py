@@ -1,5 +1,7 @@
 import io
 import json
+from zipfile import ZipFile
+
 import numpy as np
 import trimesh
 
@@ -10,7 +12,8 @@ from backend.app.glb_builder import Builder
 from backend.app.config import Settings
 from backend.app.consistency import verify_export
 from backend.app.deliverables import report_html
-from backend.tests.test_workflow import layout_data
+from backend.app.report_labels import ENGLISH_MATERIALS
+from backend.tests.test_workflow import furniture_data, image_bytes, layout_data
 from backend.tests.test_workflow import app_for, FakeCodex, create_job, wait_job
 from fastapi.testclient import TestClient
 from backend.app.project_transfer import read_project_archive
@@ -79,6 +82,83 @@ def test_report_escapes_names_and_includes_deliverables():
     assert "<script>bad" not in result
     assert "&lt;script&gt;bad" in result
     assert "打印 / 保存为 PDF" in result
+    data["rooms"][0]["floor_material"] = "floor-oak"
+    english = report_html(
+        {"id": "a" * 32, "name": "我的家", "created_at": "2026-10-10", "result": {}},
+        data, lang="en",
+    )
+    assert '<html lang="en">' in english
+    assert "我的家" in english and ENGLISH_MATERIALS["floor-oak"]["name"] in english
+    assert "&lt;script&gt;bad" in english and "<script>bad" not in english
+    assert "Print / Save as PDF" in english
+
+
+def test_import_requires_stable_ids_and_preserves_authored_names(tmp_path):
+    data = layout_data()
+    data["room_uses"] = {"living": "living"}
+    data["dimension_basis"] = {
+        "source": "user_reference",
+        "anchors": [{"wall_id": "w0", "meters": 8, "source": "measured"}],
+    }
+    sofa = furniture_data()["items"][0]
+    sofa.update(name="妈妈的沙发", edit_id="sofa_main")
+    data["furniture"] = [sofa, {**sofa, "x": 5, "edit_id": "edit_1", "parent_furniture_id": "sofa_main"}]
+    intent = {"style_only": False, "rooms": [
+        {"room_id": "living", "intended_use": "living", "excluded_furniture": ["chair"]}
+    ]}
+
+    def upload(client):
+        archive = io.BytesIO()
+        with ZipFile(archive, "w") as package:
+            package.writestr("layout.json", json.dumps(data))
+            package.writestr("source.png", image_bytes())
+            package.writestr("quality-report.json", json.dumps({"design_intent": intent}))
+        return client.post("/api/projects/import", files={"file": ("home.zip", archive.getvalue())})
+
+    with TestClient(app_for(tmp_path, FakeCodex())) as client:
+        client.headers.update({"Accept-Language": "en-US"})
+        data["furniture"][1]["edit_id"] = "沙发二"
+        assert upload(client).status_code == 422
+        data["furniture"][1]["edit_id"] = "edit_1"
+        response = upload(client)
+        assert response.status_code == 201, response.text
+        job = wait_job(client, response.json()["id"])
+        assert job["status"] == "succeeded", job
+        assert job["options"]["output_language"] == "en"
+        assert job["name"] == "测试户型 · Restored copy"
+        saved = client.get(job["result"]["layout_url"]).json()
+        assert saved["rooms"][0]["name"] == "客厅"
+        assert saved["room_uses"] == data["room_uses"]
+        assert saved["walls"][0]["id"] == saved["openings"][0]["wall_id"] == "w0"
+        assert saved["dimension_basis"]["anchors"][0]["wall_id"] == "w0"
+        first, second = saved["furniture"]
+        assert first["name"] == "妈妈的沙发" and first["room_id"] == "living"
+        assert first["edit_id"] == second["parent_furniture_id"] == "sofa_main"
+        assert job["result"]["quality"]["design_intent"] == intent
+
+
+def test_english_bundle_preserves_project_data_and_can_be_reimported(tmp_path):
+    with TestClient(app_for(tmp_path, FakeCodex())) as client:
+        job = wait_job(client, create_job(client)["id"])
+        base = f"/api/jobs/{job['id']}"
+        default = client.get(base + "/bundle")
+        english = client.get(base + "/bundle?lang=en")
+        assert default.status_code == english.status_code == 200
+        with ZipFile(io.BytesIO(default.content)) as zh, ZipFile(io.BytesIO(english.content)) as en:
+            for filename in ("layout.json", "model.glb", "source.png"):
+                assert zh.read(filename) == en.read(filename)
+            assert "设计报告.html" in zh.namelist()
+            assert en.read("Design report.html") == client.get(base + "/report?lang=en").content
+            assert en.read("Floor plan.svg") == client.get(base + "/drawing/svg?lang=en").content
+            assert b"Coordinates in metres" in en.read("Floor plan.svg")
+            assert en.read("Furniture list.csv").decode("utf-8-sig").startswith("Furniture,Room ID,Width (m)")
+        restored = client.post(
+            "/api/projects/import",
+            files={"file": ("project.zip", english.content, "application/zip")},
+        )
+        assert restored.status_code == 201, restored.text
+        assert restored.json()["id"] != job["id"]
+        assert wait_job(client, restored.json()["id"])["status"] == "succeeded"
 
 
 def test_drawing_exports_separate_openings_and_escape_labels():
@@ -94,6 +174,26 @@ def test_drawing_exports_separate_openings_and_escape_labels():
     for layer, a, b, _ in segments(data):
         assert layer in {"WALLS", "DOORS", "WINDOWS", "PASSAGES"}
         assert a != b
+
+
+def test_hidden_items_stay_editable_but_out_of_downloads(tmp_path):
+    with TestClient(app_for(tmp_path, FakeCodex())) as client:
+        job = wait_job(client, create_job(client)["id"])
+        base = f"/api/jobs/{job['id']}"
+        path = tmp_path / "jobs" / job["id"] / "layout.json"
+        data = json.loads(path.read_text())
+        data["furniture"][0].update(edit_hidden=True, auto_name=False, name="Hidden sofa")
+        data["openings"][0]["edit_hidden"] = True
+        path.write_text(json.dumps(data))
+        with ZipFile(io.BytesIO(client.get(base + "/bundle?lang=en").content)) as archive:
+            assert json.loads(archive.read("layout.json"))["furniture"][0]["edit_hidden"]
+            assert b"Hidden sofa" not in archive.read("Furniture list.csv")
+            svg = archive.read("Floor plan.svg")
+            dxf = archive.read("Floor plan-mm.dxf")
+            assert svg == client.get(base + "/drawing/svg?lang=en").content
+            assert dxf == client.get(base + "/drawing/dxf?lang=en").content
+            assert b"#d0bc96" not in svg and b"#aa8249" not in svg
+            assert b"FURNITURE" not in dxf and b"DOORS" not in dxf
 
 
 def test_bundle_can_restore_without_overwriting_original_and_incremental_list(tmp_path):
@@ -141,7 +241,7 @@ def test_project_archive_is_atomic_across_versions(tmp_path):
         folder = app.state.settings.workspace(identifier)
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "rebuild-seed.json").write_text(
-            json.dumps({"edited_of": job["id"]}), encoding="utf-8"
+            json.dumps({"operation": "edit", "parent_id": job["id"]}), encoding="utf-8"
         )
         path = f"/api/projects/{job['id']}/archive"
         assert client.post(path, json={"archived": True}).status_code == 409
@@ -225,7 +325,7 @@ def test_glb_import_unit_thumbnail_and_sample_copy(tmp_path):
     with TestClient(app_for(tmp_path, FakeCodex())) as client:
         response = client.post(
             "/api/library/import",
-            files={"file": ("桌子.glb", model, "model/gltf-binary")},
+            files={"file": ("桌子 · Oak.glb", model, "model/gltf-binary")},
             data={"unit": "cm", "rotation": "90"},
         )
         assert response.status_code == 201, response.text
@@ -235,6 +335,9 @@ def test_glb_import_unit_thumbnail_and_sample_copy(tmp_path):
             if i["source"] == "imported"
         )
         assert response.json()["id"] == item["id"]
+        assert item["name"] == "桌子 · Oak"
+        assert item["filename"] == "桌子 · Oak.glb"
+        assert next((tmp_path / "imports").glob("*.glb")).stem.isascii()
         assert np.allclose(item["dimensions"], [0.6, 1, 0.8])
         assert client.get(item["thumbnail_url"]).content.startswith(b"\x89PNG")
         sample = client.post("/api/projects/sample")

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Save } from "lucide-react";
 import { api } from "../api.js";
 import { json } from "./diyRequests.js";
@@ -27,16 +28,23 @@ export function DiyFooter({
   save,
   persist,
 }) {
+  const { t } = useTranslation();
   return (
     <footer className="diy-footer">
       <span>
         {generating
-          ? "AI 生成中"
+          ? t("diy.aiGenerating")
           : unsaved
-            ? "有未保存的修改"
+            ? t("diy.unsavedChanges")
             : asset?.status === "ready"
-              ? `${asset.request?.prompt ? "AI 结果已自动保存到素材库" : "已保存到素材库"} · 版本 ${asset.revision}`
-              : "保存后可反复使用"}
+              ? t("diy.version", {
+                  name:
+                    asset.request?.prompt || asset.request?.reference_id
+                      ? t("diy.aiResultSavedToLibraryAutomatically")
+                      : t("diy.savedToLibrary"),
+                  version: asset.revision,
+                })
+              : t("diy.saveToReuse")}
       </span>
       {asset && (
         <button
@@ -44,9 +52,8 @@ export function DiyFooter({
           disabled={busy || generating}
           onClick={() =>
             setPending({
-              label: "移出素材库",
-              message:
-                "确认移出此素材？已放入户型的副本不会受影响。当前未保存的修改将被舍弃。",
+              label: t("diy.removeFromLibrary"),
+              message: t("diy.removeThisAssetCopiesInLayouts"),
               run: () =>
                 act(async () => {
                   await api(`/diy/assets/${asset.id}/archive`, json({}));
@@ -56,12 +63,12 @@ export function DiyFooter({
             })
           }
         >
-          移出素材库
+          {t("diy.removeFromLibrary")}
         </button>
       )}
       {asset?.status === "ready" && (
         <a href={`/api/diy/assets/${asset.id}/model.glb`} download>
-          下载已保存 GLB
+          {t("diy.downloadSavedGlb")}
         </a>
       )}
       <button
@@ -69,7 +76,7 @@ export function DiyFooter({
         disabled={busy || generating || !design || !!issues.length}
         onClick={() => save(true)}
       >
-        另存为新素材
+        {t("diy.saveAsNewAsset")}
       </button>
       <button
         className={onUse ? "secondary-button" : "primary-button"}
@@ -78,25 +85,25 @@ export function DiyFooter({
         onClick={() => save()}
         title={
           busy
-            ? "正在处理，请稍候"
+            ? t("diy.processingPleaseWait")
             : generating
-              ? "AI 生成完成后会自动保存"
+              ? t("diy.aiResultsSaveAutomatically")
               : !design
-                ? "请先生成或创建素材"
+                ? t("diy.generateOrCreateAnAssetFirst")
                 : issues[0] ||
                   (unsaved
-                    ? "保存当前修改到素材库"
-                    : "当前内容已保存；修改属性后可再次保存")
+                    ? t("diy.saveChangesToLibrary")
+                    : t("diy.savedEditPropertiesToSaveAgain"))
         }
       >
         <Save size={14} />
         {busy
-          ? "正在处理…"
+          ? t("utility.processing")
           : unsaved
-            ? "保存修改"
+            ? t("diy.saveChanges")
             : asset?.status === "ready"
-              ? "已保存"
-              : "保存素材"}
+              ? t("diy.saved")
+              : t("diy.saveAsset")}
       </button>
       {onUse && (
         <button
@@ -119,9 +126,9 @@ export function DiyFooter({
           }}
         >
           {busy
-            ? "正在处理…"
+            ? t("utility.processing")
             : saveBeforeUse && !unsaved && asset?.status === "ready"
-              ? "选择家具放置位置"
+              ? t("diy.chooseFurniturePlacement")
               : useLabel}
         </button>
       )}
@@ -130,10 +137,13 @@ export function DiyFooter({
           className="text-button"
           disabled={busy || generating}
           onClick={() =>
-            guard(() => onLibrary(asset.id), "舍弃未保存修改并查看素材库")
+            guard(
+              () => onLibrary(asset.id),
+              t("diy.discardChangesAndViewLibrary"),
+            )
           }
         >
-          在素材库查看
+          {t("diy.viewInLibrary")}
         </button>
       )}
     </footer>

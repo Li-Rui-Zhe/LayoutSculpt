@@ -12,6 +12,7 @@ from uuid import uuid4
 from PIL import Image
 
 from .ai_credentials import atomic_private_write
+from .public_errors import ERRORS, error_text
 
 MEDIA_TYPES = {
     "view.jpg": "image/jpeg",
@@ -24,6 +25,7 @@ MEDIA_TYPES = {
 class InteriorImageGallery:
     def __init__(self, data_dir):
         self.root = data_dir.resolve() / "interior_images"
+        self.revision = uuid4().hex
 
     def _folder(self, identifier):
         if not re.fullmatch(r"[0-9a-f]{32}", identifier):
@@ -38,6 +40,7 @@ class InteriorImageGallery:
             folder / "record.json",
             json.dumps(record, ensure_ascii=False).encode("utf-8"),
         )
+        self.revision = uuid4().hex
 
     def create(self, prompt, view, context=None, guide=None):
         record = self.create_batch(prompt, [(view, context or {}, guide)])[0]
@@ -113,19 +116,36 @@ class InteriorImageGallery:
         atomic_private_write(folder / "thumbnail.jpg", thumb.getvalue())
         # Publishing the final file is the commit point for a completed record.
         atomic_private_write(folder / "result.png", png)
+        self.revision = uuid4().hex
 
-    def fail(self, record, message):
+    def fail(self, record, code):
         stored = self.read(record["id"])
         stored.pop("pause_reason", None)
         self._write_record(
-            self._folder(stored["id"]), {**stored, "queued": False, "error": message}
+            self._folder(stored["id"]), {**stored, "queued": False, "error": code}
         )
 
     def read(self, identifier):
         path = self._folder(identifier) / "record.json"
         if path.resolve() != path:
             raise ValueError("invalid record")
-        return json.loads(path.read_text(encoding="utf-8"))
+        return self._read_record(path, identifier)
+
+    @staticmethod
+    def _read_record(path, identifier):
+        record = json.loads(path.read_text(encoding="utf-8"))
+        if (
+            not isinstance(record, dict)
+            or record.get("id") != identifier
+            or not isinstance(record.get("prompt"), str)
+            or not isinstance(record.get("created_at"), str)
+            or not isinstance(record.setdefault("context", {}), dict)
+            or any(record.get(k) is not None and not isinstance(record[k], str)
+                   for k in ("error", "pause_reason", "batch_id"))
+        ):
+            raise ValueError("invalid interior image record")
+        datetime.fromisoformat(record["created_at"])
+        return record
 
     def archive(self, identifier, archived):
         record = self.read(identifier)
@@ -141,11 +161,18 @@ class InteriorImageGallery:
         return None
 
     def public_record(self, record, active_id):
+        ready = self.media_file(record["id"], "result.png") is not None
+        return self._summary(record, active_id, ready)
+
+    def _summary(self, record, active_id, ready):
         identifier = record["id"]
         base = f"/api/interior-images/{identifier}"
-        ready = self.media_file(identifier, "result.png") is not None
         generating = not ready and identifier == active_id
         queued = bool(not ready and not generating and record.get("queued"))
+        error_code = None
+        if not (ready or generating or queued):
+            code = record.get("error")
+            error_code = code if code in ERRORS else "renderInterrupted"
         return {
             "id": identifier,
             "created_at": record["created_at"],
@@ -163,34 +190,34 @@ class InteriorImageGallery:
             "has_guide": bool(record.get("has_guide")),
             **(
                 {"pause_reason": record["pause_reason"]}
-                if queued and record.get("pause_reason")
+                if queued and record.get("pause_reason") in ERRORS
                 else {}
             ),
             "view_url": f"{base}/view.jpg",
             "image_url": f"{base}/result.png" if ready else None,
             "thumbnail_url": f"{base}/thumbnail.jpg" if ready else None,
-            "error": None
-            if ready or generating or queued
-            else record.get("error") or "生成已中断，或图片未能保存。",
+            "error_code": error_code,
+            "error": error_text(error_code) if error_code else None,
         }
 
     def list(self, active_id, queued_only=False):
         if self.root.resolve() != self.root:
             raise ValueError("invalid interior image gallery directory")
         items = []
-        for path in self.root.glob("*/record.json"):
+        for folder in self.root.glob("*"):
             try:
+                if not re.fullmatch(r"[0-9a-f]{32}", folder.name):
+                    continue
+                path = folder / "record.json"
                 if path.resolve() != path:
                     continue
-                record = json.loads(path.read_text(encoding="utf-8"))
-                if record["id"] != path.parent.name or not isinstance(
-                    record["prompt"], str
-                ):
-                    continue
-                datetime.fromisoformat(record["created_at"])
+                record = self._read_record(path, folder.name)
                 if queued_only and not record.get("queued"):
                     continue
-                items.append(self.public_record(record, active_id))
+                # The record check already verified the whole parent path.
+                result = folder / "result.png"
+                ready = not result.is_symlink() and result.is_file()
+                items.append(self._summary(record, active_id, ready))
             except (OSError, ValueError, KeyError, TypeError):
                 continue
         return sorted(items, key=lambda item: item["created_at"], reverse=True)

@@ -1,3 +1,7 @@
+import { displayApiError } from "../apiErrors.js";
+import { furnitureName } from "../library/furnitureName.js";
+import { roomUse } from "../roomUse.js";
+import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeftRight, X } from "lucide-react";
 import { api } from "../api.js";
@@ -8,10 +12,12 @@ import {
   replacementCandidates,
   replaceFurniture,
 } from "../library/replacement.js";
-import presets from "../../../assets/furniture/style-presets.json" with { type: "json" };
+import { furnitureLabel, facetLabel } from "../library/catalogLabels.js";
+import { catalogFacets, matchesCatalog } from "../library/catalogFilters.js";
 import "./furnitureReplacement.css";
 
 function ReplacementDialog({ document, index, onCommit, onClose }) {
+  const { t, i18n } = useTranslation();
   const dialog = useRef(null);
   const current = document.furniture.items[index];
   const prefs = useLibraryPreferences();
@@ -36,7 +42,7 @@ function ReplacementDialog({ document, index, onCommit, onClose }) {
     api("/library/assets", { signal: abort.signal })
       .then((v) => setItems(v.items))
       .catch((e) => {
-        if (!abort.signal.aborted) setError(e.message);
+        if (!abort.signal.aborted) setError(e);
       })
       .finally(() => {
         if (!abort.signal.aborted) setLoading(false);
@@ -63,19 +69,22 @@ function ReplacementDialog({ document, index, onCommit, onClose }) {
         if (!abort.signal.aborted) setTemplate(value);
       })
       .catch((e) => {
-        if (!abort.signal.aborted) setError(e.message);
+        if (!abort.signal.aborted) setError(e);
       })
       .finally(() => {
         if (!abort.signal.aborted) setPreparing(false);
       });
     return () => abort.abort();
   }, [selected?.id, revision]);
-  const candidates = replacementCandidates(
+  const room = document.layout.rooms.find((room) => room.id === current.room_id);
+  const available = replacementCandidates(
     items,
     current,
     prefs.value.archived,
-    document.layout.rooms.find((room) => room.id === current.room_id),
-  ).filter((i) => style === "all" || i.styles?.includes(style));
+    room && { ...room, kind: roomUse(document.layout, room) },
+  );
+  const { styles } = catalogFacets(available, "all");
+  const candidates = available.filter((item) => matchesCatalog(item, { style }));
   let next = null,
     fitError = "";
   if (template) {
@@ -90,33 +99,44 @@ function ReplacementDialog({ document, index, onCommit, onClose }) {
       className="furniture-replacement"
       ref={dialog}
       onCancel={onClose}
-      aria-label="更换家具款式"
+      aria-label={t("replacement.title")}
     >
       <header>
         <div>
-          <h2>更换款式</h2>
-          <p>{current.name || "选中的家具"} · 保留位置、朝向与离地高度</p>
+          <h2>{t("replacement.change")}</h2>
+          <p>
+            {t("replacement.keep", {
+              name: furnitureName(current) || t("replacement.current"),
+            })}
+          </p>
         </div>
-        <button type="button" aria-label="关闭换款" onClick={onClose}>
+        <button
+          type="button"
+          aria-label={t("replacement.close")}
+          onClick={onClose}
+        >
           <X size={18} />
         </button>
       </header>
       <div className="replacement-body">
-        <section className="replacement-options" aria-label="可替换款式">
+        <section
+          className="replacement-options"
+          aria-label={t("replacement.options")}
+        >
           <label>
-            风格
+            {t("replacement.style")}
             <select
-              aria-label="换款风格"
+              aria-label={t("replacement.filter")}
               value={style}
               onChange={(e) => {
                 setStyle(e.target.value);
                 setSelected(null);
               }}
             >
-              <option value="all">全部风格</option>
-              {Object.entries(presets.styles).map(([id, s]) => (
+              <option value="all">{t("library.allStyles")}</option>
+              {styles.map((id) => (
                 <option key={id} value={id}>
-                  {s.name}
+                  {facetLabel(id, i18n.language)}
                 </option>
               ))}
             </select>
@@ -124,13 +144,15 @@ function ReplacementDialog({ document, index, onCommit, onClose }) {
           <OperationStatus
             active={loading}
             failed={!!error}
-            successLabel="款式已读取"
+            successLabel={t("replacement.loaded")}
             background={items.length > 0}
-            label={items.length ? "正在刷新可替换款式" : "正在读取可替换款式"}
+            label={
+              items.length
+                ? t("replacement.refreshing")
+                : t("replacement.loading")
+            }
           />
-          {!loading && !candidates.length && (
-            <p>没有匹配的款式，可切换风格或从素材库添加其他家具。</p>
-          )}
+          {!loading && !candidates.length && <p>{t("replacement.empty")}</p>}
           <div className="replacement-cards">
             {candidates.map((candidate) => (
               <button
@@ -142,7 +164,7 @@ function ReplacementDialog({ document, index, onCommit, onClose }) {
                 {candidate.thumbnail_url && (
                   <img src={candidate.thumbnail_url} alt="" loading="lazy" />
                 )}
-                <strong>{candidate.name}</strong>
+                <strong>{furnitureLabel(candidate, i18n.language).name}</strong>
                 <small>
                   {candidate.dimensions
                     ?.map((n) => Math.round(n * 100))
@@ -150,16 +172,19 @@ function ReplacementDialog({ document, index, onCommit, onClose }) {
                   cm
                 </small>
                 {current.source_asset_id === candidate.id && (
-                  <small>当前款式</small>
+                  <small>{t("replacement.selected")}</small>
                 )}
               </button>
             ))}
           </div>
         </section>
-        <section className="replacement-preview" aria-label="换款预览">
+        <section
+          className="replacement-preview"
+          aria-label={t("replacement.preview")}
+        >
           {selected ? (
             <>
-              <h3>{selected.name}</h3>
+              <h3>{furnitureLabel(selected, i18n.language).name}</h3>
               <DiyPreview
                 retainPrevious
                 loadRevision={revision}
@@ -178,9 +203,9 @@ function ReplacementDialog({ document, index, onCommit, onClose }) {
                 failed={!!error}
                 cancelled={!selected}
                 operationKey={selected?.id}
-                successLabel="尺寸检查完成"
+                successLabel={t("replacement.checked")}
                 background
-                label="正在检查尺寸与摆放位置"
+                label={t("replacement.checking")}
               />
               {template && (
                 <p
@@ -189,19 +214,19 @@ function ReplacementDialog({ document, index, onCommit, onClose }) {
                   }
                   role="status"
                 >
-                  {fitError || "原位置可用，确认后替换这一件家具。"}
+                  {fitError || t("replacement.fits")}
                 </p>
               )}
-              <p>使用新款原始尺寸，不拉伸模型。其他家具保留，替换后可撤销。</p>
+              <p>{t("replacement.size")}</p>
             </>
           ) : (
-            <p>选择左侧款式，查看三维细节并检查能否放入原位置。</p>
+            <p>{t("replacement.choose")}</p>
           )}
           {error && (
             <p role="alert">
-              {error}
+              {displayApiError(error, t)}
               <button type="button" onClick={() => setRevision((v) => v + 1)}>
-                重试
+                {t("library.retry")}
               </button>
             </p>
           )}
@@ -209,7 +234,7 @@ function ReplacementDialog({ document, index, onCommit, onClose }) {
       </div>
       <footer>
         <button type="button" onClick={onClose}>
-          取消
+          {t("storage.cancel")}
         </button>
         <button
           type="button"
@@ -222,11 +247,11 @@ function ReplacementDialog({ document, index, onCommit, onClose }) {
               onCommit(replaceFurniture(document, index, template));
               onClose();
             } catch (e) {
-              setError(e.message);
+              setError(e);
             }
           }}
         >
-          确认替换
+          {t("replacement.confirm")}
         </button>
       </footer>
     </dialog>
@@ -234,6 +259,7 @@ function ReplacementDialog({ document, index, onCommit, onClose }) {
 }
 
 export default function FurnitureReplacement({ document, index, onCommit }) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -243,7 +269,7 @@ export default function FurnitureReplacement({ document, index, onCommit }) {
         onClick={() => setOpen(true)}
       >
         <ArrowLeftRight size={14} />
-        更换款式
+        {t("replacement.change")}
       </button>
       {open && (
         <ReplacementDialog

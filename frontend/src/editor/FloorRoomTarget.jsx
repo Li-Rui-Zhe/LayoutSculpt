@@ -1,32 +1,36 @@
+import { useTranslation } from "react-i18next";
 import "./floorRoomTarget.css";
 
 export default function FloorRoomTarget({ rooms, value, onChange, disabled }) {
+  const { t } = useTranslation();
   const room = rooms.find((item) => item.id === value);
   return (
     <div className="floor-room-target">
       <label>
-        <span>房间</span>
+        <span>{t("editor.room")}</span>
         <select
-          aria-label="地板应用房间"
+          aria-label={t("editor.roomForFlooring")}
           value={room?.id || ""}
           disabled={disabled || !rooms.length}
           onChange={(event) => onChange(event.target.value)}
         >
           {!room && (
             <option value="">
-              {rooms.length ? "请选择房间" : "请先添加空间"}
+              {rooms.length
+                ? t("editor.chooseRoom")
+                : t("editor.addASpaceFirst")}
             </option>
           )}
           {rooms.map((item, index) => (
             <option key={item.id} value={item.id}>
-              {item.name || `空间 ${index + 1}`}
-              {item.floor_enabled === false ? " · 未铺地板" : ""}
-              {item.edit_hidden ? " · 已隐藏" : ""}
+              {item.name || t("editor.spaceLabel", { number: index + 1 })}
+              {item.floor_enabled === false ? " " + t("editor.noFlooring") : ""}
+              {item.edit_hidden ? " " + t("editor.hidden") : ""}
             </option>
           ))}
         </select>
       </label>
-      {room?.edit_hidden && <small>此空间已隐藏</small>}
+      {room?.edit_hidden && <small>{t("editor.thisSpaceIsHidden")}</small>}
     </div>
   );
 }

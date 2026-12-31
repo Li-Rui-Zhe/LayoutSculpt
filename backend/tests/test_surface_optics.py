@@ -23,11 +23,11 @@ def test_glass_generates_saves_reopens_and_exports_real_transmission(tmp_path):
     class GlassCodex(FakeCodex):
         async def generate(self, **kwargs):
             assert kwargs["image"] is None
-            assert "玻璃" in kwargs["instructions"]
+            assert "glass" in kwargs["instructions"]
             return json.dumps(
                 {
                     **parameters(),
-                    "kind": "glass",
+                    "preset": "glass",
                     "name": "高光玻璃",
                     "roughness": 0.03,
                     "color": "#f5fbfa",
@@ -54,7 +54,7 @@ def test_glass_generates_saves_reopens_and_exports_real_transmission(tmp_path):
                 "origin": "ai",
             },
         ).json()
-        assert saved["finish"] == "通透高光"
+        assert saved["finish"] == "clear_gloss"
         path = tmp_path / "materials" / (saved["id"].split(":")[1] + ".png")
         assert embedded_design(path).optics.transmission == 0.95
         reopened = client.post(
@@ -112,13 +112,13 @@ def test_optics_bounds(patch):
 def test_backpaint_and_frosted_glass_and_legacy_defaults():
     assert SurfaceDesign(**recipe()).optics is None
     assert (
-        MaterialParameters(**{**parameters(), "kind": "glass"}).optics.transmission
+        MaterialParameters(**{**parameters(), "preset": "glass"}).optics.transmission
         == 0.95
     )
     opaque = MaterialParameters(
-        **{**parameters(), "kind": "glass", "optics": {"transmission": 0}}
+        **{**parameters(), "preset": "glass", "optics": {"transmission": 0}}
     )
     assert opaque.optics.transmission == 0
-    frosted = MaterialParameters(**{**parameters(), "kind": "glass", "roughness": 0.5})
+    frosted = MaterialParameters(**{**parameters(), "preset": "glass", "roughness": 0.5})
     assert frosted.roughness == 0.5 and frosted.optics.transmission > 0
-    assert MaterialParameters(**{**parameters(), "kind": "metal"}).optics.metalness == 1
+    assert MaterialParameters(**{**parameters(), "preset": "metal"}).optics.metalness == 1

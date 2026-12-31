@@ -1,8 +1,11 @@
+import { displayApiError } from "../apiErrors.js";
+import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import Modal from "./Modal.jsx";
 import { guardedFetch } from "../connectionGuard.js";
 
 export default function ShareExport({ job, viewer, rooms, roomId, onClose }) {
+  const { t, i18n } = useTranslation();
   const [status, setStatus] = useState(""),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
@@ -30,14 +33,17 @@ export default function ShareExport({ job, viewer, rooms, roomId, onClose }) {
     const controller = new AbortController();
     request.current = controller;
     try {
-      if (!engine || !original) throw Error("请等待三维画面加载完成后重试。");
-      const response = await guardedFetch(`/api/jobs/${job.id}/report`, {
-        signal: AbortSignal.any([
-          controller.signal,
-          AbortSignal.timeout(15000),
-        ]),
-      });
-      if (!response.ok) throw Error("设计报告暂时无法读取，请重试。");
+      if (!engine || !original) throw Error(t("tours.waitForThe3DSceneTo"));
+      const response = await guardedFetch(
+        `/api/jobs/${job.id}/report${i18n.language === "en" ? "?lang=en" : ""}`,
+        {
+          signal: AbortSignal.any([
+            controller.signal,
+            AbortSignal.timeout(15000),
+          ]),
+        },
+      );
+      if (!response.ok) throw Error(t("tours.unableToReadTheDesignReport"));
       const report = new DOMParser().parseFromString(
         await response.text(),
         "text/html",
@@ -46,7 +52,7 @@ export default function ShareExport({ job, viewer, rooms, roomId, onClose }) {
       const gallery = report.createElement("section");
       gallery.className = "share-gallery";
       const append = (name, image) => {
-        if (!image) throw Error("效果图未准备好，请重试。");
+        if (!image) throw Error(t("tours.theRenderIsStillLoadingTry"));
         const figure = report.createElement("figure"),
           caption = report.createElement("figcaption"),
           img = report.createElement("img");
@@ -56,22 +62,28 @@ export default function ShareExport({ job, viewer, rooms, roomId, onClose }) {
         figure.append(img, caption);
         gallery.append(figure);
       };
-      setStatus("正在整理全屋效果…");
+      setStatus({ localKey: "tours.preparingWholeHomeView" });
       changedView = true;
       engine.isolateRoom(null);
       engine.reset(false);
-      append("全屋方案", engine.snapshot());
+      append(t("tours.wholeHome"), engine.snapshot());
       for (let i = 0; i < rooms.length; i++) {
         if (cancelled.current) return;
-        setStatus(`正在整理空间 ${i + 1}/${rooms.length} · ${rooms[i].name}`);
+        setStatus({
+          localKey: "tours.preparingRoom",
+          values: {
+            current: i + 1,
+            total: rooms.length,
+            room: rooms[i].name,
+          },
+        });
         await new Promise((resolve) => requestAnimationFrame(resolve));
         if (cancelled.current) return;
         if (engine.focusRoom(rooms[i].id, false))
           append(rooms[i].name, engine.snapshot());
       }
       const note = report.createElement("p");
-      note.textContent =
-        "造个家 · LayoutSculpt｜本方案册可离线打开。效果图与清单来自当前已生成版本；尺寸仅作方案参考，请以现场测量为准。";
+      note.textContent = t("tours.layoutsculptOpenThisBookletOfflineRenders");
       const style = report.createElement("style");
       style.textContent =
         ".share-gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px}.share-gallery figure{margin:0;break-inside:avoid}.share-gallery figure:first-child{grid-column:1/-1}.share-gallery img{width:100%;border-radius:16px}.share-gallery figcaption{padding:8px 0;font-weight:600}";
@@ -85,9 +97,14 @@ export default function ShareExport({ job, viewer, rooms, roomId, onClose }) {
       if (ownedUrl.current) URL.revokeObjectURL(ownedUrl.current);
       ownedUrl.current = URL.createObjectURL(blob);
       setUrl(ownedUrl.current);
-      setStatus(`方案册已准备好 · ${(blob.size / 1024 / 1024).toFixed(1)} MB`);
+      setStatus({
+        localKey: "tours.bookletReadyMb",
+        values: {
+          size: (blob.size / 1024 / 1024).toFixed(1),
+        },
+      });
     } catch (e) {
-      if (!cancelled.current) setError(e.message);
+      if (!cancelled.current) setError(e);
     } finally {
       if (changedView && original && engine?.isCurrent()) {
         engine.isolateRoom(roomId || null);
@@ -99,26 +116,31 @@ export default function ShareExport({ job, viewer, rooms, roomId, onClose }) {
     }
   };
   return (
-    <Modal title="导出家庭方案册" className="workspace-help" onClose={onClose}>
-      <p>
-        包含全屋效果、各空间视图、平面尺寸和家具清单。保存为一个 HTML
-        文件，无需安装工作台，双击即可打开，也可打印为 PDF。
-      </p>
-      <p>
-        使用当前已生成版本。未保存的设计修改请先生成新版本；导出时会临时切换镜头，完成后恢复。
-      </p>
+    <Modal
+      title={t("tours.exportDesignBooklet")}
+      className="workspace-help"
+      onClose={onClose}
+    >
+      <p>{t("tours.includesTheWholeHomeRoomViews")}</p>
+      <p>{t("tours.usesTheCurrentGeneratedVersionGenerate")}</p>
       <button className="primary-button" disabled={busy} onClick={run}>
-        {busy ? "正在整理方案…" : url ? "重新整理" : "生成离线方案册"}
+        {busy
+          ? t("tours.preparingDesign")
+          : url
+            ? t("tours.prepareAgain")
+            : t("tours.createOfflineBooklet")}
       </button>
-      {status && <p role="status">{status}</p>}
-      {error && <p role="alert">{error}</p>}
+      {status && <p role="status">{displayApiError(status, t)}</p>}
+      {error && <p role="alert">{displayApiError(error, t)}</p>}
       {url && (
         <a
           className="secondary-button"
           href={url}
-          download={`${job.name.replace(/[\\/:*?"<>|]/g, "_")}-家庭方案册.html`}
+          download={t("tours.designBookletHtml", {
+            project: job.name.replace(/[\\/:*?"<>|]/g, "_"),
+          })}
         >
-          下载家庭方案册
+          {t("tours.downloadBooklet")}
         </a>
       )}
     </Modal>

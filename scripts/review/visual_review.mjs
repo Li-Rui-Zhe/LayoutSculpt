@@ -1,4 +1,4 @@
-import { launchReviewBrowser } from "./browser.mjs";
+import { developmentUrl, launchReviewBrowser } from "./browser.mjs";
 // Render the real application viewer in installed Edge; no browser download needed.
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
@@ -9,6 +9,7 @@ if (!modelUrl)
     "Usage: node scripts/review/visual_review.mjs <model-url> [output-dir]",
   );
 await mkdir(output, { recursive: true });
+const base = await developmentUrl(process.env.REVIEW_URL);
 const browser = await launchReviewBrowser();
 try {
   const page = await browser.newPage({
@@ -17,7 +18,7 @@ try {
   });
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.goto("http://127.0.0.1:5173/", { waitUntil: "domcontentloaded" });
+  await page.goto(base + "/", { waitUntil: "domcontentloaded" });
   await page.evaluate(async (url) => {
     const { StudioScene } = await import("/src/viewer/StudioScene.js");
     document.getElementById("root").remove();

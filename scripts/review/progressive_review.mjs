@@ -11,6 +11,7 @@ export async function reviewProgressive(releasePlanning) {
   const errors = [],
     checks = [];
   const page = await browser.newPage({
+    locale: "zh-CN",
     viewport: { width: 1440, height: 960 },
   });
   const requests = [];
@@ -93,6 +94,8 @@ export async function reviewProgressive(releasePlanning) {
     let current = {
       ...completed,
       status: "failed",
+      stage: "生成失败",
+      stage_code: "failed",
       updated_at: new Date(Date.now() + 60000).toISOString(),
       error: "AI 服务登录失效，请检查接入。",
       result: { failure: { code: "authentication" } },
@@ -132,6 +135,7 @@ export async function reviewProgressive(releasePlanning) {
         ...current,
         status: "running",
         stage: "继续布置家具",
+        stage_code: "resume",
         error: null,
         result: null,
         updated_at: new Date(Date.now() + 65000).toISOString(),
@@ -155,6 +159,7 @@ export async function reviewProgressive(releasePlanning) {
     const preview = (version) => ({
       ...current,
       stage: "规划家具布置",
+      stage_code: "plan_furniture",
       progress: 58,
       updated_at: new Date(Date.now() + 70000 + version * 1000).toISOString(),
       result: {

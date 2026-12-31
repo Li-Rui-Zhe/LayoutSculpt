@@ -90,6 +90,22 @@ test("基础边界错误仍然阻止保存，即使同时存在通行建议", ()
     ),
   );
 });
+test("三维缩放和拖动产生的超限参数须在手动保存前定位", () => {
+  const doc = document();
+  doc.layout.walls[0].thickness = 0.061;
+  doc.layout.walls[1].height = 4.5;
+  doc.layout.lights.push({ name: "台灯", x: 1, y: 1, elevation: 0.3, lumens: 600 });
+  doc.layout.openings.push({ wall_id: "w1", kind: "window", offset: 1, width: 1, height: 1, bottom: 3 });
+  assert.deepEqual(manualDesignChecks(doc).errors, []);
+  doc.layout.walls[0].thickness = 0.059;
+  doc.layout.lights[0].elevation = 0.2;
+  doc.layout.openings[0].bottom = 3.2;
+  doc.furniture.items[1].depth = 0.09;
+  assert.deepEqual(
+    manualDesignChecks(doc).errors.map(({ type, index }) => [type, index]),
+    [["walls", 0], ["furniture", 1], ["openings", 0], ["lights", 0]],
+  );
+});
 test("轮廓推导失败和空间重叠仍为阻塞问题", () => {
   const doc = document();
   const issue = { type: "outline", index: 0, text: "轮廓无法闭合" };

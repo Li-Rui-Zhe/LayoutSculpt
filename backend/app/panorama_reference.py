@@ -5,24 +5,34 @@ import io
 from PIL import Image
 
 
+def panorama_style(context, prompt):
+    """Preset wording can change. Only custom styles are identified by their text."""
+    preset = context.get("stylePreset")
+    return (
+        preset,
+        None if preset else prompt.strip(),
+        context.get("exterior") or "auto",
+        context.get("exteriorDescription"),
+    )
+
+
 def shared_furniture_reference(gallery, record):
     ctx = record["context"]
     anchors = ctx.get("anchors")
     if not anchors or not ctx.get("projectId") or not ctx.get("roomId"):
         return None
     targets = {(a["room"], a["index"], a["kind"]): a for a in anchors}
+    style = panorama_style(ctx, record["prompt"])
     candidates = []
     for source in gallery.list(None):
         old = source["context"]
         if (
             source["status"] != "ready"
             or source["archived"]
-            or source["prompt"] != record["prompt"]
             or old.get("framing") != "panorama"
             or old.get("projectId") != ctx["projectId"]
             or old.get("roomId") == ctx["roomId"]
-            or (old.get("exterior") or "auto") != (ctx.get("exterior") or "auto")
-            or old.get("exteriorDescription") != ctx.get("exteriorDescription")
+            or panorama_style(old, source["prompt"]) != style
             or old.get("lighting") != ctx.get("lighting")
         ):
             continue

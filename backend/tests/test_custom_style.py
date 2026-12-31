@@ -28,8 +28,72 @@ class StyleCodex(FakeCodex):
     async def generate(self, **kwargs):
         if kwargs["schema"]["title"] == "CustomStyleFurnishing":
             self.calls.append(kwargs)
-            return json.dumps({**furniture_data(), **SCHEME}, ensure_ascii=False)
+            return json.dumps({
+                **furniture_data(), **SCHEME,
+                "design_intent": {"style_only": True, "rooms": []},
+            }, ensure_ascii=False)
         return await super().generate(**kwargs)
+
+
+@pytest.mark.parametrize("empty_catalog", [True, False])
+def test_ai_can_complete_missing_seating_in_original_style(tmp_path, monkeypatch, empty_catalog):
+    class MissingSeat(StyleCodex):
+        async def generate(self, **kwargs):
+            if kwargs["schema"]["title"] == "CustomStyleFurnishing":
+                self.calls.append(kwargs)
+                return json.dumps({
+                    "items": [], "notes": [], **SCHEME,
+                    "design_intent": {"style_only": True, "rooms": []},
+                })
+            return await super().generate(**kwargs)
+
+    if empty_catalog:
+        monkeypatch.setattr("backend.app.workflows.furnishing_node.select_candidates", lambda items: [])
+    planner = MissingSeat()
+    description = "Use walnut and matte finishes."
+    with TestClient(app_for(tmp_path, planner)) as client:
+        response = client.post(
+            "/api/jobs",
+            files={"file": ("plan.png", image_bytes(), "image/png")},
+            data={"style": "custom", "style_description": description, "collaboration": "false"},
+        )
+        result = wait_job(client, response.json()["id"])["result"]
+        requests = [c for c in planner.calls if "furniture-planning" in c["instructions"]]
+        assert len(requests) == 2
+        completion = json.loads(requests[1]["prompt"].split("Input data:\n", 1)[1])
+        assert completion["completion_only"] is True
+        assert completion["style_description"] == description
+        assert bool(completion["furniture_assets"]) != empty_catalog
+        assert result["delivery_status"] == "ready"
+        assert result["quality"]["functional_gaps"] == []
+        assert [item["kind"] for item in client.get(result["layout_url"]).json()["furniture"]] == ["sofa"]
+
+
+def test_retry_after_timeout_applies_the_first_successful_style_scheme(tmp_path):
+    class FirstTimeout(StyleCodex):
+        timed_out = False
+
+        async def generate(self, **kwargs):
+            if kwargs["schema"]["title"] == "CustomStyleFurnishing" and not self.timed_out:
+                self.timed_out = True
+                raise TimeoutError
+            return await super().generate(**kwargs)
+
+    with TestClient(app_for(tmp_path, FirstTimeout())) as client:
+        response = client.post(
+            "/api/jobs",
+            files={"file": ("plan.png", image_bytes(), "image/png")},
+            data={"style": "custom", "style_description": DESCRIPTION, "collaboration": "false"},
+        )
+        first = wait_job(client, response.json()["id"])
+        assert first["result"]["delivery_notice_code"] == "furnishingTimeout"
+        assert "已保留风格描述" in first["result"]["delivery_notice"]
+        response = client.post(f"/api/jobs/{first['id']}/rebuild?replan=true")
+        result = wait_job(client, response.json()["id"])["result"]
+        document = client.get(result["layout_url"]).json()
+        assert result["delivery_status"] == "ready" and not result["delivery_notice"]
+        assert document["rooms"][0]["floor_material"] == SCHEME["floor_material"]
+        assert all(w["wall_material"] == SCHEME["wall_material"] for w in document["walls"])
 
 
 def test_style_options_compatibility():
@@ -63,7 +127,29 @@ def test_invalid_custom_style_does_not_start_ai(tmp_path, description):
             if len(description) > 1000
             else "请填写自定义空间风格"
         )
+        if len(description) > 1000:
+            assert response.json()["error_code"] == "string_too_long"
+            assert response.json()["error_params"] == {"field": "style_description", "limit": 1000}
+        else:
+            assert response.json()["error_code"] == "custom_style_required"
+            assert response.json()["error_params"] == {}
         assert codex.calls == []
+
+
+def test_multiple_generation_errors_preserve_field_codes_and_hide_input(tmp_path):
+    with TestClient(app_for(tmp_path, StyleCodex())) as client:
+        response = client.post(
+            "/api/jobs",
+            files={"file": ("plan.png", image_bytes(), "image/png")},
+            data={"style": "bad_style", "notes": "x" * 3001},
+        )
+        assert response.status_code == 422
+        assert "bad_style" not in response.text and "xxxx" not in response.text
+        issues = response.json()["issues"]
+        assert {item["error_params"]["field"]: item["error_code"] for item in issues} == {
+            "style": "literal_error",
+            "notes": "string_too_long",
+        }
 
 
 def test_invalid_style_returns_actionable_chinese_message(tmp_path):
@@ -75,6 +161,9 @@ def test_invalid_style_returns_actionable_chinese_message(tmp_path):
         )
         assert response.status_code == 422
         assert response.json()["detail"] == "空间风格选项无效，请重新选择"
+        assert response.json()["error_code"] == "literal_error"
+        assert response.json()["error_params"] == {"field": "style"}
+        assert "unknown" not in response.text
 
 
 @pytest.mark.parametrize("manual_materials", [False, True])
@@ -103,6 +192,8 @@ def test_custom_style_generation_and_saved_versions(tmp_path, manual_materials):
         )
         assert DESCRIPTION in call["prompt"]
         assert "surface_catalog" in call["prompt"]
+        assert "Pure white latex paint" in call["prompt"]
+        assert "纯白乳胶漆" not in call["prompt"]
         document = client.get(job["result"]["layout_url"]).json()
         assert document["style"] == "modern"
         assert document["style_choice"] == "custom"

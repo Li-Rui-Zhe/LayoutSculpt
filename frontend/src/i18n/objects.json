@@ -1,0 +1,134 @@
+{
+  "doorsAndWindows": {
+    "zh": "门窗",
+    "en": "Doors and windows"
+  },
+  "spaceSplitLimit": {
+    "zh": "无法拆分：空间不存在或已达到 {{limits.maxRooms}} 个空间上限。",
+    "en": "Space missing or limit of {{limits.maxRooms}} spaces reached."
+  },
+  "theSplitMustCrossTheSpace": {
+    "zh": "拆分线必须穿过空间，并形成两个连续空间。",
+    "en": "The split must cross the space and create two connected regions."
+  },
+  "eachNewSpaceMustCoverAt": {
+    "zh": "拆分后每个空间至少 0.2 ㎡，最多 {{limits.maxRoomCorners}} 个角点。",
+    "en": "Each new space must cover at least 0.2 m² with at most {{limits.maxRoomCorners}} corners."
+  },
+  "theSplitCrossesFurnitureMoveIt": {
+    "zh": "拆分线穿过家具，请先移动家具或调整拆分位置。",
+    "en": "The split crosses furniture. Move it or adjust the split."
+  },
+  "cannotReassignFurnitureInThisSpace": {
+    "zh": "该空间内的家具无法归属其他空间。请先移动家具，或选择同时删除家具。",
+    "en": "Cannot reassign furniture in this space. Move it first or delete it with the space."
+  },
+  "floorPlanOutline": {
+    "zh": "户型轮廓",
+    "en": "Floor plan outline"
+  },
+  "bulb": {
+    "zh": "灯泡",
+    "en": "Bulb"
+  },
+  "pendant": {
+    "zh": "吊灯",
+    "en": "Pendant"
+  },
+  "floorLamp": {
+    "zh": "落地灯",
+    "en": "Floor lamp"
+  },
+  "ceilingLight": {
+    "zh": "吸顶灯",
+    "en": "Ceiling light"
+  },
+  "downlight": {
+    "zh": "筒灯",
+    "en": "Downlight"
+  },
+  "tableLamp": {
+    "zh": "台灯",
+    "en": "Table lamp"
+  },
+  "keepOriginal": {
+    "zh": "沿用原方案",
+    "en": "Keep original"
+  },
+  "naturalOak": {
+    "zh": "自然橡木",
+    "en": "Natural oak"
+  },
+  "darkWoodFloor": {
+    "zh": "深色木地板",
+    "en": "Dark wood floor"
+  },
+  "lightTile": {
+    "zh": "浅色瓷砖",
+    "en": "Light tile"
+  },
+  "grayStone": {
+    "zh": "灰色石材",
+    "en": "Gray stone"
+  },
+  "warmWhite": {
+    "zh": "暖白",
+    "en": "Warm white"
+  },
+  "cream": {
+    "zh": "奶油色",
+    "en": "Cream"
+  },
+  "sageGreen": {
+    "zh": "鼠尾草绿",
+    "en": "Sage green"
+  },
+  "lightGray": {
+    "zh": "浅灰",
+    "en": "Light gray"
+  },
+  "livingRoom": {
+    "zh": "客厅",
+    "en": "Living room"
+  },
+  "diningRoom": {
+    "zh": "餐厅",
+    "en": "Dining room"
+  },
+  "bedroom": {
+    "zh": "卧室",
+    "en": "Bedroom"
+  },
+  "kitchen": {
+    "zh": "厨房",
+    "en": "Kitchen"
+  },
+  "showerRoom": {
+    "zh": "淋浴间",
+    "en": "Shower room"
+  },
+  "sauna": {
+    "zh": "桑拿房",
+    "en": "Sauna"
+  },
+  "bathroom": {
+    "zh": "卫生间",
+    "en": "Bathroom"
+  },
+  "balcony": {
+    "zh": "阳台",
+    "en": "Balcony"
+  },
+  "hallPassage": {
+    "zh": "走廊 / 通道",
+    "en": "Hall / passage"
+  },
+  "study": {
+    "zh": "书房",
+    "en": "Study"
+  },
+  "other": {
+    "zh": "其他空间",
+    "en": "Other"
+  }
+}

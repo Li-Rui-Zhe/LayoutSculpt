@@ -9,16 +9,14 @@ from pathlib import Path
 from uuid import UUID
 
 from .config import ROOT, Settings
-from .schemas import Furnishing, Layout
 from .consistency import verify_export
 from .lighting_summary import model_lighting_summary
+from .public_errors import diagnostic
+from .schemas import Furnishing, Layout
 
 
 def preview_directory(workspace: Path, preview: dict) -> Path:
-    """旧任务直接保存在 initial，新初稿按发布批次读取成对文件。"""
-    root = workspace / "initial"
-    snapshot = preview.get("snapshot")
-    return root / UUID(snapshot).hex if snapshot else root
+    return workspace / "initial" / UUID(preview["snapshot"]).hex
 
 
 async def build_model(
@@ -57,7 +55,7 @@ async def build_model(
         try:
             code = await asyncio.wait_for(process.wait(), settings.model_timeout)
             if code != 0:
-                raise RuntimeError("GLB 建模失败，请查看该任务的建模日志。")
+                raise RuntimeError(diagnostic("modelBuildFailed"))
         except BaseException:
             if process.returncode is None:
                 process.kill()
@@ -66,7 +64,7 @@ async def build_model(
     model = workspace / "model.glb"
     report = workspace / "furniture-report.json"
     if not model.is_file() or model.stat().st_size < 128 or not report.is_file():
-        raise RuntimeError("建模程序未输出有效 GLB 或家具报告")
+        raise RuntimeError(diagnostic("modelOutputMissing"))
     result = json.loads(report.read_text(encoding="utf-8"))
     result["consistency"] = await asyncio.to_thread(verify_export, document, model)
     result["lighting"] = model_lighting_summary(model, (light.id for light in layout.lights))

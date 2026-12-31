@@ -14,7 +14,7 @@ export function createDirectDrag(document, selection, point, initialRay) {
     normal
       .set(-(wall.end.y - wall.start.y), 0, wall.end.x - wall.start.x)
       .normalize();
-    maxBottom = Math.max(0, wall.height - item.height);
+    maxBottom = Math.min(3, Math.max(0, wall.height - item.height));
     if (initialRay && Math.abs(normal.dot(initialRay.direction)) < 0.1)
       normal.set(0, 1, 0);
   }

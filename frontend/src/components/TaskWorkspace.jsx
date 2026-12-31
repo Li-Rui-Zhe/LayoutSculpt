@@ -1,3 +1,6 @@
+import { displayApiError, generationError } from "../apiErrors.js";
+import { useTranslation } from "react-i18next";
+import { deliveryNotice, jobStageLabel } from "../jobStages.js";
 import { ReferencePlan } from "./InlineComparison.jsx";
 import ImageCompare from "./ImageCompare.jsx";
 import OperationStatus from "./OperationStatus.jsx";
@@ -25,10 +28,11 @@ import ShareExport from "./ShareExport.jsx";
 import Viewport from "./Viewport.jsx";
 import RoomTourOverlay from "./RoomTourOverlay.jsx";
 import Modal from "./Modal.jsx";
+import { useWorkspaceNavigation } from "./useWorkspaceNavigation.js";
 import { useStudio } from "../hooks/useStudio.js";
 import { showcase } from "../catalog.js";
 import { terminal } from "../api.js";
-import { projectParent, usesWhiteModel } from "../projects.js";
+import { usesWhiteModel } from "../projects.js";
 import { StatusBadge } from "./TaskRail.jsx";
 import WorkspaceSidebar from "./WorkspaceSidebar.jsx";
 import StructureReview from "./StructureReview.jsx";
@@ -85,8 +89,9 @@ export default function TaskWorkspace({
   onExitDiy,
   onDiyModeChange,
 }) {
+  const { t, i18n } = useTranslation();
   const id = job?.id || "sample";
-  const parentId = job && projectParent(job);
+  const parentId = job?.parent_id;
   const studio = useStudio(id);
   const { state, update, undo, redo, storageError } = studio;
   const [rooms, setRooms] = useState([]);
@@ -109,52 +114,19 @@ export default function TaskWorkspace({
   const lastMaterialRequest = useRef(null);
   const hasModel = !job || job.status === "succeeded";
   const reviewing = job?.status === "awaiting_review";
-  const [requestedTab, setTab] = useUrlContext(
-    "tab",
-    () => {
-      try {
-        const saved = sessionStorage.getItem(`workspace-tab:${id}`);
-        return ["design", "source", "activity", "assets", "edit"].includes(
-          saved,
-        ) && hasModel
-          ? saved
-          : hasModel
-            ? "design"
-            : "activity";
-      } catch {
-        return hasModel ? "design" : "activity";
-      }
-    },
-    active,
-  );
-  // 旧链接可能指向已结束的审核页，示例和本地模型也没有任务页签。
-  const staleTab = !job || (requestedTab === "review" && !reviewing);
-  const tab = staleTab ? (hasModel ? "design" : "activity") : requestedTab;
-  useEffect(() => {
-    if (active && tab !== requestedTab) setTab(tab);
-  }, [active, tab, requestedTab, setTab]);
-  useEffect(() => {
-    try {
-      sessionStorage.setItem(`workspace-tab:${id}`, tab);
-    } catch {}
-  }, [id, tab]);
+  const host = useRef(null);
+  const {
+    tab, setTab, panel, setPanel, mobile,
+    inspectorOpen, setInspectorOpen, inspectorVisible,
+  } = useWorkspaceNavigation({ id, job, active, host, tour, hasModel, reviewing });
   const editRequest =
     job?.status === "succeeded"
       ? placementRequest || boundaryRequest || diyMode
       : reviewing && (boundaryRequest || (active && reviewEditorRequest));
-  useEffect(() => {
-    if (editRequest) setTab("edit");
-  }, [editRequest, setTab]);
   const editingRoamLayout = !!onReturnFromLayout;
   useEffect(() => {
-    if (editingRoamLayout) setTab("edit");
-  }, [editingRoamLayout, setTab]);
-  const [selectedPanel, setPanel] = useState(hasModel ? "rooms" : "task");
-  // 房间和外观依赖三维视口，查看图纸、记录和成果时保留预览页的选择。
-  const panel =
-    tab !== "design" && ["rooms", "design"].includes(selectedPanel)
-      ? "task"
-      : selectedPanel;
+    if (editRequest || editingRoamLayout) setTab("edit");
+  }, [editRequest, editingRoamLayout, setTab]);
   useEffect(() => {
     if (!materialRequest || lastMaterialRequest.current === materialRequest.id)
       return;
@@ -176,38 +148,6 @@ export default function TaskWorkspace({
     setInspectorOpen(true);
     onMaterialConsumed?.();
   }, [materialRequest, update, onMaterialConsumed]);
-  const [inspectorOpen, setInspectorOpen] = useState(
-    () => !matchMedia("(max-width: 1000px)").matches,
-  );
-  const [mobile, setMobile] = useState(
-    () => matchMedia("(max-width: 1000px)").matches,
-  );
-  // 漫游只临时隐藏面板，不改用户原来的展开状态或选中页签。
-  const inspectorVisible = inspectorOpen && !tour;
-  useEffect(() => {
-    const media = matchMedia("(max-width: 1000px)");
-    const change = () => {
-      setMobile(media.matches);
-      if (media.matches) setInspectorOpen(false);
-    };
-    media.addEventListener("change", change);
-    return () => media.removeEventListener("change", change);
-  }, [!!tour]);
-  useEffect(() => {
-    if (!inspectorOpen || !active || tour) return;
-    const close = (event) => {
-      if (
-        event.key === "Escape" &&
-        !event.defaultPrevented &&
-        !document.querySelector("dialog[open]")
-      ) {
-        setInspectorOpen(false);
-        host.current?.querySelector(".workspace-tools button")?.focus();
-      }
-    };
-    document.addEventListener("keydown", close);
-    return () => document.removeEventListener("keydown", close);
-  }, [inspectorOpen, active, tour]);
   const [loading, setLoading] = useState(true);
   const sawGeneration = useRef(false);
   const [completedUrl, setCompletedUrl] = useState(null);
@@ -230,7 +170,8 @@ export default function TaskWorkspace({
   const [thumbs, setThumbs] = useState({});
   const [view, setView] = useState("perspective");
   const [busy, setBusy] = useState(false);
-  const [actionError, setActionError] = useState("");
+  const [actionFailure, setActionError] = useState("");
+  const actionError = displayApiError(actionFailure, t);
   useEffect(() => {
     if (!imported) return;
     setModelError("");
@@ -250,28 +191,10 @@ export default function TaskWorkspace({
     }
   }, [shareRequested, tab, loading, modelError]);
   const actionLock = useRef(false);
-  const previousStatus = useRef(job?.status);
-  useEffect(() => {
-    if (job?.status !== previousStatus.current) {
-      setTab((current) =>
-        job?.status === "succeeded" && ["assets", "source"].includes(current)
-          ? current
-          : job?.status === "succeeded"
-            ? "design"
-            : job?.status === "awaiting_review"
-              ? "review"
-              : "activity",
-      );
-      setPanel(job?.status === "succeeded" ? "overview" : "task");
-      setInspectorOpen(!matchMedia("(max-width: 1000px)").matches);
-      previousStatus.current = job?.status;
-    }
-  }, [job?.status]);
   useEffect(() => {
     if (!active || tab !== "design" || modelError) setCaptureRequested(false);
   }, [active, tab, modelError]);
-  const viewer = useRef(null),
-    host = useRef(null);
+  const viewer = useRef(null);
   useEffect(() => {
     if (!active || !interiorViewRequest) return;
     if (tab !== "design") {
@@ -285,7 +208,7 @@ export default function TaskWorkspace({
       setRoomView(room);
       setRoomIsolated(false);
     } else if (!room) {
-      setNotice("调整好角度后，点击「取景」进入效果图工作室。");
+      setNotice({ localKey: "tours.adjustTheAngleAndSelectCapture" });
     }
   }, [
     active,
@@ -303,9 +226,7 @@ export default function TaskWorkspace({
     [state.settings],
   );
   const title =
-    job?.name
-      .replace(/(?: · (?:优化方案|效果更新|结构复核))+$/, "")
-      .replace(/\.(png|jpe?g|webp)$/i, "") ||
+    job?.name.replace(/\.(png|jpe?g|webp)$/i, "") ||
     imported?.name ||
     showcase.title;
   const url =
@@ -364,7 +285,7 @@ export default function TaskWorkspace({
       await projects[verb](id, changes);
       setImproving(false);
     } catch (e) {
-      setActionError(e.message);
+      setActionError(e);
     } finally {
       setBusy(false);
       actionLock.current = false;
@@ -378,19 +299,20 @@ export default function TaskWorkspace({
         interiorReference: true,
       });
       if (!image?.startsWith("data:image/jpeg;base64,"))
-        throw Error("当前视角尚未就绪");
+        throw Error(t("tours.viewNotReady"));
+      const room = rooms.find((r) => r.id === (tour?.room || roomView));
       onInteriorView({
         image,
         projectId: id,
         title,
         room: tour?.room,
-        roomName: rooms.find((room) => room.id === (tour?.room || roomView))
-          ?.name,
+        roomName: room?.name,
+        roomKind: room?.kind,
         framing: tour ? "walkthrough" : undefined,
         lighting: state.preset,
       });
     } catch {
-      setNotice("当前视角无法截图，请等模型加载完成后重试。");
+      setNotice({ localKey: "tours.cannotCaptureThisViewWaitFor" });
     }
   };
   useEffect(() => {
@@ -420,11 +342,13 @@ export default function TaskWorkspace({
   const heading = (
     <header className="task-heading">
       <div className="project-title">
-        <h1 title={job?.name || title}>{title}</h1>
+        <h1 title={job?.name || imported?.name || t("shell.showcase")}>
+          {job || imported ? title : t("shell.showcase")}
+        </h1>
         {imported ? (
           <span className="status-badge">
             <Box size={11} aria-hidden="true" />
-            本地导入
+            {t("workspace.local")}
           </span>
         ) : (
           <StatusBadge status={job?.status} />
@@ -436,21 +360,21 @@ export default function TaskWorkspace({
             <button
               type="button"
               className="primary-button layout-edit-button"
-              title="调整墙体、门窗与家具"
+              title={t("workspace.editHint")}
               onClick={() => setTab("edit")}
             >
               <PencilRuler size={16} />
-              <span>编辑布局</span>
+              <span>{t("workspace.edit")}</span>
             </button>
           ) : (
             !editingRoamLayout && (
               <button
                 className="secondary-button export-button"
-                aria-label="导出成果"
+                aria-label={t("workspace.export")}
                 onClick={() => setTab("assets")}
               >
                 <Download size={15} />
-                <span>导出成果</span>
+                <span>{t("workspace.export")}</span>
               </button>
             )
           )}
@@ -474,11 +398,11 @@ export default function TaskWorkspace({
       )}
       {job?.record_warning && (
         <p className="connection-alert" role="alert">
-          {job.record_warning}
+          {displayApiError({ code: job.record_warning_code, message: job.record_warning }, t)}
         </p>
       )}
       {tab === "edit" && job && (
-        <ProgressBoundary label="正在打开人工设计…">
+        <ProgressBoundary label={t("workspace.opening")}>
           <ManualEditor
             key={editingRoamLayout ? job.id + "-roam" : job.id}
             onLayoutSaved={onReturnFromLayout}
@@ -487,15 +411,29 @@ export default function TaskWorkspace({
             projects={projects}
             designMode={diyMode}
             onDesignModeChange={onDiyModeChange}
-            placementRequest={placementRequest}
-            onPlacementConsumed={onPlacementConsumed}
-            boundaryRequest={boundaryRequest}
-            onBoundaryConsumed={onBoundaryConsumed}
             onArchitectureContext={onArchitectureContext}
-            surfaceRequest={materialRequest?.edit ? materialRequest : null}
-            onSurfaceConsumed={onMaterialConsumed}
-            floorRequest={floorRequest}
-            onFloorConsumed={() => setFloorRequest(null)}
+            pendingEdit={[
+              {
+                kind: "surface",
+                request: materialRequest?.edit && materialRequest,
+                done: onMaterialConsumed,
+              },
+              {
+                kind: "floor",
+                request: floorRequest,
+                done: () => setFloorRequest(null),
+              },
+              {
+                kind: "boundary",
+                request: boundaryRequest,
+                done: onBoundaryConsumed,
+              },
+              {
+                kind: "placement",
+                request: placementRequest,
+                done: onPlacementConsumed,
+              },
+            ].find(({ request }) => request && (!request.jobId || request.jobId === job.id))}
             onClose={() => {
               setTab(reviewing ? "review" : hasModel ? "design" : "activity");
               if (onReturnFromLayout) onReturnFromLayout();
@@ -531,7 +469,7 @@ export default function TaskWorkspace({
               }
             />
           )}
-          {job?.status === "succeeded" && actionError && !improving && (
+          {hasModel && actionError && !improving && (
             <div className="form-error" role="alert">
               {actionError}
             </div>
@@ -539,7 +477,7 @@ export default function TaskWorkspace({
           {tab === "design" && reviewIncomplete && (
             <div className="delivery-notice" role="status">
               <TriangleAlert size={17} />
-              <p>AI 复核未完成，请对照原图检查墙线和门窗。</p>
+              <p>{t("workspace.reviewWarning")}</p>
               <button
                 type="button"
                 className="text-button"
@@ -548,30 +486,30 @@ export default function TaskWorkspace({
                   setTab("source");
                 }}
               >
-                核对原图 <ArrowRight size={13} />
+                {t("workspace.check")} <ArrowRight size={13} />
               </button>
             </div>
           )}
           {currentResult?.delivery_notice && (
             <div className="delivery-notice" role="status">
               <TriangleAlert size={17} />
-              <p>{currentResult.delivery_notice}</p>
+              <p>{deliveryNotice(currentResult, t, i18n.language)}</p>
               <button
                 className="text-button"
                 disabled={busy}
-                title="基于已保存方案建立家具版本，保留当前方案和人工草稿"
+                title={t("workspace.versionHint")}
                 onClick={() => action("refine")}
               >
-                继续布置家具 <ArrowRight size={13} />
+                {t("workspace.continue")} <ArrowRight size={13} />
               </button>
             </div>
           )}
-          <nav className="workspace-tabs" aria-label="任务工作区内容">
+          <nav className="workspace-tabs" aria-label={t("workspace.content")}>
             {[
-              ["design", Box, "设计预览"],
-              ["source", Image, "原始户型"],
-              ["activity", ListChecks, "生成记录"],
-              ["assets", FolderDown, "交付成果"],
+              ["design", Box, t("workspace.design")],
+              ["source", Image, t("workspace.original")],
+              ["activity", ListChecks, t("tasks.activity")],
+              ["assets", FolderDown, t("workspace.assets")],
             ]
               .filter(([key]) => job || key === "design")
               .map(([key, Icon, label]) => (
@@ -598,9 +536,11 @@ export default function TaskWorkspace({
               ))}
             <div className="workspace-tools" hidden={!!tour}>
               <button
-                aria-label="方案面板"
+                aria-label={t("workspace.panel")}
                 title={
-                  tab === "design" ? "房间、概览、外观与任务" : "概览与任务"
+                  tab === "design"
+                    ? t("workspace.settings")
+                    : t("workspace.info")
                 }
                 aria-expanded={inspectorVisible}
                 aria-controls={`inspector-${id}`}
@@ -609,7 +549,11 @@ export default function TaskWorkspace({
               >
                 <SlidersHorizontal size={15} />
                 <span className="tool-label">
-                  <span>方案</span>面板
+                  <span>
+                    {t("workspace.project")}
+                    {i18n.language === "en" && " "}
+                  </span>
+                  {t("workspace.panelShort")}
                 </span>
               </button>
             </div>
@@ -642,18 +586,18 @@ export default function TaskWorkspace({
                 operationKey={job?.id || url}
                 className="canvas-loading"
                 background={spaceVisible}
-                successLabel="空间已载入"
+                successLabel={t("workspace.loaded")}
                 label={
                   hasModel || initialModel
-                    ? "正在载入空间"
-                    : "你的空间正在构建中"
+                    ? t("workspace.loading")
+                    : t("workspace.building")
                 }
                 detail={
                   hasModel || initialModel
                     ? whiteModel
-                      ? "正在载入白模，方便核对房间布局和家具位置。"
-                      : "加载精细模型与材质，为你还原空间细节。"
-                    : job?.stage
+                      ? t("workspace.loadingWhite")
+                      : t("workspace.loadingDetail")
+                    : jobStageLabel(job, t)
                 }
                 progress={
                   job && !hasModel && !initialModel
@@ -666,7 +610,8 @@ export default function TaskWorkspace({
               {initialModel && generating && !projects.error && !modelError && (
                 <div className="generation-chip" role="status">
                   <LoaderCircle size={16} aria-hidden="true" />
-                  生成中<span>三维初稿</span>
+                  {t("tasks.running")}
+                  <span>{t("workspace.draft")}</span>
                 </div>
               )}
               {completedUrl &&
@@ -676,7 +621,7 @@ export default function TaskWorkspace({
                 !modelError && (
                   <div className="generation-chip is-complete" role="status">
                     <CircleCheck size={17} aria-hidden="true" />
-                    设计生成完成
+                    {t("workspace.complete")}
                   </div>
                 )}
               {hasModel ? (
@@ -734,13 +679,13 @@ export default function TaskWorkspace({
                   )}
                   <div className="canvas-label">
                     <span className="live-dot" />
-                    {view === "top" ? "平面俯视" : "三维空间"}
+                    {view === "top" ? t("workspace.top") : t("workspace.space")}
                     <small>
                       {job
-                        ? "当前任务独立预览"
+                        ? t("workspace.taskView")
                         : imported
-                          ? "本地导入预览"
-                          : "示例模型"}
+                          ? t("workspace.localView")
+                          : t("workspace.sample")}
                     </small>
                   </div>
                   <CanvasActions
@@ -776,13 +721,13 @@ export default function TaskWorkspace({
                     viewer={viewer}
                   />
                   <div className="canvas-caption">
-                    <span>拖动旋转 · 滚轮缩放</span>
-                    <span>右键平移</span>
+                    <span>{t("workspace.rotate")}</span>
+                    <span>{t("workspace.pan")}</span>
                   </div>
                   {modelError && (
                     <div className="canvas-error" role="alert">
-                      <h3>模型暂时无法显示</h3>
-                      <p>{modelError}</p>
+                      <h3>{t("workspace.unavailable")}</h3>
+                      <p>{displayApiError(modelError, t)}</p>
                       <button
                         className="secondary-button"
                         onClick={() => {
@@ -792,7 +737,9 @@ export default function TaskWorkspace({
                         }}
                       >
                         {" "}
-                        {job ? "查看原始户型" : "返回示例"}
+                        {job
+                          ? t("workspace.viewOriginal")
+                          : t("workspace.back")}
                       </button>
                     </div>
                   )}
@@ -819,7 +766,7 @@ export default function TaskWorkspace({
                   />
                   {modelError && (
                     <div className="canvas-error" role="alert">
-                      <p>{modelError}</p>
+                      <p>{displayApiError(modelError, t)}</p>
                     </div>
                   )}
                 </>
@@ -830,19 +777,19 @@ export default function TaskWorkspace({
                       <TriangleAlert size={30} />
                       <h2>
                         {job.status === "failed"
-                          ? "本次生成未完成"
-                          : "任务已取消"}
+                          ? t("workspace.unfinished")
+                          : t("workspace.cancelled")}
                       </h2>
-                      <p>{job.stage}</p>
+                      <p>{jobStageLabel(job, t)}</p>
                     </>
                   ) : (
-                    <p>{job.stage}</p>
+                    <p>{jobStageLabel(job, t)}</p>
                   )}
                   <button
                     className="secondary-button"
                     onClick={() => setTab("activity")}
                   >
-                    查看生成记录 <ArrowRight size={14} />
+                    {t("workspace.viewHistory")} <ArrowRight size={14} />
                   </button>
                 </div>
               )}
@@ -850,14 +797,14 @@ export default function TaskWorkspace({
             {tab === "source" && job && (
               <div className="source-page">
                 <div className="section-heading">
-                  <h2>原始户型图</h2>
+                  <h2>{t("workspace.originalPlan")}</h2>
                   <a
                     className="text-button"
                     href={job.source_url}
-                    download={`${title}-原始户型.png`}
+                    download={t("tours.originalPlanPng", { project: title })}
                   >
                     <Download size={14} />
-                    保存原图
+                    {t("workspace.saveOriginal")}
                   </a>
                 </div>
                 {(canViewOverlay || job.status === "succeeded") && (
@@ -866,31 +813,31 @@ export default function TaskWorkspace({
                       <div
                         className="review-view-tabs"
                         role="group"
-                        aria-label="原始户型显示方式"
+                        aria-label={t("workspace.sourceMode")}
                       >
                         <button
                           type="button"
                           aria-pressed={!showOverlay}
                           onClick={() => setShowOverlay(false)}
                         >
-                          只看原图
+                          {t("workspace.sourceOnly")}
                         </button>
                         <button
                           type="button"
                           aria-pressed={showOverlay}
                           onClick={() => setShowOverlay(true)}
                         >
-                          原图叠加
+                          {t("workspace.overlay")}
                         </button>
                       </div>
                     )}
                     {job.status === "succeeded" && (
                       <ImageCompare
-                        title="原图与平面成果对照"
+                        title={t("workspace.compare")}
                         sources={[job.source_url]}
-                        sourceLabel="上传的户型图"
+                        sourceLabel={t("workspace.uploaded")}
                         result={`/api/jobs/${job.id}/drawing/svg`}
-                        resultLabel="生成的平面图"
+                        resultLabel={t("workspace.generated")}
                       />
                     )}
                   </div>
@@ -899,7 +846,10 @@ export default function TaskWorkspace({
                   <SourceOverlay key={job.id} job={job} />
                 ) : (
                   <div className="source-image">
-                    <img src={job.source_url} alt={`${title}的原始户型图`} />
+                    <img
+                      src={job.source_url}
+                      alt={t("workspace.originalOf", { title })}
+                    />
                   </div>
                 )}
               </div>
@@ -907,18 +857,21 @@ export default function TaskWorkspace({
             {tab === "activity" &&
               job &&
               (job.result?.failure?.code === "input_image_rejected" ? (
-                <section className="input-rejected" aria-label="请更换户型图">
-                  <img src={job.source_url} alt="本次上传的原图" />
-                  <h2>换一张更合适的户型图</h2>
-                  <p>{job.error}</p>
+                <section
+                  className="input-rejected"
+                  aria-label={t("stage.replace_source")}
+                >
+                  <img src={job.source_url} alt={t("workspace.source")} />
+                  <h2>{t("workspace.replace")}</h2>
+                  <p>{generationError(job, t)}</p>
                   <p>{job.result.input_check?.evidence}</p>
                   <button
                     className="primary-button"
                     onClick={() => onCreate(job)}
                   >
-                    更换图片
+                    {t("workspace.replaceImage")}
                   </button>
-                  <small>风格与设计要求会保留，无需重新填写。</small>
+                  <small>{t("workspace.preserved")}</small>
                 </section>
               ) : (
                 <Activity job={job} events={projects.events} />
@@ -945,29 +898,31 @@ export default function TaskWorkspace({
               <i />
               {job
                 ? job.status === "succeeded"
-                  ? "任务与成果已保存到本机"
-                  : "任务与原图已保存到本机"
+                  ? t("workspace.saved")
+                  : t("workspace.savedSource")
                 : imported
-                  ? "本地模型 · 仅在当前页面预览"
-                  : "示例空间 · 自由探索"}
+                  ? t("workspace.localOnly")
+                  : t("workspace.explore")}
             </span>
             <span>
-              {job ? `独立工作区 · ${id.slice(0, 8)}` : "Three.js 实时渲染"}
+              {job
+                ? t("workspace.id", { id: id.slice(0, 8) })
+                : t("workspace.render")}
             </span>
           </div>
         </div>
         <WorkspaceSidebar
-          label="三维工作区侧栏"
+          label={t("workspace.sidebar")}
           className="inspector"
           id={`inspector-${id}`}
           hidden={!inspectorVisible}
         >
           <div className="inspector-tabs">
             {[
-              hasModel && tab === "design" && ["rooms", "房间"],
-              ["overview", "概览"],
-              tab === "design" && ["design", "外观"],
-              ["task", "任务"],
+              hasModel && tab === "design" && ["rooms", t("roam.rooms")],
+              ["overview", t("workspace.overview")],
+              tab === "design" && ["design", t("workspace.appearance")],
+              ["task", t("workspace.task")],
             ]
               .filter(Boolean)
               .map(([key, label]) => (
@@ -983,7 +938,7 @@ export default function TaskWorkspace({
               ))}
             <button
               className="inspector-close"
-              aria-label="收起设置面板"
+              aria-label={t("workspace.collapse")}
               onClick={() => setInspectorOpen(false)}
             >
               <X size={17} />
@@ -993,7 +948,9 @@ export default function TaskWorkspace({
             className="inspector-content"
             data-panel={panel}
             role={panel === "overview" ? "region" : undefined}
-            aria-label={panel === "overview" ? "方案概览内容" : undefined}
+            aria-label={
+              panel === "overview" ? t("workspace.summary") : undefined
+            }
             tabIndex={panel === "overview" ? 0 : undefined}
           >
             {panel === "rooms" ? (
@@ -1010,6 +967,7 @@ export default function TaskWorkspace({
               />
             ) : panel === "overview" ? (
               <OverviewPanel
+                active={active}
                 job={job}
                 projects={projects}
                 onCreate={onCreate}
@@ -1067,33 +1025,29 @@ export default function TaskWorkspace({
       </div>
       {notice && (
         <div className="toast" role="status">
-          {notice}
+          {displayApiError(notice, t)}
         </div>
       )}
       {improving && (
         <Modal
-          title="改进当前方案"
+          title={t("workspace.improve")}
           onClose={() => !busy && setImproving(false)}
           className="improvement-dialog"
         >
           <fieldset disabled={busy} className="improvement-options">
-            <legend>选择这次需要改进的内容</legend>
+            <legend>{t("workspace.choose")}</legend>
             {[
               [
                 "restructure",
-                "核对户型结构",
-                "重新对照原图检查墙体、房间和门窗，确认后生成新版本。",
+                t("workspace.structure"),
+                t("workspace.structureHint"),
               ],
               [
                 "refine",
-                "重新布置家具",
-                "保留墙体与门窗，重新规划家具和照明。",
+                t("workspace.furniture"),
+                t("workspace.furnitureHint"),
               ],
-              [
-                "rebuild",
-                "更新三维效果",
-                "使用当前布局重新建模，更新材质和构件细节。",
-              ],
+              ["rebuild", t("tasks.update"), t("workspace.updateHint")],
             ].map(([value, label, description]) => (
               <label key={value}>
                 <input
@@ -1119,7 +1073,7 @@ export default function TaskWorkspace({
             disabled={busy}
             onClick={() => action(improvement)}
           >
-            {busy ? "正在创建版本…" : "创建改进版本"}
+            {busy ? t("workspace.creating") : t("workspace.newVersion")}
           </button>
         </Modal>
       )}

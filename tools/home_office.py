@@ -20,7 +20,7 @@ def hanging_rack(m, w, d, h, single=False):
             m.rod("伸缩锁紧套", [x, h * 0.54, 0], [x, h * 0.57, 0], 0.027, "charcoal")
         m.rod("底部连接横梁", [-w * 0.39, 0.08, 0], [w * 0.39, 0.08, 0], 0.019, "steel")
         m.rod(
-            "加粗挂衣横杆",
+            "clothes_rail_single",
             [-w / 2 + 0.018, h - 0.025, 0],
             [w / 2 - 0.018, h - 0.025, 0],
             0.022,
@@ -58,7 +58,7 @@ def hanging_rack(m, w, d, h, single=False):
             )
             if x < 0:
                 m.rod(
-                    "双杆挂衣横梁",
+                    "clothes_rail_double",
                     [-w / 2 + 0.022, top_y, side * top_z],
                     [w / 2 - 0.022, top_y, side * top_z],
                     0.022,

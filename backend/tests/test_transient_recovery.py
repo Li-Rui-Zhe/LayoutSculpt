@@ -1,5 +1,6 @@
-import pytest
 from dataclasses import replace
+
+import pytest
 from fastapi.testclient import TestClient
 
 from backend.app.codex import CodexError
@@ -10,7 +11,7 @@ from backend.tests.test_workflow import FakeCodex, create_job, fake_builder, wai
 
 
 @pytest.mark.parametrize("message,expected", [
-    ("本地 Codex 服务意外退出，请重试", True),
+    ("本地 Codex 服务意外退出，请重试", False),
     ("HTTP 503 temporarily unavailable", True),
     ("connection reset by peer", True),
     ("HTTP 429 rate_limit", True),
@@ -22,6 +23,12 @@ from backend.tests.test_workflow import FakeCodex, create_job, fake_builder, wai
 ])
 def test_only_temporary_transport_failures_are_retryable(message, expected):
     assert transient_ai_error(CodexError(message)) is expected
+
+
+def test_local_retry_uses_the_code_independently_of_the_message():
+    for message in ("本地 Codex 服务意外退出，请重试", "Disconnected", "401"):
+        assert transient_ai_error(CodexError(message, code="connection_lost"))
+        assert not transient_ai_error(CodexError(message, code="authentication"))
 
 
 class ConnectionCodex(FakeCodex):
@@ -76,6 +83,9 @@ def test_optional_stage_disconnect_keeps_confirmed_house_deliverable(tmp_path, s
         assert final["status"] == "succeeded", final
         assert final["result"]["consistency"]["source_reviewed"]
         assert codex.failures == 2
+        entries = final["result"]["warnings_entries"]
+        code = "reviewIncomplete" if stage == "LayoutReviewPatch" else "furnishingOffline"
+        assert any(entry.get("code") == "events." + code for entry in entries)
         if stage == "LayoutReviewPatch":
             assert final["result"]["ai_review"]["status"] == "incomplete"
         else:

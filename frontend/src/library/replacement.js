@@ -1,6 +1,6 @@
+import { i18n } from "../i18n/index.js";
 import { clone, furnitureSpace } from "../editor/geometry.js";
 import {
-  furnitureRoom,
   templateStyles,
   whiteFurnitureCatalog,
 } from "../../../shared/white-model/templates.js";
@@ -17,7 +17,7 @@ export function replacementCandidates(items, current, archived = [], room) {
     const template = whiteFurnitureCatalog[current.white_template];
     const surface =
       current.placement_surface || template?.placement_surface || "floor";
-    const ids = templateStyles(current, furnitureRoom(room), true);
+    const ids = templateStyles(current, room?.kind, true);
     return available.filter(
       (asset) =>
         ids.includes(asset.catalog_kind) &&
@@ -25,16 +25,15 @@ export function replacementCandidates(items, current, archived = [], room) {
         (asset.placement_surface || "floor") === surface,
     );
   }
-  const source =
-    available.find((i) => i.id === current.source_asset_id) ||
-    available.find((i) => i.name === current.name);
-  const families = [
-    ...new Set(available.map((i) => i.family).filter(Boolean)),
-  ].sort((a, b) => b.length - a.length);
-  const family =
-    current.asset_family ||
-    source?.family ||
-    families.find((f) => current.name?.includes(f));
+  const snapshot = current.panorama_asset;
+  const catalogId =
+    snapshot?.snapshot === current.asset_id ? snapshot?.catalog_kind : null;
+  const source = items.find((i) =>
+    catalogId
+      ? i.catalog_kind === catalogId
+      : current.source_asset_id && i.id === current.source_asset_id,
+  );
+  const family = source?.family || current.asset_family;
   return available.filter((i) => {
     if (family) return i.family === family;
     const kind = i.furniture_kind || i.kind;
@@ -46,8 +45,10 @@ export function replacementCandidates(items, current, archived = [], room) {
 
 export function replaceFurniture(document, index, template) {
   const previous = document.furniture.items[index];
-  if (!previous) throw Error("原家具已不存在，请重新选择。");
-  if (previous.edit_locked) throw Error("请先解锁家具，再更换款式。");
+  if (!previous)
+    throw Error(i18n.t("replacement.missing"));
+  if (previous.edit_locked)
+    throw Error(i18n.t("replacement.locked"));
   const without = clone(document);
   without.furniture.items.splice(index, 1);
   const nextItem = {
@@ -57,8 +58,12 @@ export function replaceFurniture(document, index, template) {
     rotation: previous.rotation,
     room_id: previous.room_id,
     elevation: previous.elevation ?? 0,
-    name: previous.name || template.name,
+    ...(!previous.auto_name && previous.name && {
+      name: previous.name,
+      auto_name: false,
+    }),
     edit_id: previous.edit_id,
+    parent_furniture_id: previous.parent_furniture_id,
     edit_group: previous.edit_group,
     edit_locked: previous.edit_locked ?? false,
     edit_hidden: previous.edit_hidden ?? false,
@@ -66,9 +71,7 @@ export function replaceFurniture(document, index, template) {
   validateFurnitureTemplate(without, nextItem);
   const room = document.layout.rooms.find((r) => r.id === previous.room_id);
   if (!room || !furnitureSpace(document.layout)(nextItem))
-    throw Error(
-      "新款超出原房间边界，请选择尺寸更小的款式，或先调整原家具位置。",
-    );
+    throw Error(i18n.t("replacement.tooBig"));
   // 原位置校验不做自动移位；隐含的墙面吸附也不得改变用户的位置与朝向。
   const check = furniturePlacementAt(
     without,
@@ -77,12 +80,13 @@ export function replaceFurniture(document, index, template) {
     previous.rotation,
   );
   if (!check.valid) throw Error(check.message);
+  const turn = Math.abs(check.item.rotation - previous.rotation) % 360;
   if (
     Math.abs(check.item.x - previous.x) > 0.002 ||
     Math.abs(check.item.y - previous.y) > 0.002 ||
-    Math.abs(check.item.rotation - previous.rotation) > 0.002
+    Math.min(turn, 360 - turn) > 0.002
   )
-    throw Error("新款无法在原位置安装，请先调整原家具位置。");
+    throw Error(i18n.t("replacement.cannotInstall"));
   const next = clone(document);
   next.furniture.items[index] = nextItem;
   return next;

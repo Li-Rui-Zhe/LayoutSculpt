@@ -1,0 +1,7 @@
+{
+  "interrupted": { "zh": "服务重启，生成已中断。可以按原参数重新生成。", "en": "The service restarted. Generate again with the original settings." },
+  "invalid_request": { "zh": "排队参数无法恢复，请重新填写材质要求。", "en": "The saved settings could not be restored. Enter the material description again." },
+  "cancelled": { "zh": "已取消生成，可按原参数重新生成。", "en": "Generation was cancelled. You can reuse the original settings." },
+  "invalid_recipe": { "zh": "材质配方未完成，请重试。现有设计已保留。", "en": "The material recipe was incomplete. Try again. Your current design was saved." },
+  "generation_failed": { "zh": "材质生成未完成，请调整描述后重试；现有设计已保留。", "en": "Material generation failed. Adjust the description and try again. Your current design was saved." }
+}

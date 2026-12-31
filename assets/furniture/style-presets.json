@@ -1,23 +1,20 @@
 {
   "styles": {
-    "natural": {
-      "name": "原木自然",
-      "labels": ["原木自然", "自然清新", "胡桃木质"]
-    },
-    "cream": { "name": "奶油简约", "labels": ["奶油简约"] },
-    "modern": { "name": "现代简约", "labels": ["现代简约", "胡桃木质"] }
+    "natural": ["natural", "fresh", "walnut"],
+    "cream": ["cream"],
+    "modern": ["modern", "walnut"]
   },
   "shared_families": [
-    "电脑",
-    "电视",
-    "洗衣机",
-    "冰箱",
-    "洗碗机",
-    "烤箱",
-    "晾衣架",
-    "淋浴",
-    "坐便器",
-    "洗衣柜"
+    "computer",
+    "tv",
+    "washer",
+    "refrigerator",
+    "dishwasher",
+    "oven",
+    "dryingRack",
+    "shower",
+    "toilet",
+    "laundryCabinet"
   ],
   "model_styles": {
     "sofa": ["natural", "modern"],

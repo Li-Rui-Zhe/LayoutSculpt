@@ -1,3 +1,6 @@
+import { limitText } from "../text.js";
+import { withinFurnitureLimits } from "./placementRules.js";
+import { i18n } from "../i18n/index.js";
 import { reconcileFurnitureRoom } from "./geometry.js";
 
 export function batchFurniture(document, indices, operation, delta = {}) {
@@ -22,18 +25,30 @@ export function batchFurniture(document, indices, operation, delta = {}) {
     return next;
   }
   if (operation === "copy") {
-    if (next.furniture.items.length + items.length > 90)
-      throw Error("家具过多，请先整理对象");
-    next.furniture.items.push(
-      ...items.map((i) => ({
-        ...structuredClone(i),
-        edit_group: null,
-        edit_locked: false,
-        name: `${i.name || "家具"} 副本`.slice(0, 60),
-        x: i.x + 0.2,
-        y: i.y + 0.2,
-      })),
+    if (!withinFurnitureLimits(next.furniture.items, items))
+      throw Error(i18n.t("structure.tooMuchFurnitureOrganizeObjectsFirst"));
+    const copies = items.map((item) => ({
+      ...structuredClone(item),
+      edit_id: crypto.randomUUID(),
+      edit_group: null,
+      edit_locked: false,
+      name: item.auto_name
+        ? item.name
+        : i18n.t("diy.copy", {
+            name: limitText(item.name || i18n.t("versions.furniture"), 55),
+          }),
+      x: item.x + 0.2,
+      y: item.y + 0.2,
+    }));
+    const copiedIds = new Map(
+      items.map((item, index) => [item.edit_id, copies[index].edit_id]),
     );
+    for (const copy of copies) {
+      const parent = copy.parent_furniture_id;
+      if (parent && copiedIds.has(parent))
+        copy.parent_furniture_id = copiedIds.get(parent);
+    }
+    next.furniture.items.push(...copies);
   } else if (operation === "move")
     items.forEach((i) => {
       i.x += delta.x || 0;

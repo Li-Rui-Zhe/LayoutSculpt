@@ -8,29 +8,31 @@ from uuid import uuid4
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 
+from .public_errors import diagnostic
+
 MAX_REFERENCE_BYTES = 10 * 1024 * 1024
 
 
 def reference_path(settings, identifier):
     if not re.fullmatch(r"[a-f0-9]{64}", identifier):
-        raise ValueError("参考图片编号无效，请重新上传")
+        raise ValueError(diagnostic("diyReferenceId"))
     path = settings.data_dir / "diy_references" / f"{identifier}.png"
     if not path.is_file():
-        raise ValueError("参考图片不存在，请重新上传")
+        raise ValueError(diagnostic("diyReferenceUnavailable"))
     return path
 
 
 def save_reference(settings, content):
     if len(content) > MAX_REFERENCE_BYTES:
-        raise ValueError("参考图片不能超过 10 MB")
+        raise ValueError(diagnostic("diyReferenceLimit"))
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("error", Image.DecompressionBombWarning)
             with Image.open(io.BytesIO(content)) as original:
                 if original.format not in {"PNG", "JPEG", "WEBP"}:
-                    raise ValueError("参考图片仅支持 PNG、JPG 或 WebP")
+                    raise ValueError(diagnostic("diyReferenceFormat"))
                 if original.width * original.height > 16_000_000:
-                    raise ValueError("参考图片不能超过 1600 万像素")
+                    raise ValueError(diagnostic("diyReferencePixels"))
                 image = ImageOps.exif_transpose(original).convert("RGBA")
                 image.thumbnail((2048, 2048), Image.Resampling.LANCZOS)
                 canvas = Image.new("RGBA", image.size, "white")
@@ -43,7 +45,7 @@ def save_reference(settings, content):
         Image.DecompressionBombError,
         Image.DecompressionBombWarning,
     ) as exc:
-        raise ValueError("无法读取参考图片，请选择有效的 PNG、JPG 或 WebP") from exc
+        raise ValueError(diagnostic("diyReferenceUnreadable")) from exc
     data = output.getvalue()
     identifier = hashlib.sha256(data).hexdigest()
     folder = settings.data_dir / "diy_references"

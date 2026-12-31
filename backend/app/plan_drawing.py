@@ -3,6 +3,9 @@
 import html
 import math
 
+from .architecture import visible_document
+from .report_labels import REPORT_LABELS
+
 
 def furniture_polygon(item):
     angle = math.radians(item.get("rotation", 0))
@@ -27,8 +30,11 @@ def segments(data):
         if length <= 0:
             continue
 
-        def point(t):
-            return {k: a[k] + (b[k] - a[k]) * t / length for k in ("x", "y")}
+        def point(distance, start=a, end=b, span=length):
+            return {
+                axis: start[axis] + (end[axis] - start[axis]) * distance / span
+                for axis in ("x", "y")
+            }
 
         cursor = 0
         for opening in sorted(
@@ -54,7 +60,8 @@ def segments(data):
     return result
 
 
-def plan_svg(data):
+def plan_svg(data, lang="zh"):
+    data = visible_document(data)
     outline = data["outline"]
     x, y = min(p["x"] for p in outline) - 0.5, min(p["y"] for p in outline) - 0.5
     width, height = (
@@ -90,10 +97,11 @@ def plan_svg(data):
         nodes.append(
             f'<text x="{cx}" y="{cy}" font-size=".18" text-anchor="middle" fill="#234932">{html.escape(room["name"])}</text>'
         )
-    return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{x} {y} {width} {height}" width="1200" height="900"><title>平面方案图 · 坐标单位米</title>{"".join(nodes)}</svg>'
+    return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{x} {y} {width} {height}" width="1200" height="900"><title>{REPORT_LABELS[lang]["drawing"]}</title>{"".join(nodes)}</svg>'
 
 
 def plan_dxf(data):
+    data = visible_document(data)
     # Minimal ASCII R12 exchange format, millimetres. Layers distinguish object types.
     lines = []
 

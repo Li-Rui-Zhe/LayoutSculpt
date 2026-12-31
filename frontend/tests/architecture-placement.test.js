@@ -9,6 +9,17 @@ import {
 import { architecturePointOnRay } from "../src/editor/scenePlacement.js";
 import lightingCatalog from "../src/library/lightingCatalog.json" with { type: "json" };
 
+test("灯具放置与保存使用相同的离地高度范围", () => {
+  for (const [elevation, valid] of [[0.1, false], [0.299, false], [0.3, true], [4.5, true], [4.501, false]]) {
+    const placement = architecturePlacementAt(
+      fixture(),
+      { light_kind: "table_lamp", elevation },
+      { x: 2, y: 2 },
+    );
+    assert.equal(placement.valid, valid, String(elevation));
+  }
+});
+
 test("六款灯具在落点确认后添加，保留光照参数；越界和数量上限不写入", () => {
   for (const preset of lightingCatalog) {
     const doc = fixture();
@@ -86,6 +97,10 @@ test("17 种构件都能生成独立可编辑的放置结果，不修改原草�
     if (!preset.opening) {
       assert.ok(obj.id.startsWith("manual_"));
       assert.equal(obj.start.x, obj.end.x);
+      assert.equal(
+        obj.exterior,
+        ["parapet", "glass_railing", "glazing"].includes(preset.id),
+      );
     }
     assert.deepEqual(doc, before);
   }
@@ -177,8 +192,15 @@ test("矮墙安装窗户给出可用窗台高度，修正后按输入值放置",
   const blocked = architecturePlacementAt(doc, config, point);
   assert.equal(blocked.valid, false);
   assert.match(blocked.message, /窗台离地最多 0.4 米/);
-  const corrected = architecturePlacementAt(doc, { ...config, bottom: 0.4 }, point);
+  const corrected = architecturePlacementAt(
+    doc,
+    { ...config, bottom: 0.4 },
+    point,
+  );
   assert.equal(corrected.valid, true, corrected.message);
-  assert.equal(commitArchitecturePlacement(corrected).document.layout.openings[0].bottom, 0.4);
+  assert.equal(
+    commitArchitecturePlacement(corrected).document.layout.openings[0].bottom,
+    0.4,
+  );
   assert.equal(doc.layout.openings.length, 0);
 });

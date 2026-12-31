@@ -1,6 +1,7 @@
 """Thin decorative faces; structural solids and opening geometry stay unchanged."""
 
 import math
+
 import numpy as np
 import trimesh
 from shapely.geometry import box
@@ -37,15 +38,15 @@ def add_wall_surfaces(builder, cut_height):
             ]
         )
         surfaces = [
-            dict(
-                side=side,
-                material=wall.get(f"material_{side}"),
-                offset=0,
-                width=length,
-                bottom=0,
-                height=surface_height,
-                layer=0,
-            )
+            {
+                "side": side,
+                "material": wall.get(f"material_{side}"),
+                "offset": 0,
+                "width": length,
+                "bottom": 0,
+                "height": surface_height,
+                "layer": 0,
+            }
             for side in ["left", "right"]
             if wall.get(f"material_{side}")
         ]
@@ -92,13 +93,14 @@ def add_wall_surfaces(builder, cut_height):
                     if np.dot(mesh.face_normals[0], sign * normal) < 0:
                         mesh.invert()
                     builder.add(
-                        f"墙面_{wall['id']}_{side}",
+                        f"wall_surface_{wall['id']}_{side}",
                         mesh,
                         "wall",
                         material=wall_material(identifier, builder.texture_root),
                         metadata={
                             "wall_id": wall["id"],
                             "wall_side": side,
+                            "wall_material": identifier,
                             "surface_overlay": True,
                             "cutaway_upper": bottom >= cut_height and not wall.get("cutaway_keep"),
                         },

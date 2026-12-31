@@ -61,7 +61,7 @@ pnpm test:prelaunch
 
 浏览器检查脚本位于 `scripts/review/`。
 
-部分旧专项脚本需要已有任务及运行中的本机服务，默认端口可能为 5173、8000 或 8011，请先核对脚本参数及 `REVIEW_URL` 支持情况；不要为运行测试结束其他项目的进程。
+部分旧专项脚本需要已有任务及运行中的本机服务，开发页默认读取 `STUDIO_FRONTEND_PORT`（默认 5173），部分脚本直连 8000 或 8011，请先核对脚本参数及 `REVIEW_URL` 支持情况；不要为运行测试结束其他项目的进程。
 
 ```powershell
 node scripts/review/verify_showcase.mjs
@@ -73,7 +73,7 @@ node scripts/review/verify_delivery_notice.mjs <成功任务ID>
 
 编辑器检查使用隔离浏览器上下文，其中固定响应及模拟交互不能代替真实 AI 验收。运行前应了解各脚本所需的任务状态。
 
-`pnpm test:visual <model-url> [output-dir]` 直接加载开发模块拍摄白天、夜晚、俯视和完整墙体，需要 `pnpm dev`，不能仅用构建后的静态页面代替。
+`pnpm test:visual <model-url> [output-dir]` 直接加载开发模块拍摄白天、夜晚、俯视和完整墙体，需要 `pnpm dev`。默认使用项目的开发端口，也可以用 `REVIEW_URL` 指定开发服务地址。
 
 截图、报告、数据库及模型输出全部保存在被忽略的 `data/`，不加入公开仓库。
 

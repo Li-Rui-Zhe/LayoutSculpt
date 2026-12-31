@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="100%" height="44" role="img" aria-labelledby="title">
-  <title id="title">Docs (ZH)</title>
+  <title id="title">Documentation</title>
   <style>
     rect { x: 3px; width: calc(100% - 6px); }
   </style>
@@ -10,6 +10,6 @@
       <path fill="#e3a44a" stroke="none" d="M3-7h3v7L4.5-1.5 3 0z"/>
     </g>
   </defs>
-  <use href="#icon" x="50%" transform="translate(-45 22)"/>
-  <text x="50%" dx="14" y="27" text-anchor="middle" fill="#16493c" font-family="Arial, PingFang SC, Microsoft YaHei, sans-serif" font-size="15" font-weight="600">Docs (ZH)</text>
+  <use href="#icon" x="50%" transform="translate(-66 22)"/>
+  <text x="50%" dx="14" y="27" text-anchor="middle" fill="#16493c" font-family="Arial, PingFang SC, Microsoft YaHei, sans-serif" font-size="15" font-weight="600">Documentation</text>
 </svg>

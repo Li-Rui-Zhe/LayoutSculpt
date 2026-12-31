@@ -1,3 +1,5 @@
+import { displayApiError } from "../apiErrors.js";
+import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import Modal from "../components/Modal.jsx";
 import ProjectTargetSelect from "../library/ProjectTargetSelect.jsx";
@@ -14,6 +16,7 @@ export default function ApplySurfaceDialog({
   onApply,
   onClose,
 }) {
+  const { t } = useTranslation();
   const [jobId, setJobId] = useState(currentId || "");
   const [loaded, setLoaded] = useState(null),
     [error, setError] = useState("");
@@ -56,7 +59,7 @@ export default function ApplySurfaceDialog({
             );
         if (!controller.signal.aborted) setLoaded({ jobId, document });
       } catch (e) {
-        if (!controller.signal.aborted) setError(e.message);
+        if (!controller.signal.aborted) setError(e);
       }
     };
     void read();
@@ -68,42 +71,53 @@ export default function ApplySurfaceDialog({
   const target = targets.find((item) => item.id === targetId);
   return (
     <Modal
-      title={`应用${category === "floor" ? "地板" : "墙面"} · ${material.name}`}
+      title={t("diy.apply", {
+        surface: category === "floor" ? t("diy.floor") : t("diy.wall"),
+        name: material.name,
+      })}
       onClose={onClose}
       className="surface-apply-dialog"
     >
-      <p>材质已保存。选择位置后进入人工设计，可撤销；生成新版本后更新导出。</p>
+      <p>{t("diy.materialSavedSelectALocationTo")}</p>
       <ProjectTargetSelect
         jobs={jobs}
         value={jobId}
         currentId={currentId}
-        caption="目标户型"
-        label="材质目标户型"
+        caption={t("diy.targetLayout")}
+        label={t("diy.materialTargetLayout")}
         onChange={setJobId}
       />
-      {jobId && !doc && !error && <p role="status">正在读取可应用的位置…</p>}
+      {jobId && !doc && !error && (
+        <p role="status">{t("diy.loadingAvailableLocations")}</p>
+      )}
       {error && (
         <p role="alert">
-          {error} <button onClick={() => setRetry((v) => v + 1)}>重试</button>
+          {displayApiError(error, t)}{" "}
+          <button onClick={() => setRetry((v) => v + 1)}>
+            {t("diy.retry")}
+          </button>
         </p>
       )}
       {doc && (
         <label>
-          {type === "rooms" ? "房间地板" : "目标墙体"}
+          {type === "rooms" ? t("diy.roomFloor") : t("diy.targetWall")}
           <select
-            aria-label="材质应用位置"
+            aria-label={t("diy.materialPlacement")}
             value={targetId}
             onChange={(e) => setTargetId(e.target.value)}
           >
-            <option value="">请选择具体位置</option>
+            <option value="">{t("diy.selectALocation")}</option>
             {targets.map((item, index) => (
               <option key={item.id} value={item.id} disabled={item.edit_locked}>
                 {type === "rooms"
                   ? item.name
-                  : `墙体 ${index + 1} · ${wallSides(item, doc.layout.rooms)
-                      .map((s) => s.room)
-                      .join(" / ")}`}
-                {item.edit_locked ? " · 已锁定" : ""}
+                  : t("diy.wallLabel", {
+                      number: index + 1,
+                      length: wallSides(item, doc.layout.rooms)
+                        .map((s) => s.room)
+                        .join(" / "),
+                    })}
+                {item.edit_locked ? " " + t("diy.locked") : ""}
               </option>
             ))}
           </select>
@@ -111,18 +125,18 @@ export default function ApplySurfaceDialog({
       )}
       {target && type === "walls" && (
         <label>
-          应用范围
+          {t("diy.applyTo")}
           <select
-            aria-label="墙面应用范围"
+            aria-label={t("diy.wallCoverage")}
             value={side}
             onChange={(e) => setSide(e.target.value)}
           >
             {wallSides(target, doc.layout.rooms).map((s) => (
               <option key={s.side} value={s.side}>
-                {s.label} 面 · {s.room}
+                {s.label} {t("diy.side")} {s.room}
               </option>
             ))}
-            <option value="both">整面墙（两侧）</option>
+            <option value="both">{t("diy.entireWallBothSides")}</option>
           </select>
         </label>
       )}
@@ -140,7 +154,7 @@ export default function ApplySurfaceDialog({
           })
         }
       >
-        应用并查看
+        {t("diy.applyAndView")}
       </button>
     </Modal>
   );

@@ -1,10 +1,32 @@
+import { isCountertop } from "../editor/placementRules.js";
+
 // 只推荐落点，不提交或移动现有家具；最终仍走同一套碰撞校验。
 export function placementSuggestions(document, template, roomId) {
   const points = [];
   if (template.placement_surface === "countertop") {
-    return document.furniture.items.filter((f) => !f.edit_hidden && f.room_id === roomId &&
-      ["table", "desk", "counter", "cabinet", "tv_console"].includes(f.kind))
-      .map((f) => ({x: f.x, y: f.y, rotation: f.rotation || 0}));
+    for (const surface of document.furniture.items) {
+      if (surface.room_id !== roomId || !isCountertop(surface)) continue;
+      const rotation = surface.rotation || 0;
+      const angle = (rotation * Math.PI) / 180;
+      const c = Math.cos(angle),
+        s = Math.sin(angle);
+      const dx = Math.max(0, (surface.width - template.width) / 2);
+      const dy = Math.max(0, (surface.depth - template.depth) / 2);
+      for (const [x, y] of [
+        [0, 0],
+        [0, -dy],
+        [-dx, 0],
+        [dx, 0],
+        [0, dy],
+      ]) {
+        points.push({
+          x: surface.x + c * x - s * y,
+          y: surface.y + s * x + c * y,
+          rotation,
+        });
+      }
+    }
+    return points;
   }
   if (
     [
@@ -15,7 +37,8 @@ export function placementSuggestions(document, template, roomId) {
       "tv_console",
       "bed",
       "sofa",
-    ].includes(template.kind) || template.placement_surface === "wall"
+    ].includes(template.kind) ||
+    template.placement_surface === "wall"
   ) {
     for (const wall of document.layout.walls.filter((w) => !w.edit_hidden)) {
       const dx = wall.end.x - wall.start.x,
@@ -54,7 +77,7 @@ export function placementSuggestions(document, template, roomId) {
         points.push({
           x: table.x + c * x - s * y,
           y: table.y + s * x + c * y,
-          rotation: table.rotation + rotation,
+          rotation: ((table.rotation || 0) + rotation) % 360,
         });
     }
   }

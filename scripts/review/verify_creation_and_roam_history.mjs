@@ -1,10 +1,12 @@
+import { readFile } from "node:fs/promises";
 import { expect } from "@playwright/test";
+import showcase from "../../frontend/src/showcase.json" with { type: "json" };
 import { launchReviewBrowser } from "./browser.mjs";
 
 const base = process.env.REVIEW_URL || "http://127.0.0.1:8000";
 const browser = await launchReviewBrowser();
 try {
-  const page = await browser.newPage();
+  const page = await browser.newPage({ locale: "zh-CN" });
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(base + "/#new-model");
@@ -81,9 +83,21 @@ try {
       .slice(0, 2)
       .map((button) => button.getAttribute("aria-label").split(" · ")[0]),
   );
-  items = names.map((name, index) =>
-    makeRecord(String(index + 1).repeat(32), name, "sample"),
+  const bytes = await readFile(
+    new URL(`../../public${showcase.model_url}`, import.meta.url),
   );
+  const gltf = JSON.parse(bytes.toString("utf8", 20, 20 + bytes.readUInt32LE(12)));
+  const floors = gltf.nodes
+    .map((node) => node.extras)
+    .filter((data) => data?.structure_kind === "room");
+  items = names.map((name, index) => {
+    const floor = floors.find((item) => item.room_name === name);
+    const record = makeRecord(String(index + 1).repeat(32), name, "sample");
+    record.context.roomId = floor.room_id;
+    record.context.roomKind = floor.intended_use || floor.room_type;
+    record.context.rotation = 0;
+    return record;
+  });
   await page.reload();
   await rooms.nth(0).click();
   const white = page.getByRole("button", { name: "室内白模", exact: true });
@@ -98,7 +112,7 @@ try {
   const style = page.getByLabel("全屋风格", { exact: true });
   const prior = page.getByText("当前显示上一版全景，生成后可查看新风格。");
   await expect(style).toHaveValue("custom");
-  await style.selectOption("现代胡桃木");
+  await style.selectOption({ label: "现代胡桃木" });
   await expect(prior).toBeVisible();
   await style.selectOption("custom");
   await expect(page.getByLabel("装修想法", { exact: true })).toHaveValue(

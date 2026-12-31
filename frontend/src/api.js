@@ -1,4 +1,5 @@
-import { apiErrorMessage } from "./apiErrors.js";
+import statuses from "../../shared/job-statuses.json" with { type: "json" };
+import { responseError } from "./apiErrors.js";
 import { guardedFetch } from "./connectionGuard.js";
 
 export async function api(path, options = {}) {
@@ -17,23 +18,19 @@ export async function api(path, options = {}) {
     });
     if (!response.ok) {
       const body = await response.json().catch(() => ({}));
-      const error = new Error(apiErrorMessage(body.detail, response.status));
-      error.status = response.status;
-      throw error;
+      throw responseError(body, response.status);
     }
     return await response.json();
   } catch (error) {
     if (controller.signal.aborted)
-      throw new Error("请求等待超时或已取消，请先刷新任务列表确认状态。");
+      throw responseError({ error_code: "timeout" });
     if (error instanceof TypeError)
-      throw new Error(
-        "无法连接工作台服务，请启动工作台后重试。任务数据仍保留在本机。",
-      );
+      throw responseError({ error_code: "offline" });
     throw error;
   } finally {
     clearTimeout(timer);
     options.signal?.removeEventListener("abort", cancel);
   }
 }
-export const terminal = (status) =>
-  ["succeeded", "failed", "cancelled"].includes(status);
+export const terminal = (status) => statuses.terminal.includes(status);
+export const processing = (status) => statuses.processing.includes(status);

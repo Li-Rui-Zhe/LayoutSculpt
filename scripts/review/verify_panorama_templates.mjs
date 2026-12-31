@@ -6,6 +6,7 @@ const base = process.env.REVIEW_URL || "http://127.0.0.1:8000";
 const browser = await launchReviewBrowser();
 try {
   const page = await browser.newPage({
+    locale: "zh-CN",
     viewport: { width: 1450, height: 980 },
   });
   // 记录实际室内白模导出，验证单房间提交直接复用用户看到的底图。
@@ -57,19 +58,20 @@ try {
   }
   await page.route("**/api/interior-image", intercept);
   await page.route("**/api/interior-images/batch", intercept);
-  const health = await page.request.get(base + "/api/health");
-  const { capabilities } = await health.json();
-  const supportsPitch = capabilities?.includes("panorama_pitch");
   await page.goto(base + "/?project=sample#roam");
   const style = page.getByLabel("全屋风格");
-  await expect(style).toHaveValue("原木奶油");
-  await style.selectOption("custom");
+  await expect(style).toHaveValue("woodCream");
   const brief = page.getByLabel("装修想法");
+  await page.getByRole("button", { name: "装修与窗景", exact: true }).click();
+  const defaultPrompt = await brief.inputValue();
+  await style.selectOption("custom");
+  await brief.fill(defaultPrompt);
+  await expect(style).toHaveValue("custom");
   await brief.fill("浅橡木配亚麻");
-  await style.selectOption("现代胡桃木");
+  await style.selectOption({ label: "现代胡桃木" });
   await style.selectOption("custom");
   await expect(brief).toHaveValue("浅橡木配亚麻");
-  await style.selectOption("原木奶油");
+  await style.selectOption({ label: "原木奶油" });
   await page.getByRole("button", { name: "收起设置", exact: true }).click();
   await page.getByRole("button", { name: "整屋俯视", exact: true }).click();
   await expect(page.getByLabel("整屋白模，可拖动旋转和缩放")).toBeVisible();
@@ -85,13 +87,15 @@ try {
   await page.getByRole("button", { name: "生成本房间", exact: true }).click();
   await expect.poll(() => requests.length, { timeout: 30000 }).toBe(1);
   expect(requests[0].contexts).toHaveLength(1);
+  expect(requests[0].contexts[0].roomKind).toBe("living");
+  expect(requests[0].contexts[0].landmarks.length).toBeGreaterThan(0);
   expect(
     Buffer.from(await requests[0].views[0].arrayBuffer()).toString("base64"),
   ).toBe(previews.last.split(",")[1]);
   expect(await page.evaluate(() => window.whitePreviews.length)).toBe(
     previews.count,
   );
-  await style.selectOption("现代胡桃木");
+  await style.selectOption({ label: "现代胡桃木" });
   await page.getByRole("button", { name: /按当前风格生成整屋/ }).click();
   await expect
     .poll(() => requests.length, { timeout: 120000 })
@@ -100,7 +104,8 @@ try {
     page.getByRole("button", { name: /按当前风格生成整屋|生成剩余房间/ }),
   ).toHaveCount(0, { timeout: 120000 });
   expect(requests[1].contexts.length).toBeGreaterThan(1);
-  expect(requests[1].prompt).toContain("深胡桃木");
+  expect(requests[1].prompt).toContain("dark walnut furniture");
+  expect(requests[1].contexts.every((c) => c.stylePreset === "modernWalnut")).toBe(true);
   expect(
     requests[1].contexts.some(
       (c) => c.roomId === requests[0].contexts[0].roomId,
@@ -111,9 +116,12 @@ try {
     expect(request.guides).toHaveLength(request.contexts.length);
     // 客厅有可见的沙发，单间和全屋都应保留同一个开场角度。
     for (const context of request.contexts) {
-      if (!supportsPitch) {
-        expect(context).not.toHaveProperty("pitch");
-      } else if (context.roomId === requests[0].contexts[0].roomId) {
+      // The bundled sample uses only built-in furniture, even in the Chinese UI.
+      for (const { label } of context.landmarks) {
+        expect(label).toMatch(/^[a-z]/i);
+        expect(label).not.toMatch(/\p{Script=Han}/u);
+      }
+      if (context.roomId === requests[0].contexts[0].roomId) {
         expect(context.pitch).toBeGreaterThanOrEqual(-42);
         expect(context.pitch).toBeLessThanOrEqual(42);
         expect(context.pitch).toBe(requests[0].contexts[0].pitch);

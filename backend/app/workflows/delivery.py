@@ -9,14 +9,49 @@ from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 from ..ai_cache import read_metrics, record_metric
-from ..consistency import matches_confirmation, source_hash, structure_hash
+from ..consistency import source_hash, structure_hash
+from ..furnishing_quality import planning_requirements
 from ..modeling import preview_directory
+from ..public_errors import diagnostic, diagnostic_language
 from ..schemas import (
+    DesignIntent,
     Furnishing,
     Layout,
     signed_area,
 )
+from ..store import message_fields
 from ..surface_design import apply_generation_surfaces
+from .warnings import job_warnings
+
+
+def furnishing_delivery(state, furniture, quality):
+    """Decide delivery once, using the final layout. Manual-only designs can be empty."""
+    gaps = quality["functional_gaps"]
+    incomplete = state.get("furnishing_required", False) and (not furniture.items or bool(gaps))
+    quality["furnishing_complete"] = not incomplete
+    quality["pending_furniture"] = list(dict.fromkeys(gap["room_id"] for gap in gaps)) if incomplete else []
+    code = notice = None
+    if incomplete and furniture.items:
+        code = "furnishingGaps"
+        separator = "、" if diagnostic_language.get() == "zh" else ", "
+        missing = separator.join(
+            diagnostic("roomGap", room=gap["room_name"], need=gap["need"]) for gap in gaps
+        )
+        notice = diagnostic("deliveryGaps", missing=missing)
+    elif incomplete:
+        failure = state.get("furnishing_failure")
+        if failure:
+            quality["furnishing_failure"] = failure
+        code = failure or "noFurnitureFit"
+        notice = message_fields(code)["message"]
+        if state["options"].get("style_description") and code != "noFurnitureFit":
+            separator = "" if diagnostic_language.get() == "zh" else " "
+            notice += separator + message_fields("styleSaved")["message"]
+    return {
+        "delivery_status": "structure_ready" if incomplete else "ready",
+        "delivery_notice_code": code,
+        "delivery_notice": notice,
+    }
 
 
 def create_delivery_nodes(settings, store, model_builder, finish_design, furnish):
@@ -24,28 +59,34 @@ def create_delivery_nodes(settings, store, model_builder, finish_design, furnish
         build_started = time.perf_counter()
         await store.update(
             state["job_id"],
-            stage="构建三维模型",
+            stage_code="build_model",
             progress=82,
-            agent="GLB 建模",
-            message="正在生成真实墙体、门窗及家具模型",
+            agent_code="modelAgent",
+            message_code="build",
         )
         workspace = settings.workspace(state["job_id"])
         if state.get("source_sha256") and state[
             "source_sha256"
         ] != await asyncio.to_thread(source_hash, workspace / "source.png"):
-            raise ValueError("原图在生成期间发生变化，请重新识别")
+            raise ValueError(diagnostic("sourceChanged"))
         layout = Layout.model_validate(state["layout"])
+        if state.get("design_intent"):
+            intent = DesignIntent.model_validate(state["design_intent"])
+            layout.room_uses = {entry.room_id: entry.intended_use for entry in intent.rooms}
+        else:
+            intent = DesignIntent.for_saved_layout(layout)
         automatic = not (
-            state.get("edited_of")
+            state.get("operation") == "edit"
             or state.get("preserve_design")
-            or state.get("furnishing_resume")
+            or state.get("furnishing_resume") == "complete_missing"
         )
         layout, furniture, quality = await asyncio.to_thread(
             finish_design,
             layout,
             Furnishing.model_validate(state["furniture"]),
             automatic=automatic,
-            requirements=state["options"].get("notes", ""),
+            requirements=planning_requirements(state["options"]),
+            intent=intent,
         )
         if automatic:
             scheme = state.get("style_scheme", {})
@@ -68,19 +109,14 @@ def create_delivery_nodes(settings, store, model_builder, finish_design, furnish
             )
         confirmation = state.get("confirmation")
         if confirmation and (
-            not matches_confirmation(layout, confirmation, snapshot=state["layout"])
+            confirmation.get("structure_hash") != structure_hash(layout)
             or confirmation["source_sha256"]
             != await asyncio.to_thread(source_hash, workspace / "source.png")
         ):
-            raise ValueError("生成前结构或原图发生变化，请重新确认户型结构")
-        if confirmation and confirmation["structure_hash"] != structure_hash(layout):
-            confirmation = {
-                **confirmation,
-                "legacy_structure_hash": confirmation["structure_hash"],
-                "structure_hash": structure_hash(layout),
-            }
-        quality["furnishing_complete"] = state.get("furnishing_status") != "incomplete"
-        quality["pending_furniture"] = state.get("furnishing_targets", [])
+            raise ValueError(diagnostic("confirmChangedSource"))
+        delivery = furnishing_delivery(state, furniture, quality)
+        if intent:
+            quality["design_intent"] = intent.model_dump()
         (workspace / "quality-report.json").write_text(
             json.dumps(quality, ensure_ascii=False, indent=2), encoding="utf-8"
         )
@@ -100,9 +136,9 @@ def create_delivery_nodes(settings, store, model_builder, finish_design, furnish
             source_hash, workspace / "source.png"
         )
         if state.get("source_sha256") and state["source_sha256"] != final_source_hash:
-            raise ValueError("建模期间原图发生变化，请重新识别")
+            raise ValueError(diagnostic("sourceChanged"))
         if confirmation and confirmation["source_sha256"] != final_source_hash:
-            raise ValueError("建模期间原图发生变化，请重新核对结构")
+            raise ValueError(diagnostic("sourceChanged"))
         record_metric(
             workspace,
             {
@@ -112,13 +148,6 @@ def create_delivery_nodes(settings, store, model_builder, finish_design, furnish
                 "elapsed_seconds": round(time.perf_counter() - build_started, 3),
             },
         )
-        review_report = state.get("ai_review") or {}
-        review_notes = review_report.get("notes", [])
-        if review_report.get("message") and review_report.get("status") in {
-            "incomplete",
-            "timed_out",
-        }:
-            review_notes = [review_report["message"], *review_notes]
         base = f"/api/jobs/{state['job_id']}/artifacts"
         result = {
             "render_style": render_style,
@@ -126,25 +155,13 @@ def create_delivery_nodes(settings, store, model_builder, finish_design, furnish
             "style_description": state["options"].get("style_description", ""),
             "title": layout.title,
             "area": round(abs(signed_area(layout.outline)), 1),
-            "room_count": len(layout.rooms),
+            "room_count": quality["room_count"],
             "confidence": layout.confidence,
             "scale_note": layout.scale_note,
-            "warnings": list(
-                dict.fromkeys(
-                    layout.warnings + furniture.notes + quality["issues"] + review_notes
-                )
-            ),
+            "scale_basis": (state.get("source_alignment") or {}).get("scale_basis"),
+            **job_warnings(state, quality["issues"], delivery=delivery),
             "quality": quality,
-            "delivery_notice": (
-                furniture.notes[0]
-                if furniture.notes
-                else "家具布置尚未完成，已保留当前空间，可继续补齐。"
-            )
-            if not quality["furnishing_complete"]
-            else None,
-            "delivery_status": "ready"
-            if quality["furnishing_complete"]
-            else "structure_ready",
+            **delivery,
             "generation_policy_version": "resilient-generation-v3",
             "consistency": {
                 **furniture_report.get("consistency", {}),
@@ -172,13 +189,10 @@ def create_delivery_nodes(settings, store, model_builder, finish_design, furnish
             "model": state["options"].get("model"),
             "reasoning_effort": state["options"].get("reasoning_effort"),
             "furniture": furniture_report,
-            "rebuild_of": state.get("rebuild_of"),
-            "edited_of": state.get("edited_of"),
-            "refine_of": state.get("refine_of"),
-            "restructure_of": state.get("restructure_of"),
-            "reidentify_of": state.get("reidentify_of"),
+            "parent_id": state.get("parent_id"),
+            "operation": state.get("operation"),
             "design_mode": "manual"
-            if state.get("edited_of") or state.get("preserve_design")
+            if state.get("operation") == "edit" or state.get("preserve_design")
             else "automatic",
         }
         (workspace / "consistency-report.json").write_text(
@@ -188,7 +202,7 @@ def create_delivery_nodes(settings, store, model_builder, finish_design, furnish
         (workspace / "manifest.json").write_text(
             json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8"
         )
-        # 成果包保留自定义要求；style 继续存实际建模基调，兼容旧 GLB 构建器。
+        # 成果包保留自定义要求，style 存实际建模基调。
         layout_path = workspace / "layout.json"
         if layout_path.is_file():
             document = json.loads(layout_path.read_text(encoding="utf-8"))
@@ -217,16 +231,17 @@ def create_delivery_nodes(settings, store, model_builder, finish_design, furnish
         # 家具阶段中断后恢复时，复用本任务已经发布的初稿。
         saved = (await store.get(job_id)).get("result") or {}
         previous = saved.get("preview") or {}
-        initial = preview_directory(workspace, previous)
+        initial = preview_directory(workspace, previous) if previous.get("snapshot") else None
         if (
-            previous.get("structure_hash") == revision
+            initial is not None
+            and previous.get("structure_hash") == revision
             and (initial / "model.glb").is_file()
             and (initial / "layout.json").is_file()
         ):
             if not early and previous.get("under_review"):
                 await store.update(
                     job_id, result={**state["result"], "preview": {**previous, "under_review": False}},
-                    message="结构复核阶段结束，继续布置家具",
+                    message_code="rechecked",
                 )
             return
         style = state["options"]["style"]
@@ -252,13 +267,13 @@ def create_delivery_nodes(settings, store, model_builder, finish_design, furnish
                 ready.rename(workspace / "initial" / snapshot)
         except (OSError, RuntimeError, ValueError):
             logging.getLogger(__name__).warning(
-                "任务 %s 未生成三维初稿", job_id, exc_info=True
+                "Failed to build 3D preview for job %s", job_id, exc_info=True
             )
             return
         if state.get("source_sha256") != await asyncio.to_thread(
             source_hash, workspace / "source.png"
         ):
-            raise ValueError("原图在初稿生成期间发生变化，请重新识别")
+            raise ValueError(diagnostic("sourceChanged"))
         summary = {
             "title": layout.title,
             "area": round(abs(signed_area(layout.outline)), 1),
@@ -277,7 +292,7 @@ def create_delivery_nodes(settings, store, model_builder, finish_design, furnish
             },
         }
         await store.update(
-            job_id, result=result, message="三维初稿已可查看，尚未人工核对"
+            job_id, result=result, message_code="draft"
         )
 
     async def with_preview(state, operation, *, early=False):

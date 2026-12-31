@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import {
   createContext,
   Suspense,
@@ -40,6 +41,7 @@ function Ready({ report, children }) {
 }
 // 进度条留在 Suspense 外，模块就绪时可以完成动画，内容无需等待动画才能使用。
 export default function ProgressBoundary({ children, label }) {
+  const { t } = useTranslation();
   const [loading, setLoading] = useState(false);
   const [content, setContent] = useState(null);
   return (
@@ -48,7 +50,7 @@ export default function ProgressBoundary({ children, label }) {
         active={loading || !!content?.loading}
         failed={!!content?.error}
         label={content?.loading ? content.label : label}
-        successLabel="页面已就绪"
+        successLabel={t("connections.pageReady")}
         className="route-load-status"
         delay={350}
       />

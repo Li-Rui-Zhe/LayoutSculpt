@@ -116,6 +116,16 @@ async def test_login_failure_hides_sensitive_upstream_error(local):
 
 
 @pytest.mark.asyncio
+async def test_cancel_during_login_start_releases_maintenance(local):
+    login = CodexLogin(local)
+    local.request.side_effect = asyncio.CancelledError
+    with pytest.raises(asyncio.CancelledError):
+        await login.start()
+    assert not local.maintenance
+    assert login.snapshot()["status"] == "cancelled"
+
+
+@pytest.mark.asyncio
 async def test_immediate_cancel_releases_login_before_watch_started(local):
     login = CodexLogin(local)
     await login.start()

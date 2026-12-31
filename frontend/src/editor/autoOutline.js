@@ -1,3 +1,5 @@
+import rules from "../../../shared/space-rules.json" with { type: "json" };
+import { i18n } from "../i18n/index.js";
 import polygonClipping from "polygon-clipping";
 import {
   polygonArea,
@@ -10,7 +12,7 @@ import {
 // finishes and openings never contribute to the building footprint.
 const ring = (points) => [points.map(({ x, y }) => [x, y])];
 const validPoint = (p) => Number.isFinite(p.x) && Number.isFinite(p.y);
-export const MAX_OUTLINE_POINTS = 512;
+export const MAX_OUTLINE_POINTS = rules.maxOutlinePoints;
 
 export function sameArchitecture(a, b) {
   const shape = (layout) => ({
@@ -33,7 +35,9 @@ export function deriveOutline(layout) {
         issue: {
           type: "rooms",
           index,
-          text: `${room.name} 边界无效，请修正角点后自动适配轮廓。`,
+          text: i18n.t("placement.invalidBoundaryForCorrectCornersBefore", {
+            room: room.name,
+          }),
         },
       };
     shapes.push(ring(room.polygon));
@@ -54,7 +58,9 @@ export function deriveOutline(layout) {
         issue: {
           type: "walls",
           index,
-          text: `墙体 ${index + 1} 几何无效，请修正端点后自动适配轮廓。`,
+          text: i18n.t("placement.wallHasInvalidGeometryCorrectEndpoints", {
+            wall: index + 1,
+          }),
         },
       };
     const ux = (dx / length) * half,
@@ -91,12 +97,16 @@ export function deriveOutline(layout) {
             ? {
                 type: "rooms",
                 index: roomIndex,
-                text: `${layout.rooms[roomIndex].name} 与户型主体脱离，请连接空间或墙体后自动适配轮廓。`,
+                text: i18n.t("placement.isDetachedConnectTheSpaceOr", {
+                  room: layout.rooms[roomIndex].name,
+                }),
               }
             : {
                 type: "walls",
                 index: Math.max(0, wallIndex),
-                text: `墙体 ${Math.max(0, wallIndex) + 1} 与户型主体脱离，请连接墙体后自动适配轮廓。`,
+                text: i18n.t("placement.wallIsDetachedConnectItBefore", {
+                  wall: Math.max(0, wallIndex) + 1,
+                }),
               },
       };
     }
@@ -110,7 +120,7 @@ export function deriveOutline(layout) {
         issue: {
           type: "outline",
           index: 0,
-          text: "无法自动适配轮廓：请检查墙体与空间是否自接触、面积不足 2 ㎡、超出坐标范围或边界过于复杂。",
+          text: i18n.t("placement.cannotFitOutlineCheckForSelf"),
         },
       };
     return { outline };
@@ -119,7 +129,7 @@ export function deriveOutline(layout) {
       issue: {
         type: "outline",
         index: 0,
-        text: "无法自动适配轮廓，请检查墙体端点与空间角点。",
+        text: i18n.t("placement.cannotFitOutlineCheckWallEndpoints"),
       },
     };
   }

@@ -8,6 +8,9 @@ from contextvars import ContextVar
 
 from fastapi.responses import JSONResponse, Response
 from starlette.datastructures import UploadFile
+from starlette.exceptions import HTTPException
+
+from .public_errors import error_payload
 
 creation_context = ContextVar("creation_context", default=None)
 
@@ -51,13 +54,13 @@ def install_idempotency(app, store, public=None):
         ):
             return await call_next(request)
         if not re.fullmatch(r"[a-zA-Z0-9_-]{16,100}", key):
-            return JSONResponse({"detail": "请求标识无效"}, 422)
+            return JSONResponse(error_payload("requestId"), 422)
         route = request.url.path + "?" + request.url.query
         try:
             fingerprint = await fingerprint_request(request)
-        except (ValueError, UnicodeError):
+        except (ValueError, HTTPException):
             return JSONResponse(
-                {"detail": "请求内容无法读取，请重新选择文件后提交"}, 422
+                error_payload("requestUnreadable"), 422
             )
         entry = locks.setdefault(key, {"lock": asyncio.Lock(), "users": 0})
         entry["users"] += 1
@@ -71,13 +74,9 @@ def install_idempotency(app, store, public=None):
                     )
                     existing = await cursor.fetchone()
                     if existing:
-                        # 旧版 multipart 未记录内容摘要，按原 key 只返回已提交结果，绝不再次创建。
-                        if existing[0] != route or existing[1] not in {
-                            fingerprint,
-                            "multipart",
-                        }:
+                        if tuple(existing[:2]) != (route, fingerprint):
                             return JSONResponse(
-                                {"detail": "请求标识已用于其他内容，请重新提交"}, 409
+                                error_payload("requestConflict"), 409
                             )
                         return Response(
                             existing[3],
@@ -92,7 +91,7 @@ def install_idempotency(app, store, public=None):
                     if committed:
                         if tuple(committed[:2]) != (route, fingerprint):
                             return JSONResponse(
-                                {"detail": "请求标识已用于其他内容，请重新提交"}, 409
+                                error_payload("requestConflict"), 409
                             )
                         job = await store.get(committed[2])
                         if job["status"] == "queued" and hasattr(app.state, "runner"):

@@ -3,8 +3,8 @@ from backend.app.quality import (
     furnishing_issues,
     prepare_generated_furnishing,
 )
-from backend.app.schemas import Furnishing, Furniture, Layout
-from backend.app.usability import access_issues, improve_access
+from backend.app.schemas import DesignIntent, Furnishing, Furniture, Layout
+from backend.app.usability import access_issues, access_signature, door_sweeps, improve_access
 from backend.tests.test_workflow import furniture_data, layout_data
 
 
@@ -37,6 +37,21 @@ def test_hidden_and_high_furniture_do_not_block_door():
     assert not access_issues(plan, layout)
 
 
+def test_access_checks_use_blocker_identity_instead_of_the_display_name():
+    layout = Layout.model_validate(layout_data())
+    layout.openings[0].swing = "right"
+    sweeps = list(door_sweeps(layout))
+    plan = Furnishing(items=[
+        piece("plant", 1.6, .5, .3, .3, name="盆栽"),
+        piece("plant", 4, 3, .3, .3, name="Plant"),
+    ], notes=[])
+    baseline = access_signature(plan, layout, sweeps, {})
+    plan.items[0].name = "Plant"
+    assert access_signature(plan, layout, sweeps, {}) == baseline
+    plan.items.reverse()
+    assert access_signature(plan, layout, sweeps, {}) != baseline
+
+
 def test_cabinet_access_and_bed_access():
     layout = Layout.model_validate(layout_data())
     item = furniture_data()["items"][0]
@@ -64,12 +79,12 @@ def test_floor_plants_yield_to_bedside_turns_and_chair_pullout():
         corner, bed, chair,
     ], notes=[])
     fitted = prepare_generated_furnishing(plan, layout)
-    assert fitted.items == [corner, bed, chair]
+    assert fitted.items == [item.model_copy(update={"auto_name": True}) for item in (corner, bed, chair)]
     assert finish_design(layout, plan, automatic=False)[1].items == plan.items
 
     bed.rotation = 90
     plants = Furnishing(items=[piece("plant", 2, 4.25, .55, .55), corner], notes=[])
-    assert prepare_generated_furnishing(plants, layout, fixed_items=[bed]).items == [corner]
+    assert prepare_generated_furnishing(plants, layout, fixed_items=[bed]).items == [corner.model_copy(update={"auto_name": True})]
 
 
 def test_desk_moves_with_seat_and_device_but_respects_manual_and_locked_items():
@@ -180,7 +195,9 @@ def test_narrow_dining_room_turns_the_set_without_shrinking_or_removing_chairs()
     assert moved.items[0].rotation != 0
     assert [(i.kind, i.width, i.depth) for i in moved.items] == [(i.kind, i.width, i.depth) for i in plan.items]
     assert finish_design(layout, moved)[1] == moved
-    assert finish_design(layout, plan, requirements="中式")[1] == moved
+    style = DesignIntent(style_only=True, rooms=[])
+    for notes in ["中式", "Chinese style"]:
+        assert finish_design(layout, plan, requirements=notes, intent=style)[1] == moved
     assert finish_design(layout, plan, requirements="餐桌保持原角度")[1] == plan
     plan.items[2].edit_locked = True
     assert finish_design(layout, plan)[1] == plan

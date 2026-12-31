@@ -5,6 +5,7 @@ import pytest
 import trimesh
 
 from backend.app.config import Settings
+from backend.app.glb_builder import asset_tags
 from backend.app.schemas import Furniture, Furnishing, Layout
 from backend.app.quality import furnishing_issues, prepare_generated_furnishing
 from backend.app.shower_layout import placement_issues
@@ -51,7 +52,7 @@ def test_mounting_window_and_front_access_are_checked():
 def test_auto_placement_keeps_valid_integrated_shower():
     layout, shower = sample()
     plan = prepare_generated_furnishing(Furnishing(items=[shower], notes=[]), layout)
-    assert plan.items == [shower]
+    assert plan.items == [shower.model_copy(update={"auto_name": True})]
     assert furnishing_issues(plan, layout) == []
 
 
@@ -59,14 +60,15 @@ def test_auto_placement_keeps_valid_integrated_shower():
 def test_integrated_mesh_has_no_tall_opaque_panels(kind):
     scene = trimesh.load(Settings().furniture_catalog.parent / f"glb/{kind}.glb", force="scene")
     glass = []
+    metadata = asset_tags(scene)
     for node in scene.graph.nodes_geometry:
         transform, name = scene.graph[node]
         mesh = scene.geometry[name].copy()
         mesh.apply_transform(transform)
-        label = mesh.visual.material.name
-        if "瓷板" in label:
+        finish = metadata[node].get("finish_id")
+        if finish == "shower_tile":
             assert mesh.bounds[1, 1] < .03
-        if "透明玻璃" in label:
+        if finish == "shower_glass":
             glass.append(mesh)
             assert mesh.bounds[1, 0] < -.44  # Only the left partition survives.
     assert bool(glass) == (kind == "shower_walk_in")

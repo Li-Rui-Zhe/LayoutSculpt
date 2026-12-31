@@ -8,9 +8,9 @@
       "key": "ph_modern_arm_chair_01",
       "name": "木扶手高背软包休闲椅",
       "furniture_kind": "armchair",
-      "category": "客厅",
-      "family": "休闲座椅",
-      "variant": "高背木扶手",
+      "category": "living",
+      "family": "loungeChair",
+      "variant": "high_back_wood_arms",
       "styles": [
         "modern",
         "natural"
@@ -69,9 +69,9 @@
       "key": "ph_dining_chair_02",
       "name": "高背软包餐椅",
       "furniture_kind": "chair",
-      "category": "餐厅",
-      "family": "餐椅",
-      "variant": "高背软包",
+      "category": "dining",
+      "family": "diningChair",
+      "variant": "high_back_padded",
       "styles": [
         "modern"
       ],
@@ -114,9 +114,9 @@
       "key": "ph_modern_wooden_cabinet",
       "name": "格栅实木长电视柜",
       "furniture_kind": "tv_console",
-      "category": "客厅",
-      "family": "电视柜",
-      "variant": "格栅长柜",
+      "category": "living",
+      "family": "tvConsole",
+      "variant": "slatted_long",
       "styles": [
         "natural",
         "modern"
@@ -160,9 +160,9 @@
       "key": "ph_side_table_01",
       "name": "实木双层方边几",
       "furniture_kind": "side_table",
-      "category": "客厅",
-      "family": "边几",
-      "variant": "双层方形",
+      "category": "living",
+      "family": "sideTable",
+      "variant": "square_two_tier",
       "styles": [
         "natural",
         "modern"

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { openingNames, round, wallLength } from "./geometry.js";
 import {
@@ -17,6 +18,7 @@ export default function OpeningComposer({
   onAdd,
   onCancel,
 }) {
+  const { t } = useTranslation();
   const wall = layout.walls.find((item) => item.id === wallId);
   const [values, setValues] = useState(() => ({
     width: kind === "window" ? "1.2" : "0.9",
@@ -121,7 +123,7 @@ export default function OpeningComposer({
     <div
       className="edit-section opening-composer"
       role="region"
-      aria-label={`新增${openingNames[kind]}参数`}
+      aria-label={t("openings.newSettings", { type: openingNames[kind] })}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.stopPropagation();
@@ -130,32 +132,41 @@ export default function OpeningComposer({
       }}
     >
       <h3 ref={heading} tabIndex={-1}>
-        设置{openingNames[kind]}参数
+        {t("openings.editOpening", { type: openingNames[kind] })}
       </h3>
       <p className="opening-wall-info">
-        墙体 {layout.walls.indexOf(wall) + 1} · 长{" "}
-        {wall ? round(wallLength(wall)) : "—"} m · 高 {wall?.height ?? "—"} m
+        {t("live.wall")} {layout.walls.indexOf(wall) + 1} {t("openings.length")}{" "}
+        {wall ? round(wallLength(wall)) : "—"} {t("openings.mHeight")}{" "}
+        {wall?.height ?? "—"} m
       </p>
       <p className="field-note">
-        图中虚线为待添加位置。可换墙或点击墙线定位，再调整下方参数。
+        {t("openings.dashedLinesShowTheProposedPosition")}
       </p>
       <div className="edit-number-grid">
-        {field("开口宽度", "width", 0.1, 60)}
-        {field("开口高度", "height", 0.1, 4.5)}
-        {field("距墙起点", "offset", 0, wall ? wallLength(wall) : 60)}
-        {kind === "window" && field("窗台离地", "bottom", 0, 3)}
+        {field(t("openings.openingWidth"), "width", 0.1, 60)}
+        {field(t("openings.openingHeight"), "height", 0.1, 4.5)}
+        {field(
+          t("openings.fromWallStart"),
+          "offset",
+          0,
+          wall ? wallLength(wall) : 60,
+        )}
+        {kind === "window" && field(t("editor.sillHeight"), "bottom", 0, 3)}
       </div>
       <div className="opening-space-info">
         <strong>
-          可用墙段
+          {t("openings.availableWallSection")}
           {largest
-            ? ` · 最长 ${round(largest.end - largest.start)} m`
-            : " · 暂无空位"}
+            ? " " +
+              t("openings.upToM", {
+                length: round(largest.end - largest.start),
+              })
+            : " " + t("openings.noSpace")}
         </strong>
         <p>
           {gaps.length
             ? gaps.map((gap) => `${gap.start}–${gap.end} m`).join("；")
-            : "这面墙已被开口占满，请换墙或调整已有门窗。"}
+            : t("openings.openingsFillThisWallChooseAnother")}
         </p>
         <button
           className="secondary-button full-width"
@@ -185,48 +196,48 @@ export default function OpeningComposer({
             }));
           }}
         >
-          适配可用空位
+          {t("openings.fitAvailableSpace")}
         </button>
       </div>
       {kind === "door" && (
         <details className="opening-door-options">
-          <summary>门扇与开启方式</summary>
+          <summary>{t("openings.doorLeafAndSwing")}</summary>
           <label className="edit-label">
-            门扇
+            {t("openings.doorLeaf")}
             <select
-              aria-label="门扇"
+              aria-label={t("openings.doorLeaf")}
               value={values.door_leaf ? "on" : "off"}
               onChange={(e) => change("door_leaf", e.target.value === "on")}
             >
-              <option value="on">安装门扇</option>
-              <option value="off">仅保留门洞</option>
+              <option value="on">{t("openings.installDoorLeaf")}</option>
+              <option value="off">{t("openings.openingOnly")}</option>
             </select>
           </label>
           {values.door_leaf && (
             <>
               <label className="edit-label">
-                铰链位置
+                {t("openings.hingeSide")}
                 <select
-                  aria-label="铰链位置"
+                  aria-label={t("openings.hingeSide")}
                   value={values.hinge}
                   onChange={(e) => change("hinge", e.target.value)}
                 >
-                  <option value="start">靠墙起点侧</option>
-                  <option value="end">靠墙终点侧</option>
+                  <option value="start">{t("openings.nearWallStart")}</option>
+                  <option value="end">{t("openings.nearWallEnd")}</option>
                 </select>
               </label>
               <label className="edit-label">
-                开启方向
+                {t("openings.openingDirection")}
                 <select
-                  aria-label="开启方向"
+                  aria-label={t("openings.openingDirection")}
                   value={values.swing}
                   onChange={(e) => change("swing", e.target.value)}
                 >
-                  <option value="left">逆时针</option>
-                  <option value="right">顺时针</option>
+                  <option value="left">{t("openings.counterclockwise")}</option>
+                  <option value="right">{t("openings.clockwise")}</option>
                 </select>
               </label>
-              {field("开启角度", "angle", 0, 110, "°")}
+              {field(t("openings.openingAngle"), "angle", 0, 110, "°")}
             </>
           )}
         </details>
@@ -238,24 +249,22 @@ export default function OpeningComposer({
         {errors.length ? (
           errors.map((error) => <p key={error}>{error}</p>)
         ) : (
-          <p>位置与尺寸可用，确认后添加到草稿。</p>
+          <p>{t("openings.positionAndSizeAreValidConfirm")}</p>
         )}
       </div>
       <div className="opening-composer-actions">
         <button className="secondary-button" onClick={onCancel}>
-          取消添加
+          {t("openings.cancelAddition")}
         </button>
         <button
           className="primary-button"
           disabled={!!errors.length}
           onClick={() => onAdd(opening)}
         >
-          确认添加{openingNames[kind]}
+          {t("openings.addOpening", { type: openingNames[kind] })}
         </button>
       </div>
-      <p className="field-note">
-        请先添加或取消，再保存结构。添加后仍可选中修改。
-      </p>
+      <p className="field-note">{t("openings.addOrCancelBeforeSavingThe")}</p>
     </div>
   );
 }

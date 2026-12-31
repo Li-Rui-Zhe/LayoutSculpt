@@ -1,3 +1,5 @@
+import { limitText } from "../text.js";
+import { useTranslation } from "react-i18next";
 import { lightNames } from "./geometry.js";
 import LightGroupControls from "./LightGroupControls.jsx";
 
@@ -10,60 +12,60 @@ export default function LightFields({
   setLibraryOpen,
   onCommit,
 }) {
+  const { t } = useTranslation();
   return (
     <>
       <button
         className="secondary-button browse-lighting"
         onClick={() => setLibraryOpen("lighting")}
       >
-        浏览灯具素材库
+        {t("furnishing.browseLightingLibrary")}
       </button>
       <div className="edit-number-grid">
-        {renderNumber("发光点高度", "elevation", 0.3, 4.5)}
-        {renderNumber("灯具亮度", "lumens", 0, 3000, "lm")}
+        {renderNumber(t("furnishing.lightSourceHeight"), "elevation", 0.3, 4.5)}
+        {renderNumber(t("editor.brightness"), "lumens", 0, 3000, "lm")}
       </div>
       <label className="edit-label">
-        灯光色温
+        {t("furnishing.colorTemperature")}
         <select
-          aria-label="灯光色温"
+          aria-label={t("furnishing.colorTemperature")}
           value={item.temperature}
           onChange={(e) => patch({ temperature: Number(e.target.value) })}
         >
-          <option value={2700}>2700K 暖黄光</option>
-          <option value={3000}>3000K 暖白光</option>
-          <option value={4000}>4000K 自然光</option>
-          <option value={6500}>6500K 冷白光</option>
+          <option value={2700}>{t("furnishing.value2700KWarmYellow")}</option>
+          <option value={3000}>{t("furnishing.value3000KWarmWhite")}</option>
+          <option value={4000}>{t("furnishing.value4000KNatural")}</option>
+          <option value={6500}>{t("furnishing.value6500KCoolWhite")}</option>
         </select>
       </label>
       <label className="edit-label">
-        灯具开关
+        {t("furnishing.lightSwitch")}
         <select
-          aria-label="灯具开关"
+          aria-label={t("furnishing.lightSwitch")}
           value={item.enabled ? "on" : "off"}
           onChange={(e) => patch({ enabled: e.target.value === "on" })}
         >
-          <option value="on">夜晚开启</option>
-          <option value="off">关闭</option>
+          <option value="on">{t("furnishing.onAtNight")}</option>
+          <option value="off">{t("furnishing.off")}</option>
         </select>
       </label>
       <p className="field-note">
-        白天关闭人工灯光；夜晚按已保存的开关、亮度和色温照明。
+        {t("furnishing.artificialLightsAreOffByDay")}
       </p>
       <details className="inspector-group">
-        <summary>灯具信息</summary>
+        <summary>{t("furnishing.lightDetails")}</summary>
         <label className="edit-label">
-          灯具名称
+          {t("furnishing.lightName")}
           <input
-            aria-label="灯具名称"
-            maxLength={60}
+            aria-label={t("furnishing.lightName")}
             value={item.name}
-            onChange={(e) => patch({ name: e.target.value })}
+            onChange={(e) => patch({ name: limitText(e.target.value, 60) })}
           />
         </label>
         <label className="edit-label">
-          灯具类型
+          {t("furnishing.lightType")}
           <select
-            aria-label="灯具类型"
+            aria-label={t("furnishing.lightType")}
             value={item.kind}
             onChange={(e) => patch({ kind: e.target.value })}
           >

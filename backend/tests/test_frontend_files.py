@@ -4,6 +4,23 @@ from fastapi.testclient import TestClient
 from backend.app.frontend_files import FrontendFiles
 
 
+def test_running_api_picks_up_first_frontend_build(tmp_path, monkeypatch):
+    from backend.app import main
+    from backend.app.config import Settings
+
+    monkeypatch.setattr(main, "ROOT", tmp_path)
+    app = main.create_app(Settings(data_dir=tmp_path / "data"), client=object())
+    client = TestClient(app)
+    assert client.get("/").status_code == 404
+    assert client.get("/api/client-access").status_code == 200
+    (tmp_path / "dist").mkdir()
+    (tmp_path / "dist/index.html").write_text("first build", encoding="utf-8")
+    response = client.get("/")
+    assert response.status_code == 200
+    assert response.text == "first build"
+    assert response.headers["cache-control"] == "no-store"
+
+
 def test_html_entry_never_reuses_a_stale_shell(tmp_path):
     entry = tmp_path / "index.html"
     entry.write_text('<script src="/assets/old.js"></script>', encoding="utf-8")

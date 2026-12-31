@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { i18n } from "../i18n/index.js";
 import { useEffect, useState, useRef } from "react";
 import {
   ArrowLeft,
@@ -14,21 +16,50 @@ import { presets } from "../catalog.js";
 import "./roomTour.css";
 
 const movementButtons = [
-  { direction: "forward", label: "前进", key: "W", Icon: ArrowUp },
-  { direction: "left", label: "左移", key: "A", Icon: ArrowLeft },
-  { direction: "backward", label: "后退", key: "S", Icon: ArrowDown },
-  { direction: "right", label: "右移", key: "D", Icon: ArrowRight },
+  {
+    direction: "forward",
+    get label() {
+      return i18n.t("tours.forward");
+    },
+    key: "W",
+    Icon: ArrowUp,
+  },
+  {
+    direction: "left",
+    get label() {
+      return i18n.t("tours.left");
+    },
+    key: "A",
+    Icon: ArrowLeft,
+  },
+  {
+    direction: "backward",
+    get label() {
+      return i18n.t("tours.back");
+    },
+    key: "S",
+    Icon: ArrowDown,
+  },
+  {
+    direction: "right",
+    get label() {
+      return i18n.t("tours.right");
+    },
+    key: "D",
+    Icon: ArrowRight,
+  },
 ];
 
 function MoveButton({ direction, label, keyLabel, Icon, viewer }) {
+  const { t } = useTranslation();
   const release = () => viewer.current?.tourMove(direction, false);
   useEffect(() => release, [direction, viewer]);
   return (
     <button
       type="button"
       className={`tour-move-button ${direction}`}
-      aria-label={`${label}，按住连续移动`}
-      title={`${label} · 按住按钮或 ${keyLabel}`}
+      aria-label={t("tours.holdToKeepMoving", { direction: label })}
+      title={t("tours.holdButtonOr", { direction: label, keyLabel })}
       onPointerDown={(e) => {
         if (e.button !== 0 || e.isPrimary === false) return;
         e.preventDefault();
@@ -69,6 +100,7 @@ export default function RoomTourOverlay({
   onPreset,
   onCaptureView,
 }) {
+  const { t } = useTranslation();
   const [mapOpen, setMapOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const mapPosition = useRef(null);
@@ -88,7 +120,11 @@ export default function RoomTourOverlay({
   }, [mapOpen, tour.moving, viewer]);
   useEffect(() => {
     const key = (e) => {
-      if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector("dialog[open]")) {
+      if (
+        e.key === "Escape" &&
+        !e.defaultPrevented &&
+        !document.querySelector("dialog[open]")
+      ) {
         e.preventDefault();
         onExit();
       }
@@ -108,24 +144,31 @@ export default function RoomTourOverlay({
     .filter((p) => p.rooms.includes(tour.room))
     .map((p) => p.rooms.find((id) => id !== tour.room));
   return (
-    <section className="room-tour-overlay" aria-label="室内漫游导航">
+    <section
+      className="room-tour-overlay"
+      aria-label={t("tours.roomTourNavigation")}
+    >
       <div className="tour-heading">
         <button className="tour-back" onClick={onExit}>
           <ArrowLeft size={16} />
-          返回鸟瞰
+          {t("tours.aerialView")}
         </button>
         <div>
-          <small>室内行走</small>
+          <small>{t("tours.walkIndoors")}</small>
           <h3>{room?.name}</h3>
         </div>
-        <div className="tour-lighting" role="group" aria-label="室内光照">
+        <div
+          className="tour-lighting"
+          role="group"
+          aria-label={t("tours.indoorLighting")}
+        >
           {presets.map((p) => (
             <button
               key={p.id}
               aria-pressed={preset === p.id}
               onClick={() => onPreset?.(p.id)}
             >
-              {p.name}
+              {t("canvas." + p.id)}
             </button>
           ))}
         </div>
@@ -137,21 +180,24 @@ export default function RoomTourOverlay({
           }}
         >
           <Map size={16} />
-          房间地图
+          {t("tours.roomMap")}
         </button>
         <button type="button" className="tour-image" onClick={onCaptureView}>
           <Sparkles size={16} aria-hidden="true" />
-          用此视角出图
+          {t("tours.renderThisView")}
         </button>
       </div>
       {!!tour.recommendations?.length && (
-        <nav className="tour-recommended" aria-label="房间推荐视角">
-          <span>推荐视角</span>
+        <nav
+          className="tour-recommended"
+          aria-label={t("tours.suggestedRoomViews")}
+        >
+          <span>{t("tours.suggestedView")}</span>
           {tour.recommendations.map((room) => (
             <button
               key={room.id}
               onClick={() => viewer.current?.recommendedRoom(room.id)}
-              title={`看看${room.name}的推荐角度`}
+              title={t("tours.seeSuggestedViewsFor", { room: room.name })}
             >
               {room.name}
             </button>
@@ -159,17 +205,20 @@ export default function RoomTourOverlay({
         </nav>
       )}
       {mapOpen && (
-        <aside className="tour-map-panel" aria-label="房间地图">
+        <aside className="tour-map-panel" aria-label={t("tours.roomMap")}>
           <header>
-            <b>你在这里</b>
-            <button aria-label="收起地图" onClick={() => setMapOpen(false)}>
+            <b>{t("tours.youAreHere")}</b>
+            <button
+              aria-label={t("tours.collapseMap")}
+              onClick={() => setMapOpen(false)}
+            >
               <X size={16} />
             </button>
           </header>
           <svg
             viewBox={`${minX - 0.6} ${minY - 0.6} ${width + 1.2} ${height + 1.2}`}
             role="img"
-            aria-label="当前位置地图，使用下方房间按钮切换"
+            aria-label={t("tours.currentLocationUseTheRoomButtons")}
           >
             {tour.rooms.map((r) => (
               <polygon
@@ -199,22 +248,26 @@ export default function RoomTourOverlay({
                 <span>{r.name}</span>
                 <small>
                   {!r.stations.length
-                    ? "暂无落脚空间"
+                    ? t("tours.noStandingSpace")
                     : r.id === tour.room
-                      ? "当前位置"
+                      ? t("tours.currentLocation")
                       : connected.includes(r.id)
-                        ? "相邻房间"
-                        : "快速切换"}
+                        ? t("tours.adjacentRooms")
+                        : t("tours.quickSwitch")}
                 </small>
                 <ChevronRight size={12} />
               </button>
             ))}
           </div>
-          <p>门洞和开放通道可直接走过；地图和门口箭头用于快速切换。</p>
+          <p>{t("tours.walkThroughDoorwaysAndOpenPassages")}</p>
         </aside>
       )}
-      <div className="tour-movement-pad" role="group" aria-label="移动方向">
-        <span className="tour-pad-label">按住移动 · WASD</span>
+      <div
+        className="tour-movement-pad"
+        role="group"
+        aria-label={t("tours.movementDirection")}
+      >
+        <span className="tour-pad-label">{t("tours.holdToMoveWasd")}</span>
         <div className="tour-pad-buttons">
           {movementButtons.map(({ key, ...button }) => (
             <MoveButton
@@ -228,12 +281,14 @@ export default function RoomTourOverlay({
       </div>
       <div className="tour-bottom">
         <div className="tour-hint-header">
-          <span>点击地面前往 · 拖动环顾</span>
+          <span>{t("tours.clickFloorToMoveDragTo")}</span>
           <button
             type="button"
             className="tour-help-toggle"
             aria-expanded={helpOpen}
-            aria-label={helpOpen ? "收起操作说明" : "展开操作说明"}
+            aria-label={
+              helpOpen ? t("tours.hideControls") : t("tours.showControls")
+            }
             onClick={() => setHelpOpen((v) => !v)}
           >
             <CircleHelp size={14} />
@@ -241,21 +296,21 @@ export default function RoomTourOverlay({
         </div>
         {(tour.message || (tour.moving && !tour.manual)) && (
           <p className="tour-move-status" role="status">
-            {tour.message || "正在移向落点…"}
+            {tour.message || t("tours.movingToDestination")}
           </p>
         )}
         {helpOpen && (
           <small className="tour-help-detail">
-            WASD 移动 · Shift 加速 · 方向键环顾
+            {t("tours.wasdToMoveShiftToSpeed")}
             <br />
-            滚轮调整视野 · Esc 返回
+            {t("tours.scrollToChangeFieldOfView")}
             <br />
-            家具可穿过，近处遮挡会自动淡化；门洞可直接通过。
+            {t("tours.walkThroughFurnitureAndDoorwaysNearby")}
           </small>
         )}
       </div>
       <span className="tour-room-announcement" role="status">
-        当前：{room?.name}
+        {t("tours.current")} {room?.name}
       </span>
     </section>
   );

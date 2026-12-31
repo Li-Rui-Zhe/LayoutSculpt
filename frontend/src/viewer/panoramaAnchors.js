@@ -1,5 +1,5 @@
+import { roomUse } from "../roomUse.js";
 import * as THREE from "three";
-import { furnitureRoom } from "../../../shared/white-model/templates.js";
 import { panoramaFurnitureInfo } from "./panoramaSemantics.js";
 
 const anchorKinds = new Set(["table", "sofa", "bed", "counter", "armchair"]);
@@ -34,10 +34,7 @@ export function panoramaSightline(model) {
         .add(new THREE.Vector3(x, y, z).multiply(size));
       ray.set(eye, point.clone().sub(eye).normalize());
       const hit = ray.intersectObjects(occluders, false)[0];
-      if (
-        hit &&
-        (hit.object === index || hit.object.userData.furniture_index === index)
-      )
+      if (hit?.object.userData.furniture_index === index)
         return hit.point;
     }
     return null;
@@ -46,22 +43,22 @@ export function panoramaSightline(model) {
 
 export function panoramaObjects(model, layout, rooms = []) {
   const objects = new Map();
-  const names = new Map(rooms.map((room) => [room.id, furnitureRoom(room)]));
-  for (const room of layout?.rooms || []) names.set(room.id, furnitureRoom(room));
+  const kinds = new Map(rooms.map((room) => [room.id, room.kind]));
+  for (const room of layout?.rooms || []) {
+    const kind = roomUse(layout, room, kinds.get(room.id));
+    if (kind) kinds.set(room.id, kind);
+  }
   model.traverseVisible((mesh) => {
     if (!mesh.isMesh || mesh.userData.cutaway_only) return;
     const d = mesh.userData;
-    if (!d.room_id || (d.furniture_index == null && !d.furniture_name)) return;
-    // 无编号的旧物件只在本房间标出，不合并同名物件或借给相邻房间。
-    const index = d.furniture_index ?? mesh;
+    const index = d.furniture_index;
+    if (!d.room_id || !Number.isInteger(index) || index < 0) return;
     let item = objects.get(index);
     if (!item) {
-      const source = Number.isInteger(index)
-        ? layout?.furniture?.[index]
-        : null;
+      const source = layout?.furniture?.[index];
       item = {
         index,
-        ...panoramaFurnitureInfo(d, source, names.get(d.room_id)),
+        ...panoramaFurnitureInfo(d, source, kinds.get(d.room_id)),
         room: d.room_id,
         bounds: new THREE.Box3(),
       };
@@ -84,8 +81,7 @@ export function panoramaAnchorFinder(
   for (const chair of objects.values()) {
     if (
       chair.kind !== "chair" ||
-      !Number.isInteger(chair.index) ||
-      /工作椅|办公椅|吧椅|转椅/.test(chair.guideLabel || chair.label)
+      ["officeChair", "stool"].includes(chair.template)
     )
       continue;
     const center = chair.bounds.getCenter(new THREE.Vector3());
@@ -110,8 +106,7 @@ export function panoramaAnchorFinder(
   return (eye, rotation) => {
     const visible = [];
     for (const { index, kind, room, bounds } of objects.values()) {
-      if (!Number.isInteger(index) || index < 0 || !anchorKinds.has(kind))
-        continue;
+      if (!anchorKinds.has(kind)) continue;
       const center = bounds.getCenter(new THREE.Vector3());
       const size = bounds.getSize(new THREE.Vector3());
       const direction = center.clone().sub(eye);

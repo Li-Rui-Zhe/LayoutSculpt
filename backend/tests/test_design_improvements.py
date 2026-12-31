@@ -90,6 +90,14 @@ class Library:
     async def catalog(self, **kwargs):
         return [
             {
+                "asset_id": f"file:{index:024x}",
+                "name": f"沙发 {index}",
+                "kind": "sofa",
+                "dimensions": [2, 0.9, 0.8],
+            }
+            for index in range(25)
+        ] + [
+            {
                 "asset_id": "file:aaaaaaaaaaaaaaaaaaaaaaaa",
                 "name": "双人沙发",
                 "kind": "sofa",
@@ -196,6 +204,7 @@ def test_furniture_proposal_endpoint_checks_catalog_and_never_writes_job(tmp_pat
         async def generate(self, **kwargs):
             assert kwargs["image"] is None
             assert "furniture-local-edit" in kwargs["instructions"]
+            assert "双人沙发" in kwargs["prompt"]
             return proposal(asset_id=self.asset).model_dump_json()
 
     client = Client()
@@ -256,3 +265,15 @@ def test_report_reuses_plan_and_has_dimensions_without_hidden_furniture():
     assert "<script>bad</script>" not in output
     assert "&lt;script&gt;bad&lt;/script&gt;" in output
     assert "<svg" in output
+
+
+def test_report_localizes_generated_names_and_preserves_matching_custom_names():
+    doc = document()
+    data = {**doc["layout"], "furniture": doc["furniture"]["items"]}
+    sofa = data["furniture"][0]
+    sofa.update(auto_name=True, name="生成的名称", white_template="sofa", use_id="sofa_sleeper")
+    job = {"id": "test", "name": "方案", "created_at": "2026-11-02"}
+    assert "<td>沙发床</td>" in report_html(job, data)
+    assert "<td>Sofa bed</td>" in report_html(job, data, lang="en")
+    sofa.update(name="沙发床", auto_name=False)
+    assert "<td>沙发床</td>" in report_html(job, data, lang="en")

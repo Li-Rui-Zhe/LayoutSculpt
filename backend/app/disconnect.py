@@ -2,7 +2,7 @@
 
 import asyncio
 
-from fastapi import HTTPException
+from .public_errors import ApiError
 
 
 async def while_connected(request, operation):
@@ -13,7 +13,7 @@ async def while_connected(request, operation):
             if done:
                 break
             if await request.is_disconnected():
-                raise HTTPException(499, "操作已取消，现有设计已保留")
+                raise ApiError(499, "cancelled")
         return await task
     finally:
         if not task.done():

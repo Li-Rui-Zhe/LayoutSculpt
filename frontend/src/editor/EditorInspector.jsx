@@ -1,3 +1,5 @@
+import { withinFurnitureLimits } from "./placementRules.js";
+import { useTranslation } from "react-i18next";
 import LightFields from "./LightFields.jsx";
 import FurnitureFields from "./FurnitureFields.jsx";
 import WallFields from "./WallFields.jsx";
@@ -48,6 +50,7 @@ export function EditorInspector({
   surfaces,
   libraryTools,
 }) {
+  const { t } = useTranslation();
   const { tool, selected, item, select, locate, locked } = selection;
   const {
     openingKind,
@@ -86,6 +89,7 @@ export function EditorInspector({
   const renderNumber = (label, key, min, max, unit = "m") => (
     <NumberField
       key={key}
+      field={key}
       label={label}
       value={item[key] ?? (key === "elevation" ? 0 : undefined)}
       min={min}
@@ -101,15 +105,20 @@ export function EditorInspector({
       <aside
         key={`${editorView}:${selected?.type}:${item?.edit_id || item?.id || selected?.index}`}
         className="edit-properties edit-inspector"
-        aria-label="对象属性"
+        aria-label={t("editor.objectProperties")}
         tabIndex={-1}
       >
         <div className="inspector-heading">
           <div className="inspector-heading-top">
             <span>
               {tool === "rooms"
-                ? "地板设置"
-                : `${tools.find(([id]) => id === tool)?.[2] || "对象"}设置`}
+                ? t("editor.floorSettings")
+                : t("editor.settings", {
+                    object: t(
+                      tools.find(([id]) => id === tool)?.[2] ||
+                        "versions.object",
+                    ),
+                  })}
             </span>
             {item && (
               <button
@@ -117,8 +126,14 @@ export function EditorInspector({
                 className="inspector-lock"
                 disabled={busy || !!drawing}
                 aria-pressed={isLocked}
-                aria-label={isLocked ? "解锁对象" : "锁定对象"}
-                title={isLocked ? "解锁后可编辑" : "锁定，防止误操作"}
+                aria-label={
+                  isLocked ? t("editor.unlockObject") : t("editor.lockObject")
+                }
+                title={
+                  isLocked
+                    ? t("editor.unlockToEdit")
+                    : t("editor.lockToPreventAccidentalEdits")
+                }
                 onClick={toggleLock}
               >
                 {isLocked ? (
@@ -144,13 +159,16 @@ export function EditorInspector({
               />
               {selected?.type === "rooms" && item && (
                 <small>
-                  {polygonArea(item.polygon).toFixed(1)} ㎡ · 仅应用于此房间
+                  {polygonArea(item.polygon).toFixed(1)}{" "}
+                  {t("editor.mThisRoomOnly")}
                 </small>
               )}
             </>
           ) : (
             <strong>
-              {openingKind ? `新增${openingNames[openingKind]}` : selectedName}
+              {openingKind
+                ? t("editor.add", { type: openingNames[openingKind] })
+                : selectedName}
             </strong>
           )}
         </div>
@@ -258,41 +276,43 @@ export function EditorInspector({
               {selected.type !== "outline" && (
                 <>
                   <details className="inspector-group">
-                    <summary>精确微移</summary>
+                    <summary>{t("editor.finePositioning")}</summary>
                     <label className="edit-label">
-                      移动步长
+                      {t("editor.moveIncrement")}
                       <select
-                        aria-label="精确微移步长"
+                        aria-label={t("editor.nudgeIncrement")}
                         value={step}
                         onChange={(e) => setStep(Number(e.target.value))}
                       >
-                        <option value={0.1}>10 厘米</option>
-                        <option value={0.05}>5 厘米</option>
-                        <option value={0.01}>1 厘米</option>
+                        <option value={0.1}>{t("editor.value10Cm")}</option>
+                        <option value={0.05}>{t("editor.value5Cm")}</option>
+                        <option value={0.01}>{t("editor.value1Cm")}</option>
                       </select>
                     </label>
                     <div className="nudge-pad">
-                      <span>微移 {Math.round(step * 100)} cm</span>
+                      <span>
+                        {t("editor.nudge")} {Math.round(step * 100)} cm
+                      </span>
                       <button
-                        aria-label="向左微移"
+                        aria-label={t("editor.nudgeLeft")}
                         onClick={() => move(-step, 0)}
                       >
                         <ArrowLeft size={14} />
                       </button>
                       <button
-                        aria-label="向上微移"
+                        aria-label={t("editor.nudgeUp")}
                         onClick={() => move(0, -step)}
                       >
                         <ArrowUp size={14} />
                       </button>
                       <button
-                        aria-label="向下微移"
+                        aria-label={t("editor.nudgeDown")}
                         onClick={() => move(0, step)}
                       >
                         <ArrowDown size={14} />
                       </button>
                       <button
-                        aria-label="向右微移"
+                        aria-label={t("editor.nudgeRight")}
                         onClick={() => move(step, 0)}
                       >
                         <ArrowRight size={14} />
@@ -302,8 +322,12 @@ export function EditorInspector({
                   <div className="edit-delete-row">
                     {selected.type === "furniture" && (
                       <button
+                        disabled={
+                          !withinFurnitureLimits(document.furniture.items, [
+                            item,
+                          ])
+                        }
                         onClick={() => {
-                          if (document.furniture.items.length >= 90) return;
                           const next = clone(document);
                           next.furniture.items.push({
                             ...item,
@@ -315,16 +339,16 @@ export function EditorInspector({
                         }}
                       >
                         <Copy size={14} />
-                        复制家具
+                        {t("editor.duplicateFurniture")}
                       </button>
                     )}
                     <button className="delete-object" onClick={remove}>
                       <Trash2 size={14} />
                       {selected.type === "walls"
-                        ? "删除墙体及附着对象"
+                        ? t("editor.deleteWallAndAttachedItems")
                         : selected.type === "rooms"
-                          ? "删除空间及地板"
-                          : "删除选中对象"}
+                          ? t("editor.deleteSpaceAndFloor")
+                          : t("editor.deleteSelection")}
                     </button>
                   </div>
                 </>
@@ -345,7 +369,9 @@ export function EditorInspector({
                 if (index >= 0) {
                   locate(type, index);
                 } else {
-                  setError("该对象已不存在，请重新检查当前设计。");
+                  setError({
+                    localKey: "editor.thisObjectNoLongerExistsCheck",
+                  });
                 }
               }}
             />

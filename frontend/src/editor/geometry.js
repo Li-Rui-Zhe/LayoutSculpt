@@ -1,3 +1,6 @@
+import { limitText, matchesTerms } from "../text.js";
+import rules from "../../../shared/space-rules.json" with { type: "json" };
+import { i18n, localizedLabels } from "../i18n/index.js";
 import {
   furnitureCorners,
   polygonArea,
@@ -5,12 +8,23 @@ import {
   clipRing,
 } from "./planShapes.js";
 export { furnitureCorners, polygonArea, overlapArea } from "./planShapes.js";
-import { structureObstacles, structureCollision } from "./placementRules.js";
+import {
+  structureObstacles,
+  structureCollision,
+  validFurnitureDimensions,
+  validFurnitureElevation,
+} from "./placementRules.js";
 import polygonClipping from "polygon-clipping";
 import { designIssues } from "../diy/design.js";
-import { boundaryProblems, boundaryNames } from "./balcony.js";
+import { boundaryProblem, boundaryKeys } from "./balcony.js";
 import { openingParts } from "./openingVisuals.js";
 import whiteTemplates from "../../../assets/white-model/furniture.json" with { type: "json" };
+import {
+  furnitureKeys,
+  furnitureNames,
+  furnitureName,
+} from "../library/furnitureName.js";
+import { facetLabel } from "../library/catalogLabels.js";
 
 export function segmentInside(a, b, polygon) {
   if (!contains(a, polygon) || !contains(b, polygon)) return false;
@@ -73,8 +87,8 @@ function collinearOverlap(a, b) {
 export function splitRoom(document, index, axis, coordinate, id) {
   const next = clone(document),
     room = next.layout.rooms[index];
-  if (!room || next.layout.rooms.length >= 35)
-    throw Error("无法拆分：空间不存在或已达到 35 个空间上限。");
+  if (!room || next.layout.rooms.length >= rules.maxRooms)
+    throw Error(i18n.t("objects.spaceSplitLimit"));
   const rect = (x1, y1, x2, y2) => [
     [
       [x1, y1],
@@ -91,21 +105,25 @@ export function splitRoom(document, index, axis, coordinate, id) {
     polygonClipping.intersection(clipRing(room.polygon), half),
   );
   if (parts.some((p) => p.length !== 1 || p[0].length !== 1))
-    throw Error("拆分线必须穿过空间，并形成两个连续空间。");
+    throw Error(i18n.t("objects.theSplitMustCrossTheSpace"));
   const rooms = parts.map((part, i) => ({
     ...clone(room),
     id: i ? id : room.id,
-    name: `${room.name.slice(0, 55)} ${i + 1}`,
+    name: `${limitText(room.name, 55)} ${i + 1}`,
     polygon: part[0][0]
       .slice(0, -1)
       .map(([x, y]) => ({ x: round(x), y: round(y) })),
   }));
-  if (rooms.some((r) => polygonArea(r.polygon) < 0.2 || r.polygon.length > 24))
-    throw Error("拆分后每个空间至少 0.2 ㎡，最多 24 个角点。");
+  if (rooms.some((r) => polygonArea(r.polygon) < 0.2 || r.polygon.length > rules.maxRoomCorners))
+    throw Error(i18n.t("objects.eachNewSpaceMustCoverAt"));
   for (const f of next.furniture.items.filter((f) => f.room_id === room.id)) {
     const target = rooms.find((r) => itemFits(f, r));
-    if (!target) throw Error("拆分线穿过家具，请先移动家具或调整拆分位置。");
+    if (!target) throw Error(i18n.t("objects.theSplitCrossesFurnitureMoveIt"));
     f.room_id = target.id;
+  }
+  if (Object.hasOwn(next.layout.room_uses || {}, room.id)) {
+    const uses = next.layout.room_uses;
+    next.layout.room_uses = { ...uses, [id]: uses[room.id] };
   }
   next.layout.rooms.splice(index, 1, ...rooms);
   return next;
@@ -116,6 +134,7 @@ export function removeObject(document, selected, deleteFurniture = false) {
   if (selected.type === "rooms") {
     const room = next.layout.rooms[selected.index];
     next.layout.rooms.splice(selected.index, 1);
+    delete next.layout.room_uses?.[room.id];
     const linked = next.furniture.items.filter((f) => f.room_id === room.id);
     if (deleteFurniture)
       next.furniture.items = next.furniture.items.filter(
@@ -125,9 +144,7 @@ export function removeObject(document, selected, deleteFurniture = false) {
       for (const f of linked) {
         const target = next.layout.rooms.find((r) => itemFits(f, r));
         if (!target)
-          throw Error(
-            "该空间内的家具无法归属其他空间。请先移动家具，或选择同时删除家具。",
-          );
+          throw Error(i18n.t("objects.cannotReassignFurnitureInThisSpace"));
         f.room_id = target.id;
       }
   } else if (selected.type === "walls") {
@@ -154,7 +171,10 @@ export function objectEntries(document, tool) {
       {
         type: "outline",
         index: 0,
-        object: { name: "户型轮廓", polygon: document.layout.outline },
+        object: {
+          name: i18n.t("objects.floorPlanOutline"),
+          polygon: document.layout.outline,
+        },
       },
     ];
   const type = tool === "passages" ? "openings" : tool;
@@ -172,26 +192,33 @@ export function objectEntries(document, tool) {
 }
 
 export function searchEntries(entries, query, rooms = []) {
-  const q = query.trim().toLocaleLowerCase();
-  return entries.filter(
-    ({ object, index, type }) =>
-      !q ||
-      [
-        object.name,
-        object.id,
-        index + 1,
-        furnitureNames[object.kind],
-        openingNames[object.kind],
-        lightNames[object.kind],
-        rooms.find((r) => r.id === object.room_id)?.name,
-        type === "walls" ? (object.exterior ? "外墙" : "隔墙") : "",
-        type === "walls" ? boundaryNames[object.boundary_type || "wall"] : "",
-      ]
-        .filter(Boolean)
-        .join(" ")
-        .toLocaleLowerCase()
-        .includes(q),
-  );
+  if (!query.trim()) return entries;
+  const byRoom = new Map(rooms.map((room) => [room.id, room]));
+  return entries.filter(({ object, index, type }) => {
+    const room = byRoom.get(object.room_id);
+    const fields = [
+      object.name,
+      object.id,
+      index + 1,
+      objectTerms[type]?.[object.kind],
+      room?.name,
+      objectTerms.rooms[room?.kind],
+    ];
+    if (type === "walls")
+      fields.push(
+        objectTerms.walls[object.exterior ? "exterior" : "partition"],
+        objectTerms.walls[object.boundary_type || "wall"],
+      );
+    if (type === "furniture")
+      fields.push(
+        furnitureName(object, "zh"),
+        furnitureName(object, "en"),
+        facetLabel(object.asset_family, "zh"),
+        facetLabel(object.asset_family, "en"),
+        ...Object.values(whiteTemplates[object.white_template]?.label || {}),
+      );
+    return matchesTerms(query, fields);
+  });
 }
 
 export function doorLeafPoints(opening, wall) {
@@ -224,7 +251,7 @@ export function doorLeafSegments(opening, wall) {
     y: wall.start.y + ((opening.offset + x) * dy) / length + (z * dx) / length,
   });
   return openingParts(opening, wall.thickness)
-    .filter((p) => ["双开门扇", "推拉门扇"].includes(p.name))
+    .filter((p) => p.role === "leaf")
     .map((p) => {
       const half = p.size[0] / 2,
         c = Math.cos(p.angle) * half,
@@ -235,82 +262,76 @@ export function doorLeafSegments(opening, wall) {
       ];
     });
 }
-export const lightNames = {
-  bulb: "灯泡",
-  pendant: "吊灯",
-  floor_lamp: "落地灯",
-  ceiling: "吸顶灯",
-  downlight: "筒灯",
-  table_lamp: "台灯",
+const lightKeys = {
+  bulb: "objects.bulb",
+  pendant: "objects.pendant",
+  floor_lamp: "objects.floorLamp",
+  ceiling: "objects.ceilingLight",
+  downlight: "objects.downlight",
+  table_lamp: "objects.tableLamp",
 };
+export const lightNames = localizedLabels(lightKeys);
 export const lightColors = {
   2700: "#ffba70",
   3000: "#ffd091",
   4000: "#ffe4bb",
   6500: "#e3f0ff",
 };
-export const furnitureNames = {
-  custom: "DIY 素材",
-  model: "GLB 素材",
-  sofa: "沙发",
-  bed: "床",
-  table: "餐桌",
-  chair: "椅子",
-  cabinet: "柜子",
-  counter: "操作台",
-  bathtub: "浴缸",
-  toilet: "马桶",
-  sink: "洗手台",
-  plant: "绿植",
-  rug: "地毯",
-  desk: "书桌",
-  shower: "独立淋浴房",
-  shower_walk_in: "步入式淋浴区",
-  shower_open: "开放式花洒",
-  refrigerator: "冰箱",
-  television: "电视机",
-  wall_television: "壁挂电视",
-  tv_console: "电视柜",
-  coffee_table: "茶几",
-  side_table: "边几",
-  nightstand: "床头柜",
-  bookshelf: "书柜",
-  shoe_cabinet: "鞋柜",
-  washing_machine: "洗烘一体机",
-  dishwasher: "洗碗机",
-  oven: "烤箱",
-  armchair: "休闲单椅",
-  bench: "换鞋凳",
+export { furnitureNames };
+const openingKeys = {
+  door: "live.door",
+  window: "live.window",
+  passage: "live.openPassage",
 };
-export const openingNames = {
-  door: "门",
-  window: "窗户",
-  passage: "开放通道",
+export const openingNames = localizedLabels(openingKeys);
+export const floorFinishes = localizedLabels({
+  default: "objects.keepOriginal",
+  oak: "objects.naturalOak",
+  walnut: "objects.darkWoodFloor",
+  tile: "objects.lightTile",
+  stone: "objects.grayStone",
+});
+export const wallFinishes = localizedLabels({
+  default: "objects.keepOriginal",
+  white: "objects.warmWhite",
+  cream: "objects.cream",
+  sage: "objects.sageGreen",
+  gray: "objects.lightGray",
+});
+const roomKeys = {
+  living: "objects.livingRoom",
+  dining: "objects.diningRoom",
+  bedroom: "objects.bedroom",
+  kitchen: "objects.kitchen",
+  bathroom: "objects.bathroom",
+  shower_room: "objects.showerRoom",
+  sauna: "objects.sauna",
+  balcony: "objects.balcony",
+  hall: "objects.hallPassage",
+  study: "objects.study",
+  other: "objects.other",
 };
-export const floorFinishes = {
-  default: "沿用原方案",
-  oak: "自然橡木",
-  walnut: "深色木地板",
-  tile: "浅色瓷砖",
-  stone: "灰色石材",
-};
-export const wallFinishes = {
-  default: "沿用原方案",
-  white: "暖白",
-  cream: "奶油色",
-  sage: "鼠尾草绿",
-  gray: "浅灰",
-};
-export const roomNames = {
-  living: "客厅",
-  dining: "餐厅",
-  bedroom: "卧室",
-  kitchen: "厨房",
-  bathroom: "卫生间",
-  balcony: "阳台",
-  hall: "走廊 / 通道",
-  study: "书房",
-  other: "其他空间",
+export const roomNames = localizedLabels(roomKeys);
+
+// Index both translations once so a language switch keeps the current matches.
+function bilingualTerms(keys) {
+  return Object.fromEntries(
+    Object.entries(keys).map(([id, key]) => [
+      id,
+      [i18n.t(key, { lng: "zh" }), i18n.t(key, { lng: "en" })].join(" "),
+    ]),
+  );
+}
+const objectTerms = {
+  rooms: bilingualTerms(roomKeys),
+  furniture: bilingualTerms(furnitureKeys),
+  openings: bilingualTerms(openingKeys),
+  lights: bilingualTerms(lightKeys),
+  walls: bilingualTerms({
+    ...boundaryKeys,
+    exterior: "structure.exteriorWall",
+    partition: "structure.partition",
+  }),
 };
 export const round = (value) => Math.round(value * 1000) / 1000;
 export const clone = (value) => structuredClone(value);
@@ -351,6 +372,7 @@ export function toDraft(data) {
         "warnings",
         "outline",
         "rooms",
+        ...(data.room_uses ? ["room_uses"] : []),
         "walls",
         "openings",
         "lights",
@@ -424,7 +446,8 @@ export function furnitureSpace(layout) {
   };
 }
 export function normalizeRotation(angle) {
-  if (!Number.isFinite(angle)) throw new Error("旋转角度必须是有限数字。");
+  if (!Number.isFinite(angle))
+    throw new Error(i18n.t("validation.rotationMustBeFinite"));
   return round(((angle % 360) + 360) % 360) % 360;
 }
 export function rotationFromPointer(item, origin, point, snap = 1) {
@@ -570,6 +593,16 @@ export function freeOpening(layout, wall, kind) {
     height: Math.min(kind === "window" ? 1.2 : 2.1, wall.height - bottom),
   };
 }
+// Translated messages and user-assigned names can change between checks.
+export function problemKey({ type, code, index, otherIndex }) {
+  return `${type}:${index}:${code}:${otherIndex ?? ""}`;
+}
+
+export function firstNewProblem(previous, next) {
+  const existing = new Set(previous.map(problemKey));
+  return next.find((problem) => !existing.has(problemKey(problem)));
+}
+
 export function problems(document) {
   const issues = [],
     { layout, furniture } = document;
@@ -577,7 +610,8 @@ export function problems(document) {
     issues.push({
       type: "outline",
       index: 0,
-      text: "户型轮廓自交、折返或面积不足 2 ㎡。",
+      code: "outline_shape",
+      text: i18n.t("validation.theOutlineCrossesItselfDoublesBack"),
     });
   const fitsSpace = furnitureSpace(layout);
   const validPoint = (p) =>
@@ -589,12 +623,13 @@ export function problems(document) {
     issues.push({
       type: "outline",
       index: 0,
-      text: "轮廓坐标必须在 -60～60 米之间。",
+      code: "outline_bounds",
+      text: i18n.t("validation.outlineCoordinatesMustBeBetween60"),
     });
   layout.walls.forEach((wall, index) => {
-    const boundaryIssue = boundaryProblems(wall, layout.openings);
+    const boundaryIssue = boundaryProblem(wall, layout.openings);
     if (boundaryIssue)
-      issues.push({ type: "walls", index, text: boundaryIssue });
+      issues.push({ type: "walls", index, ...boundaryIssue });
     const regions = wall.finish_regions || [];
     regions.forEach((r, i) => {
       const outside =
@@ -618,7 +653,14 @@ export function problems(document) {
         issues.push({
           type: "walls",
           index,
-          text: `墙体 ${index + 1} 的局部饰面${outside ? "超出边界" : "发生重叠"}，请调整区域尺寸。`,
+          code: outside ? "finish_bounds" : "finish_overlap",
+          otherIndex: i,
+          text: i18n.t("validation.wallFinishAdjustItsSize", {
+            wall: index + 1,
+            issue: outside
+              ? i18n.t("validation.exceedsTheBoundary")
+              : i18n.t("validation.overlaps"),
+          }),
         });
     });
     if (
@@ -629,7 +671,10 @@ export function problems(document) {
       issues.push({
         type: "walls",
         index,
-        text: `墙体 ${index + 1} 中心线超出户型轮廓或坐标范围。`,
+        code: "wall_bounds",
+        text: i18n.t("validation.wallCenterlineExceedsTheOutlineOr", {
+          wall: index + 1,
+        }),
       });
     if (
       layout.walls.some(
@@ -639,13 +684,15 @@ export function problems(document) {
       issues.push({
         type: "walls",
         index,
-        text: `墙体 ${index + 1} 与其他墙体存在重叠线段。`,
+        code: "wall_overlap",
+        text: i18n.t("validation.wallOverlapsAnotherWall", { wall: index + 1 }),
       });
     if (wallLength(wall) < 0.05)
       issues.push({
         type: "walls",
         index,
-        text: `墙体 ${index + 1} 太短，请移动端点。`,
+        code: "wall_length",
+        text: i18n.t("validation.wallIsTooShortMoveIts", { wall: index + 1 }),
       });
   });
   layout.rooms.forEach((room, index) => {
@@ -653,7 +700,8 @@ export function problems(document) {
       issues.push({
         type: "rooms",
         index,
-        text: `${room.name} 的角点超出坐标范围。`,
+        code: "room_bounds",
+        text: i18n.t("validation.cornersOfAreOutOfRange", { room: room.name }),
       });
     if (simplePolygon(room.polygon))
       for (let j = 0; j < index; j++) {
@@ -667,14 +715,20 @@ export function problems(document) {
             index,
             code: "room_overlap",
             otherIndex: j,
-            text: `${room.name} 与 ${other.name} 重叠，请移动、修改边界或拆分空间。`,
+            text: i18n.t("validation.overlapsMoveAdjustBoundariesOrSplit", {
+              first: room.name,
+              second: other.name,
+            }),
           });
       }
     if (!room.name.trim() || !simplePolygon(room.polygon))
       issues.push({
         type: "rooms",
         index,
-        text: `${room.name || "空间"} 的名称为空或地板边界交叉，请调整角点。`,
+        code: "room_shape",
+        text: i18n.t("validation.hasNoNameOrACrossing", {
+          room: room.name || i18n.t("versions.spaces"),
+        }),
       });
     if (
       polygonArea(room.polygon) < 0.2 ||
@@ -683,26 +737,35 @@ export function problems(document) {
       issues.push({
         type: "rooms",
         index,
-        text: `${room.name} 的地板超出外轮廓或面积过小。`,
+        code: "room_floor",
+        text: i18n.t("validation.floorOfIsOutsideTheOutline", {
+          room: room.name,
+        }),
       });
   });
   furniture.items.forEach((item, index) => {
-    if (
-      !Number.isFinite(item.elevation ?? 0) ||
-      (item.elevation ?? 0) < 0 ||
-      (item.elevation ?? 0) > 3 ||
-      (item.elevation ?? 0) + item.height > 4.5
-    )
+    if (!validFurnitureDimensions(item))
       issues.push({
         type: "furniture",
         index,
-        text: "家具离地高度应为 0～3 米，顶部不能超过 4.5 米。",
+        code: "furniture_dimensions",
+        text: i18n.t("placement.widthAndDepthMustBe0"),
+      });
+    if (!validFurnitureElevation(item))
+      issues.push({
+        type: "furniture",
+        index,
+        code: "furniture_height",
+        text: i18n.t("validation.furnitureElevationMustBe03"),
       });
     if (!validPoint(item))
       issues.push({
         type: "furniture",
         index,
-        text: `家具 ${index + 1} 的坐标超出 -60～60 米范围。`,
+        code: "furniture_coordinates",
+        text: i18n.t("validation.furnitureExceedsThe60MCoordinate", {
+          number: index + 1,
+        }),
       });
     const room = layout.rooms.find((r) => r.id === item.room_id);
     if (
@@ -713,20 +776,35 @@ export function problems(document) {
       issues.push({
         type: "furniture",
         index,
-        text: `${furnitureNames[item.kind]} ${index + 1} 超出可用空间，请移动、缩小或切换所属空间。`,
+        code: "furniture_bounds",
+        text: i18n.t("validation.exceedsTheAvailableSpaceMoveResize", {
+          type: furnitureNames[item.kind],
+          number: index + 1,
+        }),
       });
   });
   layout.openings.forEach((opening, index) => {
     const wall = layout.walls.find((w) => w.id === opening.wall_id);
     if (
       !wall ||
+      opening.offset < 0 ||
+      opening.offset > 60 ||
+      opening.width <= 0 ||
+      opening.width > 60 ||
+      opening.height <= 0 ||
+      opening.bottom < 0 ||
+      opening.bottom > 3 ||
       opening.offset + opening.width > wallLength(wall) + 1e-6 ||
       opening.bottom + opening.height > wall.height + 1e-6
     )
       issues.push({
         type: "openings",
         index,
-        text: `${openingNames[opening.kind]} ${index + 1} 超出墙体范围。`,
+        code: "opening_bounds",
+        text: i18n.t("validation.exceedsTheWallBoundary", {
+          type: openingNames[opening.kind],
+          number: index + 1,
+        }),
       });
     if (
       layout.openings.some(
@@ -740,10 +818,24 @@ export function problems(document) {
       issues.push({
         type: "openings",
         index,
-        text: `${openingNames[opening.kind]} ${index + 1} 与其他门窗或通道重叠。`,
+        code: "opening_overlap",
+        text: i18n.t("validation.overlapsAnotherOpening", {
+          type: openingNames[opening.kind],
+          number: index + 1,
+        }),
       });
   });
   (layout.lights || []).forEach((light, index) => {
+    if (
+      light.elevation < 0.3 || light.elevation > 4.5 ||
+      light.lumens < 0 || light.lumens > 3000
+    )
+      issues.push({
+        type: "lights",
+        index,
+        code: "light_parameters",
+        text: i18n.t("placement.checkLightHeightAndBrightness"),
+      });
     if (
       !light.name.trim() ||
       !validPoint(light) ||
@@ -752,7 +844,8 @@ export function problems(document) {
       issues.push({
         type: "lights",
         index,
-        text: `灯具 ${light.name} 名称为空或位置超出户型轮廓。`,
+        code: "light_position",
+        text: i18n.t("validation.lightHasNoNameOrLies", { name: light.name }),
       });
   });
   return issues;
@@ -826,18 +919,18 @@ export function restorableDraft(doc) {
     l.openings.every(
       (o) =>
         o &&
-        openingNames[o.kind] &&
+        Object.hasOwn(openingKeys, o.kind) &&
         l.walls.some((w) => w.id === o.wall_id) &&
         [o.offset, o.width, o.height, o.bottom].every(Number.isFinite),
     ) &&
     (l.lights === undefined ||
       (Array.isArray(l.lights) &&
-        l.lights.length <= 12 &&
+        l.lights.length <= rules.maxLights &&
         l.lights.every(
           (light) =>
             light &&
             typeof light.name === "string" &&
-            lightNames[light.kind] &&
+            Object.hasOwn(lightKeys, light.kind) &&
             [
               light.x,
               light.y,
@@ -850,7 +943,7 @@ export function restorableDraft(doc) {
     f.items.every(
       (i) =>
         i &&
-        furnitureNames[i.kind] &&
+        Object.hasOwn(furnitureKeys, i.kind) &&
         (i.kind !== "custom" || designIssues(i.diy).length === 0) &&
         (i.kind !== "model" ||
           (!i.asset_id && whiteTemplates[i.white_template]?.kind === "model") ||

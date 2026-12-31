@@ -17,6 +17,7 @@ from backend.app.diy_geometry import design_glb
 from backend.app.diy_schema import DiyDesign
 from backend.app.modeling import build_model
 from backend.app.schemas import Furnishing, Layout
+from backend.app.spatial.rules import RULES
 from backend.tests.test_workflow import FakeCodex, app_for, layout_data
 
 
@@ -132,9 +133,11 @@ def test_custom_requires_snapshot_and_enforces_scene_budget():
     with pytest.raises(ValidationError):
         Furnishing(items=[item], notes=[])
     design = design_data()
-    design["parts"] = [{**design["parts"][0], "id": f"part{i}"} for i in range(48)]
-    with pytest.raises(ValidationError, match="512"):
-        Furnishing(items=[custom_item(design) for _ in range(11)], notes=[])
+    per_asset = RULES["maxPartsPerAsset"]
+    budget = RULES["maxDiyParts"]
+    design["parts"] = [{**design["parts"][0], "id": f"part{i}"} for i in range(per_asset)]
+    with pytest.raises(ValidationError, match=str(budget)):
+        Furnishing(items=[custom_item(design) for _ in range(budget // per_asset + 1)], notes=[])
 
 
 class DiyCodex(FakeCodex):

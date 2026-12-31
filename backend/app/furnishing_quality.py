@@ -1,15 +1,22 @@
 """生成专用的实物比例、安装依附与功能检查；不作用于人工编辑。"""
 
 import itertools
+import json
 import math
-import re
+from collections import defaultdict
+from pathlib import Path
 from statistics import median
+from typing import NamedTuple
 
 from shapely.affinity import rotate, translate
 from shapely.geometry import LineString, Polygon, box
 
 from .placement_geometry import walls_at_height
-from .white_furniture import TEMPLATE_BY_ASSET, WHITE_FURNITURE
+from .public_errors import diagnostic, diagnostic_language, unique_messages
+from .report_labels import template_name
+from .schemas import FurnitureKind, RoomKind
+from .spatial.rules import RULES
+from .white_furniture import FURNITURE_USES, WHITE_FURNITURE, furniture_template
 
 
 def normalize_catalog_sizes(plan, assets):
@@ -17,13 +24,21 @@ def normalize_catalog_sizes(plan, assets):
     notes = []
     for item in result.items:
         asset = assets.get(item.asset_id, {})
+        item.auto_name = item.kind != "custom" and (
+            not item.asset_id or asset.get("source") == "builtin"
+        )
+        if asset and not item.auto_name and asset.get("name"):
+            item.name = asset["name"][:60]
+        if item.asset_id and asset:
+            use_id = asset.get("catalog_kind")
+            item.use_id = use_id if use_id in FURNITURE_USES else None
         size = asset.get("dimensions")
         surface = asset.get("placement_surface")
         if item.white_template:
             asset = WHITE_FURNITURE[item.white_template]
             surface = asset.get("placement_surface", "floor")
             if not item.name:
-                item.name = asset["label"]
+                item.name = template_name(item.white_template, diagnostic_language.get())
             # 通用家具按户型伸缩。设备保留比例，圆桌按短边收圆，避免侵占过道。
             if item.white_template in {"roundTable", "roundCoffee"}:
                 item.width = item.depth = min(item.width, item.depth)
@@ -32,14 +47,14 @@ def normalize_catalog_sizes(plan, assets):
         item.placement_surface = surface
         if surface == "wall" and item.elevation < 0.3:
             item.elevation = asset.get("default_elevation", 1.5)
-            notes.append(f"{item.name or item.kind}已调整到壁挂安装高度")
+            notes.append(diagnostic("wall_mount_height", label=item.name or item.kind))
         elif (
             surface == "floor"
             and item.elevation > 0.05
             and item.kind not in {"wall_television"}
         ):
             item.elevation = 0
-            notes.append(f"{item.name or item.kind}已落地")
+            notes.append(diagnostic("floor_height", label=item.name or item.kind))
         if not size:
             continue
         ratios = [
@@ -50,15 +65,15 @@ def normalize_catalog_sizes(plan, assets):
         scale = min(1.05, max(0.95, median(ratios)))
         if max(ratios) - min(ratios) > 0.08 or min(ratios) < 0.9 or max(ratios) > 1.1:
             scale = 1.0
-        scale = min(scale, 6 / size[0], 6 / size[1], 3 / size[2])
-        scale = max(scale, .1 / size[0], .1 / size[1], .02 / size[2])
+        scale = min(scale, RULES["maxSpan"] / max(size[:2]), RULES["maxHeight"] / size[2])
+        scale = max(scale, RULES["minSpan"] / min(size[:2]), RULES["minHeight"] / size[2])
         if any(abs(ratio - scale) > 0.005 for ratio in ratios):
             for field, value in zip(("width", "depth", "height"), size):
                 setattr(item, field, round(value * scale, 6))
             notes.append(
-                f"{item.name or asset.get('name', item.kind)}已按素材比例校正尺寸"
+                diagnostic("asset_ratio", label=item.name or asset.get('name', item.kind))
             )
-    result.notes = list(dict.fromkeys([*notes, *result.notes]))[:20]
+    result.notes = unique_messages([*notes, *result.notes])[:20]
     return result
 
 
@@ -102,19 +117,18 @@ def mounted_on_wall(item, layout):
     return True
 
 
-def supports_device(other, item, surface, shape):
-    template = other.white_template
-    if other.panorama_asset and other.panorama_asset.snapshot == other.asset_id:
-        template = TEMPLATE_BY_ASSET.get(other.panorama_asset.catalog_kind, template)
+def supports_device(other, item, surface, shape, *, assets=None):
+    rules = RULES["countertop"]
+    template = furniture_template(other, assets)
     if (
         other.room_id != item.room_id
         or other.edit_hidden
-        or other.kind not in {"desk", "table", "counter", "tv_console", "cabinet"}
-        or template in {"sinkCounter", "hobCounter", "vanity"}
-        or not 0.45 <= other.elevation + other.height <= 1.25
+        or other.kind not in rules["kinds"]
+        or template in rules["excludedTemplates"]
+        or not rules["height"][0] <= other.elevation + other.height <= rules["height"][1]
     ):
         return False
-    if not surface.buffer(0.015).covers(shape):
+    if not surface.buffer(rules["edgeTolerance"]).covers(shape):
         return False
     if template in {"cornerDesk", "roundTable", "ovalTable"}:
         # 按桌面局部轮廓检查，避免设备落在转角缺口或圆桌外接矩形的空角。
@@ -124,58 +138,86 @@ def supports_device(other, item, surface, shape):
                 math.hypot(x / other.width, y / other.depth) <= 0.5
                 for x, y in local.exterior.coords
             )
-        cutout = box(-0.11 * other.width, 0.03 * other.depth, other.width / 2, other.depth / 2)
+        x, y = rules["cornerCutout"]
+        cutout = box(x * other.width, y * other.depth, other.width / 2, other.depth / 2)
         return local.intersection(cutout).area <= 1e-6
     return True
 
 
-def functional_gaps(layout, plan, requirements=""):
-    """只检查明确房间的核心用途；小房间不强塞配件。"""
-    rules = {
-        "bedroom": [({"bed"}, "床")],
-        "living": [({"sofa", "armchair"}, "座椅")],
-        "kitchen": [({"counter"}, "厨房操作台")],
-        "bathroom": [({"toilet"}, "坐便器"), ({"sink"}, "洗手台")],
-        "dining": [({"table"}, "餐桌"), ({"chair", "bench", "armchair"}, "餐椅")],
-        "study": [({"desk", "table"}, "书桌"), ({"chair", "bench", "armchair"}, "书椅")],
-    }
-    aliases = {
-        "坐便器": "坐便器|马桶", "洗手台": "洗手台|洗漱台|洗脸盆", "厨房操作台": "厨房操作台|操作台",
-        "餐椅": "餐椅|椅子?|座椅|凳子?", "书椅": "书椅|办公椅|电脑椅|椅子?|座椅|凳子?",
-        "餐桌": "餐桌|餐桌椅|桌椅", "书桌": "书桌|办公桌|书桌椅|桌椅",
-    }
-    clauses = [part.strip() for part in re.split(r"[，,。；;\n]", requirements)]
+class CoreNeed(NamedTuple):
+    kind: FurnitureKind
+    code: str
+    alternatives: tuple[FurnitureKind, ...] = ()
+    requires: FurnitureKind | None = None
+
+
+# 同一用途的替代品和配套关系只在这里定义，展示文案不参与判定。
+_NEED_LABELS = json.loads(
+    (Path(__file__).resolve().parents[2] / "shared" / "furniture-needs.json").read_text(encoding="utf-8")
+)
+_SEATS = ("bench", "armchair")
+CORE_NEEDS: dict[RoomKind, tuple[CoreNeed, ...]] = {
+    "bedroom": (CoreNeed("bed", "bed"),),
+    "living": (CoreNeed("sofa", "seating", ("armchair",)),),
+    "kitchen": (CoreNeed("counter", "counter"),),
+    "bathroom": (CoreNeed("toilet", "toilet"), CoreNeed("sink", "sink")),
+    "dining": (
+        CoreNeed("table", "dining_table"),
+        CoreNeed("chair", "dining_chair", _SEATS, requires="table"),
+    ),
+    "study": (
+        CoreNeed("desk", "desk", ("table",)),
+        CoreNeed("chair", "desk_chair", _SEATS, requires="desk"),
+    ),
+}
+
+
+def room_use(room, room_intents):
+    intent = room_intents.get(room.id)
+    return intent.intended_use if intent else room.kind
+
+
+def planning_requirements(options):
+    return " ".join((options.get("notes", ""), options.get("style_description", ""))).strip()
+
+
+def allow_local_changes(intent, requirements):
+    """只在未指定布局或仅有风格偏好时允许本地调整。"""
+    return intent.style_only if intent else not requirements.strip()
+
+
+def functional_gaps(layout, plan, room_intents=None):
+    """按实际用途和明确排除项检查房间核心功能。"""
+    room_intents = room_intents or {}
+    placed = defaultdict(set)
+    for item in plan.items:
+        if not item.edit_hidden:
+            placed[item.room_id].add(item.kind)
     gaps = []
     for room in layout.rooms:
+        use = room_use(room, room_intents)
         if (
-            room.kind not in rules or room.edit_hidden or room.edit_locked
+            use not in CORE_NEEDS or room.edit_hidden or room.edit_locked
             or Polygon([(p.x, p.y) for p in room.polygon]).area < 2
         ):
             continue
-        # 桑拿房和独立淋浴间有时归在 bathroom，大类本身不足以推断有马桶或洗手池。
-        if room.kind == "bathroom" and re.fullmatch(
-            r"(?:桑拿[间房室]|蒸汽[间房室]|淋浴[间房室]|洗浴间|sauna|shower room)(?:\s*[（(][^()（）]*[)）])?",
-            room.name.strip(), re.IGNORECASE,
-        ):
-            continue
-        scope = rf"(?:(?:我|全屋|所有房间)\s*|{re.escape(room.name)}(?:里|内)?\s*)?"
-        for kinds, label in rules[room.kind]:
-            # 仅识别清晰的否定要求，不从含糊描述推断用户意图。
-            exclude = rf"{scope}(?:不需要|不放|不要|不设|无需)\s*(?:{aliases.get(label, label)})[了的吧]?[！!。\s]*"
-            if any(re.fullmatch(exclude, clause) for clause in clauses):
-                if label in {"餐桌", "书桌"}:
-                    break
+        intent = room_intents.get(room.id)
+        excluded = intent.excluded_furniture if intent else ()
+        for need in CORE_NEEDS[use]:
+            if need.kind in excluded or need.requires in excluded:
                 continue
-            if label == "书椅" and any(re.fullmatch(rf"{scope}(?:只用|只要)?站立办公", clause) for clause in clauses):
+            kinds = {need.kind, *need.alternatives}.difference(excluded)
+            if not kinds or placed[room.id].intersection(kinds):
                 continue
-            if any(item.room_id == room.id and item.kind in kinds and not item.edit_hidden for item in plan.items):
-                continue
+            label = _NEED_LABELS[need.code][diagnostic_language.get()]
             gaps.append(
                 {
                     "room_id": room.id,
+                    "room_name": room.name,
+                    "need_code": need.code,
                     "need": label,
                     "kinds": sorted(kinds),
-                    "message": f"{room.name}尚缺{label}，需要检查可用空间",
+                    "message": diagnostic("room_need_missing", room=room.name, label=label),
                 }
             )
     return gaps

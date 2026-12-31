@@ -94,8 +94,14 @@ def installer(tmp_path, monkeypatch):
 async def test_download_verify_activate_persists_without_touching_original(installer):
     result = await installer.start()
     assert result["job"]["status"] == "queued"
+    assert result["job"]["message_code"] == "installQueued"
     await installer.task
     assert installer.job["status"] == "succeeded"
+    restored = CodexInstaller(installer.settings, installer.runtime).snapshot()["job"]
+    assert restored["message_code"] == "installComplete"
+    assert restored["message_params"] == {}
+    download = next(e for e in restored["events"] if e["message_code"] == "installDownload")
+    assert download["message_params"] == {"version": "0.164.0"}
     path = selected_tool(installer.settings.data_dir, "codex")
     assert path and Path(path).read_bytes() == b"test-native-binary"
     assert (
@@ -123,6 +129,7 @@ async def test_failed_connection_restores_previous_selection_and_cleans_candidat
     await installer.start()
     await installer.task
     assert installer.job["status"] == "failed"
+    assert installer.job["message_code"] == "installRollback"
     assert not read_active(installer.settings.data_dir)
     assert installer.runtime.local.command == installer.settings.codex_command
     assert not installer.runtime.local.maintenance
@@ -174,6 +181,16 @@ async def test_update_downloads_while_busy_and_switches_only_when_idle(
     installer.runtime.local.maintenance = True
     with pytest.raises(CodexError, match="更新环境"):
         await installer.runtime.local.generate()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("operation", ["cancel", "close"])
+async def test_immediate_stop_persists_cancelled_before_first_step(installer, operation):
+    await installer.start()
+    await getattr(installer, operation)()
+    assert installer.job["status"] == "cancelled"
+    assert json.loads(installer.job_path.read_text(encoding="utf-8"))["status"] == "cancelled"
+    assert not installer.calls
 
 
 @pytest.mark.asyncio
@@ -328,7 +345,7 @@ def test_active_pointer_rejects_escape_and_missing_previous(installer):
     )
     assert selected_tool(installer.settings.data_dir, "codex") is None
     assert selected_tool(installer.settings.data_dir, "codex", entry=None) is None
-    assert architecture_label("AMD64") == "x64（64 位）"
+    assert architecture_label("AMD64") == "x64 (64-bit)"
 
 
 def test_only_cli_actions_are_exposed_and_origin_is_enforced(tmp_path):

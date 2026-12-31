@@ -10,6 +10,7 @@ import bpy
 import numpy as np
 from mathutils import Matrix, Vector
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from asset_materials import PALETTES, SURFACES, TEXTURES, palette_materials
 from asset_geometry import box, cylinder, sphere
@@ -36,13 +37,15 @@ SPECS = {
     **EXTRA_SPECS,
 }
 CATEGORIES = {
-    "客厅": ["sofa", "armchair", "television", "wall_television", "tv_console", "coffee_table", "side_table"],
-    "卧室": ["bed", "nightstand", "cabinet"],
-    "餐厅与书房": ["table", "chair", "desk", "bookshelf"],
-    "玄关": ["shoe_cabinet", "bench"],
-    "厨房与家电": ["counter", "refrigerator", "washing_machine", "dishwasher", "oven"],
-    "卫浴": ["sink", "toilet", "bathtub", "shower", "shower_walk_in", "shower_open"],
-    "软装": ["rug", "plant"],
+    "living": ["sofa", "armchair", "television", "wall_television", "tv_console", "coffee_table", "side_table"],
+    "bedroom": ["bed", "nightstand", "cabinet"],
+    "dining": ["table", "chair"],
+    "study": ["desk", "bookshelf"],
+    "entry": ["shoe_cabinet", "bench"],
+    "kitchen": ["counter", "refrigerator", "dishwasher", "oven"],
+    "balcony": ["washing_machine"],
+    "bathroom": ["sink", "toilet", "bathtub", "shower", "shower_walk_in", "shower_open"],
+    "decor": ["rug", "plant"],
 }
 
 
@@ -466,7 +469,7 @@ def main():
                 "collection": "asset_" + kind,
                 "dimensions": SPECS[kind][1],
                 "triangles": len(obj.data.loop_triangles),
-                "category": next(label for label, kinds in CATEGORIES.items() if kind in kinds),
+                "category": next(room for room, kinds in CATEGORIES.items() if kind in kinds),
                 "revision": "2.2.1" if kind == "chair" else VERSION,
             }
         )

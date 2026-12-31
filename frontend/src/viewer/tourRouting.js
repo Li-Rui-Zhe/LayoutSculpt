@@ -1,3 +1,4 @@
+import { i18n } from "../i18n/index.js";
 import { walkAreaError, WALK_RADIUS } from "./tourWalking.js";
 import { insideRoom } from "./tourGeometry.js";
 
@@ -36,12 +37,11 @@ export function createWalkRouter(regions, obstacles) {
     const directError = error(from, to);
     if (!directError) return { points: [from, to] };
     // 无效终点不绕路，也不将用户传送到另一侧的独立地面。
-    if (error(to, to))
-      return { error: "这个位置太靠近墙面或建筑构件，请点旁边的地面。" };
+    if (error(to, to)) return { error: i18n.t("tours.tooCloseToAWallOr") };
     if (!regions.some((r) => insideRoom(from, r[0]) && insideRoom(to, r[0])))
       return { error: directError };
     if (error(from, from))
-      return { error: "当前位置空间不足，请用房间地图重新进入。" };
+      return { error: i18n.t("tours.notEnoughSpaceHereReEnter") };
 
     const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
     const step = 0.18,
@@ -132,7 +132,7 @@ export function createWalkRouter(regions, obstacles) {
           push({ node: next, cost, score: cost + distance(next, to) });
         }
     }
-    return { error: "这里暂时没有可通过的路线，请换个落点或使用房间地图。" };
+    return { error: i18n.t("tours.noAccessibleRouteChooseAnotherPoint") };
   };
 }
 

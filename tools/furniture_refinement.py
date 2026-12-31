@@ -442,7 +442,7 @@ def rack(m, w, d, h):
                 "steel",
             )
             m.rod(
-                "翼板托臂",
+                "wing_support",
                 [side * 0.08, y * 0.55, z],
                 [side * w * 0.37, y + (h - y) * 0.5, z],
                 0.009,
@@ -456,7 +456,7 @@ def rack(m, w, d, h):
         for x in np.linspace(half + 0.055, w / 2 - 0.02, 5):
             yy = y + (x - half) / (w / 2 - 0.018 - half) * (h - 0.015 - y)
             m.rod(
-                "翼板晾晒杆",
+                "wing_rod",
                 [side * x, yy, -zspan],
                 [side * x, yy, zspan],
                 0.007,
@@ -482,11 +482,12 @@ def daybed(m, w, d, h, role):
     """Low timber deck, a reclined back rail and a continuous upholstered seat."""
     for x in [-w * 0.416, w * 0.416]:
         for z in [-d * 0.379, d * 0.379]:
-            m.box("圆边实木支脚", [x, 0.107, z], [0.063, 0.214, 0.063], "oak", 0.009)
-    m.box("跨中承托支脚", [0, 0.107, 0], [0.055, 0.214, 0.058], "oak", 0.007)
-    plate(m, "薄边实木底座", [0, 0.240, 0], [w, 0.072, d], "oak", 0.053)
+            m.box("foot_oak", [x, 0.107, z], [0.063, 0.214, 0.063], "oak", 0.009)
+    m.box("foot_center", [0, 0.107, 0], [0.055, 0.214, 0.058], "oak", 0.007)
+    plate(m, "base_oak", [0, 0.240, 0], [w, 0.072, d], "oak", 0.053)
 
-    mw, md, seat_z = w - 0.115, d - 0.106, 0.021
+    # Keep the front edge fixed and leave clearance for the inclined back rail.
+    mw, md, seat_z = w - 0.115, d - 0.132, 0.034
     cushion_sections = [
         (0.270, 0.039, 0.065),
         (0.282, 0.015, 0.064),
@@ -500,12 +501,12 @@ def daybed(m, w, d, h, role):
         [(x, y, z + seat_z) for x, z in outline(mw - 2 * inset, md - 2 * inset, radius)]
         for y, inset, radius in cushion_sections
     ]
-    seat = loft("微鼓面布艺躺卧软垫", role, rings)
+    seat = loft("daybed_mattress", role, rings)
     m.add(seat["name"], trimesh.Trimesh(seat["vertices"], seat["faces"]), role, smooth=True)
     piping(m, "布套上缘同色包缝", [0, 0.411, seat_z], mw, md, role, radius=0.070, thickness=0.0022)
 
     for x in [-w * 0.385, 0, w * 0.385]:
-        m.rod("后倾靠背承力柱", [x, 0.254, -d * 0.372], [x, h - 0.038, -d * 0.452], 0.024, "oak")
+        m.rod("back_post", [x, 0.254, -d * 0.432], [x, h - 0.038, -d * 0.452], 0.024, "oak")
     back_sections = [
         (h - 0.185, 0.085, -d * 0.422, 0.041),
         (h - 0.173, 0.062, -d * 0.430, 0.048),
@@ -516,7 +517,7 @@ def daybed(m, w, d, h, role):
         [(x, y, z + center_z) for x, z in outline(w - 2 * inset, depth, 0.019)]
         for y, inset, center_z, depth in back_sections
     ]
-    back = loft("一体圆边后倾实木靠背", "oak", rings)
+    back = loft("back_rail", "oak", rings)
     m.add(back["name"], trimesh.Trimesh(back["vertices"], back["faces"]), "oak")
 
     soft(m, "可拆长靠垫", [-w * 0.235, 0.575, -d * 0.290], [0.730, 0.282, 0.205], "linen", 0.47, tilt=-0.20)

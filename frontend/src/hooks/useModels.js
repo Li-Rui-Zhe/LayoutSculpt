@@ -1,19 +1,27 @@
+import { displayApiError } from "../apiErrors.js";
+import { i18n } from "../i18n/index.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api.js";
-import { chooseEffort, chooseModel, selectableModel } from "./modelSelection.js";
+import {
+  chooseEffort,
+  chooseModel,
+  selectableModel,
+} from "./modelSelection.js";
 
-const effortLabels = {
-  none: "关闭",
-  minimal: "最低",
-  low: "低",
-  medium: "中",
-  high: "高",
-  xhigh: "很高",
-  max: "极高",
-  ultra: "最高",
-};
+const effortLevels = new Set([
+  "none",
+  "minimal",
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+  "max",
+  "ultra",
+]);
 export const effortLabel = (value) =>
-  effortLabels[value] || value || "服务默认";
+  effortLevels.has(value)
+    ? i18n.t("create." + value)
+    : value || i18n.t("create.serviceDefault");
 
 export function useModels({
   initialModel = "",
@@ -41,9 +49,8 @@ export function useModels({
     }
   });
   const [savedEfforts, setSavedEfforts] = useState(() => {
-    const initial = initialModel && initialEffort
-      ? { [initialModel]: initialEffort }
-      : {};
+    const initial =
+      initialModel && initialEffort ? { [initialModel]: initialEffort } : {};
     if (!rememberEffort) return initial;
     try {
       const value = JSON.parse(localStorage.getItem("habitat-model-efforts"));
@@ -90,7 +97,7 @@ export function useModels({
         });
       } catch (e) {
         if (token !== sequence.current) return;
-        setError(e.message);
+        setError(e);
         setCatalog(null);
       } finally {
         if (token === sequence.current) setLoading(false);
@@ -153,7 +160,7 @@ export function useModels({
     selectProvider,
     catalog,
     loading,
-    error,
+    error: displayApiError(error, i18n.t),
     model,
     select,
     refresh,

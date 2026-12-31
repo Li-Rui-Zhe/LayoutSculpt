@@ -1,4 +1,8 @@
-import { launchReviewBrowser } from "./browser.mjs";
+import {
+  developmentUrl,
+  isolateReviewDrafts,
+  launchReviewBrowser,
+} from "./browser.mjs";
 import { expect } from "@playwright/test";
 import { mkdir, writeFile } from "node:fs/promises";
 import { contains } from "../../frontend/src/editor/geometry.js";
@@ -41,6 +45,7 @@ const fixture = {
   furniture: [],
   furniture_notes: [],
 };
+const base = await developmentUrl(process.env.REVIEW_URL);
 const browser = await launchReviewBrowser();
 const errors = [],
   checks = [];
@@ -48,6 +53,7 @@ try {
   const page = await browser.newPage({
     viewport: { width: 1600, height: 1050 },
   });
+  await isolateReviewDrafts(page);
   page.on("pageerror", (error) => errors.push(error.message));
   await page.addInitScript(
     (jobId) => localStorage.setItem("habitat-job", jobId),
@@ -56,7 +62,7 @@ try {
   await page.route(`**/api/jobs/${id}/artifacts/layout.json`, (route) =>
     route.fulfill({ json: fixture }),
   );
-  await page.goto("http://127.0.0.1:5173/");
+  await page.goto(base + "/");
   await page.getByRole("button", { name: "编辑布局", exact: true }).click();
   const svg = page.getByRole("application", { name: "人工设计平面图" });
   await expect(svg).toBeVisible({ timeout: 30000 });

@@ -1,3 +1,6 @@
+import { furnitureName } from "../library/furnitureName.js";
+import rules from "../../../shared/space-rules.json" with { type: "json" };
+import { i18n } from "../i18n/index.js";
 import {
   furnitureCorners,
   openingPoints,
@@ -29,27 +32,40 @@ export function showerPlacementIssues(item, document) {
     walls: document.layout.walls.filter((w) => !w.edit_hidden),
     openings: document.layout.openings.filter((o) => !o.edit_hidden),
   };
-  const furniture = {
-    items: document.furniture.items.filter((f) => !f.edit_hidden),
-  };
   const issues = [],
-    label = item.name || "淋浴区",
+    label = furnitureName(item) || i18n.t("placement.shower"),
     bottom = item.elevation || 0;
-  if (Math.min(item.width, item.depth) < 0.8 || item.height < 1.8)
-    issues.push(`${label} 过小：湿区宽深至少 0.8 米、花洒高度至少 1.8 米。`);
-  if (bottom > 0.15) issues.push(`${label} 离地过高，请落地布置并衔接排水。`);
+  if (
+    Math.min(item.width, item.depth) < rules.showerMinSpan ||
+    item.height < rules.showerClearHeight
+  )
+    issues.push(i18n.t("placement.isTooSmallMinimumWetArea", { name: label }));
+  if (bottom > rules.showerMaxElevation)
+    issues.push(i18n.t("placement.isTooHighPlaceItOn", { name: label }));
   if (item.kind !== "shower") {
-    const mount = [-0.22, 0.22].map((x) => local(item, x, -item.depth / 2));
+    const mount = [-rules.showerMountHalfWidth, rules.showerMountHalfWidth].map(
+      (x) => local(item, x, -item.depth / 2),
+    );
     const supported = layout.walls.some((wall) => {
       const length = Math.hypot(
         wall.end.x - wall.start.x,
         wall.end.y - wall.start.y,
       );
-      if (length < 0.001 || wall.height < bottom + item.height - 0.05)
+      if (
+        length < 0.001 ||
+        wall.height < bottom + item.height - rules.showerMountHeightTolerance
+      )
         return false;
       if (
         !mount.every((p) =>
-          contains(p, strip(wall.start, wall.end, wall.thickness + 0.36)),
+          contains(
+            p,
+            strip(
+              wall.start,
+              wall.end,
+              wall.thickness + rules.showerMountTolerance * 2,
+            ),
+          ),
         )
       )
         return false;
@@ -70,7 +86,7 @@ export function showerPlacementIssues(item, document) {
     });
     if (!supported)
       issues.push(
-        `${label} 花洒后方需要完整实墙，请旋转或移动，避开门窗与通道。`,
+        i18n.t("placement.needsASolidWallBehindThe", { name: label }),
       );
   } else {
     const panels = [
@@ -104,16 +120,23 @@ export function showerPlacementIssues(item, document) {
         );
       })
     )
-      issues.push(`${label} 的实体背板遮挡窗户，请移位或改用步入式 / 开放式。`);
+      issues.push(i18n.t("placement.theSolidBackOfBlocksA", { name: label }));
   }
-  const half = Math.min(0.35, item.width * 0.4);
+  if (showerEntranceBlocked(item, document))
+    issues.push(i18n.t("placement.entryToIsBlockedLeaveAt", { name: label }));
+  return issues;
+}
+
+export function showerEntranceBlocked(item, { layout, furniture }) {
+  const half = Math.min(rules.showerEntranceHalfWidth, item.width * 0.4);
   const access = [
     [-half, item.depth / 2],
     [half, item.depth / 2],
-    [half, item.depth / 2 + 0.55],
-    [-half, item.depth / 2 + 0.55],
+    [half, item.depth / 2 + rules.showerEntranceDepth],
+    [-half, item.depth / 2 + rules.showerEntranceDepth],
   ].map(([x, y]) => local(item, x, y));
   const wallsBlocked = layout.walls.some((wall) => {
+    if (wall.edit_hidden) return false;
     const length = Math.hypot(
       wall.end.x - wall.start.x,
       wall.end.y - wall.start.y,
@@ -121,7 +144,9 @@ export function showerPlacementIssues(item, document) {
     if (length < 0.001) return false;
     let cursor = 0;
     const holes = layout.openings
-      .filter((o) => o.wall_id === wall.id && o.kind !== "window")
+      .filter(
+        (o) => !o.edit_hidden && o.wall_id === wall.id && o.kind !== "window",
+      )
       .sort((a, b) => a.offset - b.offset);
     return [...holes, { offset: length, width: 0 }].some((o) => {
       const segment = openingPoints(
@@ -130,23 +155,23 @@ export function showerPlacementIssues(item, document) {
       );
       const blocked =
         o.offset > cursor &&
-        overlapArea(access, strip(...segment, wall.thickness)) > 0.012;
+        overlapArea(access, strip(...segment, wall.thickness)) >
+          rules.showerWallArea;
       cursor = Math.max(cursor, o.offset + o.width);
       return blocked;
     });
   });
-  if (
+  return (
     wallsBlocked ||
     furniture.items.some(
       (other) =>
+        !other.edit_hidden &&
         other !== item &&
         other.kind !== "rug" &&
-        (other.elevation || 0) < 1.8 &&
-        overlapArea(access, furnitureCorners(other)) > 0.025,
+        (other.elevation || 0) < rules.showerClearHeight &&
+        overlapArea(access, furnitureCorners(other)) > rules.showerObstacleArea,
     )
-  )
-    issues.push(`${label} 入口受阻，请在正面留出至少 0.55 米通行空间。`);
-  return issues;
+  );
 }
 
 export function showerProblems(document) {

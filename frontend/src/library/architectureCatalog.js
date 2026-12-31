@@ -1,3 +1,4 @@
+import { i18n } from "../i18n/index.js";
 import { changeBoundary } from "../editor/balcony.js";
 import {
   openingPosition,
@@ -6,11 +7,11 @@ import {
 
 export const architectureCategories = [
   ["all", "全部构件"],
-  ["墙体", "墙体"],
-  ["门", "门"],
-  ["窗", "窗"],
-  ["通道", "通道"],
-  ["阳台", "阳台围护"],
+  ["walls", "墙体"],
+  ["doors", "门"],
+  ["windows", "窗"],
+  ["passages", "通道"],
+  ["balconies", "阳台围护"],
 ];
 
 /**
@@ -34,7 +35,7 @@ export const architectureItems = [
     height: 2.7,
     thickness: 0.16,
     sill_height: 0,
-    category: "墙体",
+    category: "walls",
     description: "保留完整墙体，适合室内分隔和阳台两侧实墙。",
   },
   {
@@ -44,7 +45,7 @@ export const architectureItems = [
     height: 1.1,
     thickness: 0.16,
     sill_height: 0,
-    category: "阳台",
+    category: "balconies",
     description: "低矮实体栏板，保留阳台外缘的开放视野。",
   },
   {
@@ -54,7 +55,7 @@ export const architectureItems = [
     height: 1.1,
     thickness: 0.1,
     sill_height: 0.15,
-    category: "阳台",
+    category: "balconies",
     description: "低基座配透明玻璃和细金属框，适合开放阳台外缘。",
   },
   {
@@ -64,7 +65,7 @@ export const architectureItems = [
     height: 2.7,
     thickness: 0.1,
     sill_height: 0.6,
-    category: "阳台",
+    category: "balconies",
     description: "完整高度的玻璃围护，可分别调整总高和下方实体窗下墙。",
   },
   {
@@ -72,7 +73,7 @@ export const architectureItems = [
     boundary_type: "parapet",
     name: "半高隔墙",
     sub: "空间分隔 · 半高实体墙",
-    category: "墙体",
+    category: "walls",
     height: 1.2,
     thickness: 0.12,
     sill_height: 0,
@@ -83,7 +84,7 @@ export const architectureItems = [
     boundary_type: "glazing",
     name: "落地玻璃隔断",
     sub: "通透分隔 · 无实体基座",
-    category: "墙体",
+    category: "walls",
     height: 2.7,
     thickness: 0.08,
     sill_height: 0,
@@ -94,7 +95,7 @@ export const architectureItems = [
       "single_door",
       "单开平开门",
       "单扇木门 · 可调开向",
-      "门",
+      "doors",
       {
         kind: "door",
         width: 0.9,
@@ -109,7 +110,7 @@ export const architectureItems = [
       "double_door",
       "双开平开门",
       "对开双门扇 · 对称开启",
-      "门",
+      "doors",
       {
         kind: "door",
         width: 1.6,
@@ -124,7 +125,7 @@ export const architectureItems = [
       "sliding_door",
       "双扇玻璃移门",
       "阳台 / 厨房 · 双轨玻璃门",
-      "门",
+      "doors",
       {
         kind: "door",
         width: 1.8,
@@ -139,7 +140,7 @@ export const architectureItems = [
       "bathroom_door",
       "卫生间窄门",
       "紧凑单扇 · 独立门洞",
-      "门",
+      "doors",
       {
         kind: "door",
         width: 0.75,
@@ -154,7 +155,7 @@ export const architectureItems = [
       "fixed_window",
       "固定玻璃窗",
       "固定窗框 · 清透玻璃",
-      "窗",
+      "windows",
       {
         kind: "window",
         width: 1.2,
@@ -167,7 +168,7 @@ export const architectureItems = [
       "casement_window",
       "双扇平开窗",
       "独立窗扇 · 边框与把手",
-      "窗",
+      "windows",
       {
         kind: "window",
         width: 1.2,
@@ -180,7 +181,7 @@ export const architectureItems = [
       "sliding_window",
       "双扇推拉窗",
       "双轨错层 · 可调窗台",
-      "窗",
+      "windows",
       {
         kind: "window",
         width: 1.6,
@@ -193,7 +194,7 @@ export const architectureItems = [
       "full_height_window",
       "落地固定窗",
       "低窗台 · 大面积采光",
-      "窗",
+      "windows",
       {
         kind: "window",
         width: 1.8,
@@ -206,7 +207,7 @@ export const architectureItems = [
       "frosted_window",
       "卫生间磨砂窗",
       "小窗 · 磨砂玻璃",
-      "窗",
+      "windows",
       {
         kind: "window",
         width: 0.6,
@@ -220,14 +221,14 @@ export const architectureItems = [
       "doorway",
       "标准无门扇门洞",
       "仅开门洞 · 无门扇",
-      "通道",
+      "passages",
       { kind: "passage", width: 0.9, height: 2.1, bottom: 0 },
     ],
     [
       "wide_passage",
       "宽开放通道",
       "客餐厅连接 · 无门扇",
-      "通道",
+      "passages",
       { kind: "passage", width: 2.4, height: 2.4, bottom: 0 },
     ],
   ]).map(([id, name, sub, category, opening]) => ({
@@ -270,14 +271,13 @@ function replacementIndex(document, reference) {
       ? [i]
       : [],
   );
-  if (indices.length !== 1)
-    throw Error("原开口已变化或不存在，请重新选择要替换的门窗。");
+  if (indices.length !== 1) throw Error(i18n.t("validation.openingChanged"));
   return indices[0];
 }
 
 export function architectureOpening(document, wallId, configuration) {
   const preset = architecturePreset(configuration);
-  if (!preset?.opening) throw Error("请选择门、窗或通道构件。");
+  if (!preset?.opening) throw Error(i18n.t("validation.selectOpening"));
   const index = replacementIndex(document, configuration.opening_ref);
   const layout = {
     ...document.layout,
@@ -307,22 +307,19 @@ export function architectureOpening(document, wallId, configuration) {
 
 export function applyArchitecture(document, wallId, configuration) {
   const preset = architecturePreset(configuration);
-  if (!preset) throw Error("请选择有效的建筑构件。");
+  if (!preset) throw Error(i18n.t("validation.selectElement"));
   const index = document.layout.walls.findIndex((wall) => wall.id === wallId);
-  if (index < 0) throw Error("目标墙段已不存在，请重新选择。");
+  if (index < 0) throw Error(i18n.t("validation.wallMissing"));
   if (preset.opening) {
     const {
       opening,
       index: replace,
       layout,
-      wall,
     } = architectureOpening(document, wallId, configuration);
-    if (wall.edit_locked || wall.load_bearing)
-      throw Error("安装墙段已锁定或标记为承重结构，请先核对后再编辑。");
     if (replace >= 0 && document.layout.openings[replace].wall_id !== wallId)
-      throw Error("替换门窗须选择其原安装墙段。");
+      throw Error(i18n.t("validation.originalWall"));
     if (replace >= 0 && document.layout.openings[replace].edit_locked)
-      throw Error("此门窗或通道已锁定，请先解锁。");
+      throw Error(i18n.t("validation.lockedOpening"));
     const errors = validateOpening(layout, opening);
     if (errors.length) throw Error(errors[0]);
     if (
@@ -330,7 +327,7 @@ export function applyArchitecture(document, wallId, configuration) {
       !["start", "end"].includes(opening.hinge) ||
       !["left", "right"].includes(opening.swing)
     )
-      throw Error("门扇样式或开启方向无效。");
+      throw Error(i18n.t("validation.invalidSwing"));
     const next = structuredClone(document);
     if (replace >= 0)
       next.layout.openings[replace] = {

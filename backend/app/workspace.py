@@ -1,6 +1,8 @@
 """Workspace persistence and design inspection shared by all editing pages."""
 
+import asyncio
 import json
+import shutil
 from typing import Any, Literal
 from uuid import UUID
 
@@ -8,17 +10,47 @@ from fastapi import HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from .architecture import structure_issues
+from .public_errors import ApiError, message_entry
 from .schemas import ManualEditRequest
-from .source_provenance import parent_id, read_origin
+from .source_provenance import read_origin
 from .spatial.constraints import furnishing_issues
 from .store import now
 from .usability import access_issues
+
+
+async def register_workspace(store, workspace, job_id, name, options, *, message_code=None):
+    try:
+        await store.create(job_id, name, options, message_code=message_code)
+    except HTTPException as exc:
+        # Only the queue limit guarantees no job was committed.
+        if exc.status_code == 429:
+            await asyncio.to_thread(shutil.rmtree, workspace, ignore_errors=True)
+        raise
 
 
 class DraftWrite(BaseModel):
     model_config = ConfigDict(extra="forbid")
     revision: int = Field(ge=0)
     document: dict[str, Any]
+
+
+# Drafts can be incomplete. Only authored text and display messages are multilingual.
+DRAFT_TEXT_FIELDS = {"name", "title", "edit_group", "scale_note", "warnings", "notes"}
+
+
+def check_draft_codes(value, field=""):
+    """Drafts allow incomplete geometry and free-form labels while editing."""
+    if isinstance(value, dict):
+        for key, child in value.items():
+            if not key.isascii():
+                raise ApiError(422, "draftInvalid")
+            child_field = field if field in {"room_uses", "roomFloors", "selected"} else key
+            check_draft_codes(child, child_field)
+    elif isinstance(value, list):
+        for child in value:
+            check_draft_codes(child, field)
+    elif isinstance(value, str) and field not in DRAFT_TEXT_FIELDS and not value.isascii():
+        raise ApiError(422, "draftInvalid")
 
 
 class ProjectMetadata(BaseModel):
@@ -56,7 +88,6 @@ async def initialize_workspace(store):
 
 
 def install_workspace_routes(app, store, settings=None, library=None):
-    import asyncio
     import hashlib
     from time import perf_counter
 
@@ -71,10 +102,10 @@ def install_workspace_routes(app, store, settings=None, library=None):
     @app.post("/api/jobs/{job_id}/preview")
     async def preview(job_id: UUID, body: ManualEditRequest, request: Request):
         if settings is None:
-            raise HTTPException(503, "未配置模型预览")
+            raise ApiError(503, "previewDisabled")
         job = await store.get(job_id.hex)
         if not job or job["status"] not in {"succeeded", "awaiting_review"}:
-            raise HTTPException(409, "请选择已生成或等待核对的户型")
+            raise ApiError(409, "chooseGenerated")
         if library is not None:
             body.furniture = await library.resolve_furnishing(body.furniture)
         from pathlib import Path
@@ -129,7 +160,7 @@ def install_workspace_routes(app, store, settings=None, library=None):
             if result is None:
                 result, cache_status = await while_connected(request, bounded_build())
         except TimeoutError as exc:
-            raise HTTPException(504, "预览等待或生成超时，请稍后重试或减少对象复杂度；当前设计已保留") from exc
+            raise ApiError(504, "previewTimeout") from exc
         return Response(result, media_type="model/gltf-binary", headers={
             "Cache-Control": "no-store",
             "X-Preview-Cache": cache_status,
@@ -142,7 +173,7 @@ def install_workspace_routes(app, store, settings=None, library=None):
         if not re.fullmatch(
             r"(?:edit|structure|studio|diy|library):(?:[a-f0-9]{32}|new|sample)", key
         ):
-            raise HTTPException(422, "草稿标识无效")
+            raise ApiError(422, "draftInvalid")
         return key
 
     @app.get("/api/drafts/{key}")
@@ -170,9 +201,10 @@ def install_workspace_routes(app, store, settings=None, library=None):
                 body.document, ensure_ascii=False, allow_nan=False, sort_keys=True
             )
         except (ValueError, TypeError) as exc:
-            raise HTTPException(422, "草稿包含无效数值，请检查尺寸、位置等属性") from exc
+            raise ApiError(422, "draftValues") from exc
         if len(encoded.encode("utf-8")) > 2 * 1024 * 1024:
-            raise HTTPException(413, "草稿超过 2 MB，请减少对象数量")
+            raise ApiError(413, "draftLimit")
+        check_draft_codes(body.document)
         db = await store.connect()
         try:
             await db.execute("BEGIN IMMEDIATE")
@@ -184,10 +216,7 @@ def install_workspace_routes(app, store, settings=None, library=None):
             if row and json.loads(row[1]) == body.document:
                 return {"revision": row[0], "updated_at": row[2]}
             if (row[0] if row else 0) != body.revision:
-                raise HTTPException(
-                    409,
-                    "其他页面已修改此草稿，请读取最新草稿后继续；当前修改仍保留在浏览器中",
-                )
+                raise ApiError(409, "draftConflict")
             updated = now()
             await db.execute(
                 "INSERT OR REPLACE INTO workspace_drafts VALUES(?,?,?,?)",
@@ -205,33 +234,33 @@ def install_workspace_routes(app, store, settings=None, library=None):
         return await asyncio.to_thread(design_report, body)
 
     def design_report(body):
+        issues = access_issues(body.furniture, body.layout)
+        for category, warnings in (
+            ("furniture", furnishing_issues(body.furniture, body.layout)),
+            ("structure", structure_issues(body.layout)),
+        ):
+            issues.extend(
+                {"severity": "warning", "text": text, "category": category}
+                for text in warnings
+            )
         return {
-            "issues": [
-                *access_issues(body.furniture, body.layout),
-                *[
-                    {"severity": "warning", "text": text, "category": "furniture"}
-                    for text in furnishing_issues(body.furniture, body.layout)
-                ],
-                *[
-                    {"severity": "warning", "text": text, "category": "structure"}
-                    for text in structure_issues(body.layout)
-                ],
-            ],
+            "issues": [{**issue, **message_entry(issue["text"])} for issue in issues],
             "checked_at": now(),
         }
 
     @app.post("/api/jobs/{job_id}/metadata")
     async def update_metadata(job_id: UUID, body: ProjectMetadata):
-        job = await store.get(job_id.hex)
-        if not job:
-            raise HTTPException(404, "项目不存在")
-        if body.archived and job["status"] in {"running", "queued", "awaiting_review"}:
-            raise HTTPException(409, "请先完成或取消任务再归档")
         if body.name is not None and not body.name.strip():
-            raise HTTPException(422, "名称不能为空")
+            raise ApiError(422, "nameRequired")
         db = await store.connect()
         try:
             await db.execute("BEGIN IMMEDIATE")
+            cursor = await db.execute("SELECT status FROM jobs WHERE id=?", (job_id.hex,))
+            job = await cursor.fetchone()
+            if not job:
+                raise ApiError(404, "projectMissing")
+            if body.archived and job["status"] in {"running", "queued", "awaiting_review"}:
+                raise ApiError(409, "archivePending")
             await db.execute(
                 "INSERT OR IGNORE INTO project_metadata(job_id) VALUES(?)",
                 (job_id.hex,),
@@ -273,16 +302,16 @@ def install_workspace_routes(app, store, settings=None, library=None):
     @app.post("/api/projects/{project_id}/archive")
     async def archive_project(project_id: UUID, body: ArchiveProject):
         if settings is None:
-            raise HTTPException(503, "未配置项目目录")
+            raise ApiError(503, "directoryMissing")
         db = await store.connect()
         try:
             await db.execute("BEGIN IMMEDIATE")
             async with db.execute("SELECT id,status FROM jobs") as cursor:
                 jobs = {row["id"]: dict(row) for row in await cursor.fetchall()}
             if project_id.hex not in jobs:
-                raise HTTPException(404, "项目不存在")
+                raise ApiError(404, "projectMissing")
             parents = {
-                identifier: parent_id(read_origin(settings.workspace(identifier)) or {})
+                identifier: (read_origin(settings.workspace(identifier)) or {}).get("parent_id")
                 for identifier in jobs
             }
 
@@ -299,9 +328,7 @@ def install_workspace_routes(app, store, settings=None, library=None):
                 jobs[i]["status"] in {"queued", "running", "awaiting_review"}
                 for i in ids
             ):
-                raise HTTPException(
-                    409, "项目含进行中或待核对的版本，请先完成或取消后再归档"
-                )
+                raise ApiError(409, "archiveVersion")
             for identifier in ids:
                 await db.execute(
                     "INSERT INTO project_metadata(job_id,archived) VALUES(?,?) ON CONFLICT(job_id) DO UPDATE SET archived=excluded.archived",

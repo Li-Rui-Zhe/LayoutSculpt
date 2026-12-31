@@ -3,6 +3,8 @@
 from pathlib import Path
 import bpy
 
+from backend.app.glb_names import MATERIAL_NAMES
+
 TEXTURES = Path(__file__).resolve().parents[1] / "public" / "materials"
 PALETTES = {
     "natural": {
@@ -26,21 +28,6 @@ PALETTES = {
         "fabric": (0.69, 0.73, 0.74),
         "accent": (0.21, 0.31, 0.37),
     },
-}
-NAMES = {
-    "wall": "墙面_乳胶漆",
-    "wood": "木材_实木",
-    "floor": "地板_拼接木纹",
-    "fabric": "软装_织物",
-    "accent": "软装_配色织物",
-    "stone": "石材_细纹",
-    "white": "陶瓷_暖白",
-    "metal": "金属_拉丝黄铜",
-    "glass": "玻璃_浅蓝",
-    "leaf": "植物_叶片",
-    "base": "建筑_炭黑",
-    "dark": "细节_石墨",
-    "soil": "植物_土壤",
 }
 SURFACES = {
     "wood": "wood",
@@ -85,7 +72,7 @@ def palette_materials(style):
         )
         if role in {"metal", "white", "glass"}:
             roughness = 0.25
-        mat = material(NAMES[role], color, roughness, 0.78 if role == "metal" else 0)
+        mat = material(MATERIAL_NAMES[role], color, roughness, 0.78 if role == "metal" else 0)
         mat["asset_role"] = role
         mat["surface_category"] = {
             "wall": "walls",

@@ -110,7 +110,14 @@ def geometry_context(axes, mask, size):
     return {
         "wall_segments_px": [a.segment() for a in axes],
         "openings_px": mask_aperture_context(mask, size),
-        "instruction": "优先按本地实墙中心线端点和门窗框确定整图像素坐标，结合原图连接交点、补齐门窗所属墙、划分房间并判断用途。门窗框为[left,top,right,bottom]，长边沿所属墙，按两端门垛核对墙段及开口方向，不要跨墙转移。线段在交点或洞口处可能截断，不要把断点直接当作墙端。原图有明确反证时纠正，保留斜墙和真实凹凸。",
+        "instruction": (
+            "Use local wall centerline endpoints and opening boxes for full-image pixels. "
+            "Check the source to join intersections, complete supporting walls and identify rooms "
+            "and their uses. Boxes use [left,top,right,bottom], with the long side along the wall. "
+            "Check both jambs for the wall and opening direction. Keep each opening on its wall. "
+            "Lines may break at intersections or openings, so verify actual wall ends. Correct "
+            "conflicts with clear source evidence and preserve diagonal walls, recesses and projections."
+        ),
     }
 
 
@@ -161,7 +168,7 @@ def _move(output, walls, n, target):
             shift(p, radius)
         for i, p in enumerate(ring):
             if original[i] == original[i - 1] and p[n] != ring[i - 1][n]:
-                raise ValueError("边界局部错位")
+                raise ValueError("Local boundary misalignment")
     for old, wall in zip(output.walls, result.walls, strict=True):
         shift(wall.a, 0)
         shift(wall.b, 0)
@@ -169,10 +176,10 @@ def _move(output, walls, n, target):
             continue
         if old.a[1 - n] != old.b[1 - n]:
             if old.a[n] != old.b[n] or wall.a[n] != wall.b[n]:
-                raise ValueError("斜墙或未连接的共线墙")
+                raise ValueError("Angled wall or disconnected collinear walls")
             continue
         if (old.b[n] - old.a[n]) * (wall.b[n] - wall.a[n]) <= 0:
-            raise ValueError("墙段反向")
+            raise ValueError("Reversed wall segment")
         # Keep opening widths and image positions on perpendicular walls.
         sign = 1 if old.b[n] > old.a[n] else -1
         for opening in result.openings:
@@ -181,7 +188,7 @@ def _move(output, walls, n, target):
                 if opening.offset < 0 or opening.offset + opening.width > dist(
                     wall.a, wall.b
                 ):
-                    raise ValueError("洞口越界")
+                    raise ValueError("Opening outside wall bounds")
     return type(result).model_validate(result.model_dump())
 
 
@@ -249,7 +256,7 @@ def _check_rooms(old, new):
     for a, b in zip(old.rooms, new.rooms, strict=True):
         prev, curr = Polygon(a.polygon), Polygon(b.polygon)
         if not curr.is_valid or not 0.7 * prev.area <= curr.area <= 1.3 * prev.area:
-            raise ValueError("房间面积变化过大")
+            raise ValueError("Excessive change in room area")
 
 
 def align_pixels(output, axes, scale, meters, boxes=()):

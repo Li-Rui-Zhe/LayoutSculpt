@@ -10,71 +10,115 @@ from contextlib import ExitStack
 from tempfile import SpooledTemporaryFile
 from uuid import UUID
 
-from fastapi import HTTPException
 from fastapi.responses import HTMLResponse, Response, StreamingResponse
 from starlette.background import BackgroundTask
 
+from .architecture import visible_document
 from .archive_limits import PortableArchive
 from .dimension_status import dimension_label, furniture_size_label
 from .library_models import snapshot_file
 from .plan_drawing import plan_dxf, plan_svg
+from .public_errors import ApiError
+from .report_labels import (
+    ENGLISH_MATERIALS,
+    REPORT_LABELS,
+    ReportLanguage,
+    furniture_name,
+)
 from .schemas import Point, signed_area
 from .spatial.surface_catalog import MATERIALS
 
 
-def material_name(identifier):
+def material_name(identifier, lang="zh"):
+    labels = REPORT_LABELS[lang]
     if (identifier or "").startswith("texture:"):
-        return "自定义贴图"
-    return MATERIALS.get(identifier, {}).get("name", identifier or "原方案")
+        return labels["custom"]
+    if lang == "en" and identifier in ENGLISH_MATERIALS:
+        return ENGLISH_MATERIALS[identifier]["name"]
+    return MATERIALS.get(identifier, {}).get("name", identifier or labels["original"])
 
 
-def floor_spec(room):
+def floor_spec(room, lang="zh"):
+    labels = REPORT_LABELS[lang]
     if room.get("floor_enabled") is False:
-        return "未铺地板"
+        return labels["noFloor"]
+    direction = f"{labels['direction']} {room.get('floor_rotation', 0):g}°"
     if room.get("floor_pattern") != "tiles":
-        return f"原材质纹理 · 方向 {room.get('floor_rotation', 0):g}°"
+        return f"{labels['texture']} · {direction}"
     return (
         f"{room.get('floor_tile_width', 0.6) * 1000:g} × {room.get('floor_tile_depth', 0.6) * 1000:g} mm"
-        f" · 缝 {room.get('floor_grout', 0.003) * 1000:g} mm · 美缝 {room.get('floor_grout_color', '#b9b5ad')}"
-        f" · 方向 {room.get('floor_rotation', 0):g}°"
+        f" · {labels['gap']} {room.get('floor_grout', 0.003) * 1000:g} mm"
+        f" · {labels['grout']} {room.get('floor_grout_color', '#b9b5ad')} · {direction}"
     )
 
 
-def report_html(job, data):
-    esc = lambda value: html.escape(str(value))
-    visible = {**data, **{key: [item for item in data.get(key, []) if not item.get("edit_hidden")]
-                           for key in ("rooms", "walls", "openings", "furniture", "lights")}}
-    wall_ids = {item["id"] for item in visible["walls"]}
-    visible["openings"] = [item for item in visible["openings"] if item["wall_id"] in wall_ids]
-    drawing = plan_svg(visible)
+def report_html(job, data, lang="zh"):
+    labels = REPORT_LABELS[lang]
+    document_lang = "en" if lang == "en" else "zh-CN"
+
+    def esc(value):
+        return html.escape(str(value))
+
+    def row(*values):
+        return "<tr>" + "".join(f"<td>{esc(value)}</td>" for value in values) + "</tr>"
+
+    def table(title, headers, rows):
+        heading = "".join(f"<th>{labels[key]}</th>" for key in headers)
+        return f"<h2>{labels[title]}</h2><table><tr>{heading}</tr>{rows}</table>"
+
+    visible = visible_document(data)
+    drawing = plan_svg(data, lang)
     room_rows = "".join(
-        f"<tr><td>{esc(r['name'])}</td><td>{abs(signed_area([Point(**p) for p in r['polygon']])):.2f} ㎡</td><td>{esc(material_name(r.get('floor_material')))}</td><td>{esc(floor_spec(r))}</td></tr>"
-        for r in data["rooms"]
+        row(
+            room["name"],
+            f"{abs(signed_area([Point(**p) for p in room['polygon']])):.2f} m²",
+            material_name(room.get("floor_material"), lang),
+            floor_spec(room, lang),
+        )
+        for room in visible["rooms"]
     )
     room_names = {r["id"]: r["name"] for r in data["rooms"]}
     furniture_rows = "".join(
-        f"<tr><td>{esc(i.get('name') or i['kind'])}</td><td>{esc(room_names.get(i['room_id'], i['room_id']))}</td><td>{i['width']:.2f} × {i['depth']:.2f} × {i['height']:.2f} m</td><td>{esc(furniture_size_label(i))}</td></tr>"
-        for i in visible["furniture"]
+        row(
+            furniture_name(item, lang),
+            room_names.get(item["room_id"], item["room_id"]),
+            f"{item['width']:.2f} × {item['depth']:.2f} × {item['height']:.2f} m",
+            furniture_size_label(item, lang),
+        )
+        for item in visible["furniture"]
     )
     wall_rows = "".join(
-        f"<tr><td>墙体 {i + 1}</td><td>{math.hypot(r['end']['x'] - r['start']['x'], r['end']['y'] - r['start']['y']):.2f} m</td><td>{esc(material_name(r.get('material_left') or r.get('wall_material')))}</td><td>{esc(material_name(r.get('material_right') or r.get('wall_material')))}</td></tr>"
-        for i, r in enumerate(data["walls"])
+        row(
+            f"{labels['wall']} {index + 1}",
+            f"{math.dist((wall['start']['x'], wall['start']['y']), (wall['end']['x'], wall['end']['y'])):.2f} m",
+            material_name(wall.get("material_left") or wall.get("wall_material"), lang),
+            material_name(wall.get("material_right") or wall.get("wall_material"), lang),
+        )
+        for index, wall in enumerate(data["walls"])
+        if not wall.get("edit_hidden")
     )
     warnings = (job.get("result") or {}).get("quality", {}).get("issues", [])
     light_rows = "".join(
-        f"<tr><td>{esc(l['name'])}</td><td>{esc(l.get('edit_group') or '未分组')}</td><td>{l.get('lumens', 800):g} lm · {l.get('temperature', 3000)} K</td><td>{'开启' if l.get('enabled', True) else '关闭'}</td></tr>"
-        for l in data.get("lights", [])
+        row(
+            light["name"],
+            light.get("edit_group") or labels["ungrouped"],
+            f"{light.get('lumens', 800):g} lm · {light.get('temperature', 3000)} K",
+            labels["on" if light.get("enabled", True) else "off"],
+        )
+        for light in visible["lights"]
     )
-    return f'''<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>{esc(job["name"])} · 设计报告</title>
+    checks = "".join(f"<p>{esc(value)}</p>" for value in warnings) or f"<p>{labels['clear']}</p>"
+    return f"""<!doctype html><html lang="{document_lang}"><meta charset="utf-8"><title>{esc(job["name"])} · {labels["title"]}</title>
 <style>body{{font:15px/1.7 system-ui,sans-serif;color:#263d32;max-width:960px;margin:32px auto;padding:0 24px}}table{{border-collapse:collapse;width:100%}}td,th{{padding:10px;border-bottom:1px solid #ddd;text-align:left}}svg{{width:100%;height:420px}}small{{color:#66766b}}h2{{margin-top:32px}}@media print{{button{{display:none}}body{{margin:0}}tr{{break-inside:avoid}}}}</style>
-<button onclick="window.print()">打印 / 保存为 PDF</button><h1>{esc(job["name"])}</h1><small>版本编号 {esc(job["id"])} · {esc(job["created_at"])} · 单位：米</small>
-<h2>平面方案</h2>{drawing}<small>平面与家具清单仅列出当前显示的对象；完整设计保留在项目中。</small>
-<h2>空间面积与地板</h2><table><tr><th>空间</th><th>面积</th><th>地板</th><th>铺贴规格</th></tr>{room_rows}</table>
-<h2>墙长与墙面饰面</h2><table><tr><th>墙体</th><th>长度</th><th>A 面</th><th>B 面</th></tr>{wall_rows}</table>
-<h2>尺寸依据</h2><p>{esc(dimension_label(data))}</p><p>{esc(data.get('scale_note', ''))}</p><p>购买前请实测摆放位置净宽、净深和高度，核对门洞、过道与柜门或抽屉打开所需空间。模型无碰撞不代表现场一定放得下。</p>
-<h2>家具清单</h2><table><tr><th>家具</th><th>所在空间</th><th>宽 × 深 × 高</th><th>尺寸依据</th></tr>{furniture_rows}</table>
-<h2>灯光分组</h2><table><tr><th>灯具</th><th>灯组</th><th>光通量与色温</th><th>夜晚状态</th></tr>{light_rows}</table>
-<h2>设计检查</h2>{"".join(f"<p>{esc(v)}</p>" for v in warnings) or "<p>本版本未记录家具检查问题。</p>"}<p>原图识别及尺寸估算请对照现场核实；本报告为方案记录。</p></html>'''
+<button onclick="window.print()">{labels["print"]}</button><h1>{esc(job["name"])}</h1>
+<small>{labels["version"]} {esc(job["id"])} · {esc(job["created_at"])} · {labels["units"]}</small>
+<h2>{labels["plan"]}</h2>{drawing}<small>{labels["visible"]}</small>
+{table("floorHeading", ["room", "area", "floor", "pattern"], room_rows)}
+{table("wallHeading", ["wall", "length", "sideA", "sideB"], wall_rows)}
+<h2>{labels["dimensions"]}</h2><p>{esc(dimension_label(data, lang))}</p><p>{esc(data.get('scale_note', ''))}</p><p>{labels["verify"]}</p>
+{table("list", ["furniture", "location", "size", "dimensions"], furniture_rows)}
+{table("lighting", ["light", "group", "output", "night"], light_rows)}
+<h2>{labels["checks"]}</h2>{checks}<p>{labels["note"]}</p></html>"""
 
 
 def install_delivery_routes(app, store, settings):
@@ -82,18 +126,19 @@ def install_delivery_routes(app, store, settings):
         job = await store.get(job_id.hex)
         path = settings.workspace(job_id.hex) / "layout.json"
         if not job or job["status"] != "succeeded" or not path.is_file():
-            raise HTTPException(409, "请先完成此版本生成")
+            raise ApiError(409, "finishVersion")
         return job, json.loads(
             await asyncio.to_thread(path.read_text, encoding="utf-8")
         )
 
     @app.get("/api/jobs/{job_id}/report", response_class=HTMLResponse)
-    async def report(job_id: UUID):
+    async def report(job_id: UUID, lang: ReportLanguage = "zh"):
         job, data = await load(job_id)
-        return report_html(job, data)
+        return report_html(job, data, lang)
 
     @app.get("/api/jobs/{job_id}/bundle")
-    async def bundle(job_id: UUID):
+    async def bundle(job_id: UUID, lang: ReportLanguage = "zh"):
+        labels = REPORT_LABELS[lang]
         job, data = await load(job_id)
 
         def write_bundle(output):
@@ -110,7 +155,7 @@ def install_delivery_routes(app, store, settings):
                 ]:
                     path = settings.workspace(job_id.hex) / filename
                     if filename == "layout.json" and mode and mode != data.get("creation_mode"):
-                        # A legacy task can be classified after its model was built.
+                        # Users can change the task category after building the model.
                         archive.writestr(filename, json.dumps({**data, "creation_mode": mode}, ensure_ascii=False))
                     elif path.is_file():
                         archive.write(path, filename)
@@ -142,12 +187,12 @@ def install_delivery_routes(app, store, settings):
                         archive.write(
                             settings.data_dir / "materials" / name, f"textures/{name}"
                         )
-                archive.writestr("设计报告.html", report_html(job, data))
-                archive.writestr("平面方案.svg", plan_svg(data))
-                archive.writestr("平面方案-毫米.dxf", plan_dxf(data))
+                archive.writestr(labels["title"] + ".html", report_html(job, data, lang))
+                archive.writestr(labels["plan"] + ".svg", plan_svg(data, lang))
+                archive.writestr(labels["drawingName"] + ".dxf", plan_dxf(data))
                 rows = io.StringIO()
                 writer = csv.writer(rows)
-                writer.writerow(["家具", "房间编号", "宽(m)", "深(m)", "高(m)"])
+                writer.writerow([labels[key] for key in ("furniture", "roomId", "width", "depth", "height")])
 
                 def safe(value):
                     text = str(value)
@@ -159,15 +204,15 @@ def install_delivery_routes(app, store, settings):
 
                 writer.writerows(
                     [
-                        safe(i.get("name") or i["kind"]),
+                        safe(furniture_name(i, lang)),
                         safe(i["room_id"]),
                         i["width"],
                         i["depth"],
                         i["height"],
                     ]
-                    for i in data.get("furniture", [])
+                    for i in visible_document(data)["furniture"]
                 )
-                archive.writestr("家具清单.csv", rows.getvalue().encode("utf-8-sig"))
+                archive.writestr(labels["list"] + ".csv", rows.getvalue().encode("utf-8-sig"))
             output.seek(0)
 
         def pack():
@@ -181,7 +226,7 @@ def install_delivery_routes(app, store, settings):
         try:
             output = await asyncio.to_thread(pack)
         except (ValueError, OSError) as exc:
-            raise HTTPException(422, str(exc)) from exc
+            raise ApiError(422, "exportFailed", detail=exc) from exc
 
         def chunks():
             while chunk := output.read(1024 * 1024):
@@ -197,12 +242,12 @@ def install_delivery_routes(app, store, settings):
         )
 
     @app.get("/api/jobs/{job_id}/drawing/{format}")
-    async def drawing(job_id: UUID, format: str):
+    async def drawing(job_id: UUID, format: str, lang: ReportLanguage = "zh"):
         if format not in {"svg", "dxf"}:
-            raise HTTPException(404, "不支持的图纸格式")
+            raise ApiError(404, "drawingFormat")
         _, data = await load(job_id)
         return Response(
-            plan_svg(data) if format == "svg" else plan_dxf(data),
+            plan_svg(data, lang) if format == "svg" else plan_dxf(data),
             media_type="image/svg+xml" if format == "svg" else "application/dxf",
             headers={
                 "Content-Disposition": f'attachment; filename="plan-{job_id.hex[:8]}.{format}"'

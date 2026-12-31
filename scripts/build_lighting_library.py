@@ -7,6 +7,7 @@ import trimesh
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from backend.app.glb_names import normalize_glb_names
 from backend.app.fixture_models import PRESETS, fixture_parts
 
 
@@ -21,7 +22,7 @@ def build():
             # Catalogue displays every fixture, including hanging lights.
             metadata["fixture_visual_placeholder"] = False
             scene.add_geometry(mesh, node_name=f"{name}_{index}", metadata=metadata)
-        data = scene.export(file_type="glb")
+        data = scene.export(file_type="glb", tree_postprocessor=normalize_glb_names)
         (folder / f"{preset['kind']}.glb").write_bytes(data)
         revision = hashlib.sha256(data).hexdigest()[:12]
         catalog.append(dict(preset, temperature=3000, revision=revision,

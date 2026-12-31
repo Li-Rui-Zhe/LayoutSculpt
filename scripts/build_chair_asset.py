@@ -1,7 +1,7 @@
 """重建弧面软包餐椅 GLB 与缩略图；造型定义同 Blender 作者工具共用。"""
 import json
-from pathlib import Path
 import sys
+from pathlib import Path
 
 import trimesh
 from PIL import Image
@@ -9,14 +9,15 @@ from trimesh.visual.material import PBRMaterial
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from tools.chair_mesh import chair_parts
+from backend.app.glb_names import normalize_glb_names
 from scripts.render_asset_thumbnails import render
+from tools.chair_mesh import chair_parts
 
 
 def build():
     folder = ROOT / "assets/furniture"
     materials = {}
-    for role, name, roughness in [("wood", "木材_实木", .57), ("fabric", "软装_织物", .92)]:
+    for role, name, roughness in [("wood", "solid_wood", .57), ("fabric", "fabric", .92)]:
         with Image.open(ROOT / f"public/materials/natural_{role}_color.png") as image:
             texture = image.copy()
         materials[role] = PBRMaterial(name=name, baseColorTexture=texture,
@@ -27,11 +28,19 @@ def build():
         mesh = trimesh.Trimesh(vertices=part["vertices"], faces=part["faces"], process=True)
         mesh.fix_normals()
         # Stable planar UVs, with a vertical grain on the timber legs.
-        uv = mesh.vertices[:, [0, 1]] * [2, 1.8] if part["role"] == "wood" else mesh.vertices[:, [0, 1] if "靠背" in part["name"] else [0, 2]] * 3
+        if part["role"] == "wood":
+            uv = mesh.vertices[:, [0, 1]] * [2, 1.8]
+        else:
+            # Project onto the two widest axes of the upholstered panel.
+            axes = [axis for axis in range(3) if axis != mesh.extents.argmin()]
+            uv = mesh.vertices[:, axes] * 3
         mesh.visual = trimesh.visual.TextureVisuals(uv=uv, material=materials[part["role"]])
-        scene.add_geometry(mesh, node_name=part["name"], geom_name=part["name"])
+        scene.add_geometry(
+            mesh, node_name=part["name"], geom_name=part["name"],
+            metadata={"asset_role": part["role"]},
+        )
     path = folder / "glb/chair.glb"
-    path.write_bytes(scene.export(file_type="glb", include_normals=True))
+    path.write_bytes(scene.export(file_type="glb", include_normals=True, tree_postprocessor=normalize_glb_names))
     render(path, folder / "thumbnails/chair.png")
     catalog_path = folder / "catalog.json"
     catalog = json.loads(catalog_path.read_text(encoding="utf-8"))

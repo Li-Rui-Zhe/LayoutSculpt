@@ -107,7 +107,7 @@ async def preview_seconds(store, job):
     while True:
         page = await store.event_page(job["id"], after)
         for event in page.items:
-            if event.get("message", "").startswith("三维初稿已可查看"):
+            if event.get("code") == "events.draft":
                 elapsed = datetime.fromisoformat(event["created_at"]) - datetime.fromisoformat(job["created_at"])
                 return elapsed.total_seconds()
         if not page.more or not page.items:
@@ -242,8 +242,9 @@ async def main(args):
                 previous = None
                 while task and not task.done():
                     job = await store.get(identifier)
-                    if job["stage"] != previous:
-                        previous = job["stage"]
+                    stage = job.get("stage_code") or job["stage"]
+                    if stage != previous:
+                        previous = stage
                         print(json.dumps({"case": case, "stage": previous, "seconds": round(time.perf_counter()-started)}, ensure_ascii=False), flush=True)
                     await asyncio.wait({task}, timeout=5)
                 job = await store.get(identifier)

@@ -9,7 +9,7 @@ const browser = await launchReviewBrowser();
 const errors = [];
 const checks = [];
 try {
-  const roam = await browser.newPage();
+  const roam = await browser.newPage({ locale: "zh-CN" });
   roam.on("pageerror", (error) => errors.push(error.message));
   const modelRequests = [];
   roam.on("request", (request) => {
@@ -73,6 +73,7 @@ try {
   checks.push("从漫游进入布局编辑，刷新编辑页再返回，保留房间、装修想法和窗景");
 
   const page = await browser.newPage({
+    locale: "zh-CN",
     viewport: { width: 1600, height: 1050 },
   });
   page.on("pageerror", (error) => errors.push(error.message));
@@ -354,6 +355,7 @@ try {
   checks.push("数据管理可安排及取消下次启动备份，不改动运行中的项目");
 
   const blocked = await browser.newPage({
+    locale: "zh-CN",
     viewport: { width: 1440, height: 1000 },
   });
   blocked.on("pageerror", (error) => errors.push(error.message));

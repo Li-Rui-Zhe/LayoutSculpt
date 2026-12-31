@@ -1,4 +1,4 @@
-[项目首页](../README.zh-CN.md) / [文档中心](README.md)
+[项目首页](../README.zh-CN.md) · [English](README.en.md)
 
 # 文档中心
 

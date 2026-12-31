@@ -1,8 +1,9 @@
+import rules from "../../../shared/space-rules.json" with { type: "json" };
 export function validSourceAlignment(value) {
   const boundaryValid = (points) =>
     points == null ||
     (Array.isArray(points) &&
-      points.length <= 512 &&
+      points.length <= rules.maxOutlinePoints &&
       points.every(
         (p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite),
       ));

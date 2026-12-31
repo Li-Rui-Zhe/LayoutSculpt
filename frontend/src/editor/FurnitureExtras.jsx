@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import FurnitureSizing from "./FurnitureSizing.jsx";
 import AttachmentField from "./AttachmentField.jsx";
@@ -8,6 +9,7 @@ export default function FurnitureExtras({
   onApply,
   onParentChange,
 }) {
+  const { t } = useTranslation();
   const [attachmentsOpen, setAttachmentsOpen] = useState(false);
   return (
     <>
@@ -16,7 +18,7 @@ export default function FurnitureExtras({
         className="inspector-group"
         onToggle={(event) => setAttachmentsOpen(event.currentTarget.open)}
       >
-        <summary>家具联动</summary>
+        <summary>{t("furnishing.linkedFurniture")}</summary>
         {attachmentsOpen && (
           <AttachmentField
             document={document}

@@ -1,3 +1,6 @@
+import { basicFurnitureKinds } from "./furnitureDefaults.js";
+import { materialLabel } from "../materials/labels.js";
+import { useTranslation } from "react-i18next";
 import { useEffect, useRef } from "react";
 import { MyFurniture } from "./FurnitureSizing.jsx";
 import { Armchair, Plus, MousePointer2, Sparkles } from "lucide-react";
@@ -38,6 +41,7 @@ export function EditorObjectPanel({
   drawingTools,
   libraryTools,
 }) {
+  const { t, i18n } = useTranslation();
   const { tool, selected, item, active, select, locate, setMulti } = selection;
   const {
     pickingWall,
@@ -72,20 +76,27 @@ export function EditorObjectPanel({
   const filteredEntries = searchEntries(entries, query, document.layout.rooms);
   const roomNames = new Map(document.layout.rooms.map((r) => [r.id, r.name]));
   return (
-    <aside className="edit-library edit-properties" aria-label="对象库与添加">
-      <div className="editor-sidebar-tabs" role="group" aria-label="对象面板">
+    <aside
+      className="edit-library edit-properties"
+      aria-label={t("editor.objectsAndPlacement")}
+    >
+      <div
+        className="editor-sidebar-tabs"
+        role="group"
+        aria-label={t("editor.objectPanel")}
+      >
         <button
           aria-pressed={sidebarTab === "objects"}
           onClick={() => setSidebarTab("objects")}
         >
-          已放置 <small>{entries.length}</small>
+          {t("editor.placed")} <small>{entries.length}</small>
         </button>
         <button
           aria-pressed={sidebarTab === "add"}
           onClick={() => setSidebarTab("add")}
         >
           <Plus size={14} />
-          添加
+          {t("editor.addLabel")}
         </button>
       </div>
       {!toggleAboveCanvas && lightVisibilityToggle}
@@ -95,30 +106,33 @@ export function EditorObjectPanel({
           hidden={sidebarTab !== "objects"}
         >
           <div className="section-heading">
-            <h2>当前对象</h2>
+            <h2>{t("editor.currentObject")}</h2>
             <MousePointer2 size={14} />
           </div>
           <label className="edit-label">
             <input
               type="search"
-              aria-label="查询设计对象"
+              aria-label={t("editor.findDesignObjects")}
               placeholder={
                 tool === "furniture"
-                  ? "搜索家具名称、类型或所属空间"
-                  : "搜索名称、类型或编号"
+                  ? t("editor.searchFurnitureTypeOrSpace")
+                  : t("editor.searchNameTypeOrId")
               }
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
           </label>
           <p className="field-note">
-            找到 {filteredEntries.length} / {entries.length} 个对象
-            {!isScene && tool === "furniture" && " · Shift 点击多选"}
+            {t("editor.found")} {filteredEntries.length} / {entries.length}{" "}
+            {t("editor.objects")}
+            {!isScene &&
+              tool === "furniture" &&
+              " " + t("editor.shiftClickToMultiSelect")}
           </p>
           <div
             ref={list}
             className="edit-object-list"
-            aria-label="设计对象列表"
+            aria-label={t("editor.designObjects")}
           >
             {filteredEntries.map(({ object, index, type }) => (
               <button
@@ -142,12 +156,16 @@ export function EditorObjectPanel({
                   {type === "furniture"
                     ? roomNames.get(object.room_id)
                     : type === "walls"
-                      ? resolveMaterial(object.wall_material)?.name ||
-                        "基础饰面"
+                      ? materialLabel(
+                          resolveMaterial(object.wall_material),
+                          i18n.language,
+                        )?.name || t("editor.baseFinish")
                       : type === "rooms"
-                        ? resolveMaterial(object.floor_material)?.name ||
-                          "基础地板"
-                        : "点击编辑"}
+                        ? materialLabel(
+                            resolveMaterial(object.floor_material),
+                            i18n.language,
+                          )?.name || t("editor.baseFloor")
+                        : t("editor.clickToEdit")}
                 </small>
               </button>
             ))}
@@ -165,22 +183,24 @@ export function EditorObjectPanel({
                   }, false)
                 }
               >
-                显示隐藏家具
+                {t("editor.showHiddenFurniture")}
               </button>
             )}
           {query && !filteredEntries.length && (
-            <p className="field-note">没有匹配的对象，修改关键词或清空搜索。</p>
+            <p className="field-note">
+              {t("editor.noMatchesChangeOrClearYour")}
+            </p>
           )}
           {item && (
             <button
               className="text-button"
               onClick={() => locate(selected.type, selected.index)}
             >
-              定位选中对象
+              {t("editor.locateSelection")}
             </button>
           )}
           {!entries.length && (
-            <p className="field-note">当前没有此类对象，请添加新对象。</p>
+            <p className="field-note">{t("editor.noObjectsOfThisTypeAdd")}</p>
           )}
         </div>
         <div
@@ -188,7 +208,7 @@ export function EditorObjectPanel({
           hidden={sidebarTab !== "add"}
         >
           <div className="section-heading">
-            <h2>添加对象</h2>
+            <h2>{t("editor.addObject")}</h2>
             <Plus size={14} />
           </div>
           {["walls", "openings", "passages"].includes(tool) && (
@@ -208,11 +228,11 @@ export function EditorObjectPanel({
                 className="secondary-button"
                 onClick={() => setLibraryOpen("lighting")}
               >
-                从灯具素材库选择
+                {t("editor.chooseFromLightingLibrary")}
               </button>
               <div className="add-furniture">
                 <select
-                  aria-label="新增灯具类型"
+                  aria-label={t("editor.newLightType")}
                   value={lightKind}
                   onChange={(e) => setLightKind(e.target.value)}
                 >
@@ -231,12 +251,11 @@ export function EditorObjectPanel({
                   }}
                 >
                   <Plus size={13} />
-                  添加灯具
+                  {t("editor.addLight")}
                 </button>
               </div>
               <p className="field-note">
-                生成最新三维效果后，可在设计预览查看灯光效果。最多 12
-                盏灯，可单独开关。
+                {t("editor.generateTheLatest3DVersion")}
               </p>
             </>
           )}
@@ -248,7 +267,8 @@ export function EditorObjectPanel({
                 setLibraryOpen(true);
               }}
             >
-              <Armchair size={14} />从 GLB 素材库添加
+              <Armchair size={14} />
+              {t("editor.addFromGlbLibrary")}
             </button>
           )}
           {tool === "furniture" && (
@@ -260,27 +280,25 @@ export function EditorObjectPanel({
               }}
             >
               <Sparkles size={14} />
-              DIY 素材库
+              {t("editor.diyLibrary")}
             </button>
           )}
           {tool === "furniture" && (
             <div className="add-furniture">
               <select
-                aria-label="新增家具类型"
+                aria-label={t("editor.newFurnitureType")}
                 value={furnitureKind}
                 onChange={(e) => setFurnitureKind(e.target.value)}
               >
-                {Object.entries(furnitureNames)
-                  .filter(([id]) => !["custom", "model"].includes(id))
-                  .map(([id, name]) => (
+                {basicFurnitureKinds.map((id) => (
                     <option key={id} value={id}>
-                      {name}
+                      {furnitureNames[id]}
                     </option>
                   ))}
               </select>
               <button className="secondary-button" onClick={addFurniture}>
                 <Plus size={13} />
-                选择位置
+                {t("editor.choosePosition")}
               </button>
             </div>
           )}
@@ -291,7 +309,7 @@ export function EditorObjectPanel({
               onClick={() => startDrawing("walls")}
             >
               <Plus size={14} />
-              {isScene ? "添加墙体" : "绘制新墙体"}
+              {isScene ? t("editor.addWall") : t("editor.drawWall")}
             </button>
           )}
           {tool === "rooms" && (
@@ -301,12 +319,14 @@ export function EditorObjectPanel({
                 onClick={() => startDrawing("rooms")}
               >
                 <Plus size={14} />
-                {isScene ? "添加空间 / 地板" : "绘制新空间 / 地板"}
+                {isScene
+                  ? t("editor.addSpaceFloor")
+                  : t("editor.drawSpaceFloor")}
               </button>
               <p className="field-note">
                 {isScene
-                  ? "输入空间边界坐标后添加，新增空间不能与已有空间重叠。"
-                  : "在空白区域依次点击角点，轮廓自动适配新增空间。已有空间占满时，可先拆分空间或删除原空间再重画。"}
+                  ? t("editor.enterBoundaryCoordinatesToAddA")
+                  : t("editor.clickCornersInAnEmptyArea")}
               </p>
             </>
           )}
@@ -322,9 +342,9 @@ export function EditorObjectPanel({
           {["openings", "passages"].includes(tool) && (
             <>
               <label className="edit-label">
-                添加到墙体
+                {t("editor.addToWall")}
                 <select
-                  aria-label="添加开口的墙体"
+                  aria-label={t("editor.wallForOpening")}
                   value={targetWallId}
                   disabled={!document.layout.walls.length}
                   onChange={(e) => chooseOpeningWall(e.target.value)}
@@ -340,7 +360,9 @@ export function EditorObjectPanel({
               <button
                 className="secondary-button pick-opening-wall"
                 aria-label={
-                  isScene ? "在三维中选择安装墙体" : "在图上选择安装墙体"
+                  isScene
+                    ? t("editor.selectMountingWallIn3D")
+                    : t("editor.selectMountingWallOnPlan")
                 }
                 aria-pressed={pickingWall}
                 disabled={!document.layout.walls.length}
@@ -351,17 +373,17 @@ export function EditorObjectPanel({
               >
                 <MousePointer2 size={13} />
                 {pickingWall
-                  ? "取消选墙"
+                  ? t("editor.cancelWallSelection")
                   : isScene
-                    ? "在三维中选墙"
-                    : "在图上选墙"}
+                    ? t("editor.pickWallIn3D")
+                    : t("editor.pickWallOnPlan")}
               </button>
               <p className="field-note">
                 {isScene
-                  ? "可从列表选择安装墙体，或开启选墙后点击三维墙面。"
+                  ? t("editor.chooseFromTheListOrEnable")
                   : pickingWall
-                    ? "点击目标墙线，绿色高亮表示安装墙体。"
-                    : "可从列表选择，或开启「在图上选墙」后点击墙线。"}
+                    ? t("editor.clickAWallLineGreenIndicates")
+                    : t("editor.chooseFromTheListOrEnablePick")}
               </p>
               <div className="edit-opening-add">
                 {Object.entries(openingChoices).map(([kind, name]) => (

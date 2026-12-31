@@ -1,4 +1,5 @@
-import { compatibleMaterialCategories as materialCategories } from "../catalog.js";
+import { i18n } from "../i18n/index.js";
+import { materialCategories } from "../catalog.js";
 import { isCustomMaterial, resolveMaterial } from "./custom.js";
 
 export function materialSelection(
@@ -7,13 +8,14 @@ export function materialSelection(
   category,
   roomId = state.floorTarget || "all",
 ) {
-  if (!Object.hasOwn(materialCategories, category)) throw Error("未知材质分类");
+  if (!Object.hasOwn(materialCategories, category))
+    throw Error(i18n.t("placement.unknownMaterialCategory"));
   if (
     materialId !== null &&
     !isCustomMaterial(materialId) &&
     !materialCategories[category].includes(materialId)
   )
-    throw Error("此材质不适用于当前分类");
+    throw Error(i18n.t("placement.materialUnavailableForThisCategory"));
   if (category === "floor" && roomId !== "all") {
     return {
       ...state,
@@ -50,7 +52,7 @@ export function applyFloorDraft(document, state, originalRooms = []) {
       continue;
     }
     if (!isCustomMaterial(id) && !materialCategories.floor.includes(id))
-      throw Error("地板材质无效，请重新选择");
+      throw Error(i18n.t("placement.invalidFloorMaterialChooseAgain"));
     room.floor_material = id;
   }
   return next;
@@ -65,7 +67,7 @@ export function applySurfaceDraft(document, state, originalRooms = []) {
   const material = state.selected?.walls;
   if (material != null) {
     if (!materialCategories.walls.includes(material))
-      throw Error("墙面材质无效，请重新选择");
+      throw Error(i18n.t("placement.invalidWallMaterialChooseAgain"));
     next.layout.walls.forEach((wall) => {
       wall.wall_material = material;
       wall.material_left = null;

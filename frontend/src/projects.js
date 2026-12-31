@@ -25,11 +25,6 @@ function furnitureMode(job) {
 export function taskMode(job) {
   const mode = job?.options?.creation_mode;
   if (mode === "model" || mode === "roam") return mode;
-  // Early versions only recorded the furniture type. This is a display
-  // fallback, never a change to saved options or checkpoint identity.
-  const furniture = furnitureMode(job);
-  if (furniture === "basic") return "roam";
-  if (furniture === "library") return "model";
   return "unknown";
 }
 
@@ -40,24 +35,13 @@ export function usesWhiteModel(job) {
   return taskMode(job) === "roam" && (!furniture || furniture === "basic");
 }
 
-export function projectParent(job) {
-  return (
-    job.edited_of ||
-    job.refine_of ||
-    job.restructure_of ||
-    job.reidentify_of ||
-    job.recovered_structure_of ||
-    job.rebuild_of
-  );
-}
-
 export function projectGroups(jobs) {
   const byId = new Map(jobs.map((job) => [job.id, job]));
   const rootOf = (job) => {
     const visited = new Set();
     while (job && !visited.has(job.id)) {
       visited.add(job.id);
-      const parent = byId.get(projectParent(job));
+      const parent = byId.get(job.parent_id);
       if (!parent) return job;
       job = parent;
     }

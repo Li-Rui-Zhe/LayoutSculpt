@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { materialLabel } from "../materials/labels.js";
 import { materials, materialCategories } from "../catalog.js";
 import MaterialSample from "../components/MaterialSample.jsx";
 import { useState } from "react";
@@ -11,7 +13,8 @@ export default function SurfaceFinishPicker({
   hint = null,
   onBrowse = null,
 }) {
-  const label = category === "walls" ? "墙面" : "地板";
+  const { t, i18n } = useTranslation();
+  const label = category === "walls" ? t("diy.wall") : t("diy.floor");
   const [expanded, setExpanded] = useState(false);
   const ids = materialCategories[category];
   const initial = ids.slice(0, 4);
@@ -20,27 +23,31 @@ export default function SurfaceFinishPicker({
   const Chevron = expanded ? ChevronUp : ChevronDown;
   return (
     <fieldset className="surface-finish-picker" disabled={disabled}>
-      <legend>{label}材质</legend>
+      <legend>{t("structure.surfaceMaterial", { surface: label })}</legend>
       {onBrowse && (
         <button
           type="button"
           className="surface-library-link"
           onClick={onBrowse}
         >
-          素材库 ↗
+          {t("structure.library")}
         </button>
       )}
       {hint && <p>{hint}</p>}
       <div className="surface-finish-grid">
         {shown.map((id) => {
           const m = materials.find((m) => m.id === id);
+          const display = materialLabel(m, i18n.language);
           return (
             <button
               key={id}
               type="button"
-              aria-label={`选中${label}应用${m.name}`}
+              aria-label={t("structure.applyToSelected", {
+                surface: label,
+                material: display.name,
+              })}
               aria-pressed={value === id}
-              title={`${m.name} · ${m.family} · ${m.finish}`}
+              title={`${display.name} · ${display.family} · ${display.finish}`}
               onClick={() => onChange(id)}
             >
               <MaterialSample material={m} />
@@ -49,7 +56,7 @@ export default function SurfaceFinishPicker({
                   <Check size={10} />
                 </span>
               )}
-              <strong>{m.name}</strong>
+              <strong>{display.name}</strong>
             </button>
           );
         })}
@@ -62,18 +69,22 @@ export default function SurfaceFinishPicker({
             aria-expanded={expanded}
             onClick={() => setExpanded(!expanded)}
           >
-            {expanded ? "收起材质" : `全部 ${ids.length} 款`}{" "}
+            {expanded
+              ? t("structure.hideMaterials")
+              : t("structure.all", { total: ids.length })}{" "}
             <Chevron size={12} />
           </button>
         )}
         <button
           type="button"
           className="text-button"
-          aria-label={`恢复选中${label}的基础饰面`}
+          aria-label={t("structure.restoreBaseFinishOfSelected", {
+            surface: label,
+          })}
           disabled={!value}
           onClick={() => onChange(null)}
         >
-          恢复默认
+          {t("structure.restoreDefault")}
         </button>
       </div>
     </fieldset>

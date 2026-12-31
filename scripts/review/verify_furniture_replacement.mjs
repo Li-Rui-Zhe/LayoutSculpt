@@ -70,6 +70,7 @@ try {
   browser = await launchReviewBrowser();
   page = await browser.newPage({
     baseURL: base,
+    locale: "zh-CN",
     viewport: { width: 1440, height: 1000 },
   });
   page.setDefaultTimeout(15000);
@@ -130,7 +131,10 @@ try {
       "utf8",
     ),
   );
-  expect(candidates.selected).toBeLessThan(candidates.available);
+  expect(candidates.selected).toBe(candidates.available);
+  expect(new Set(candidates.items.map((i) => i.asset_id)).size).toBe(
+    candidates.selected,
+  );
   expect(candidates.items.some((i) => i.styles?.length)).toBe(true);
   report.candidates = {
     available: candidates.available,
@@ -154,6 +158,12 @@ try {
   await page.getByRole("button", { name: "更换款式", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "更换家具款式" });
   await expect(dialog).toBeVisible();
+  const style = dialog.getByLabel("换款风格");
+  await style.selectOption("natural");
+  await expect(dialog.getByText("三人抽拉沙发床", { exact: true })).toBeVisible();
+  await style.selectOption("cream");
+  await expect(dialog.getByText("原木软垫休闲日床", { exact: true })).toBeVisible();
+  report.checks.push("换款同时按素材自身风格和兼容风格筛选");
   await dialog
     .locator(".replacement-cards button")
     .filter({ hasText: "奶油双人小户型沙发" })

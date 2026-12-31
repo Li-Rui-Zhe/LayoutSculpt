@@ -3,10 +3,9 @@
 import math
 
 import bpy
-
+from asset_bathroom import shower
 from asset_geometry import box, cylinder, sphere
 from asset_materials import material
-from asset_bathroom import shower
 
 SPECS = {
     "television": ("55 英寸落地支架电视", (1.24, 0.42, 1.36)),
@@ -41,6 +40,7 @@ def materials(m):
     ]:
         m[key] = material(f"专用_{key}", color, roughness, metallic)
         m[key]["surface_category"] = "fixed"
+        m[key]["finish_id"] = key
     glass = material("专用_淋浴透明玻璃", (0.66, 0.84, 0.87), 0.09)
     bsdf = glass.node_tree.nodes.get("Principled BSDF")
     bsdf.inputs["Alpha"].default_value = 0.2

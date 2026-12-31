@@ -3,6 +3,8 @@
 from shapely.geometry import LineString, Polygon
 from shapely.ops import unary_union
 
+from .public_errors import diagnostic
+
 
 def walking_issues(layout, items, walls, destinations):
     lines = {
@@ -41,10 +43,10 @@ def walking_issues(layout, items, walls, destinations):
         # 只报告摆家具后断开的门，避免将原本独立的空间误判为家具堵路。
         connected = max((doors & before for _, doors in furnished), key=len, default=set())
         for index in sorted(before - connected):
-            yield "door_route", f"出入口 {index + 1} 到其他门之间可能缺少约 50 cm 的连续通道", "openings", index
+            yield "door_route", diagnostic("door_route", number=index + 1), "openings", index
 
     for index, label, zones in destinations:
         if any(part.intersects(zone) for part, _ in furnished for zone in zones):
             continue
         if any(part.intersects(zone) for part, _ in empty for zone in zones):
-            yield "furniture_route", f"从出入口到{label}的使用位置可能缺少约 50 cm 的连续通道", "furniture", index
+            yield "furniture_route", diagnostic("furniture_route", label=label), "furniture", index

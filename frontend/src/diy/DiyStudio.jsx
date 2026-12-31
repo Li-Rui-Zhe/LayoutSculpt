@@ -1,10 +1,14 @@
+import rules from "../../../shared/space-rules.json" with { type: "json" };
+import { displayApiError } from "../apiErrors.js";
+import { useTranslation } from "react-i18next";
+import { i18n } from "../i18n/index.js";
 import { useEffect, useRef, useState, useMemo } from "react";
 import { flushSync } from "react-dom";
 import { Sparkles, Plus, ArrowLeft, PencilLine } from "lucide-react";
 import { api } from "../api.js";
 import { furnitureTemplate } from "./templates.js";
 import { createDraftReconnect } from "../hooks/draftReconnect.js";
-import { saveHistory } from "../hooks/historyStorage.js";
+import { acknowledgeDraft, saveHistory } from "../hooks/historyStorage.js";
 import { useDraftSync } from "../hooks/useDraftSync.js";
 import { writeContext, readContext } from "../hooks/urlContext.js";
 import { commitDesign } from "./colors.js";
@@ -17,7 +21,7 @@ import {
   reconnectDiyDraft,
 } from "./draftRecovery.js";
 import "./diy.css";
-import { json, requestDescription } from "./diyRequests.js";
+import { json } from "./diyRequests.js";
 import { useDiyAssets, isGenerating } from "./useDiyAssets.js";
 import { DiyRequest } from "./DiyRequest.jsx";
 import { DiyLibrary } from "./DiyLibrary.jsx";
@@ -35,8 +39,9 @@ export default function DiyStudio({
   placementSize = null,
   active = true,
   openAssetRequest = null,
-  useLabel = "放入当前户型",
+  useLabel = i18n.t("diy.placeInCurrentLayout"),
 }) {
+  const { t } = useTranslation();
   const promptInput = useRef(null);
   const workbench = useRef(null);
   const linkedPart = useRef(readContext("part"));
@@ -47,6 +52,7 @@ export default function DiyStudio({
     token = useRef(0),
     operation = useRef(false);
   const [draftMeta, setDraftMeta] = useState(null);
+  const [editorId] = useState(() => crypto.randomUUID());
   const [recoverable, setRecoverable] = useState(null);
   const [cacheReadyKey, setCacheReadyKey] = useState(null);
   const [draftOffline, setDraftOffline] = useState(false);
@@ -108,14 +114,9 @@ export default function DiyStudio({
       onSaved: (document) => {
         syncBase.current = document;
         try {
-          const cached = JSON.parse(
-            localStorage.getItem(`diy-cache:${draftKey}`),
-          );
-          if (cached)
-            localStorage.setItem(
-              `diy-cache:${draftKey}`,
-              JSON.stringify({ ...cached, syncedDocument: document }),
-            );
+          acknowledgeDraft(localStorage, `diy-cache:${draftKey}`, editorId, {
+            syncedDocument: document,
+          });
         } catch {
           /* 下次本地保存仍使用最新基线。 */
         }
@@ -155,7 +156,13 @@ export default function DiyStudio({
       );
       if (action === "restore" || (action === "none" && cached.history)) {
         designRef.current = structuredClone(cached.document);
-        setHistory(restoreDiyHistory(cached, designRef.current, JSON.parse(baselineRef.current)));
+        setHistory(
+          restoreDiyHistory(
+            cached,
+            designRef.current,
+            JSON.parse(baselineRef.current),
+          ),
+        );
         if (action === "restore") {
           setPartId(cached.document.parts[0]?.id || "");
           setRequestExpanded(false);
@@ -168,7 +175,7 @@ export default function DiyStudio({
             JSON.stringify(cached),
           );
         } catch {
-          setError("无法备份旧草稿，请先保存当前素材；旧草稿仍保留。");
+          setError({ localKey: "diy.cannotBackUpTheOldDraft" });
           return;
         }
         cachedChoice = cached.document;
@@ -181,9 +188,9 @@ export default function DiyStudio({
         try {
           const value = await api(`/drafts/${draftKey}`, { signal });
           if (!Number.isInteger(value?.revision) || value.revision < 0)
-            throw Error("草稿版本无效");
+            throw Error(t("diy.invalidDraftVersion"));
           if (value.document && designIssues(value.document).length)
-            throw Error("草稿数据不完整");
+            throw Error(t("diy.incompleteDraftData"));
           return value;
         } catch (e) {
           if (alive) setDraftOffline(true);
@@ -249,6 +256,7 @@ export default function DiyStudio({
         localStorage,
         `diy-cache:${draftKey}`,
         {
+          editorId,
           document: design,
           baseDocument: JSON.parse(baselineRef.current),
           syncedDocument: syncBase.current,
@@ -261,7 +269,7 @@ export default function DiyStudio({
         history,
       );
     } catch {
-      setError("浏览器草稿缓存空间不足，请及时保存素材");
+      setError({ localKey: "diy.browserStorageIsLowSaveThe" });
     }
   }, [design, draftKey, cacheReadyKey, initialDesign, generating, recoverable]);
   useEffect(() => {
@@ -301,7 +309,7 @@ export default function DiyStudio({
     setRequest({
       modifyScope: resume && selected ? "selected" : "all",
       preserveAiSize: resume ? (request.preserve_dimensions ?? true) : true,
-      prompt: value?.status === "ready" ? "" : requestDescription(request),
+      prompt: value?.status === "ready" ? "" : request?.prompt || "",
       referenceId: request?.reference_id || null,
     });
     linkedPart.current = "";
@@ -352,7 +360,7 @@ export default function DiyStudio({
         }
       } catch (e) {
         if (alive) {
-          setError(e.message);
+          setError(e);
           timer = setTimeout(poll, 4000);
         }
       }
@@ -369,7 +377,7 @@ export default function DiyStudio({
         ? update(structuredClone(history.present))
         : update;
     if (lockedPartChange(history.present, next)) {
-      setError("操作涉及已锁定部件，请先解锁。");
+      setError({ localKey: "diy.unlockTheAffectedPartsFirst" });
       return false;
     }
     setHistory((h) => {
@@ -390,7 +398,7 @@ export default function DiyStudio({
         : designRef.current;
     if (!selected) return;
     if (restore && lockedPartChange(designRef.current, selected)) {
-      setError("恢复涉及已锁定部件，请先解锁；当前内容与草稿都已保留。");
+      setError({ localKey: "diy.unlockTheAffectedPartsBeforeRestoring" });
       return;
     }
     try {
@@ -405,6 +413,7 @@ export default function DiyStudio({
       localStorage.setItem(
         `diy-cache:${draftKey}`,
         JSON.stringify({
+          editorId,
           document: selected,
           syncedDocument: recoverable.remoteDocument || null,
           baseDocument: JSON.parse(baselineRef.current),
@@ -412,9 +421,7 @@ export default function DiyStudio({
         }),
       );
     } catch {
-      setError(
-        "未能记住草稿选择，请释放浏览器存储空间后重试；两份内容仍保留。",
-      );
+      setError({ localKey: "diy.cannotSaveYourDraftChoiceFree" });
       return;
     }
     if (restore && !commit(selected)) return;
@@ -462,7 +469,7 @@ export default function DiyStudio({
     );
     if (invalid) {
       invalid.focus();
-      setError("请先修正标红的输入；按 Esc 可恢复原值。");
+      setError({ localKey: "diy.fixTheFieldsMarkedInRed" });
       return false;
     }
     const currentIssues = designRef.current
@@ -483,13 +490,13 @@ export default function DiyStudio({
     try {
       await fn();
     } catch (e) {
-      setError(e.message);
+      setError(e);
     } finally {
       operation.current = false;
       setBusy(false);
     }
   };
-  const guard = (run, label = "舍弃未保存修改") => {
+  const guard = (run, label = i18n.t("diy.discardUnsavedChanges")) => {
     if (
       unsaved ||
       root.current?.querySelector('input:invalid, input[aria-invalid="true"]')
@@ -514,7 +521,7 @@ export default function DiyStudio({
   const createBlank = () =>
     guard(() =>
       createDesign({
-        name: "我的 DIY 家具",
+        name: t("diy.myDiyFurniture"),
         category: "furniture",
         parts: [newPart()],
       }),
@@ -553,14 +560,14 @@ export default function DiyStudio({
       asset?.status === "ready" &&
       JSON.stringify(current) === baseline
     ) {
-      setNotice("当前素材已保存，没有待保存的修改。");
+      setNotice({ localKey: "diy.thisAssetIsUpToDate" });
       return;
     }
     await act(() => persist(current, asNew));
   };
 
   const addPart = () => {
-    if (!design || design.parts.length >= 48) return;
+    if (!design || design.parts.length >= rules.maxPartsPerAsset) return;
     const next = newPart();
     commit((d) => {
       d.parts.push(next);
@@ -608,20 +615,24 @@ export default function DiyStudio({
   return (
     <section
       className="diy-page"
-      aria-label="家具 DIY 页面"
+      aria-label={t("diy.furnitureDiyPage")}
       onKeyDown={shortcut}
     >
       <header className="diy-page-heading">
         <div>
-          <h1>家具 DIY</h1>
+          <h1>{t("diy.furnitureDiy")}</h1>
         </div>
         <button
           className="secondary-button"
           disabled={busy}
-          onClick={() => (onUse ? guard(onClose, "舍弃修改并返回") : onClose())}
+          onClick={() =>
+            onUse ? guard(onClose, t("diy.discardAndGoBack")) : onClose()
+          }
         >
           <ArrowLeft size={15} />
-          {onUse && closeAfterUse ? "返回人工设计" : "返回工作台"}
+          {onUse && closeAfterUse
+            ? t("diy.backToDesignEditor")
+            : t("diy.backToWorkspace")}
         </button>
       </header>
       <div
@@ -632,7 +643,9 @@ export default function DiyStudio({
       >
         {pending && (
           <div className="diy-confirm" role="alert">
-            <span>{pending.message || "当前有未保存的修改，是否继续？"}</span>
+            <span>
+              {pending.message || t("diy.youHaveUnsavedChangesContinue")}
+            </span>
             <button
               onClick={() => {
                 const action = pending.run;
@@ -642,14 +655,19 @@ export default function DiyStudio({
             >
               {pending.label}
             </button>
-            <button onClick={() => setPending(null)}>返回编辑</button>
+            <button onClick={() => setPending(null)}>
+              {t("diy.backToEditing")}
+            </button>
           </div>
         )}
         <div className="diy-columns">
-          <aside className="diy-library" aria-label="家具部件与素材">
+          <aside
+            className="diy-library"
+            aria-label={t("diy.furniturePartsAndAssets")}
+          >
             <div className="creative-panel-heading">
               <PencilLine size={16} aria-hidden="true" />
-              <h3>设计助手</h3>
+              <h3>{t("diy.designAssistant")}</h3>
             </div>
             <div className="diy-creation-actions">
               <button
@@ -658,7 +676,7 @@ export default function DiyStudio({
                 onClick={startNew}
               >
                 <Sparkles size={14} />
-                新建 AI 设计
+                {t("diy.newAiDesign")}
               </button>
               <button
                 className="secondary-button"
@@ -666,7 +684,7 @@ export default function DiyStudio({
                 onClick={createBlank}
               >
                 <Plus size={14} />
-                空白设计
+                {t("diy.blankDesign")}
               </button>
             </div>
             <DiyRequest
@@ -748,12 +766,12 @@ export default function DiyStudio({
         </div>
         {(error || issues.length > 0) && (
           <div className="diy-error" role="alert">
-            {error || issues[0]}
+            {displayApiError(error || issues[0], t)}
           </div>
         )}
         {notice && (
           <div className="diy-notice" role="status">
-            {notice}
+            {displayApiError(notice, t)}
           </div>
         )}
         <DiyFooter
@@ -788,14 +806,14 @@ export default function DiyStudio({
               checked={preserveSize}
               onChange={(e) => setPreserveSize(e.target.checked)}
             />
-            保留户型中的整体尺寸（
+            {t("diy.keepOverallDimensionsInTheLayout")}
             {placementSize.map((n) => n.toFixed(2)).join(" × ")}{" "}
-            m）；取消勾选则使用当前部件组合尺寸。
+            {t("diy.mClearToUseTheCurrent")}
           </label>
         )}
         {!onUse && (
           <p className="diy-footnote">
-            在上方选择一个已完成的目标户型，即可直接选择放置位置；也可先保存到素材库，稍后使用。
+            {t("diy.selectACompletedLayoutAboveTo")}
           </p>
         )}
       </div>

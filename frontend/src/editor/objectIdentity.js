@@ -1,3 +1,4 @@
+import { i18n } from "../i18n/index.js";
 const collections = (doc) => [
   ["furniture", doc.furniture.items],
   ...["walls", "rooms", "openings", "lights"].map((k) => [
@@ -5,16 +6,36 @@ const collections = (doc) => [
     doc.layout[k] || [],
   ]),
 ];
-export function identifyObjects(document, initial = false) {
+export function editIds(document, initial) {
+  const groups = collections(document);
+  // A missing ID must never claim an existing attachment target later in the list.
+  const reserved = new Set();
+  for (const [, items] of groups)
+    for (const item of items)
+      if (item.edit_id) reserved.add(item.edit_id);
   const seen = new Set();
-  for (const [type, items] of collections(document))
+  const ids = new Map();
+  for (const [type, items] of groups)
     items.forEach((item, i) => {
-      if (!item.edit_id || seen.has(item.edit_id))
-        item.edit_id = initial
-          ? `${type}-${item.id || i}`
+      let id = item.edit_id;
+      if (!id || seen.has(id)) {
+        const stable = item.id && /^[a-zA-Z0-9_.:-]+$/.test(item.id);
+        const base = initial
+          ? `${type}-${stable ? item.id : i}`
           : crypto.randomUUID();
-      seen.add(item.edit_id);
+        id = base;
+        let suffix = 1;
+        while (reserved.has(id) || seen.has(id)) id = `${base}-${suffix++}`;
+      }
+      seen.add(id);
+      ids.set(item, id);
     });
+  return ids;
+}
+
+export function identifyObjects(document, initial = false) {
+  for (const [item, id] of editIds(document, initial))
+    if (item.edit_id !== id) item.edit_id = id;
   return document;
 }
 export function lockedChange(previous, next) {
@@ -26,24 +47,33 @@ export function lockedChange(previous, next) {
     );
     for (const item of items.filter((i) => i.edit_locked)) {
       const after = values.get(item.edit_id);
-      if (!after) return "操作涉及已锁定对象，请先解锁。";
+      if (!after) return i18n.t("validation.unlockTheAffectedObjectsFirst");
       const { edit_locked: beforeLock, ...before } = item,
         { edit_locked: afterLock, ...rest } = after;
       if (JSON.stringify(before) !== JSON.stringify(rest))
-        return "相连或组合对象已锁定，请先解锁后再修改。";
+        return i18n.t("validation.unlockLinkedOrGroupedObjectsBefore");
     }
   }
   return "";
 }
 
-export function designFingerprint(value) {
-  if (Array.isArray(value)) return value.map(designFingerprint);
+// room_uses 的键是用户数据中的房间 ID，不能按编辑字段名过滤。
+export function normalizeDesign(value, policy, field) {
+  if (Array.isArray(value))
+    return value.map((item) => normalizeDesign(item, policy));
   if (value && typeof value === "object")
     return Object.fromEntries(
       Object.keys(value)
-        .filter((k) => !k.startsWith("edit_"))
+        .filter((key) => field === "room_uses" || !policy.ignore(key))
         .sort()
-        .map((k) => [k, designFingerprint(value[k])]),
+        .map((key) => [key, normalizeDesign(value[key], policy, key)]),
     );
-  return value;
+  return typeof value === "number" && policy.number
+    ? policy.number(value)
+    : value;
+}
+
+const draftPolicy = { ignore: (key) => key.startsWith("edit_") };
+export function designFingerprint(value) {
+  return normalizeDesign(value, draftPolicy);
 }

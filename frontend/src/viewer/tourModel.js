@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { roomInfo } from "./roomMaterials.js";
 import { floorBoundary } from "./roomIsolation.js";
 import { isWalkThroughObject } from "./tourWalking.js";
 import {
@@ -149,8 +150,7 @@ export function buildTour(model, { minimumClearance } = {}) {
       const polygon = floorBoundary(o).map((p) => ({ x: p.x, y: p.y }));
       if (polygon.length >= 3 && !rooms.some((r) => r.id === d.room_id))
         rooms.push({
-          id: d.room_id,
-          name: d.room_name || o.name,
+          ...roomInfo(o),
           polygon,
           floor: bounds.max.y,
         });
@@ -171,7 +171,7 @@ export function buildTour(model, { minimumClearance } = {}) {
     if (
       ["door", "passage"].includes(d.opening_kind) &&
       d.opening_index != null &&
-      !/门扇|门板|扇竖框|扇横框|把手|合页/.test(o.name)
+      d.opening_part === "fixed"
     ) {
       const key = `${d.wall_id}:${d.opening_index}`;
       if (!openings.has(key)) {

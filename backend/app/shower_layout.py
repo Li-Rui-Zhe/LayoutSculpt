@@ -3,6 +3,9 @@ import math
 
 from shapely.geometry import LineString, Point, Polygon
 
+from .public_errors import diagnostic
+from .spatial.rules import RULES
+
 SHOWER_KINDS = {"shower", "shower_walk_in", "shower_open"}
 
 
@@ -13,30 +16,31 @@ def local_point(item, x, y):
 
 
 def entrance(item):
-    half = min(.35, item.width * .4)
+    half = min(RULES["showerEntranceHalfWidth"], item.width * .4)
     return Polygon([local_point(item, x, y) for x, y in [
         (-half, item.depth / 2), (half, item.depth / 2),
-        (half, item.depth / 2 + .55), (-half, item.depth / 2 + .55),
+        (half, item.depth / 2 + RULES["showerEntranceDepth"]), (-half, item.depth / 2 + RULES["showerEntranceDepth"]),
     ]])
 
 
 def placement_issues(item, layout):
     if item.kind not in SHOWER_KINDS:
         return []
-    label = item.name or "淋浴区"
+    label = item.name or diagnostic("shower_label")
     issues = []
-    if min(item.width, item.depth) < .8 or item.height < 1.8:
-        issues.append(f"{label} 过小：湿区宽深至少 0.8 米、花洒高度至少 1.8 米")
-    if item.elevation > .15:
-        issues.append(f"{label} 离地过高，请落地布置并衔接排水")
+    if min(item.width, item.depth) < RULES["showerMinSpan"] or item.height < RULES["showerClearHeight"]:
+        issues.append(diagnostic("shower_size", label=label))
+    if item.elevation > RULES["showerMaxElevation"]:
+        issues.append(diagnostic("shower_height", label=label))
     # Integrated showers borrow an existing wall. Check the entire fitting width,
     # not just its centre; a pipe must not straddle a window or a doorway.
-    mounting = LineString([local_point(item, x, -item.depth / 2) for x in [-.22, .22]])
+    half = RULES["showerMountHalfWidth"]
+    mounting = LineString([local_point(item, x, -item.depth / 2) for x in [-half, half]])
     candidates = []
     for wall in layout.walls:
         line = LineString([(wall.start.x, wall.start.y), (wall.end.x, wall.end.y)])
-        zone = line.buffer(wall.thickness / 2 + .18, cap_style=2)
-        if zone.covers(mounting) and wall.height >= item.elevation + item.height - .05:
+        zone = line.buffer(wall.thickness / 2 + RULES["showerMountTolerance"], cap_style=2)
+        if zone.covers(mounting) and wall.height >= item.elevation + item.height - RULES["showerMountHeightTolerance"]:
             candidates.append((wall, line))
     if item.kind != "shower":
         supported = False
@@ -50,7 +54,7 @@ def placement_issues(item, layout):
                 supported = True
                 break
         if not supported:
-            issues.append(f"{label} 花洒后方需要完整实墙，请旋转或移动，避开门窗与通道")
+            issues.append(diagnostic("shower_backing", label=label))
     # Only opaque enclosure panels block light. Integrated types have no back or
     # right panel; their left glass is intentionally transparent beside a window.
     if item.kind == "shower":
@@ -68,6 +72,6 @@ def placement_issues(item, layout):
             line = LineString([(wall.start.x, wall.start.y), (wall.end.x, wall.end.y)])
             window = LineString([line.interpolate(opening.offset), line.interpolate(opening.offset + opening.width)])
             if any(panel.intersection(window.buffer(wall.thickness / 2 + .2, cap_style=2)).length > .08 for panel in panels):
-                issues.append(f"{label} 的实体背板遮挡窗户，请移位或改用步入式 / 开放式淋浴区")
+                issues.append(diagnostic("shower_window", label=label))
                 break
     return issues

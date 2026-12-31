@@ -399,7 +399,8 @@
 }
 .generation-ai .field-heading {
   min-height: 30px;
-  gap: 8px;
+  gap: 2px 8px;
+  flex-wrap: wrap;
   margin-bottom: 6px;
 }
 .result-first .generation-ai .field-heading :is(label, span) {
@@ -436,6 +437,17 @@
   border: 1px solid #dce5df;
   border-radius: 9px;
   background: #f3f6f4;
+}
+html:lang(en) .generation-effort {
+  container-type: inline-size;
+}
+html:lang(en) .generation-ai .effort-options {
+  grid-template-columns: repeat(auto-fit, minmax(min(76px, 100%), 1fr));
+}
+@container (min-width: 240px) and (max-width: 473px) {
+  html:lang(en) .generation-ai .effort-options:has(> :nth-child(6):last-child) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 .effort-options label {
   position: relative;
@@ -568,13 +580,22 @@
   opacity: 0.65;
 }
 .generation-review-choice small {
-  display: block;
+  display: grid;
   margin: 5px 0 0 3px;
   font-size: 12px;
   line-height: 1.5;
   color: #52685a;
 }
-.generation-review-choice small span {
+/* Reserve the taller hint so switching modes keeps the submit button in place. */
+.generation-review-choice small > span {
+  grid-area: 1 / 1;
+  align-self: center;
+  min-width: 0;
+}
+.generation-review-choice small > [aria-hidden="true"] {
+  visibility: hidden;
+}
+.generation-review-choice small span span {
   display: inline-block;
 }
 .result-first .new-task-page .creation-readiness {

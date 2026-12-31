@@ -14,6 +14,7 @@ import {
 const room = {
   id: "living",
   name: "客厅",
+  kind: "living",
   floor: 0,
   polygon: [
     { x: -3, y: -3 },
@@ -33,15 +34,49 @@ function box(model, x, z, width = 1, depth = 1) {
   return mesh;
 }
 test("推荐排除无站位与室外，客餐卧优先且最多四间", () => {
+  const kinds = [
+    "bathroom",
+    "balcony",
+    "study",
+    "bedroom",
+    "living",
+    "dining",
+    "bedroom",
+  ];
   const rooms = ["卫生间", "阳台", "书房", "主卧", "客厅", "餐厅", "次卧"].map(
-    (name, i) => ({ ...room, id: String(i), name }),
+    (name, i) => ({ ...room, id: String(i), kind: kinds[i], name }),
   );
   assert.deepEqual(
     recommendedRooms(rooms).map((r) => r.name),
     ["客厅", "餐厅", "主卧", "次卧"],
   );
   assert.deepEqual(recommendedRooms([{ ...room, stations: [] }]), []);
+  assert.deepEqual(
+    recommendedRooms(
+      [
+        ...rooms,
+        { ...room, kind: "sauna" },
+        { ...room, kind: "shower_room" },
+      ].map((r) => ({ ...r, name: "Bathroom" })),
+    ).map((r) => r.id),
+    ["4", "5", "3", "6"],
+  );
 });
+test("漫游读取设计后的房间用途，原始识别类型仍可读", () => {
+  const model = new THREE.Group();
+  const floor = box(model, 0, 0, 6, 5);
+  floor.userData = {
+    structure_kind: "room",
+    room_id: "a",
+    room_name: "卧室",
+    room_type: "bedroom",
+    intended_use: "study",
+  };
+  assert.equal(buildTour(model).rooms[0].kind, "study");
+  delete floor.userData.intended_use;
+  assert.equal(buildTour(model).rooms[0].kind, "bedroom");
+});
+
 test("推荐不进入遮挡物内部，避开近墙；相同房间复用结果", () => {
   const model = new THREE.Group();
   box(model, 0, 0); // 第一站在柜内。

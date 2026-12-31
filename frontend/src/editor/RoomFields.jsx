@@ -1,3 +1,6 @@
+import { limitText } from "../text.js";
+import { roomUse } from "../roomUse.js";
+import { useTranslation } from "react-i18next";
 import { balconyNames } from "./balcony.js";
 import { floorFinishes, roomNames, splitRoom } from "./geometry.js";
 import SurfaceFinishPicker from "./SurfaceFinishPicker.jsx";
@@ -21,13 +24,14 @@ export default function RoomFields({
   setSplitAt,
   setError,
 }) {
+  const { t } = useTranslation();
   return (
     <>
       {item.kind === "balcony" && (
         <label className="edit-label">
-          阳台形式
+          {t("structure.balconyStyle")}
           <select
-            aria-label="阳台形式"
+            aria-label={t("structure.balconyStyle")}
             value={item.balcony_type || "unknown"}
             onChange={(e) => patch({ balcony_type: e.target.value })}
           >
@@ -40,11 +44,11 @@ export default function RoomFields({
         </label>
       )}
       <label className="inspector-switch">
-        铺设地板
+        {t("structure.installFlooring")}
         <input
           type="checkbox"
           role="switch"
-          aria-label="地板铺设"
+          aria-label={t("structure.flooring")}
           checked={item.floor_enabled !== false}
           onChange={(e) => patch({ floor_enabled: e.target.checked })}
         />
@@ -57,10 +61,10 @@ export default function RoomFields({
         onChange={(id) => patch({ floor_material: id })}
       />
       <details className="inspector-group">
-        <summary>铺贴设置</summary>
+        <summary>{t("structure.layingSettings")}</summary>
         <div className="edit-number-grid">
           <NumberField
-            label="铺贴方向"
+            label={t("structure.patternDirection")}
             value={item.floor_rotation || 0}
             min={-180}
             max={180}
@@ -68,12 +72,12 @@ export default function RoomFields({
             onCommit={(v) => patch({ floor_rotation: v })}
           />
           <NumberField
-            label="纹理比例"
+            label={t("structure.textureScale")}
             value={item.floor_scale || 1}
             min={0.1}
             max={10}
 
-            unit="倍"
+            unit={t("surfaces.factor")}
             onCommit={(v) => patch({ floor_scale: v })}
           />
         </div>
@@ -82,9 +86,9 @@ export default function RoomFields({
           onChange={(key, value) => patch({ [key]: value })}
         />
         <label className="edit-label">
-          基础饰面
+          {t("editor.baseFinish")}
           <select
-            aria-label="地板材质"
+            aria-label={t("structure.floorMaterial")}
             value={
               item.floor_material ? "selected" : item.floor_finish || "default"
             }
@@ -95,7 +99,7 @@ export default function RoomFields({
           >
             {item.floor_material && (
               <option value="selected" disabled>
-                使用已选材质
+                {t("structure.useSelectedMaterial")}
               </option>
             )}
             {Object.entries(floorFinishes).map(([id, name]) => (
@@ -115,20 +119,19 @@ export default function RoomFields({
         onCommit={draft.commit}
       />
       <details className="inspector-group">
-        <summary>空间与边界</summary>
+        <summary>{t("structure.spaceAndBoundary")}</summary>
         <label className="edit-label">
-          空间名称
+          {t("structure.spaceName")}
           <input
-            aria-label="空间名称"
+            aria-label={t("structure.spaceName")}
             value={item.name}
-            maxLength={60}
-            onChange={(e) => patch({ name: e.target.value })}
+            onChange={(e) => patch({ name: limitText(e.target.value, 60) })}
           />
         </label>
         <label className="edit-label">
-          空间用途
+          {t("structure.roomUse")}
           <select
-            value={item.kind}
+            value={roomUse(document.layout, item)}
             onChange={(e) => patch({ kind: e.target.value })}
           >
             {Object.entries(roomNames).map(([id, name]) => (
@@ -143,22 +146,26 @@ export default function RoomFields({
           onChange={(points) => patch({ polygon: points })}
         />
         <details className="edit-vertices">
-          <summary>拆分空间</summary>
+          <summary>{t("structure.splitSpace")}</summary>
           <p className="field-note">
-            按坐标切成两个空间，家具自动归属。拆分不添加墙体。
+            {t("structure.splitByCoordinateAndReassignFurniture")}
           </p>
           <label className="edit-label">
-            拆分方向
+            {t("structure.splitDirection")}
             <select
-              aria-label="拆分方向"
+              aria-label={t("structure.splitDirection")}
               value={splitAxis}
               onChange={(e) => setSplitAxis(e.target.value)}
             >
-              <option value="x">左右拆分（X 坐标）</option>
-              <option value="y">上下拆分（Y 坐标）</option>
+              <option value="x">{t("structure.leftRightX")}</option>
+              <option value="y">{t("structure.topBottomY")}</option>
             </select>
           </label>
-          <NumberField label="拆分坐标" value={splitAt} onCommit={setSplitAt} />
+          <NumberField
+            label={t("structure.splitCoordinate")}
+            value={splitAt}
+            onCommit={setSplitAt}
+          />
           <button
             className="secondary-button full-width"
             onClick={() => {
@@ -173,11 +180,11 @@ export default function RoomFields({
                 draft.commit(next);
                 setError("");
               } catch (e) {
-                setError(e.message);
+                setError(e);
               }
             }}
           >
-            拆分为两个空间
+            {t("structure.splitIntoTwoSpaces")}
           </button>
         </details>
       </details>

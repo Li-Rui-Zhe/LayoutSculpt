@@ -1,3 +1,5 @@
+import { displayApiError } from "../apiErrors.js";
+import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
@@ -9,18 +11,23 @@ import {
   ScanLine,
 } from "lucide-react";
 import { api } from "../api.js";
+import { connectionMessage } from "./connectionState.js";
 import "./layoutLensPanel.css";
 
 const progress = {
-  check: "正在检查模型和运行环境…",
-  install: "正在准备模型和运行环境…",
-  import: "正在校验文件并准备运行环境…",
+  check: "connections.checkModel",
+  install: "connections.installModel",
+  import: "connections.verifyModel",
 };
 
 export default function LayoutLensPanel({ settings, lastStatus }) {
+  const { t } = useTranslation();
   const [state, setState] = useState(null);
   const [operation, setOperation] = useState("check");
-  const [error, setError] = useState("");
+  const [failure, setError] = useState("");
+  const error = failure?.key
+    ? t(failure.key, { version: failure.version })
+    : displayApiError(failure, t);
   const input = useRef(null);
   const request = useRef(null);
 
@@ -45,7 +52,7 @@ export default function LayoutLensPanel({ settings, lastStatus }) {
       const result = await api(path, options);
       if (!controller.signal.aborted) setState(result);
     } catch (e) {
-      if (!controller.signal.aborted) setError(e.message);
+      if (!controller.signal.aborted) setError(e);
     } finally {
       if (request.current === controller) {
         request.current = null;
@@ -74,9 +81,7 @@ export default function LayoutLensPanel({ settings, lastStatus }) {
     event.target.value = "";
     if (!file) return;
     if (file.size !== state.size) {
-      setError(
-        `文件大小不符，请选择 ${state.version} 的完整 LayoutLens.onnx 文件。`,
-      );
+      setError({ key: "connections.fileSize", version: state.version });
       return;
     }
     void run("import", file);
@@ -99,23 +104,24 @@ export default function LayoutLensPanel({ settings, lastStatus }) {
   const size = state && (state.size / 1024 / 1024).toFixed(1);
   const actionLabel =
     status === "runtime"
-      ? "安装运行依赖"
+      ? t("connections.runtime")
       : firstDownload
-        ? "下载并安装"
-        : "重试下载";
+        ? t("connections.download")
+        : t("connections.retry");
   const warning = !busy && (error || (!ready && !firstDownload));
-  let message = state?.message;
-  if (ready) message = "已就绪 · 精细识别时自动使用";
-  if (retryDownload)
-    message = "上次下载失败，可能是网络或代理连接异常，请检查后重试。";
+  let message = connectionMessage(state, t);
+  if (ready) message = t("connections.ready");
+  if (retryDownload) message = t("connections.network");
   if (firstDownload) {
-    message = state.auto_install ? "首次精细识别时自动下载" : "待安装";
+    message = state.auto_install
+      ? t("connections.autoDownload")
+      : t("connections.install");
   }
 
   return (
     <section
       className="lens-panel"
-      aria-label="LayoutLens 本地户型辅助"
+      aria-label={t("connections.lens")}
       aria-busy={busy}
       data-priority={
         lastStatus &&
@@ -129,9 +135,9 @@ export default function LayoutLensPanel({ settings, lastStatus }) {
         <div>
           <h2>
             LayoutLens
-            {state && <span>{state.version || "自定义模型"}</span>}
+            {state && <span>{state.version || t("connections.custom")}</span>}
           </h2>
-          <p>在本机辅助识别墙体、门和窗</p>
+          <p>{t("connections.lensNote")}</p>
         </div>
       </header>
       <div className="lens-status-row">
@@ -140,7 +146,9 @@ export default function LayoutLensPanel({ settings, lastStatus }) {
           {ready && !busy && !error && (
             <CheckCircle2 size={16} aria-hidden="true" />
           )}
-          <span>{error || progress[operation] || message}</span>
+          <span>
+            {error || (progress[operation] ? t(progress[operation]) : message)}
+          </span>
         </div>
         {canInstall && (
           <button
@@ -159,23 +167,21 @@ export default function LayoutLensPanel({ settings, lastStatus }) {
             type="button"
             onClick={() => run("check")}
           >
-            <RefreshCw size={14} /> 重新检查
+            <RefreshCw size={14} /> {t("connections.checkAgain")}
           </button>
         )}
       </div>
       {state && !ready && !state.auto_install && (
-        <p className="lens-offline">
-          自动安装已关闭。手动准备好模型和运行依赖后，点击「刷新状态」。
-        </p>
+        <p className="lens-offline">{t("connections.manualNote")}</p>
       )}
       {needsModel && (
         <div className="lens-manual">
           <p>
-            手动安装 <span>LayoutLens.onnx · {size} MiB</span>
+            {t("connections.manual")} <span>LayoutLens.onnx · {size} MiB</span>
           </p>
           <div>
             <a href={state.download_url} target="_blank" rel="noreferrer">
-              GitHub 下载 <ExternalLink size={14} />
+              {t("connections.github")} <ExternalLink size={14} />
             </a>
             <input
               ref={input}
@@ -190,7 +196,7 @@ export default function LayoutLensPanel({ settings, lastStatus }) {
               disabled={busy}
               onClick={() => input.current.click()}
             >
-              <FileUp size={15} /> 导入文件
+              <FileUp size={15} /> {t("connections.import")}
             </button>
           </div>
         </div>

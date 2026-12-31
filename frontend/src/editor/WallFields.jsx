@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Plus } from "lucide-react";
 import { boundaryNames, changeBoundary, isGlassBoundary } from "./balcony.js";
 import { moveWall, wallFinishes, wallLength } from "./geometry.js";
@@ -26,6 +27,7 @@ export default function WallFields({
   onCalibrate,
   addOpening,
 }) {
+  const { t } = useTranslation();
   const sides = wallSides(item, document.layout.rooms);
   const changeWallPoint = (endpoint, axis, value) =>
     commitParameter(
@@ -41,15 +43,15 @@ export default function WallFields({
     <>
       <ArchitecturePicker tool="walls" replace onChoose={replaceArchitecture} />
       <label className="edit-label">
-        围护形式
+        {t("structure.enclosureType")}
         <select
-          aria-label="围护形式"
+          aria-label={t("structure.enclosureType")}
           value={item.boundary_type || "wall"}
           onChange={(e) => {
             try {
               commitParameter(changeBoundary(document, index, e.target.value));
             } catch (error) {
-              setError(error.message);
+              setError(error);
             }
           }}
         >
@@ -62,16 +64,16 @@ export default function WallFields({
       </label>
       {item.boundary_type !== "wall" && item.boundary_type && (
         <p className="field-note">
-          围护总高 {item.height.toFixed(2)} m。
+          {t("structure.overallHeight")} {item.height.toFixed(2)} m ·
           {item.boundary_type === "glazing"
-            ? "封窗总高与下方实体基座可分别调整。"
-            : "低栏板初始按 1.10 m 展示，可在尺寸中按实际修改。"}
-          室内分隔墙与侧面实墙需逐段核对。
+            ? t("structure.adjustTotalGlazingHeightAndThe")
+            : t("structure.lowParapetsStartAt110")}{" "}
+          {t("structure.checkInternalPartitionsAndSolidSide")}
         </p>
       )}
       {isGlassBoundary(item) && (
         <NumberField
-          label="玻璃基座高度"
+          label={t("structure.glassBaseHeight")}
           value={item.sill_height || 0}
           min={0}
           max={Math.max(0, item.height - 0.05)}
@@ -80,15 +82,19 @@ export default function WallFields({
         />
       )}
       <label className="edit-label">
-        装修哪一侧
+        {t("structure.sideToFinish")}
         <select
-          aria-label="墙面装修侧"
+          aria-label={t("structure.wallFinishSide")}
           value={wallSide}
           onChange={(e) => setWallSide(e.target.value)}
         >
-          <option value="both">整段墙体 · 两侧统一</option>
-          <option value="left">A 面 · {sides[0]?.room}</option>
-          <option value="right">B 面 · {sides[1]?.room}</option>
+          <option value="both">{t("structure.entireWallBothSides")}</option>
+          <option value="left">
+            {t("structure.sideALabel")} {sides[0]?.room}
+          </option>
+          <option value="right">
+            {t("structure.sideBLabel")} {sides[1]?.room}
+          </option>
         </select>
       </label>
       <SurfaceFinishPicker
@@ -96,10 +102,12 @@ export default function WallFields({
         disabled={isGlassBoundary(item) && !(item.sill_height > 0)}
         hint={
           isGlassBoundary(item)
-            ? "饰面只用于玻璃下方的实体基座，玻璃保持通透。"
+            ? t("structure.finishAppliesOnlyToTheSolid")
             : wallSide === "both"
-              ? "统一此墙两侧材质，并清除两侧单独设置。"
-              : `仅修改 ${wallSide === "left" ? "A" : "B"} 面，另一侧保持原样。`
+              ? t("structure.matchBothSidesAndClearIndividual")
+              : t("structure.changeSideOnlyTheOtherSide", {
+                  side: wallSide === "left" ? "A" : "B",
+                })
         }
         value={
           wallSide === "both"
@@ -124,29 +132,27 @@ export default function WallFields({
         onCommit={draft.commit}
       />
       <details className="inspector-group">
-        <summary>墙体尺寸与位置</summary>
+        <summary>{t("structure.wallDimensionsAndPosition")}</summary>
         <label className="edit-label">
-          墙体类型
+          {t("structure.wallType")}
           <select
-            aria-label="墙体类型"
+            aria-label={t("structure.wallType")}
             value={item.exterior ? "exterior" : "interior"}
             onChange={(e) => patch({ exterior: e.target.value === "exterior" })}
           >
-            <option value="interior">隔墙</option>
-            <option value="exterior">外墙</option>
+            <option value="interior">{t("structure.partition")}</option>
+            <option value="exterior">{t("structure.exteriorWall")}</option>
           </select>
         </label>
         <div className="edit-number-grid">
-          {renderNumber("墙体厚度", "thickness", 0.06, 0.6)}
-          {renderNumber("墙体高度", "height", 0.3, 4.5)}
-          <small>
-            可单独调整矮墙、阳台栏板高度；防护高度请按实际建筑核对。
-          </small>
+          {renderNumber(t("structure.wallThickness"), "thickness", 0.06, 0.6)}
+          {renderNumber(t("structure.wallHeight"), "height", 0.3, 4.5)}
+          <small>{t("structure.adjustLowWallsAndBalconyParapets")}</small>
           {["start", "end"].flatMap((key) =>
             ["x", "y"].map((axis) => (
               <NumberField
                 key={key + axis}
-                label={`${key === "start" ? "起点" : "终点"} ${axis.toUpperCase()}`}
+                label={`${key === "start" ? t("openings.start") : t("openings.end")} ${axis.toUpperCase()}`}
                 value={item[key][axis]}
                 onCommit={(value) => changeWallPoint(key, axis, value)}
               />
@@ -154,22 +160,23 @@ export default function WallFields({
           )}
         </div>
         <p className="field-note">
-          墙长 {wallLength(item).toFixed(2)} m · 拖动墙线会联动相连边界
+          {t("structure.wallLength")} {wallLength(item).toFixed(2)}{" "}
+          {t("structure.mDraggingAWallMovesConnected")}
         </p>
       </details>
       <details className="inspector-group">
-        <summary>结构与校准</summary>
+        <summary>{t("structure.structureAndCalibration")}</summary>
         <label>
           <input
             type="checkbox"
             checked={!!item.load_bearing}
             onChange={(e) => patch({ load_bearing: e.target.checked })}
           />{" "}
-          已核实为承重墙
+          {t("structure.verifiedLoadBearingWall")}
         </label>
         {item.load_bearing && (
           <p className="workspace-note">
-            已标记承重结构，改动前需专业人员核实。
+            {t("structure.markedLoadBearingConsultAProfessional")}
           </p>
         )}
         <DimensionCalibration
@@ -179,10 +186,10 @@ export default function WallFields({
           onApply={onCalibrate}
         />
         <label className="edit-label">
-          基础墙面饰面
+          {t("structure.baseWallFinish")}
           <select
             value={item.finish || "default"}
-            aria-label="基础墙面饰面"
+            aria-label={t("structure.baseWallFinish")}
             onChange={(e) =>
               patch({ finish: e.target.value, wall_material: null })
             }
@@ -201,12 +208,12 @@ export default function WallFields({
         onChange={(regions) => patch({ finish_regions: regions })}
       />
       <p className="field-note">
-        附着对象：门窗在「门窗」页管理，开放通道在「通道」页管理。
+        {t("structure.manageDoorsAndWindowsUnderOpenings")}
       </p>
       <div className="edit-opening-add">
         {Object.entries({
-          door: "添加门",
-          window: "添加窗户",
+          door: t("structure.addDoor"),
+          window: t("structure.addWindow"),
         }).map(([kind, name]) => (
           <button
             key={kind}

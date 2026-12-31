@@ -1,9 +1,12 @@
+import { displayApiError } from "../apiErrors.js";
+import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { Columns2 } from "lucide-react";
 import Modal from "./Modal.jsx";
 import "./imageCompare.css";
 
 function Picture({ source, label, onZoom, large }) {
+  const { t } = useTranslation();
   const [blobUrl, setBlobUrl] = useState("");
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -17,13 +20,17 @@ function Picture({ source, label, onZoom, large }) {
     <figure>
       <figcaption>{label}</figcaption>
       {failed ? (
-        <p role="status">这张图片暂时无法读取</p>
+        <p role="status">{t("utility.unableToReadThisImage")}</p>
       ) : (
         url && (
           <button
             type="button"
             className={large ? "is-large" : ""}
-            aria-label={large ? "返回并排对照" : `放大${label}`}
+            aria-label={
+              large
+                ? t("utility.backToSideBySide")
+                : t("utility.enlarge", { name: label })
+            }
             onClick={onZoom}
           >
             <img src={url} alt={label} onError={() => setFailed(true)} />
@@ -42,6 +49,7 @@ export default function ImageCompare({
   title,
   disabled = false,
 }) {
+  const { t } = useTranslation();
   const [pair, setPair] = useState(null);
   const [index, setIndex] = useState(0);
   const [zoom, setZoom] = useState("");
@@ -56,7 +64,7 @@ export default function ImageCompare({
       setError("");
       setPair({ sources, image });
     } catch {
-      setError("结果画面尚未就绪，请稍后再打开对照。");
+      setError({ localKey: "utility.theResultIsStillLoadingTry" });
     }
   }
   return (
@@ -70,7 +78,7 @@ export default function ImageCompare({
         <Columns2 size={15} aria-hidden="true" />
         {title}
       </button>
-      {error && <small role="status">{error}</small>}
+      {error && <small role="status">{displayApiError(error, t)}</small>}
       {pair && (
         <Modal
           className="image-compare-dialog"
@@ -79,14 +87,14 @@ export default function ImageCompare({
         >
           {pair.sources.length > 1 && (
             <label>
-              参考视角{" "}
+              {t("utility.referenceView")}{" "}
               <select
                 value={index}
                 onChange={(e) => setIndex(Number(e.target.value))}
               >
                 {pair.sources.map((_, i) => (
                   <option key={i} value={i}>
-                    第 {i + 1} 张
+                    {t("utility.referenceNumber", { number: i + 1 })}
                   </option>
                 ))}
               </select>
@@ -94,7 +102,7 @@ export default function ImageCompare({
           )}
           {zoom && (
             <button className="secondary-button" onClick={() => setZoom("")}>
-              并排查看
+              {t("utility.viewSideBySide")}
             </button>
           )}
           <div className="image-compare-pair" data-expanded={!!zoom}>

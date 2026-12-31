@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+import { useLayoutEffect, useRef } from "react";
+import { jobWarnings, scaleNote } from "../i18n/jobEvents.js";
 import RoomIcon from "./RoomIcon.jsx";
 import TaskProgress from "./TaskProgress.jsx";
 import EnvironmentPicker from "./EnvironmentPicker.jsx";
@@ -33,18 +36,25 @@ export function RoomPanel({
   viewer,
   selectRoom,
 }) {
+  const { t } = useTranslation();
   return (
-    <section className="model-room-panel" aria-label="三维房间">
+    <section className="model-room-panel" aria-label={t("panels.rooms")}>
       <div className="room-panel-heading">
-        <h2>房间</h2>
-        {rooms.length > 0 && <span>{rooms.length} 个</span>}
+        <h2>{t("roam.rooms")}</h2>
+        {rooms.length > 0 && (
+          <span>{t("panels.count", { count: rooms.length })}</span>
+        )}
       </div>
       {rooms.length > 0 ? (
         <>
-          <div className="room-views" role="radiogroup" aria-label="定位房间">
-            {[{ id: "", name: "全屋视角" }, ...rooms].map((room) => (
+          <div
+            className="room-views"
+            role="radiogroup"
+            aria-label={t("panels.locate")}
+          >
+            {[{ id: "", kind: "all", name: t("panels.allRooms") }, ...rooms].map((room) => (
               <label key={room.id} className="room-view-option">
-                <RoomIcon name={room.name} />
+                <RoomIcon kind={room.kind} />
                 <span>{room.name}</span>
                 <input
                   type="radio"
@@ -63,23 +73,21 @@ export function RoomPanel({
             onClick={() => {
               if (viewer.current?.isolateRoom(roomIsolated ? null : roomView))
                 setRoomIsolated(!roomIsolated);
-              else
-                setNotice(
-                  "此模型没有可用的房间边界，请保存为新的三维版本后重试。",
-                );
+              else setNotice({ localKey: "panels.noBounds" });
             }}
           >
-            {roomIsolated ? "退出房间隔离" : "只看此房间"}
+            {roomIsolated ? t("panels.exit") : t("panels.isolate")}
           </button>
         </>
       ) : (
-        <p>{loading ? "正在读取房间…" : "当前模型暂无房间可定位。"}</p>
+        <p>{loading ? t("panels.reading") : t("panels.noRooms")}</p>
       )}
     </section>
   );
 }
 
 export function OverviewPanel({
+  active,
   job,
   projects,
   onCreate,
@@ -94,55 +102,60 @@ export function OverviewPanel({
   setActionError,
   setImproving,
 }) {
+  const { t } = useTranslation();
   const sample = !job && !imported;
   const currentResult = job?.result;
+  const copying = useRef(false);
+  useLayoutEffect(() => {
+    // 切换项目、导入本地模型或离开工作区后，副本仍保留在任务列表。
+    return () => {
+      copying.current = false;
+    };
+  }, [active, sample]);
   return (
     <div className="overview-panel">
       <div className="overview-heading">
-        <span className="eyebrow">空间方案</span>
-        <h2>{job || imported ? "你的空间方案" : "你的家，可以这样开始。"}</h2>
+        <span className="eyebrow">{t("panels.plan")}</span>
+        <h2>{job || imported ? t("panels.yourPlan") : t("panels.start")}</h2>
         <p>
           {imported
             ? imported.name
             : job
-              ? "从原始户型，查看完整空间。"
-              : "先逛逛这个家，再创造你的。"}
+              ? t("panels.complete")
+              : t("panels.explore")}
         </p>
       </div>
       {job?.source_url ? (
         <button
           className="source-preview"
-          aria-label="查看原始户型图"
+          aria-label={t("panels.viewOriginal")}
           onClick={() => {
             setTab("source");
             if (mobile) setInspectorOpen(false);
           }}
         >
-          <img src={job.source_url} alt="当前方案的原始户型图" />
+          <img src={job.source_url} alt={t("panels.original")} />
           <span>
-            原图对照 <ArrowUpRight size={14} />
+            {t("panels.compare")} <ArrowUpRight size={14} />
           </span>
         </button>
       ) : (
         sample && (
           <div className="sample-overview">
-            <span className="sample-eyebrow">原创样板间 / 光庭系列</span>
-            <h3>{showcase.title.split(" · ")[0]}</h3>
-            <p>把自然光留给生活，把温柔留给夜晚。</p>
-            <div
-              className="sample-palette"
-              aria-label="奶油白、胡桃木、鼠尾草绿配色"
-            >
+            <span className="sample-eyebrow">{t("panels.showcase")}</span>
+            <h3>{t("shell.showcase").split(" · ")[0]}</h3>
+            <p>{t("panels.light")}</p>
+            <div className="sample-palette" aria-label={t("panels.palette")}>
               <i style={{ background: "#e9e1ce" }} />
               <i style={{ background: "#79583e" }} />
               <i style={{ background: "#87947a" }} />
-              <span>自然 · 温润 · 松弛</span>
+              <span>{t("panels.mood")}</span>
             </div>
             <div className="sample-features">
-              <span>洞石岛台</span>
-              <span>胡桃木客厅</span>
-              <span>静谧书房</span>
-              <span>花园露台</span>
+              <span>{t("panels.island")}</span>
+              <span>{t("panels.living")}</span>
+              <span>{t("panels.study")}</span>
+              <span>{t("panels.patio")}</span>
             </div>
           </div>
         )
@@ -151,7 +164,7 @@ export function OverviewPanel({
         {!job && (
           <button className="primary-button full-width" onClick={onCreate}>
             <Plus size={16} />
-            生成我的户型
+            {t("panels.create")}
           </button>
         )}
         {sample && (
@@ -159,18 +172,22 @@ export function OverviewPanel({
             className="secondary-button full-width"
             disabled={busy}
             onClick={async () => {
+              if (copying.current) return;
+              copying.current = true;
               setBusy(true);
+              setActionError("");
               try {
                 const value = await projects.copySample();
-                projects.select(value);
+                if (copying.current) projects.select(value);
               } catch (e) {
-                setActionError(e.message);
+                if (copying.current) setActionError(e);
               } finally {
+                copying.current = false;
                 setBusy(false);
               }
             }}
           >
-            {busy ? "正在准备独立副本…" : "复制示例，开始我的设计"}
+            {busy ? t("panels.copying") : t("panels.copy")}
           </button>
         )}
         <button
@@ -182,7 +199,7 @@ export function OverviewPanel({
           disabled={!hasModel}
         >
           <SlidersHorizontal size={16} />
-          调整外观
+          {t("panels.appearance")}
         </button>
         {job?.status === "succeeded" && (
           <button
@@ -190,40 +207,38 @@ export function OverviewPanel({
             disabled={busy}
             onClick={() => setImproving(true)}
           >
-            改进方案 <ArrowRight size={14} />
+            {t("panels.improve")} <ArrowRight size={14} />
           </button>
         )}
       </div>
       <SpaceStats job={job} imported={imported} overview />
-      {sample && (
-        <p className="overview-count-note">
-          客厅、餐厅、厨房为连通的开放区域，分别计为功能分区；另含主卧、书房、浴室和露台。
-        </p>
-      )}
+      {sample && <p className="overview-count-note">{t("panels.layout")}</p>}
       {currentResult && (
         <div className="overview-verification">
-          <h3>结构核对</h3>
+          <h3>{t("panels.check")}</h3>
           <p>
             <span
               className={`review-dot ${currentResult.consistency?.source_reviewed ? "verified" : "pending"}`}
             />
             {currentResult.consistency?.source_kind === "authored_sample"
-              ? "原创设计示例 · 非图片识别结果"
+              ? t("panels.authored")
               : currentResult.consistency?.source_reviewed
-                ? "原图结构已人工核对"
-                : "原图结构未经人工核对"}
+                ? t("panels.reviewed")
+                : t("panels.unreviewed")}
           </p>
           <p>
             <span
               className={`review-dot ${currentResult.consistency?.geometry_verified ? "verified" : "pending"}`}
             />
             {currentResult.consistency?.geometry_verified
-              ? "三维几何校验通过"
-              : "三维几何尚未校验"}
+              ? t("panels.geometry")
+              : t("panels.pending")}
           </p>
           {!!currentResult.quality?.issues?.length && (
             <button className="text-button" onClick={() => setPanel("task")}>
-              {currentResult.quality.issues.length} 处问题待查看{" "}
+              {t("panels.issues", {
+                count: currentResult.quality.issues.length,
+              })}{" "}
               <ArrowRight size={13} />
             </button>
           )}
@@ -231,10 +246,10 @@ export function OverviewPanel({
       )}
       <p className="overview-footnote">
         {job
-          ? "当前任务与成果保存在本机"
+          ? t("panels.saved")
           : imported
-            ? "正在预览本地 GLB 文件"
-            : "示例空间可自由探索"}
+            ? t("panels.local")
+            : t("panels.explorable")}
       </p>
     </div>
   );
@@ -255,6 +270,7 @@ export function AppearancePanel({
   selectMaterial,
   studio,
 }) {
+  const { t } = useTranslation();
   const { state, update } = studio;
   const currentResult = job?.result;
   return (
@@ -262,7 +278,7 @@ export function AppearancePanel({
       {hasModel && (
         <div className="inspector-section inspector-materials">
           <div className="section-heading">
-            <h2>墙面与地板</h2>
+            <h2>{t("create.finishes")}</h2>
           </div>
           <MaterialDock
             state={state}
@@ -286,50 +302,57 @@ export function AppearancePanel({
       )}
       <div className="inspector-section">
         <div className="section-heading">
-          <h2>空间概览</h2>
+          <h2>{t("panels.overview")}</h2>
           <Box size={14} />
         </div>
         <SpaceStats job={job} imported={imported} />
       </div>
       {!hasModel ? (
-        <div className="inspector-section muted">
-          生成完成后，可调整当前任务的材质、光照和显示效果。
-        </div>
+        <div className="inspector-section muted">{t("panels.after")}</div>
       ) : (
         <>
           {currentResult?.quality && (
             <div className="inspector-section">
               <div className="section-heading">
-                <h2>设计检查</h2>
+                <h2>{t("delivery.checks")}</h2>
                 <Check size={14} />
               </div>
               <p className="verification-state">
                 {currentResult.consistency?.source_kind === "authored_sample"
-                  ? "原创设计示例 · 非图片识别结果"
+                  ? t("panels.authored")
                   : currentResult.consistency?.source_reviewed
-                    ? "原图结构已人工核对"
-                    : "原图结构尚未人工核对"}{" "}
+                    ? t("panels.reviewed")
+                    : t("panels.needsReview")}{" "}
                 ·{" "}
                 {currentResult.consistency?.geometry_verified
-                  ? "模型截面校验通过"
-                  : "模型尚未执行截面校验"}
+                  ? t("panels.verified")
+                  : t("panels.unverified")}
               </p>
               <p className="field-note">
-                {currentResult.quality.furniture_count} 件家具 ·{" "}
+                {t("panels.furniture", {
+                  count: currentResult.quality.furniture_count,
+                })}{" "}
                 {currentResult.quality.decorative_light_count != null
-                  ? `${currentResult.quality.editable_light_count} 盏独立灯具 · ${currentResult.quality.decorative_light_count} 处装饰光源`
-                  : `${currentResult.quality.light_count} 盏灯`}
+                  ? t("panels.lighting", {
+                      fixtures: currentResult.quality.editable_light_count,
+                      decorative: currentResult.quality.decorative_light_count,
+                    })
+                  : t("panels.lights", {
+                      count: currentResult.quality.light_count,
+                    })}
               </p>
               <p className="field-note">
                 {currentResult.quality.issues.length
-                  ? `有 ${currentResult.quality.issues.length} 处结构或摆放问题，详见任务说明。`
-                  : "未检测到明显的家具穿墙、重叠或堵门。"}
+                  ? t("panels.problem", {
+                      count: currentResult.quality.issues.length,
+                    })
+                  : t("panels.good")}
               </p>
             </div>
           )}
           <div className="inspector-section">
             <div className="section-heading">
-              <h2>环境与照明</h2>
+              <h2>{t("panels.environment")}</h2>
             </div>
             <EnvironmentPicker
               inline
@@ -339,13 +362,11 @@ export function AppearancePanel({
             />
             {state.preset === "night" && (
               <p className="field-note">
-                {id === "sample"
-                  ? "切换夜晚，查看空间的暖光照明效果。"
-                  : "夜晚由方案中的灯具照明。进入人工设计可调整灯位、亮度和色温。旧任务可更新三维效果以补充照明。"}
+                {id === "sample" ? t("panels.night") : t("panels.nightHint")}
               </p>
             )}
             <div className="slider-heading">
-              <label htmlFor="daylight">环境光强度</label>
+              <label htmlFor="daylight">{t("panels.ambient")}</label>
               <b>{state.daylight}%</b>
             </div>
             <input
@@ -359,13 +380,13 @@ export function AppearancePanel({
           </div>
           <div className="inspector-section">
             <div className="section-heading">
-              <h2>显示设置</h2>
+              <h2>{t("panels.display")}</h2>
               <SlidersHorizontal size={14} />
             </div>
             {[
-              ["shadows", "模型阴影"],
-              ["rotate", "自动旋转"],
-              ["grid", "地面参考线"],
+              ["shadows", t("panels.shadows")],
+              ["rotate", t("panels.rotate")],
+              ["grid", t("panels.grid")],
             ].map(([key, label]) => (
               <label className="toggle-row" key={key}>
                 {label}
@@ -392,7 +413,7 @@ export function AppearancePanel({
               }}
             >
               <RotateCcw size={12} />
-              重置本任务外观
+              {t("panels.reset")}
             </button>
           </div>
           {!job && (
@@ -402,11 +423,9 @@ export function AppearancePanel({
                 onClick={onImportModel}
               >
                 <Upload size={14} />
-                导入本地 GLB
+                {t("create.glb")}
               </button>
-              <p className="field-note">
-                可预览已有模型，导入文件仅保留在当前页面。
-              </p>
+              <p className="field-note">{t("panels.importHint")}</p>
             </div>
           )}
         </>
@@ -416,6 +435,7 @@ export function AppearancePanel({
 }
 
 function SpaceStats({ job, imported, overview = false }) {
+  const { t } = useTranslation();
   const sample = !job && !imported;
   const stats = sample ? showcase : job?.result;
   return (
@@ -425,11 +445,17 @@ function SpaceStats({ job, imported, overview = false }) {
           {stats?.area ?? "—"}
           <small>㎡</small>
         </strong>
-        <span>{overview ? "户型面积" : "建筑轮廓面积"}</span>
+        <span>{overview ? t("panels.area") : t("panels.outlineArea")}</span>
       </div>
       <div>
         <strong>{stats?.room_count ?? "—"}</strong>
-        <span>{sample ? "功能分区" : overview ? "空间数量" : "识别空间"}</span>
+        <span>
+          {sample
+            ? t("panels.zones")
+            : overview
+              ? t("panels.spaces")
+              : t("panels.identified")}
+        </span>
       </div>
     </div>
   );
@@ -444,6 +470,7 @@ export function TaskPanel({
   setActionError,
   initialModel,
 }) {
+  const { t, i18n } = useTranslation();
   return (
     <>
       {job ? (
@@ -451,7 +478,7 @@ export function TaskPanel({
           {tab !== "activity" && (
             <div className="inspector-section">
               <div className="section-heading">
-                <h2>任务状态</h2>
+                <h2>{t("panels.status")}</h2>
                 <StatusBadge status={job.status} />
               </div>
               {!(
@@ -465,46 +492,52 @@ export function TaskPanel({
           )}
           <div className="inspector-section">
             <div className="section-heading">
-              <h2>生成参数</h2>
-              <span>独立快照</span>
+              <h2>{t("panels.parameters")}</h2>
+              <span>{t("panels.snapshot")}</span>
             </div>
             <dl className="task-parameters">
-              <dt>生成模型</dt>
-              <dd>{job.result?.model || job.options.model || "本地默认"}</dd>
-              <dt>推理强度</dt>
+              <dt>{t("roam.build")}</dt>
+              <dd>
+                {job.result?.model || job.options.model || t("panels.default")}
+              </dd>
+              <dt>{t("create.effort")}</dt>
               <dd>
                 {effortLabel(
                   job.result?.reasoning_effort || job.options.reasoning_effort,
                 )}
               </dd>
-              <dt>空间风格</dt>
+              <dt>{t("create.style")}</dt>
               <dd>
                 {
                   {
-                    natural: "自然原木",
-                    cream: "奶油简约",
-                    modern: "现代雅致",
-                    custom: "自定义风格",
+                    natural: t("create.natural"),
+                    cream: t("create.cream"),
+                    modern: t("create.modern"),
+                    custom: t("create.custom"),
                   }[job.options.style]
                 }
                 {job.options.style === "custom" && (
                   <p className="field-note">{job.options.style_description}</p>
                 )}
               </dd>
-              <dt>AI 结构复核</dt>
-              <dd>{job.options.collaboration ? "已启用" : "未启用"}</dd>
-              <dt>家具方案</dt>
+              <dt>{t("panels.review")}</dt>
+              <dd>
+                {job.options.collaboration
+                  ? t("panels.enabled")
+                  : t("panels.disabled")}
+              </dd>
+              <dt>{t("panels.furnishing")}</dt>
               <dd>
                 {usesWhiteModel(job)
-                  ? "白模预览"
-                  : { basic: "基础几何", library: "家具库" }[
+                  ? t("panels.white")
+                  : { basic: t("panels.basic"), library: t("panels.library") }[
                       job.result?.furniture?.mode || job.options.furniture_mode
-                    ] || "历史任务未记录"}
+                    ] || t("panels.unspecified")}
               </dd>
             </dl>
             {job.options.notes && (
               <div className="task-notes">
-                <b>设计要求</b>
+                <b>{t("create.brief")}</b>
                 <p>{job.options.notes}</p>
               </div>
             )}
@@ -514,25 +547,27 @@ export function TaskPanel({
                 onClick={async () => {
                   const parent = projects.jobs.find((j) => j.id === parentId);
                   if (parent) projects.select(parent);
-                  else
-                    setActionError(
-                      "来源任务暂未加载，请在任务栏中搜索其编号。",
-                    );
+                  else setActionError({ localKey: "panels.missing" });
                 }}
               >
-                来源任务 #{parentId.slice(0, 6)} <ArrowUpRight size={12} />
+                {t("panels.parent", { id: parentId.slice(0, 6) })}{" "}
+                <ArrowUpRight size={12} />
               </button>
             )}
           </div>
           {job.result && (
             <div className="inspector-section">
-              <h2>识别说明</h2>
-              <p className="field-note">{job.result.scale_note}</p>
+              <h2>{t("panels.notes")}</h2>
+              <p className="field-note">{scaleNote(job.result, t)}</p>
               {job.result.warnings?.length > 0 && (
                 <details>
-                  <summary>查看 {job.result.warnings.length} 条说明</summary>
+                  <summary>
+                    {t("panels.warnings", {
+                      count: job.result.warnings.length,
+                    })}
+                  </summary>
                   <ul>
-                    {job.result.warnings.map((text, i) => (
+                    {jobWarnings(job.result, t, i18n.language).map((text, i) => (
                       <li key={i}>{text}</li>
                     ))}
                   </ul>
@@ -543,13 +578,11 @@ export function TaskPanel({
         </>
       ) : (
         <div className="inspector-section">
-          <h2>开始你的第一个设计</h2>
-          <p className="field-note">
-            上传自己的户型图，即可建立独立的生成任务。
-          </p>
+          <h2>{t("panels.first")}</h2>
+          <p className="field-note">{t("panels.upload")}</p>
           <button className="primary-button full-width" onClick={onCreate}>
             <Plus size={14} />
-            新建生成任务
+            {t("panels.startTask")}
           </button>
         </div>
       )}
@@ -565,6 +598,7 @@ export function TaskRecovery({
   setRetrying,
   action,
 }) {
+  const { t } = useTranslation();
   return (
     <div className="inspector-footer">
       {job.can_review_recognition && (
@@ -573,14 +607,12 @@ export function TaskRecovery({
           disabled={busy}
           onClick={() => action("reviewRecognition")}
         >
-          查看已识别的平面图
+          {t("panels.viewPlan")}
         </button>
       )}
       {job.can_recover_structure && (
         <>
-          <p className="field-note">
-            可从已保存的平面结构继续，沿用本次审核设置。
-          </p>
+          <p className="field-note">{t("panels.resumeHint")}</p>
           <button
             className="secondary-button full-width"
             disabled={busy}
@@ -588,8 +620,8 @@ export function TaskRecovery({
           >
             <PencilRuler size={14} />
             {job.options.review_mode === "preview"
-              ? "用已识别结构继续生成"
-              : "继续核对已识别结构"}
+              ? t("panels.resume")
+              : t("panels.reviewAgain")}
           </button>
         </>
       )}
@@ -599,9 +631,7 @@ export function TaskRecovery({
         </p>
       )}
       {job.result?.failure?.code === "input_image_rejected" ? (
-        <p className="field-note">
-          原图已保留。请在左侧更换图片后继续，当前图片不会继续建模。
-        </p>
+        <p className="field-note">{t("panels.replace")}</p>
       ) : !terminal(job.status) ? (
         <button
           className="secondary-button full-width"
@@ -609,7 +639,7 @@ export function TaskRecovery({
           onClick={() => action("cancel")}
         >
           <Square size={13} />
-          取消本次生成
+          {t("panels.cancel")}
         </button>
       ) : (
         <>
@@ -620,7 +650,7 @@ export function TaskRecovery({
               className="secondary-button full-width"
               onClick={onConnections}
             >
-              检查 AI 接入
+              {t("panels.connection")}
             </button>
           )}
           <button
@@ -629,21 +659,19 @@ export function TaskRecovery({
             onClick={() => action("continue", { revision: job.updated_at })}
           >
             <RotateCcw size={14} />
-            {busy ? "正在继续…" : "继续生成"}
+            {busy ? t("tasks.resuming") : t("tasks.resume")}
           </button>
-          <p className="field-note">
-            沿用原设置，复用有效步骤；已有设计版本保留。
-          </p>
+          <p className="field-note">{t("panels.settings")}</p>
           <button
             className="text-button full-width"
             disabled={busy}
             onClick={() => setRetrying(true)}
           >
-            更换模型重新生成
+            {t("panels.retry")}
           </button>
         </>
       )}
-      <small>当前任务与其他生成相互独立</small>
+      <small>{t("panels.independent")}</small>
     </div>
   );
 }

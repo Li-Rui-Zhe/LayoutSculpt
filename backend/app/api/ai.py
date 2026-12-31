@@ -6,7 +6,7 @@ import shutil
 from pathlib import Path
 from typing import Literal
 
-from fastapi import HTTPException, UploadFile
+from fastapi import UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
@@ -15,7 +15,8 @@ from ..ai_providers import DEEPSEEK_BASE, DEEPSEEK_PREFIX
 from ..codex import CodexClient, CodexError
 from ..codex_installer import CodexInstaller
 from ..codex_login import CodexLogin
-from ..codex_runtime import CodexRuntime
+from ..codex_runtime import CodexRuntime, connection_message
+from ..public_errors import ApiError, diagnostic
 from ..runtime_downloads import InstallError
 
 
@@ -37,7 +38,7 @@ class ConnectionRequest(BaseModel):
             or not key.isascii()
             or any(c.isspace() or ord(c) < 32 for c in key)
         ):
-            raise ValueError("密钥格式无效，请粘贴完整密钥")
+            raise ValueError(diagnostic("credentialFormat"))
         return SecretStr(key)
 
 
@@ -72,11 +73,12 @@ def install_ai_routes(app, settings, client):
             warning = store.error
         except ValueError:
             secret = None
-            has_key, warning = False, "本机密钥无法读取，请重新填写并保存。"
+            has_key, warning = False, diagnostic("credentialMissing")
         return {
             "revision": store.data["revision"],
             "default_provider": store.data["default_provider"],
             "warning": warning,
+            "warning_code": getattr(warning, "code", None),
             "codex": {
                 "system_available": bool(shutil.which(settings.codex_command) or Path(settings.codex_command).is_file()),
                 "environment": getattr(client.local, "environment_mode", "shared"),
@@ -93,15 +95,13 @@ def install_ai_routes(app, settings, client):
                 "key_hint": ("•••• " + secret[-4:] if len(secret) > 8 else "••••••••") if secret else None,
                 "base_url": DEEPSEEK_BASE,
                 "default_model": store.data.get("deepseek_model"),
-                "key_storage": "本机加密存储",
+                "key_storage": "local_encrypted",
             },
         }
 
     async def checked(body):
         if body.provider == "codex" and body.api_key:
-            raise HTTPException(
-                422, "本机 Codex 不需要额外密钥，请在 DeepSeek 连接中填写。"
-            )
+            raise ApiError(422, "codexKey")
         try:
             async with asyncio.timeout(50):
                 if body.provider == "codex":
@@ -113,13 +113,11 @@ def install_ai_routes(app, settings, client):
                 key = body.api_key.get_secret_value() if body.api_key else None
                 return await client.remote.list_models(refresh=True, key=key)
         except TimeoutError:
-            raise HTTPException(504, "连接测试超时，请检查服务或网络后重试。") from None
+            raise ApiError(504, "connectionTimeout") from None
         except CodexError as exc:
-            raise HTTPException(503, str(exc)) from None
+            raise ApiError(503, "modelsUnreadable", detail=exc) from None
         except Exception:  # noqa: BLE001 - never expose upstream exceptions or credential-bearing responses
-            raise HTTPException(
-                503, "无法读取模型，请检查连接、登录状态或密钥后重试。"
-            ) from None
+            raise ApiError(503, "modelsUnreadable") from None
 
     @app.get("/api/ai/settings")
     async def get_settings():
@@ -135,9 +133,12 @@ def install_ai_routes(app, settings, client):
         }
         try:
             lens.require_model(settings.data_dir, action=action, upload=upload)
-            state.update(status="ready", message="已就绪")
+            state.update(status="ready", **connection_message("lensReady"))
         except lens.LayoutLensIssue as issue:
-            state.update(status=issue.code, message=str(issue))
+            state.update(
+                status=issue.code,
+                **connection_message(issue.message.code, **issue.message.params),
+            )
         return JSONResponse(state, headers={"Cache-Control": "no-store"})
 
     @app.get("/api/ai/layoutlens")
@@ -165,7 +166,7 @@ def install_ai_routes(app, settings, client):
         try:
             return JSONResponse(await login.start(), headers={"Cache-Control":"no-store"})
         except CodexError as exc:
-            raise HTTPException(409, str(exc)) from None
+            raise ApiError(409, "loginUnavailable", detail=exc) from None
 
     @app.post("/api/ai/codex/login/cancel")
     async def login_cancel():
@@ -188,14 +189,14 @@ def install_ai_routes(app, settings, client):
         try:
             return await installer.start(body.action)
         except InstallError as exc:
-            raise HTTPException(409, str(exc)) from None
+            raise ApiError(409, "installUnavailable", detail=exc) from None
 
     @app.post("/api/ai/codex/install/cancel")
     async def cancel_installation():
         try:
             return await installer.cancel()
         except InstallError as exc:
-            raise HTTPException(409, str(exc)) from None
+            raise ApiError(409, "installUnavailable", detail=exc) from None
 
     @app.post("/api/ai/test")
     async def test_connection(body: ConnectionRequest):
@@ -203,23 +204,23 @@ def install_ai_routes(app, settings, client):
         return {
             "provider": body.provider,
             "catalog": catalog,
-            "message": f"连接成功，已读取 {len(catalog['items'])} 个模型。",
+            **connection_message("connectionTested", count=len(catalog["items"])),
         }
 
     @app.post("/api/ai/deepseek/test-model")
     async def test_deepseek_model(body: ModelConnection):
         if body.provider != "deepseek":
-            raise HTTPException(422, "请选择 DeepSeek API 后再测试模型。")
+            raise ApiError(422, "chooseDeepSeek")
         key = body.api_key.get_secret_value() if body.api_key else None
         try:
             async with asyncio.timeout(50):
                 model = await client.remote.test_model(body.model, key=key)
         except TimeoutError:
-            raise HTTPException(504, "模型测试超时，请检查网络后重试。") from None
+            raise ApiError(504, "modelTimeout") from None
         except CodexError as exc:
-            raise HTTPException(503, str(exc)) from None
+            raise ApiError(503, "modelTestFailed", detail=exc) from None
         except Exception:  # noqa: BLE001 - 上游异常可能含有凭据。
-            raise HTTPException(503, "模型测试失败，请检查连接后重试。") from None
+            raise ApiError(503, "modelTestFailed") from None
         return {"model": model}
 
     @app.post("/api/ai/settings")
@@ -227,12 +228,10 @@ def install_ai_routes(app, settings, client):
         async with lock:
             catalog = None
             if body.revision != store.data["revision"]:
-                raise HTTPException(
-                    409, "AI 设置已在其他窗口更新，请刷新设置后重新保存。"
-                )
+                raise ApiError(409, "settingsConflict")
             if body.remove_key:
                 if body.api_key or body.provider != "codex":
-                    raise HTTPException(422, "移除连接时请切换到 Codex。")
+                    raise ApiError(422, "switchCodex")
                 store.save(provider="codex", remove=True)
             else:
                 catalog = await checked(body)
@@ -241,9 +240,7 @@ def install_ai_routes(app, settings, client):
                     item["id"] == model and item.get("available") is not False
                     for item in catalog["items"]
                 ):
-                    raise HTTPException(
-                        422, "所选模型已不可用，请重新测试连接并选择模型。"
-                    )
+                    raise ApiError(422, "modelRemoved")
                 secret = body.api_key.get_secret_value() if body.api_key else None
                 try:
                     store.save(
@@ -252,9 +249,7 @@ def install_ai_routes(app, settings, client):
                         secret=secret,
                     )
                 except (ValueError, OSError):
-                    raise HTTPException(
-                        503, "无法安全保存本机连接，请检查本地数据目录权限后重试。"
-                    ) from None
+                    raise ApiError(503, "connectionSave") from None
                 # The directory was read before saving, so its old default may
                 # differ from the model the user just chose. Return the committed
                 # selection instead of silently resetting the settings form.

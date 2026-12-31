@@ -17,6 +17,7 @@ from backend.app.ai_contracts import (
 from backend.app.config import Settings
 from backend.app.consistency import structure_hash
 from backend.app.main import create_app
+from backend.app.review_diagnostics import repair_instruction, review_issue
 from backend.app.schemas import Layout
 from backend.app.structured_ai import InvalidAIResult, parse_structured
 from backend.tests.test_structure_review import pending
@@ -44,13 +45,22 @@ def test_truncated_result_repaired_once_and_fenced_json_cached(tmp_path):
     with TestClient(create_app(settings, client=ai, model_builder=fake_builder)) as client:
         first = wait_job(client, create_job(client)["id"])
         assert first["status"] == "succeeded"
-        assert "上次结果未通过校验" in ai.calls[1]["prompt"]
+        assert "The previous result failed validation" in ai.calls[1]["prompt"]
         assert not ai.calls[0]["prompt"].startswith("Human: ")
         assert ai.calls[0]["schema"] == ai.calls[1]["schema"]
         count = len(ai.calls)
         second = wait_job(client, create_job(client)["id"])
         assert second["status"] == "succeeded"
         assert len(ai.calls) == count
+        assert all("output_language=zh" in call["instructions"] for call in ai.calls)
+        client.headers["Accept-Language"] = "en-US"
+        english = wait_job(client, create_job(client)["id"])
+        assert english["status"] == "succeeded"
+        assert english["options"]["output_language"] == "en"
+        assert [call["schema"]["title"] for call in ai.calls[count:]] == [
+            call["schema"]["title"] for call in ai.calls[1:count]
+        ]
+        assert all("output_language=en" in call["instructions"] for call in ai.calls[count:])
 
 
 @pytest.mark.parametrize("text", [
@@ -143,20 +153,20 @@ def test_review_merges_valid_changes_atomically_and_preserves_unmentioned_object
 
 
 @pytest.mark.parametrize(
-    "case",
+    "case, expected_code",
     [
-        "revision",
-        "incomplete_checks",
-        "unknown_id",
-        "duplicate_change",
-        "orphan_opening",
-        "opening_outside",
-        "overlapping_wall",
-        "no_evidence",
-        "empty_rooms",
+        ("revision", "revision_mismatch"),
+        ("incomplete_checks", "checks_incomplete"),
+        ("unknown_id", "change_invalid"),
+        ("duplicate_change", "change_invalid"),
+        ("orphan_opening", "opening_reference"),
+        ("opening_outside", "opening_out_of_bounds"),
+        ("overlapping_wall", "wall_overlap"),
+        ("no_evidence", "change_invalid"),
+        ("empty_rooms", "structure_invalid"),
     ],
 )
-def test_invalid_review_never_partially_changes_original(case):
+def test_invalid_review_never_partially_changes_original(case, expected_code):
     layout = canonical_layout()
     original = deepcopy(layout.model_dump())
     data = patch_for(layout).model_dump()
@@ -207,9 +217,27 @@ def test_invalid_review_never_partially_changes_original(case):
         data["rooms"] = [
             {"action": "delete", "id": "living", "value": None, "evidence": "原图标注"}
         ]
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError) as exc:
         apply_review_patch(layout, data)
+    assert review_issue(exc.value, {"layout": pack_layout(layout)})["code"] == expected_code
     assert layout.model_dump() == original
+
+
+def test_review_classification_ignores_message_fragments_and_untrusted_wall_ids():
+    layout = canonical_layout()
+    decoy = "w0 结构版本不匹配"
+    layout.walls[1].id = decoy
+    wire = pack_layout(layout)
+    opening = {**layout.openings[0].model_dump(), "wall_id": decoy, "height": 3}
+    patch = patch_for(layout, openings=[{"wall_id": decoy, "values": [opening], "evidence": "door"}])
+    with pytest.raises(ValueError) as exc:
+        apply_review_patch(layout, patch)
+    issue = review_issue(exc.value, {"layout": wire})
+    assert issue["code"] == "opening_height"
+    assert issue["wall_index"] == 1 and issue["height_m"] == 2.7
+    assert decoy not in json.dumps(issue, ensure_ascii=False)
+    assert "layout.walls[1]: 2.7 m" in repair_instruction(issue)
+    assert review_issue(ValueError(decoy), {"layout": wire})["code"] == "structure_invalid"
 
 
 def test_cache_key_includes_every_inference_dependency_and_detects_corruption(tmp_path):

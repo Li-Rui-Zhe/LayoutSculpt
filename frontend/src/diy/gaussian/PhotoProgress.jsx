@@ -1,21 +1,23 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 
 // A single CPU inference can take minutes and exposes no internal percentage.
 // Advance by measured milestones, with a moving segment for the active step.
 const stages = {
-  pending: [1, "正在提交照片"],
-  prepare: [1, "正在读取照片"],
-  segment: [2, "正在分离家具和背景"],
-  load: [2, "正在加载三维模型"],
-  shape: [3, "正在重建家具形状"],
-  coarse: [4, "正在提取表面"],
-  detail: [4, "正在细化表面"],
-  mesh: [4, "正在生成网格"],
-  color: [5, "正在还原颜色"],
-  finish: [5, "正在整理模型"],
+  pending: [1, "gaussian.submittingPhoto"],
+  prepare: [1, "gaussian.readingPhoto"],
+  segment: [2, "gaussian.separatingFurnitureFromBackground"],
+  load: [2, "gaussian.loading3DModel"],
+  shape: [3, "gaussian.reconstructingShape"],
+  coarse: [4, "gaussian.extractingSurface"],
+  detail: [4, "gaussian.refiningSurface"],
+  mesh: [4, "gaussian.generatingMesh"],
+  color: [5, "gaussian.restoringColors"],
+  finish: [5, "gaussian.finalizingModel"],
 };
 
 export default function PhotoProgress({ id, onCancel }) {
+  const { t } = useTranslation();
   const [progress, setProgress] = useState({ stage: "pending" });
   const [seconds, setSeconds] = useState(0);
   const [offline, setOffline] = useState(false);
@@ -58,7 +60,8 @@ export default function PhotoProgress({ id, onCancel }) {
   }, [id]);
 
   const { stage, completed, total } = progress;
-  const [step, label] = stages[stage];
+  const [step, labelKey] = stages[stage];
+  const label = t(labelKey);
   const detail =
     stage === "detail" && total > 0
       ? Math.floor((completed / total) * 100)
@@ -73,16 +76,18 @@ export default function PhotoProgress({ id, onCancel }) {
           {label}
           {detail !== null && ` ${detail}%`}
         </strong>
-        <span>已用 {time}</span>
+        <span>
+          {t("gaussian.elapsed")} {time}
+        </span>
       </div>
       <div
         className="gs-progress-track"
         role="progressbar"
-        aria-label="单图生成进度"
+        aria-label={t("gaussian.singlePhotoProgress")}
         aria-valuemin={1}
         aria-valuemax={5}
         aria-valuenow={step}
-        aria-valuetext={`第 ${step} 步，共 5 步，${label}`}
+        aria-valuetext={t("gaussian.stepOf5", { step, label })}
       >
         {[1, 2, 3, 4, 5].map((n) => (
           <span key={n} data-active={n === step} data-done={n < step} />
@@ -91,11 +96,11 @@ export default function PhotoProgress({ id, onCancel }) {
       <div className="gs-progress-row">
         <span>
           {offline
-            ? "正在重新获取进度…"
-            : `第 ${step}/5 步 · 本机计算可能需几分钟`}
+            ? t("gaussian.reconnectingToProgress")
+            : t("gaussian.step5LocalProcessingMayTake", { step })}
         </span>
         <button type="button" onClick={onCancel}>
-          取消
+          {t("gaussian.cancel")}
         </button>
       </div>
     </div>

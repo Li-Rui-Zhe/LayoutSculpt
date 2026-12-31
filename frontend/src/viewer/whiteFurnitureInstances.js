@@ -1,3 +1,4 @@
+import { furnitureName } from "../library/furnitureName.js";
 import { Group, Mesh } from "three";
 import { planOrigin } from "../editor/liveModel.js";
 import {
@@ -6,16 +7,8 @@ import {
   whiteFurnitureKey,
 } from "../../../shared/white-model/geometry.js";
 
-/**
- * 家具编号对应同次导出的布局。只替换已找齐且身份吻合的实例。
- * @param {true | "v2" | "v3" | "v4"} [version] true 使用当前模板。
- */
-export function whiteFurnitureInstances(
-  model,
-  layout,
-  material,
-  version = true,
-) {
+// 家具编号对应同次导出的布局。只替换已找齐且身份吻合的实例。
+export function whiteFurnitureInstances(model, layout, material) {
   const group = new Group();
   const originals = [];
   const geometries = new Map();
@@ -31,7 +24,7 @@ export function whiteFurnitureInstances(
       while (owner && owner.userData.furniture_index == null)
         owner = owner.parent;
       if (!owner) {
-        const target = layout.furniture_attachments?.[node.name];
+        const target = node.userData.attachment_index;
         if (
           Number.isInteger(target) &&
           node.userData.decoration_kind &&
@@ -57,7 +50,7 @@ export function whiteFurnitureInstances(
         meshes.every(({ data }) => data.white_template === item.white_template)
       )
         continue;
-      const key = whiteFurnitureKey(item, version === "v2", version !== true);
+      const key = whiteFurnitureKey(item);
       if (
         !key ||
         meshes.some(
@@ -79,19 +72,15 @@ export function whiteFurnitureInstances(
       )
         continue;
       // 单槽柜外廓包含龙头，白模按台面高度另建龙头。
-      const top = key === "sinkCounter" && item.panorama_asset?.catalog_kind === "counter_sink"
-        ? height * 0.75
-        : height;
+      const top =
+        key === "sinkCounter" &&
+        item.panorama_asset?.catalog_kind === "counter_sink"
+          ? height * 0.75
+          : height;
       const cacheKey = [key, width, depth, top].join(",");
       let geo = geometries.get(cacheKey);
       if (!geo) {
-        geo = whiteFurnitureGeometry(
-          key,
-          width,
-          depth,
-          top,
-          version === "v3",
-        );
+        geo = whiteFurnitureGeometry(key, width, depth, top);
         if (!geo) continue;
         geometries.set(cacheKey, geo);
       }
@@ -102,7 +91,8 @@ export function whiteFurnitureInstances(
         furniture_index: index,
         furniture_kind: item.kind,
         guide_kind: whiteFurnitureCatalog[key].guide,
-        furniture_name: item.name,
+        furniture_name: furnitureName(item),
+        auto_name: item.auto_name,
         room_id: item.room_id,
       };
       mesh.position.set(x - origin.x, 0.035 + elevation, y - origin.y);

@@ -42,6 +42,11 @@ export function followWallAttachments(previous, changed) {
         oldWall.end.y - oldWall.start.y,
         oldWall.end.x - oldWall.start.x,
       );
+    if (!angle) {
+      layer.x += wall.start.x - oldWall.start.x;
+      layer.y += wall.start.y - oldWall.start.y;
+      continue;
+    }
     const dx = before.x - oldWall.start.x,
       dy = before.y - oldWall.start.y;
     layer.x = wall.start.x + dx * Math.cos(angle) - dy * Math.sin(angle);

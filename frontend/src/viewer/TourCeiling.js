@@ -7,13 +7,10 @@ import {
 
 // 鸟瞰模型通常没有顶面。漫游时按真实地面三角形补齐室内遮挡，
 // 保留凹轮廓与孔洞；不写入原模型，不改变灯光与导航。
-const outdoor =
-  /阳台|露台|庭院|天井|花园|室外|balcony|terrace|courtyard|patio|garden|deck|atrium/i;
-
 export class TourCeiling {
   constructor(scene, model) {
     this.root = new THREE.Group();
-    this.root.name = "漫游室内顶面（仅展示）";
+    this.root.name = "tour_ceilings";
     this.material = new THREE.MeshStandardMaterial({
       color: "#eeede7",
       roughness: 1,
@@ -51,10 +48,7 @@ export class TourCeiling {
       const d = floor.userData;
       const indoor =
         !existing.has(d.room_id) &&
-        d.outdoor !== true &&
-        !outdoor.test(
-          [d.room_id, d.room_name, d.room_type, floor.name].join(" "),
-        );
+        !d.outdoor && d.room_type !== "balcony";
       const box = new THREE.Box3().setFromObject(floor);
       // 只采用有实际墙高依据的房间；矮栏杆不作为室内顶面高度。
       const heights = walls
@@ -80,8 +74,8 @@ export class TourCeiling {
       try {
         this.fillGaps(networks, footprints);
       } catch (error) {
-        // 旧模型可能含退化或自交网格。逐房间顶面已就绪，仍可进入漫游。
-        console.warn("无法拼合局部顶面", error);
+        // 模型可能含退化或自交网格。逐房间顶面已就绪，仍可进入漫游。
+        console.warn("Failed to merge ceiling section", error);
       }
     }
     scene.add(this.root);
@@ -109,10 +103,10 @@ export class TourCeiling {
       }));
       const gaps = ceilingGapTriangles(faces, floorsAtHeight);
       if (gaps.length)
-        this.addFaces(gaps, height, { room_name: "开放空间接缝" });
+        this.addFaces(gaps, height);
     }
   }
-  addFaces(faces, height, { room_name, room_id }) {
+  addFaces(faces, height, { room_id } = {}) {
     const vertices = [];
     for (const [a, b, c] of faces) {
       const cross =
@@ -127,7 +121,7 @@ export class TourCeiling {
     );
     geometry.computeVertexNormals();
     const ceiling = new THREE.Mesh(geometry, this.material);
-    ceiling.name = `漫游顶面_${room_name || room_id}`;
+    ceiling.name = `tour_ceiling_${room_id || "gap"}`;
     ceiling.userData = { presentationOnly: true, room_id };
     this.root.add(ceiling);
   }

@@ -19,6 +19,22 @@ See the [README](README.md) for installation, AI setup, and startup instructions
 - Before adding your own GLB files to the assets directory, confirm you can publish them and document their sources. Keep your full local asset database private.
 - `.gitattributes` standardizes line endings, sets CRLF for `.cmd` and `.bat` files, and treats models and images as binary files. Editors can use `.editorconfig` to apply the same formatting.
 
+## Interface translations
+
+Keep Chinese and English together in the feature’s JSON file under `frontend/src/i18n/`. Use a stable English key with matching placeholders. Use codes for stages, events and API errors. Register their labels in `shared/job-stages.json`, `shared/job-events.json` and `shared/api-errors.json`. Pass values as structured parameters. Keep display labels out of business decisions.
+
+Maintain one English Skill per task. Pass the original request unchanged and set `output_language` to `zh` or `en`. Use stable IDs for room and furniture choices. Mark automatic furniture names with `auto_name=true` and set it to `false` when a user renames an item, even if the new name matches the current label.
+
+Normalize new AI-generated IDs and their references together at the AI boundary. Use the same validation for responses and cache hits. Edits, imports, rebuilds and retries must validate existing IDs and reject invalid ones. Only the editor sets fields listed by `editor_fields()`.
+
+Report and spreadsheet labels live in `shared/report.json`.
+
+Store live feedback as a translation key and interpolation values, for example `{ localKey: "tours.preparingRoom", values: { room, current, total } }`. Resolve it at render time with `displayApiError`. Run `pnpm test:frontend` to check translation pairs, placeholders, static keys and literal JSX text including accessibility labels. Keep exceptions for names and units narrow.
+
+Filter and save built-in assets by stable English IDs. Keep furniture categories in `shared/furniture-facets.json`, variants and search labels in `shared/furniture-tags.json`, and material families and finishes in `shared/material-facets.json`. When changing a catalog, update its generator and the relevant English names in `shared/furniture.en.json`, `shared/materials.en.json`, `frontend/src/library/*.en.json` or `architectureLabels.js`. Preserve custom names, imported filenames and saved IDs. Search in both languages and verify that the same asset ID is selected.
+
+`backend/tests/test_business_identifiers.py` checks identifiers in API and AI contracts, built-in catalogs and application code. Put display names for new fields in translation tables. The frontend and backend share generation form labels in `shared/generation-fields.json`.
+
 ## Before you commit
 
 ```sh
@@ -26,6 +42,7 @@ pnpm test:backend
 pnpm test:frontend
 pnpm build
 pnpm test:prelaunch
+node scripts/prelaunch.mjs --bilingual
 git diff --check
 git diff --cached --check
 git diff --cached --stat

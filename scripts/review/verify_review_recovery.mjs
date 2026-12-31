@@ -1,10 +1,14 @@
-import { launchReviewBrowser, openInspector } from "./browser.mjs";
+import {
+  developmentUrl,
+  launchReviewBrowser,
+  openInspector,
+} from "./browser.mjs";
 import { expect } from "@playwright/test";
 import { mkdir, writeFile } from "node:fs/promises";
 
 const originalId = process.argv[2];
 const existingId = process.argv[3];
-const base = process.env.STUDIO_BASE_URL || "http://127.0.0.1:5173";
+const base = await developmentUrl(process.env.STUDIO_BASE_URL);
 if (!/^[a-f0-9]{32}$/.test(originalId || ""))
   throw Error("请提供复核失败任务 ID");
 const output = "data/visual-review/review-recovery";

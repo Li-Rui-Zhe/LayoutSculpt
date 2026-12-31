@@ -3,10 +3,18 @@
 import asyncio
 import json
 
+from langgraph.graph import START
+
 from ..ai_failures import ai_failure_message, classify_ai_error
 from ..consistency import source_hash
 from ..input_quality import SourceImageRejected
-from ..public_errors import public_message
+from ..public_errors import (
+    diagnostic,
+    diagnostic_language,
+    public_diagnostic,
+    public_message,
+)
+from ..source_provenance import validate_origin
 from .tasks import TaskRegistry
 
 
@@ -25,11 +33,11 @@ def validate_model(path, digest):
     try:
         with path.open("rb") as stream:
             if stream.read(4) != b"glTF":
-                raise ValueError("恢复任务的模型文件缺失或损坏，请重新建模")
+                raise ValueError(diagnostic("resumeModelMissing"))
         if digest and digest != source_hash(path):
-            raise ValueError("恢复任务的模型文件已变化，请重新建模")
+            raise ValueError(diagnostic("resumeModelChanged"))
     except OSError as exc:
-        raise ValueError("恢复任务的模型文件缺失或损坏，请重新建模") from exc
+        raise ValueError(diagnostic("resumeModelMissing")) from exc
 
 
 class JobRunner:
@@ -48,6 +56,7 @@ class JobRunner:
         self.scheduler.start(job_id, self._run, resume=resume)
 
     async def _run(self, job_id, *, resume=False):
+        token = None
         try:
             async with self.semaphore:
                 seed_path = (
@@ -60,24 +69,26 @@ class JobRunner:
                     if seed_path and seed_path.exists()
                     else {}
                 )
+                validate_origin(seed)
+                if resume:
+                    stage = "resume"
+                elif seed.get("confirmed_structure"):
+                    stage = "confirmed"
+                else:
+                    stage = {
+                        "edit": "apply_edits",
+                        "restructure": "review_source",
+                        "reidentify": "reread_source",
+                    }.get(seed.get("operation"), "reuse_layout" if seed else "prepare")
                 if not await self.store.update(
                     job_id,
                     status="running",
-                    stage="检查已完成步骤，继续生成"
-                    if resume
-                    else "应用人工设计，准备三维建模"
-                    if seed.get("edited_of")
-                    else "对照原图复核结构"
-                    if seed.get("restructure_of")
-                    else "重新读取原图"
-                    if seed.get("reidentify_of")
-                    else "复用原布局，准备更新家具"
-                    if seed
-                    else "准备识别",
-                    progress=None if resume else 5,
+                    stage_code=stage,
+                    progress=None if stage in {"resume", "confirmed"} else 5,
                 ):
                     return
                 job = await self.store.get(job_id)
+                token = diagnostic_language.set(job["options"].get("output_language", "zh"))
                 seed_hash = seed.get("source_sha256") or (
                     seed.get("confirmation") or {}
                 ).get("source_sha256")
@@ -103,18 +114,27 @@ class JobRunner:
                 }
                 if resume:
                     checkpoint = await self.graph.aget_state(config)
-                    if checkpoint.values:
-                        saved = checkpoint.values
+                    saved = checkpoint.values
+                    if checkpoint.next == (START,):
+                        # Cancellation can land after the input is durable but before
+                        # START populates the state. Validate the exact pending input.
+                        record = await self.graph.checkpointer.aget(checkpoint.config)
+                        saved = record["channel_values"].get(START) if record else None
+                    if saved or checkpoint.next:
                         if (
-                            saved.get("job_id") != job_id
+                            not isinstance(saved, dict)
+                            or saved.get("job_id") != job_id
                             or not matches_saved_options(
                                 saved.get("options"), job["options"]
                             )
                             or saved.get("source_sha256") != current_hash
-                            or saved.get("confirmation") != seed.get("confirmation")
+                            or any(
+                                saved.get(key) != seed.get(key)
+                                for key in ("confirmation", "parent_id", "operation")
+                            )
                         ):
                             raise ValueError(
-                                "恢复记录与当前原图、结构确认或参数不一致，请重新核对任务"
+                                diagnostic("resumeMismatch")
                             )
                         # 只继续待完成节点，保留任务已保存的审核选择。
                         graph_input = None
@@ -128,58 +148,67 @@ class JobRunner:
                     status="awaiting_review"
                     if result.get("awaiting_review")
                     else "succeeded",
-                    stage="等待确认户型结构"
+                    stage_code="review_structure"
                     if result.get("awaiting_review")
-                    else "生成完成",
+                    else "complete",
                     progress=45 if result.get("awaiting_review") else 100,
                     result=result["result"],
-                    message="请对照原图确认平面结构，确认后将自动完成三维生成"
+                    message_code="confirm"
                     if result.get("awaiting_review")
-                    else "三维户型已生成，可以在工作台中查看",
+                    else "complete",
                 )
         except asyncio.CancelledError:
             await self.store.update(
                 job_id,
                 status="queued" if self.scheduler.closing else "cancelled",
-                stage="等待服务恢复后继续" if self.scheduler.closing else "已取消",
-                message="已保存已完成的步骤，服务恢复后继续处理"
+                stage_code="await_restart" if self.scheduler.closing else "cancelled",
+                message_code="saved"
                 if self.scheduler.closing
-                else "任务已停止，原始图片已保留",
+                else "stopped",
             )
             raise
         except SourceImageRejected as exc:
             await self.store.update(
                 job_id,
                 status="failed",
-                stage="请更换户型图",
+                stage_code="replace_source",
                 error=str(exc),
                 message=str(exc),
                 result={
                     "input_check": exc.check.model_dump(),
-                    "failure": {"code": "input_image_rejected"},
+                    "failure": {"code": "input_image_rejected", **exc.reason.fields()},
                 },
             )
         except Exception as exc:  # noqa: BLE001 - persist every terminal worker failure
             current = await self.store.get(job_id)
-            message = ai_failure_message(exc, current["stage"]) or public_message(
-                exc, f"{current['stage']}未完成，请重试；原图和已完成步骤已保留。"
-            )
+            failure = classify_ai_error(exc)
+            message = ai_failure_message(exc, current["stage"])
+            if message:
+                failure["error_code"] = "ai_" + failure["code"]
+            else:
+                message = public_message(exc, diagnostic("jobFailed"))
+                cause = public_diagnostic(message)
+                if cause:
+                    failure.update(cause.fields())
             await self.store.update(
                 job_id,
                 status="failed",
-                stage="生成失败",
+                stage_code="failed",
                 error=message,
                 message=message,
                 result={
                     **(current.get("result") or {}),
-                    "failure": classify_ai_error(exc),
+                    "failure": failure,
                 },
             )
+        finally:
+            if token is not None:
+                diagnostic_language.reset(token)
 
     async def cancel(self, job_id):
         # 先落库终态，避免生成恰好完成时覆盖用户的取消操作。
         await self.store.update(
-            job_id, status="cancelled", stage="已取消", message="任务已取消"
+            job_id, status="cancelled", stage_code="cancelled", message_code="cancelled"
         )
         await self.scheduler.cancel(job_id)
 

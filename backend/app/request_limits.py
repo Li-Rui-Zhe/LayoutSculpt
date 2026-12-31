@@ -5,10 +5,14 @@ from tempfile import SpooledTemporaryFile
 
 from starlette.responses import JSONResponse
 
+from .public_errors import error_payload
+from .spatial.rules import RULES
+
 MiB = 1024 * 1024
 INTERIOR_VIEW_LIMIT = 4 * MiB
-PANORAMA_BATCH_LIMIT = 16
+PANORAMA_BATCH_LIMIT = RULES["maxRoomsPerPanoramaBatch"]
 INTERIOR_CONTEXT_LIMIT = 32 * 1024
+INTERIOR_REQUEST_LIMIT = 2 * INTERIOR_VIEW_LIMIT + INTERIOR_CONTEXT_LIMIT + 16 * 1024
 
 
 class RequestLimits:
@@ -29,20 +33,19 @@ class RequestLimits:
             "/api/diy/gaussian/reconstruct": 96 * MiB,
             "/api/diy/gaussian/single": 21 * MiB,
             "/api/diy/references": 11 * MiB,
-            "/api/interior-image": 2 * INTERIOR_VIEW_LIMIT + INTERIOR_CONTEXT_LIMIT + 16 * 1024,
-            "/api/interior-images/batch": PANORAMA_BATCH_LIMIT
-            * (2 * INTERIOR_VIEW_LIMIT + INTERIOR_CONTEXT_LIMIT + 16 * 1024),
+            "/api/interior-image": INTERIOR_REQUEST_LIMIT,
+            "/api/interior-images/batch": PANORAMA_BATCH_LIMIT * INTERIOR_REQUEST_LIMIT,
         }.get(route, 3 * MiB)
         headers = dict(scope["headers"])
         try:
             declared = int(headers.get(b"content-length", b"0"))
         except ValueError:
-            return await JSONResponse({"detail": "请求长度无效"}, 400)(
+            return await JSONResponse(error_payload("invalidLength"), 400)(
                 scope, receive, send
             )
         if declared > limit:
             return await JSONResponse(
-                {"detail": "上传内容过大，请缩小文件或减少设计对象"}, 413
+                error_payload("uploadLimit"), 413
             )(scope, receive, send)
         with SpooledTemporaryFile(max_size=MiB) as body:
             total = 0
@@ -56,14 +59,14 @@ class RequestLimits:
                         total += len(chunk)
                         if total > limit:
                             return await JSONResponse(
-                                {"detail": "上传内容过大，请缩小文件或减少设计对象"},
+                                error_payload("uploadLimit"),
                                 413,
                             )(scope, receive, send)
                         await asyncio.to_thread(body.write, chunk)
                         if not message.get("more_body", False):
                             break
             except TimeoutError:
-                return await JSONResponse({"detail": "上传超时，请重试"}, 408)(
+                return await JSONResponse(error_payload("uploadTimeout"), 408)(
                     scope, receive, send
                 )
             body.seek(0)

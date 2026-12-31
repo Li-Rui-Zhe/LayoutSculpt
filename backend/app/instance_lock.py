@@ -4,6 +4,10 @@ import os
 from contextlib import contextmanager
 
 
+class DataDirectoryInUse(RuntimeError):
+    """A second service tried to acquire the same data directory."""
+
+
 @contextmanager
 def instance_lock(folder):
     folder.mkdir(parents=True, exist_ok=True)
@@ -23,8 +27,8 @@ def instance_lock(folder):
 
                 fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError as exc:
-            raise RuntimeError(
-                "此数据目录已有服务运行，请关闭旧服务后再启动，避免重复执行任务"
+            raise DataDirectoryInUse(
+                "Another service is using this data folder. Stop it before starting a new instance."
             ) from exc
         try:
             yield

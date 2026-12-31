@@ -1,20 +1,24 @@
+import roam from "../i18n/roam.json" with { type: "json" };
+
+// A preset has one generation prompt across locales. User briefs keep their exact text.
 export const homeStyles = {
-  原木奶油:
-    "全屋使用暖白哑光墙、浅橡木地板和木作。沙发用沙色织物，床品用暖白亚麻。自然日光，保留门洞和通道，湿区使用协调的防滑砖。",
-  现代胡桃木:
-    "全屋使用浅灰米色墙、烟熏橡木地板和深胡桃木家具。沙发用深青色织物，床品用炭灰和米白，搭配哑黑五金。自然日光，保留门洞和通道，湿区使用协调的防滑砖。",
+  woodCream: roam.woodCreamBrief.en,
+  modernWalnut: roam.modernWalnutBrief.en,
 };
 
-// 旧全景只有房间名。同名房间无法唯一定位时，保留历史记录供手动查看。
+export function displayBrief({ stylePreset, prompt }, t) {
+  return Object.hasOwn(homeStyles, stylePreset)
+    ? t("roam." + stylePreset + "Brief")
+    : prompt;
+}
+
 export function roomLookup(rooms) {
-  const byId = new Map();
-  const byName = new Map();
-  for (const room of rooms) {
-    byId.set(room.id, room);
-    byName.set(room.name, byName.has(room.name) ? undefined : room);
-  }
-  return ({ context }) =>
-    context.roomId ? byId.get(context.roomId) : byName.get(context.roomName);
+  const byId = new Map(rooms.map((room) => [room.id, room]));
+  return ({ context }) => byId.get(context.roomId);
+}
+
+export function canReuseRoom(room, { context }) {
+  return !!room?.kind && room.kind === context.roomKind;
 }
 
 export function groupPanoramas(
@@ -28,23 +32,26 @@ export function groupPanoramas(
   const groups = new Map(
     rooms.map((room) => [room.id, { room, matches: [], outdated: false }]),
   );
-  const inheritedSet = new Set(inherited);
+  const outdated = new Set(candidates.map(findRoom));
+  const inheritedSet = new Set(
+    inherited.filter((record) => canReuseRoom(findRoom(record), record)),
+  );
   const versions = [];
   for (const record of records) {
     if (record.archived || record.context?.framing !== "panorama") continue;
     if (record.context.projectId === projectId) {
       versions.push(record);
       const room = findRoom(record);
-      if (room) groups.get(room.id).matches.push(record);
+      if (!room) continue;
+      if (room.kind === record.context.roomKind) groups.get(room.id).matches.push(record);
+      else outdated.add(room);
     } else if (inheritedSet.has(record)) {
       versions.push(record);
     }
   }
   // 先使用当前版本，再补入经白模与区域图比对通过的历史全景。
-  const outdated = new Set(candidates.map(findRoom));
-  for (const record of inherited) {
+  for (const record of inheritedSet) {
     const room = findRoom(record);
-    if (!room) continue;
     groups.get(room.id).matches.push(record);
     outdated.delete(room);
   }
@@ -63,7 +70,8 @@ export function matchRoomStyles({ groups, inheritedSet }, brief) {
     );
     const sameStyle = matches.filter(
       (record) =>
-        record.prompt === prompt &&
+        (record.context.stylePreset ?? null) === (brief.stylePreset ?? null) &&
+        (brief.stylePreset || record.prompt.trim() === prompt) &&
         (record.context.exterior || "auto") === exterior &&
         (exterior !== "custom" ||
           record.context.exteriorDescription === description),

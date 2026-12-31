@@ -1,3 +1,7 @@
+import { furnitureName } from "../library/furnitureName.js";
+import { limitText } from "../text.js";
+import { diagnosticList, displayApiError } from "../apiErrors.js";
+import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState, useMemo } from "react";
 import { Sparkles } from "lucide-react";
 import { api } from "../api.js";
@@ -5,6 +9,7 @@ import { useModels } from "../hooks/useModels.js";
 import ModelFields from "../components/ModelFields.jsx";
 
 function EditForm({ job, document, item, onPreview, onApply }) {
+  const { t } = useTranslation();
   const models = useModels({
     initialModel: job.options?.model,
     initialEffort: job.options?.reasoning_effort,
@@ -61,7 +66,7 @@ function EditForm({ job, document, item, onPreview, onApply }) {
         timeoutMs: 190000,
         body: JSON.stringify({
           ...document,
-          name: "家具局部建议",
+          name: t("furnishing.furnitureSuggestion"),
           target_id: item.edit_id,
           notes,
           model: models.model || null,
@@ -70,7 +75,7 @@ function EditForm({ job, document, item, onPreview, onApply }) {
       });
       if (!controller.signal.aborted) setResult({ ...response, base });
     } catch (e) {
-      if (!controller.signal.aborted) setError(e.message);
+      if (!controller.signal.aborted) setError(e);
     } finally {
       if (request.current === controller) {
         request.current = null;
@@ -81,18 +86,18 @@ function EditForm({ job, document, item, onPreview, onApply }) {
   return (
     <div className="furniture-ai-form">
       <p>
-        只调整“{item.name || "所选家具"}
-        ”，先预览再应用。房屋结构与其他家具保持原样。
+        {t("furnishing.adjustOnly")}
+        {furnitureName(item) || t("furnishing.selectedFurniture")}
+        {t("furnishing.previewBeforeApplyingTheStructureAnd")}
       </p>
       <textarea
-        aria-label="家具调整要求"
-        placeholder="例如：换成小一些的两人沙发，旁边留出过道"
-        maxLength={1500}
+        aria-label={t("furnishing.furnitureEditRequest")}
+        placeholder={t("furnishing.forExampleUseASmallerTwo")}
         value={notes}
-        onChange={(e) => setNotes(e.target.value)}
+        onChange={(e) => setNotes(limitText(e.target.value, 1500))}
       />
       <details className="inspector-group">
-        <summary>模型设置</summary>
+        <summary>{t("furnishing.modelSettings")}</summary>
         <ModelFields models={models} idPrefix={`furniture-ai-${job.id}`} />
       </details>
       <button
@@ -101,21 +106,29 @@ function EditForm({ job, document, item, onPreview, onApply }) {
         disabled={busy || !notes.trim() || !models.selected || item.edit_locked}
         onClick={run}
       >
-        {busy ? "正在提出调整建议…" : "生成单件调整建议"}
+        {busy
+          ? t("furnishing.preparingSuggestion")
+          : t("furnishing.suggestAnEdit")}
       </button>
       {busy && (
         <button type="button" onClick={() => request.current?.abort()}>
-          取消等待
+          {t("furnishing.cancelWait")}
         </button>
       )}
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{displayApiError(error, t)}</p>}
       {result && (
         <div>
           <p>{result.summary}</p>
-          {result.warnings.map((text, i) => (
-            <p key={i}>摆放提醒：{text}</p>
+          {diagnosticList(result, "warnings", t).map((text, i) => (
+            <p key={i}>
+              {t("furnishing.placementNote")} {text}
+            </p>
           ))}
-          {stale && <p role="status">设计已有新修改，请重新生成建议。</p>}
+          {stale && (
+            <p role="status">
+              {t("furnishing.theDesignHasChangedRequestAnother")}
+            </p>
+          )}
           <button
             type="button"
             disabled={stale || busy}
@@ -124,7 +137,9 @@ function EditForm({ job, document, item, onPreview, onApply }) {
               setPreviewing((v) => !v);
             }}
           >
-            {previewing ? "返回原设计" : "在画布预览建议"}
+            {previewing
+              ? t("furnishing.backToOriginal")
+              : t("furnishing.previewOnCanvas")}
           </button>
           <button
             type="button"
@@ -141,11 +156,14 @@ function EditForm({ job, document, item, onPreview, onApply }) {
                 setError(
                   typeof accepted === "string"
                     ? accepted
-                    : "当前无法应用，请结束正在进行的操作。",
+                    : {
+                        localKey:
+                          "furnishing.finishTheCurrentOperationBeforeApplying",
+                      },
                 );
             }}
           >
-            应用建议（可撤销）
+            {t("furnishing.applySuggestionUndoable")}
           </button>
         </div>
       )}
@@ -154,6 +172,7 @@ function EditForm({ job, document, item, onPreview, onApply }) {
 }
 
 export default function FurnitureAiEdit(props) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   return (
     <details
@@ -163,7 +182,7 @@ export default function FurnitureAiEdit(props) {
     >
       <summary>
         <Sparkles size={15} aria-hidden="true" />
-        用一句话调整这件家具
+        {t("furnishing.describeOneChangeToThisItem")}
       </summary>
       {open && <EditForm {...props} />}
     </details>

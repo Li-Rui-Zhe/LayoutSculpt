@@ -1,5 +1,8 @@
+import { limitText } from "../text.js";
+import { displayApiError } from "../apiErrors.js";
+import { useTranslation } from "react-i18next";
 import ImageCompare from "./ImageCompare.jsx";
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useLayoutEffect, useState, useRef } from "react";
 import { api } from "../api.js";
 import Modal from "./Modal.jsx";
 import Viewport from "./Viewport.jsx";
@@ -16,6 +19,7 @@ const compareSettings = {
   cutaway: true,
 };
 function ComparisonScene({ job, other }) {
+  const { t } = useTranslation();
   const viewer = useRef(null),
     camera = useRef(null);
   const [side, setSide] = useState(0),
@@ -31,10 +35,10 @@ function ComparisonScene({ job, other }) {
     <div className="version-scene">
       <div className="compare-switch">
         <button disabled={loading || side === 0} onClick={() => change(0)}>
-          当前版本
+          {t("versions.currentVersion")}
         </button>
         <button disabled={loading || side === 1} onClick={() => change(1)}>
-          对比版本
+          {t("versions.comparisonVersion")}
         </button>
         <button
           disabled={loading}
@@ -43,7 +47,7 @@ function ComparisonScene({ job, other }) {
             viewer.current?.reset(false);
           }}
         >
-          适配全屋
+          {t("versions.fitHome")}
         </button>
       </div>
       <Viewport
@@ -63,30 +67,36 @@ function ComparisonScene({ job, other }) {
       />
       {loading && (
         <p className="compare-loading">
-          正在载入{side === 0 ? "当前" : "对比"}版本…
+          {t("versions.loadingVersion", {
+            version:
+              side === 0
+                ? t("versions.currentVersion")
+                : t("versions.comparisonVersion"),
+          })}
         </p>
       )}
-      {error && <p role="alert">{error}</p>}
-      <small>保持同一镜头切换，拖动画面可换角度；两版使用相同日光环境。</small>
+      {error && <p role="alert">{displayApiError(error, t)}</p>}
+      <small>{t("versions.switchVersionsAtTheSameCamera")}</small>
     </div>
   );
 }
 
 const categories = [
-  ["rooms", "空间"],
-  ["walls", "墙体"],
-  ["openings", "门窗与通道"],
-  ["furniture", "家具"],
-  ["lights", "灯具"],
+  ["rooms", "versions.spaces"],
+  ["walls", "versions.walls"],
+  ["openings", "versions.doorsWindowsAndPassages"],
+  ["furniture", "versions.furniture"],
+  ["lights", "versions.lights"],
 ];
 function Plan({ data }) {
+  const { t } = useTranslation();
   const points = data.outline,
     xs = points.map((p) => p.x),
     ys = points.map((p) => p.y);
   return (
     <svg
       viewBox={`${Math.min(...xs) - 0.5} ${Math.min(...ys) - 0.5} ${Math.max(...xs) - Math.min(...xs) + 1} ${Math.max(...ys) - Math.min(...ys) + 1}`}
-      aria-label="版本平面图"
+      aria-label={t("versions.versionFloorPlan")}
     >
       {data.rooms.map((r) => (
         <polygon
@@ -124,7 +134,14 @@ function Plan({ data }) {
     </svg>
   );
 }
-export default function VersionCompare({ job, versions, onClose, onRestore }) {
+export default function VersionCompare({
+  job,
+  versions,
+  onClose,
+  onRestore,
+  onRestored,
+}) {
+  const { t, i18n } = useTranslation();
   const others = versions
     .filter((v) => v.status === "succeeded" && v.id !== job.id)
     .sort((a, b) => (b.version || 0) - (a.version || 0));
@@ -134,6 +151,11 @@ export default function VersionCompare({ job, versions, onClose, onRestore }) {
   const [restoring, setRestoring] = useState(false),
     [show3d, setShow3d] = useState(false);
   const restoreLock = useRef(false);
+  useLayoutEffect(() => {
+    return () => {
+      restoreLock.current = false;
+    };
+  }, []);
   const otherJob = others.find((v) => v.id === selectedId) ?? others[0];
   const other = otherJob?.id;
   const changes = data ? versionChanges(data[1], data[0]) : [];
@@ -149,7 +171,7 @@ export default function VersionCompare({ job, versions, onClose, onRestore }) {
         if (alive) setData(v);
       })
       .catch((e) => {
-        if (alive) setError(e.message);
+        if (alive) setError(e);
       });
     return () => {
       alive = false;
@@ -157,17 +179,21 @@ export default function VersionCompare({ job, versions, onClose, onRestore }) {
   }, [job.id, other]);
   return (
     <Modal
-      title="设计版本比较"
+      title={t("versions.compareDesignVersions")}
       className="workspace-help version-compare"
       onClose={onClose}
     >
       <p>
-        当前：{job.name} · V{job.version}
+        {t("tours.current")} {job.name} · V{job.version}
       </p>
       {otherJob ? (
         <label>
-          对比版本
-          <select value={other} onChange={(e) => setSelectedId(e.target.value)}>
+          {t("versions.comparisonVersion")}
+          <select
+            disabled={restoring}
+            value={other}
+            onChange={(e) => setSelectedId(e.target.value)}
+          >
             {others.map((v) => (
               <option key={v.id} value={v.id}>
                 V{v.version} · {v.name}
@@ -176,9 +202,9 @@ export default function VersionCompare({ job, versions, onClose, onRestore }) {
           </select>
         </label>
       ) : (
-        <p>保存第二个设计版本后即可比较。</p>
+        <p>{t("versions.saveASecondDesignVersionTo")}</p>
       )}
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{displayApiError(error, t)}</p>}
       {data && (
         <>
           {job.result?.model_url && otherJob?.result?.model_url && (
@@ -186,7 +212,9 @@ export default function VersionCompare({ job, versions, onClose, onRestore }) {
               className="secondary-button"
               onClick={() => setShow3d((v) => !v)}
             >
-              {show3d ? "收起三维对比" : "同镜头三维对比"}
+              {show3d
+                ? t("versions.hide3DComparison")
+                : t("versions.compareIn3DAtThe")}
             </button>
           )}
           {show3d && otherJob && (
@@ -194,37 +222,48 @@ export default function VersionCompare({ job, versions, onClose, onRestore }) {
               <ComparisonScene key={other} job={job} other={otherJob} />
             </ViewportProvider>
           )}
-          {otherJob && <ImageCompare title="放大两版平面图" sources={[`/api/jobs/${otherJob.id}/drawing/svg`]} sourceLabel={`对比版本 · ${otherJob.name}`}
-            result={`/api/jobs/${job.id}/drawing/svg`} resultLabel={`当前版本 · ${job.name}`} />}
+          {otherJob && (
+            <ImageCompare
+              title={t("versions.enlargeBothFloorPlans")}
+              sources={[`/api/jobs/${otherJob.id}/drawing/svg`]}
+              sourceLabel={t("versions.comparison", { name: otherJob.name })}
+              result={`/api/jobs/${job.id}/drawing/svg`}
+              resultLabel={t("versions.currentLabel", { name: job.name })}
+            />
+          )}
           <div className="compare-plans">
             {data.map((d, i) => (
               <div key={i}>
-                <h3>{i === 0 ? "当前版本" : "对比版本"}</h3>
+                <h3>
+                  {i === 0
+                    ? t("versions.currentVersion")
+                    : t("versions.comparisonVersion")}
+                </h3>
                 <Plan data={d} />
               </div>
             ))}
           </div>
           <details>
-            <summary>查看各类对象数量</summary>
+            <summary>{t("versions.showObjectCountsByType")}</summary>
             <table>
               <thead>
                 <tr>
-                  <th>对象</th>
-                  <th>当前</th>
-                  <th>对比</th>
-                  <th>变化</th>
+                  <th>{t("versions.object")}</th>
+                  <th>{t("versions.current")}</th>
+                  <th>{t("versions.compare")}</th>
+                  <th>{t("versions.changes")}</th>
                 </tr>
               </thead>
               <tbody>
-                {categories.map(([key, label]) => (
+                {categories.map(([key, labelKey]) => (
                   <tr key={key}>
-                    <td>{label}</td>
+                    <td>{t(labelKey)}</td>
                     <td>{data[0][key]?.length || 0}</td>
                     <td>{data[1][key]?.length || 0}</td>
                     <td>
-                      {changes.some((change) => change.category === label)
-                        ? "有修改"
-                        : "一致"}
+                      {changes.some((change) => change.categoryId === key)
+                        ? t("versions.modified")
+                        : t("versions.identical")}
                     </td>
                   </tr>
                 ))}
@@ -233,7 +272,8 @@ export default function VersionCompare({ job, versions, onClose, onRestore }) {
           </details>
           <details open className="version-change-list">
             <summary>
-              从对比版本到当前版本 · {changes.length} 处对象变化
+              {t("versions.comparisonToCurrent")} {changes.length}{" "}
+              {t("versions.objectChanges")}
             </summary>
             <ul>
               {changes.map((change, i) => (
@@ -241,7 +281,10 @@ export default function VersionCompare({ job, versions, onClose, onRestore }) {
                   <strong>
                     {change.action} · {change.name}
                   </strong>{" "}
-                  <span>{change.fields.join("、") || change.category}</span>
+                  <span>
+                    {change.fields.join(i18n.language === "zh" ? "、" : ", ") ||
+                      change.category}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -256,23 +299,30 @@ export default function VersionCompare({ job, versions, onClose, onRestore }) {
                 setRestoring(true);
                 setError("");
                 try {
-                  await onRestore({
+                  const item = await onRestore({
                     ...toDraft(data[1]),
-                    name: `${job.name.slice(0, 90)} · 恢复 V${otherJob?.version || "历史"}`,
+                    name: t("versions.restoreV", {
+                      name: limitText(job.name, 90),
+                      version: otherJob?.version || t("versions.history"),
+                    }),
                   });
+                  if (!restoreLock.current) return;
+                  onRestored?.(item);
                   onClose();
                 } catch (e) {
-                  setError(e.message);
+                  setError(e);
                 } finally {
                   restoreLock.current = false;
                   setRestoring(false);
                 }
               }}
             >
-              {restoring ? "正在创建恢复版本…" : "恢复对比版本为新版本"}
+              {restoring
+                ? t("versions.creatingRestoredVersion")
+                : t("versions.restoreAsANewVersion")}
             </button>
           )}
-          <small>恢复会新建一个版本，当前版本和草稿继续保留。</small>
+          <small>{t("versions.restoringCreatesANewVersionAnd")}</small>
         </>
       )}
     </Modal>

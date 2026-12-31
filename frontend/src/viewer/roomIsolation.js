@@ -19,7 +19,8 @@ export function prepareIsolationMaterials(root) {
       d.cutaway_full ||
       d.cutaway_only ||
       d.cutaway_upper ||
-      /墙|窗|门框|踢脚/.test(o.name)
+      d.opening_kind ||
+      d.structure_kind === "skirting"
     ))
       return;
     const values = [o.material].flat().map((m) => {
@@ -46,7 +47,7 @@ function refreshShadowShaders(scene) {
   });
 }
 
-// Recover the actual top-face boundary, including concave rooms, from old GLBs.
+// Use the top face in world coordinates, including concave room boundaries.
 export function floorBoundary(mesh) {
   mesh.updateWorldMatrix(true, false);
   const geometry = mesh.geometry,

@@ -18,6 +18,20 @@ def view_file():
     return {"view": ("view.jpg", view.getvalue(), "image/jpeg")}
 
 
+def test_invalid_gallery_context_cannot_break_project_controls(tmp_path):
+    gallery = interior_image.InteriorImageGallery(tmp_path)
+    good = gallery.create("day", b"view")
+    damaged = gallery.create("night", b"view")
+    path = gallery.root / damaged["id"] / "record.json"
+    record = json.loads(path.read_text(encoding="utf-8"))
+    path.write_text(json.dumps({**record, "context": None}), encoding="utf-8")
+    with TestClient(app_for(tmp_path, FakeCodex()), client=("127.0.0.1", 12345)) as client:
+        assert client.post("/api/interior-images/projects/sample/cancel").status_code == 200
+        items = client.get("/api/interior-images").json()["items"]
+        assert [item["id"] for item in items] == [good["id"]]
+        assert client.post(f"/api/interior-images/{damaged['id']}/cancel").status_code == 404
+
+
 def test_cancel_archive_restore_and_provider_isolation(tmp_path, monkeypatch):
     cancelled = []
 

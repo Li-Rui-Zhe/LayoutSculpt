@@ -1,13 +1,11 @@
 import copy
-import hashlib
-import json
 
 import numpy as np
 import pytest
 import trimesh
 
 from backend.app.config import Settings
-from backend.app.consistency import matches_confirmation, structure_hash, verify_export
+from backend.app.consistency import structure_hash, verify_export
 from backend.app.glb_builder import Builder
 from backend.app.schemas import Layout
 from backend.tests.test_workflow import layout_data
@@ -87,7 +85,7 @@ def test_shifted_geometry_is_rejected_even_when_volume_is_unchanged(tmp_path, ta
     data = document()
     Builder(data, Settings().furniture_catalog).build(tmp_path)
     scene = trimesh.load(tmp_path / "model.glb", force="scene")
-    prefix = {"walls": "墙体_连续结构", "floor": "客厅_", "outline": "建筑基座_"}[target]
+    prefix = {"walls": "wall_network", "floor": "room_floor_", "outline": "foundation_"}[target]
     for name, mesh in scene.geometry.items():
         if name.startswith(prefix):
             mesh.apply_translation([0.05, 0, 0])
@@ -127,21 +125,6 @@ def test_numeric_serialization_does_not_change_confirmation_but_real_changes_do(
     changed = loaded.model_copy(deep=True)
     changed.openings[0].width += 1e-9
     assert structure_hash(changed) != structure_hash(original)
-    # An old record is valid only with its verified snapshot, never on trust.
-    geometry = {
-        "outline": original["outline"],
-        "rooms": [{key: room[key] for key in ("id", "name", "kind", "polygon")} for room in original["rooms"]],
-        "walls": [{key: wall[key] for key in ("id", "start", "end", "thickness", "height", "exterior")} for wall in original["walls"]],
-        "openings": original["openings"],
-    }
-    legacy = hashlib.sha256(json.dumps(geometry, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
-    confirmation = {"structure_hash": legacy}
-    assert not matches_confirmation(loaded, confirmation)
-    assert matches_confirmation(loaded, confirmation, snapshot=original)
-    assert not matches_confirmation(changed, confirmation, snapshot=original)
-    modified = copy.deepcopy(original)
-    modified["walls"][0]["thickness"] += 0.001
-    assert not matches_confirmation(loaded, confirmation, snapshot=modified)
 
 
 def test_corner_contact_between_mixed_finishes_exports_separate_closed_solids(tmp_path):

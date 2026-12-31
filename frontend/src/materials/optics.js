@@ -28,11 +28,7 @@ export function upgradeSurfaceMaterials(model) {
       if (
         material.isMeshPhysicalMaterial ||
         !material.isMeshStandardMaterial ||
-        !(
-          category === "walls" ||
-          category === "floor" ||
-          /^(墙面|地板)/.test(material.name)
-        )
+        (category !== "walls" && category !== "floor")
       )
         return material;
       if (!replacements.has(material)) {

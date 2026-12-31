@@ -1,3 +1,4 @@
+import { i18n } from "../i18n/index.js";
 import { Component } from "react";
 
 export default class ErrorBoundary extends Component {
@@ -9,13 +10,13 @@ export default class ErrorBoundary extends Component {
     if (!this.state.failed) return this.props.children;
     return (
       <main className="empty-state app-recovery" role="alert">
-        <h1>工作区暂时无法显示</h1>
-        <p>已保存的任务仍在本机。重新打开页面可恢复工作区。</p>
+        <h1>{i18n.t("utility.workspaceUnavailable")}</h1>
+        <p>{i18n.t("utility.savedTasksAreStillOnThis")}</p>
         <button
           className="primary-button"
           onClick={() => window.location.reload()}
         >
-          重新打开工作区
+          {i18n.t("utility.reopenWorkspace")}
         </button>
       </main>
     );

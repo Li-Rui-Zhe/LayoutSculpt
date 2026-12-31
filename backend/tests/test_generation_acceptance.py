@@ -88,6 +88,76 @@ class PartialClient(FakeCodex):
         return json.dumps(data)
 
 
+def test_partial_plan_survives_edit_rebuild_english_completion_and_restart(tmp_path):
+    class AdjustedTable(PartialClient):
+        async def generate(self, **kwargs):
+            output = await super().generate(**kwargs)
+            if kwargs["schema"]["title"] != "Furnishing" or '"completion_only":true' in kwargs["prompt"]:
+                return output
+            data = json.loads(output)
+            data["items"][1].update(y=0.42, rotation=0)
+            data["notes"] = ["保留我的备注"]
+            return json.dumps(data)
+
+    ai = AdjustedTable()
+    ai.outcome = "timeout"
+    with TestClient(app_for(tmp_path, ai)) as client:
+        first = wait_job(client, create_job(client, collaboration=False)["id"])
+        result = first["result"]
+        assert first["status"] == "succeeded" and result["delivery_status"] == "structure_ready"
+        assert result["delivery_notice_code"] == "furnishingGaps"
+        original = result["warnings_entries"][0]
+        assert original["error_code"] == "furniture_adjusted"
+        initial = client.get(result["layout_url"]).json()
+        before = len(ai.calls)
+        layout = {key: initial[key] for key in Layout.model_fields if key in initial}
+        layout["walls"][0]["finish"] = "sage"
+        assert layout["lights"]
+        layout["lights"] = []
+        edit = client.post(f"/api/jobs/{first['id']}/edit", json={
+            "name": "客厅", "layout": layout,
+            "furniture": {"items": initial["furniture"], "notes": ["我的新备注", *initial["furniture_notes"]]},
+        })
+        edited = wait_job(client, edit.json()["id"])
+        rebuilt = wait_job(client, client.post(f"/api/jobs/{edited['id']}/rebuild").json()["id"])
+        for job in (edited, rebuilt):
+            assert job["result"]["delivery_status"] == "structure_ready"
+            assert job["result"]["quality"]["pending_furniture"] == ["living"]
+            assert job["result"]["warnings_entries"][1] == original
+        assert len(ai.calls) == before
+
+    ai.outcome = "success"
+    with TestClient(app_for(tmp_path, ai)) as client:
+        response = client.post(
+            f"/api/jobs/{rebuilt['id']}/rebuild?replan=true", headers={"Accept-Language": "en"}
+        )
+        final = wait_job(client, response.json()["id"])
+        assert final["status"] == "succeeded" and final["options"]["output_language"] == "en"
+        result = final["result"]
+        assert result["delivery_status"] == "ready"
+        assert result["delivery_notice"] is None and result["delivery_notice_code"] is None
+        assert result["quality"]["furnishing_complete"] and not result["quality"]["pending_furniture"]
+        entries = result["warnings_entries"]
+        assert entries[0]["error_code"] == "completionDone"
+        assert entries[1] == {"source": "furniture", "message": "我的新备注"}
+        assert entries[2] == {**original, "message": result["warnings"][2]}
+        assert entries[2]["message"].startswith("Adjusted")
+        assert entries[3] == {"source": "furniture", "message": "保留我的备注"}
+        assert [entry["message"] for entry in entries] == result["warnings"]
+        saved = client.get(result["layout_url"]).json()
+        assert saved["walls"] == layout["walls"] and not saved["lights"]
+        assert saved["furniture"][0] == initial["furniture"][0]
+        assert [item["kind"] for item in saved["furniture"]] == ["table", "sofa"]
+
+    with TestClient(app_for(tmp_path, ai)) as client:
+        assert client.get(f"/api/jobs/{final['id']}").json()["result"] == result
+        assert client.get(result["layout_url"]).json() == saved
+        refreshed = wait_job(client, client.post(f"/api/jobs/{final['id']}/rebuild").json()["id"])
+        assert client.get(refreshed["result"]["layout_url"]).json() == saved
+        assert refreshed["result"]["design_mode"] == "manual"
+        assert len(ai.calls) == before + 1 and '"completion_only":true' in ai.calls[-1]["prompt"]
+
+
 @pytest.mark.parametrize('outcome', ['success','timeout','unrelated'])
 def test_continue_only_fills_missing_core_and_retains_original(tmp_path, outcome):
     ai = PartialClient()
@@ -102,6 +172,7 @@ def test_continue_only_fills_missing_core_and_retains_original(tmp_path, outcome
         # 单纯重建模型不会把未完成的家具规划误标为完成。
         rebuilt = client.post(f"/api/jobs/{first['id']}/rebuild")
         assert rebuilt.status_code == 201, rebuilt.text
+        assert rebuilt.json()["name"] == first["name"]
         rebuilt_job = wait_job(client, rebuilt.json()['id'])
         assert rebuilt_job['result']['quality']['furnishing_complete'] is False
         assert rebuilt_job['result']['quality']['pending_furniture'] == ['living']

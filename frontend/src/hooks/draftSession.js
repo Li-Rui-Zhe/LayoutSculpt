@@ -1,3 +1,4 @@
+import { i18n } from "../i18n/index.js";
 // Each loaded draft owns its revision and pending writes, including after navigation.
 import { mergeDraft } from "./mergeDraft.js";
 export function createDraftSession(
@@ -25,7 +26,11 @@ export function createDraftSession(
           const encoded = pending;
           pending = null;
           if (encoded === saved) {
-            report({ phase: "saved", message: "草稿已保存到本机", error: "" });
+            report({
+              phase: "saved",
+              message: i18n.t("draft.draftSavedLocally"),
+              error: "",
+            });
             continue;
           }
           try {
@@ -38,7 +43,11 @@ export function createDraftSession(
             failures = 0;
             report({
               phase: "saved",
-              message: `已同步本机 · ${new Date(result.updated_at).toLocaleTimeString("zh-CN")}`,
+              message: i18n.t("draft.syncedLocally", {
+                time: new Date(result.updated_at).toLocaleTimeString(
+                  i18n.language,
+                ),
+              }),
               error: "",
               syncedDocument: JSON.parse(encoded),
               syncedRevision: revision,
@@ -64,13 +73,21 @@ export function createDraftSession(
                     pending = JSON.stringify(merged.document);
                     report({
                       phase: "saving",
-                      message: "已自动合并其他页面的独立修改",
+                      message: i18n.t(
+                        "draft.mergedIndependentEditsFromOtherTabs",
+                      ),
                       error: "",
                       document: merged.document,
                     });
                     continue;
                   }
-                  error.message = `有 ${merged.conflicts.length} 处修改冲突，已保留当前草稿。请备份后读取最新内容：${merged.conflicts.slice(0, 3).join("、")}`;
+                  error.message = i18n.t(
+                    "draft.conflictsCurrentDraftKeptBackUp",
+                    {
+                      total: merged.conflicts.length,
+                      fields: merged.conflicts.slice(0, 3).join("、"),
+                    },
+                  );
                 }
               } catch (mergeError) {
                 error = mergeError;
@@ -82,7 +99,9 @@ export function createDraftSession(
             blocked = !retryable;
             report({
               phase: retryable ? "offline" : "conflict",
-              message: retryable ? "连接恢复后自动同步" : "尚未同步后端",
+              message: retryable
+                ? i18n.t("draft.syncResumesWhenConnected")
+                : i18n.t("draft.pendingServerSync"),
               error: error.message,
             });
             if (retryable && !closed) {
@@ -114,11 +133,19 @@ export function createDraftSession(
       if (encoded === saved && !running) {
         clearTimeout(timer);
         pending = null;
-        report({ phase: "saved", message: "草稿已保存到本机", error: "" });
+        report({
+          phase: "saved",
+          message: i18n.t("draft.draftSavedLocally"),
+          error: "",
+        });
         return;
       }
       pending = encoded;
-      report({ phase: "saving", message: "正在保存草稿…", error: "" });
+      report({
+        phase: "saving",
+        message: i18n.t("draft.savingDraft"),
+        error: "",
+      });
       clearTimeout(timer);
       timer = setTimeout(flush, delay);
     },

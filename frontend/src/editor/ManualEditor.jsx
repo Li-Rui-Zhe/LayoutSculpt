@@ -1,7 +1,13 @@
+import { useEditorRequest } from "./useEditorRequest.js";
+import { useEditorOpenings } from "./useEditorOpenings.js";
+import { drawStructure } from "./drawStructure.js";
+import { furnitureTemplate } from "./furnitureDefaults.js";
+import { withinFurnitureLimits } from "./placementRules.js";
+import { displayApiError } from "../apiErrors.js";
+import { useTranslation } from "react-i18next";
 import { useEditorPlacement } from "./useEditorPlacement.js";
 import { useEditorShortcuts } from "./useEditorShortcuts.js";
 import FurniturePlacementBar from "./FurniturePlacementBar.jsx";
-import { applySurface } from "./applySurface.js";
 import { useEditorValidation } from "./useEditorValidation.js";
 import { followAttachments } from "./attachments.js";
 import { placementInspector } from "./placementFeedback.js";
@@ -18,8 +24,7 @@ import { AlertTriangle } from "lucide-react";
 import { useEditorTransforms } from "./useEditorTransforms.js";
 import LivePreview from "./LivePreview.jsx";
 import { usesWhiteModel } from "../projects.js";
-import { objectFocusBounds } from "./objectFocus.js";
-import { planOrigin } from "./liveModel.js";
+import { useEditorFocus } from "./useEditorFocus.js";
 import { lockedChange } from "./objectIdentity.js";
 import {
   readContext,
@@ -34,9 +39,7 @@ import {
 } from "../library/architectureCatalog.js";
 import ArchitecturePlacementBar from "./ArchitecturePlacementBar.jsx";
 import { updatePlacedDesign, placedDesign } from "../diy/design.js";
-import { validateOpening } from "./openingPlacement.js";
 import { useEditDraft } from "./useEditDraft.js";
-import { applySurfaceDraft } from "../materials/assignments.js";
 import { usePlanNavigation } from "./usePlanNavigation.js";
 import { fitOutline } from "./autoOutline.js";
 import {
@@ -45,16 +48,19 @@ import {
   round,
   bounds,
   center,
-  polygonArea,
-  wallLength,
+  firstNewProblem,
+  problemKey,
   problems,
-  furnitureNames,
   toolFor,
   removeObject,
-  simplePolygon,
-  overlapArea,
 } from "./geometry.js";
-import { objects, duplicateFurnitureNames, labelFor } from "./editorObjects.js";
+import {
+  currentDeleteTarget,
+  currentDiyIndex,
+  objects,
+  duplicateFurnitureNames,
+  labelFor,
+} from "./editorObjects.js";
 import { EditorToolbar } from "./EditorToolbar.jsx";
 import { EditorObjectPanel } from "./EditorObjectPanel.jsx";
 import { PlanCanvas } from "./PlanCanvas.jsx";
@@ -65,10 +71,11 @@ const DiyStudio = lazy(() => import("../diy/DiyStudio.jsx"));
 const SurfaceStudio = lazy(() => import("../diy/SurfaceStudio.jsx"));
 
 export default function ManualEditor(props) {
+  const { t } = useTranslation();
   const [entry, setEntry] = useState({ loading: true, error: "" });
   const managed = useBoundaryLoad(
     entry.loading,
-    "正在准备人工设计页面",
+    t("live.preparingDesignEditor"),
     entry.error,
   );
   return (
@@ -76,8 +83,8 @@ export default function ManualEditor(props) {
       <OperationStatus
         active={entry.loading && !managed}
         failed={!!entry.error}
-        label="正在准备人工设计页面"
-        successLabel="人工设计已就绪"
+        label={t("live.preparingDesignEditor")}
+        successLabel={t("live.designEditorReady")}
         className="route-load-status"
         delay={350}
       />
@@ -93,18 +100,12 @@ function ManualEditorContent({
   projects,
   onClose,
   onLayoutSaved,
-  placementRequest,
-  onPlacementConsumed,
-  boundaryRequest,
-  onBoundaryConsumed,
+  pendingEdit,
   onArchitectureContext,
-  surfaceRequest,
-  onSurfaceConsumed,
-  floorRequest,
-  onFloorConsumed,
   designMode = null,
   onDesignModeChange,
 }) {
+  const { t } = useTranslation();
   const [sidebarTab, setSidebarTab] = useState("objects");
   const [showOverheadLights, setShowOverheadLights] = useState(false);
   const [stackedPanels, setStackedPanels] = useState(
@@ -119,8 +120,6 @@ function ManualEditorContent({
   const [focusCanvas, setFocusCanvas] = useState(
     () => window.matchMedia("(max-width: 600px)").matches,
   );
-  const [focusRequest, setFocusRequest] = useState(null);
-  const focusSerial = useRef(0);
   const [multi, setMulti] = useState([]);
   const [compareSource, setCompareSource] = useState(false);
   const [sourceLoadFailed, setSourceLoadFailed] = useState(false);
@@ -134,7 +133,6 @@ function ManualEditorContent({
   );
   const isScene = editorView === "scene";
   const [libraryOpen, setLibraryOpen] = useState(false);
-  const consumedPlacement = useRef(null);
   const [diyOpen, setDiyOpen] = useState(null);
   const [surfaceClipboard, setSurfaceClipboard] = useState(null);
   const reviewing = job.status === "awaiting_review";
@@ -152,65 +150,6 @@ function ManualEditorContent({
       value.edit_locked = !value.edit_locked;
       return next;
     }, false);
-  const consumedSurface = useRef(null);
-  useEffect(() => {
-    if (
-      !isActive ||
-      !surfaceRequest ||
-      surfaceRequest.jobId !== job.id ||
-      !draft.document ||
-      draft.restoreConflict ||
-      consumedSurface.current === surfaceRequest.id
-    )
-      return;
-    consumedSurface.current = surfaceRequest.id;
-    try {
-      const result = applySurface(draft.document, surfaceRequest);
-      draft.commit(result.document, false);
-      setTool(result.selection.type);
-      setSelected(result.selection);
-      if (result.selection.type === "walls") setWallSide(surfaceRequest.side);
-      setSidebarTab("objects");
-      setError("");
-    } catch (e) {
-      setError(e.message);
-    }
-    onSurfaceConsumed?.();
-  }, [
-    surfaceRequest,
-    draft.document,
-    draft.restoreConflict,
-    onSurfaceConsumed,
-    isActive,
-    job.id,
-  ]);
-  const consumedFloor = useRef(null);
-  useEffect(() => {
-    if (
-      !floorRequest ||
-      !draft.document ||
-      consumedFloor.current === floorRequest.id
-    )
-      return;
-    consumedFloor.current = floorRequest.id;
-    draft.commit(
-      applySurfaceDraft(
-        draft.document,
-        floorRequest.state,
-        draft.base?.layout.rooms,
-      ),
-      false,
-    );
-    setTool(floorRequest.state.category === "walls" ? "walls" : "rooms");
-    const index = draft.document.layout.rooms.findIndex(
-      (r) => r.id === floorRequest.state.floorTarget,
-    );
-    setSelected({
-      type: floorRequest.state.category === "walls" ? "walls" : "rooms",
-      index: floorRequest.state.category === "walls" ? 0 : Math.max(0, index),
-    });
-    onFloorConsumed?.();
-  }, [floorRequest, draft.document, onFloorConsumed]);
   const initialTool =
     designMode === "floor"
       ? "rooms"
@@ -218,7 +157,9 @@ function ManualEditorContent({
         ? "walls"
         : "furniture";
   const [tool, setTool] = useState(initialTool),
-    [selected, setSelected] = useState(designMode || reviewing ? {type:initialTool,index:0} : null);
+    [selected, setSelected] = useState(
+      designMode || reviewing ? { type: initialTool, index: 0 } : null,
+    );
   useEffect(() => {
     if (draft.document)
       onArchitectureContext?.({
@@ -242,7 +183,8 @@ function ManualEditorContent({
   useEffect(() => {
     if (!draft.document) return;
     if (linkedObject.current) {
-      const [type, id] = linkedObject.current.split(":");
+      const [type, ...parts] = linkedObject.current.split(":");
+      const id = parts.join(":");
       linkedObject.current = "";
       if (
         ["rooms", "walls", "furniture", "openings", "lights"].includes(type)
@@ -272,13 +214,12 @@ function ManualEditorContent({
     setSelected({ type, index: 0 });
     setDrawing(null);
     setPendingDelete(null);
-    setOpeningKind(null);
-    setOpeningPreview(null);
-    setOpeningAnchor(null);
+    cancelOpening();
   }, [designMode]);
   const [preview, setPreview] = useState(null);
   const [aiPreview, setAiPreview] = useState(null);
-  const [error, setError] = useState("");
+  const [errorState, setError] = useState("");
+  const error = displayApiError(errorState, t);
   const [furnitureKind, setFurnitureKind] = useState("chair");
   const [lightKind, setLightKind] = useState("bulb");
   const [wallSide, setWallSide] = useState("both");
@@ -286,24 +227,40 @@ function ManualEditorContent({
   useEffect(() => {
     setQuery("");
   }, [tool]);
-  const [wallId, setWallId] = useState("");
-  const [pickingWall, setPickingWall] = useState(false);
-  const [openingKind, setOpeningKind] = useState(null);
-  const [openingSequence, setOpeningSequence] = useState(0);
-  const [openingPreview, setOpeningPreview] = useState(null);
-  const [openingAnchor, setOpeningAnchor] = useState(null);
-  const cancelOpening = () => {
-    setPickingWall(false);
-    setOpeningKind(null);
-    setOpeningPreview(null);
-    setOpeningAnchor(null);
-  };
+  const openings = useEditorOpenings({
+    layout: draft.document?.layout,
+    tool,
+    setError,
+    setSelected,
+    onBegin(nextTool) {
+      cancelPlacement();
+      setDrawing(null);
+      setPendingDelete(null);
+      setTool(nextTool);
+    },
+    onAdd(opening) {
+      if (busy) return;
+      const next = clone(draft.document);
+      next.layout.openings.push(opening);
+      draft.commit(next);
+      select("openings", next.layout.openings.length - 1, opening);
+    },
+  });
+  const { pickingWall, openingKind, cancelOpening, setWallId, chooseOpeningWall } = openings;
   const [validationOpen, setValidationOpen] = useState(false);
   const [drawing, setDrawing] = useState(null),
-    [pendingDelete, setPendingDelete] = useState(null);
+    [deleteRequest, setPendingDelete] = useState(null);
+  const pendingDelete = currentDeleteTarget(draft.document, deleteRequest);
   const [deleteFurniture, setDeleteFurniture] = useState(false),
     [splitAxis, setSplitAxis] = useState("x"),
     [splitAt, setSplitAt] = useState(0);
+  useEffect(() => {
+    if (deleteRequest && !pendingDelete) {
+      setPendingDelete(null);
+      setSelected(null);
+      setMulti([]);
+    }
+  }, [deleteRequest, pendingDelete]);
   useEffect(() => {
     setPendingDelete(null);
     setDeleteFurniture(false);
@@ -320,9 +277,7 @@ function ManualEditorContent({
     setDrawing(null);
     setPendingDelete(null);
     setMulti([]);
-    setPickingWall(false);
-    setOpeningKind(null);
-    setOpeningPreview(null);
+    cancelOpening();
     setError("");
   }, [editorView]);
   const svg = useRef(null),
@@ -348,7 +303,7 @@ function ManualEditorContent({
   }, [preview, aiPreview, draft.document]);
   const duplicates = useMemo(
     () => duplicateFurnitureNames(document?.furniture.items || []),
-    [document?.furniture.items],
+    [document?.furniture.items, t],
   );
   const inspectPlacement = useMemo(
     () => placementInspector(draft.document),
@@ -372,12 +327,17 @@ function ManualEditorContent({
   const placementTools = useEditorPlacement({
     root,
     document: draft.document,
-    preferredRoomId: item?.room_id || (selected?.type === "rooms" ? item?.id : null),
-    isActive, jobId: job.id, editorView, designMode, tool, setError,
+    preferredRoomId:
+      item?.room_id || (selected?.type === "rooms" ? item?.id : null),
+    isActive,
+    jobId: job.id,
+    editorView,
+    designMode,
+    tool,
+    setError,
     onBegin(nextTool, view) {
       cancelOpening();
       setDrawing(null);
-      setPickingWall(false);
       setPendingDelete(null);
       navigation.setPanMode(false);
       setSelected(null);
@@ -391,8 +351,14 @@ function ManualEditorContent({
     onPlace: commitPlacement,
   });
   const {
-    placement, placementResult, architecturePlacement, architectureResult,
-    preset: activePreset, cancelPlacement, startPlacement, beginArchitecturePlacement,
+    placement,
+    placementResult,
+    architecturePlacement,
+    architectureResult,
+    preset: activePreset,
+    cancelPlacement,
+    startPlacement,
+    beginArchitecturePlacement,
   } = placementTools;
   const {
     issues,
@@ -411,21 +377,34 @@ function ManualEditorContent({
     storageError: draft.storageError,
   });
   const {
-    busy, name, setName, action, returnAction, completion, save, returnToPreview,
+    busy,
+    name,
+    setName,
+    action,
+    returnAction,
+    completion,
+    save,
+    returnToPreview,
   } = useEditorSave({
-    job, projects, draft, isActive, root, onClose, onLayoutSaved, setError,
-    issues, drawing, pendingDelete, openingKind,
+    job,
+    projects,
+    draft,
+    isActive,
+    root,
+    onClose,
+    onLayoutSaved,
+    setError,
+    issues,
+    drawing,
+    pendingDelete,
+    openingKind,
     placement: placement || architecturePlacement,
     proposalPreview: !!aiPreview,
   });
-  const openingTool = ["openings", "passages"].includes(tool);
-  const targetWallId = document?.layout.walls.some((wall) => wall.id === wallId)
-    ? wallId
-    : document?.layout.walls[0]?.id || "";
-  useEffect(() => {
-    setPickingWall(false);
-  }, [tool]);
-  const overlapKey = issues.filter(i => i.code === "room_overlap").map(i => i.text).join("|");
+  const overlapKey = issues
+    .filter((i) => i.code === "room_overlap")
+    .map(problemKey)
+    .join("|");
   useEffect(() => {
     if (overlapKey) setValidationOpen(true);
   }, [overlapKey]);
@@ -440,10 +419,13 @@ function ManualEditorContent({
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
   }, [isActive, validationOpen]);
+  const { focusRequest, focusObject, clearFocus } = useEditorFocus({
+    isActive, isScene, root, svg, navigation,
+  });
   const select = (type, index, object) => {
     if (type !== "furniture") setMulti([]);
     cancelPlacement();
-    setFocusRequest(null);
+    clearFocus();
     setSidebarTab("objects");
     cancelOpening();
     if (type === "outline") {
@@ -462,7 +444,7 @@ function ManualEditorContent({
   const locate = (type, index) => {
     const object = type === "outline" ? null : objects(document, type)?.[index];
     if (type !== "outline" && !object) {
-      setError("该对象已不存在，请重新查看检查结果。");
+      setError({ localKey: "live.objectNoLongerExistsCheckThe" });
       return;
     }
     select(type, index);
@@ -470,76 +452,7 @@ function ManualEditorContent({
     setFocusCanvas(false);
     setValidationOpen(false);
     setMulti([]);
-    const request = {
-      type,
-      index,
-      id: object?.edit_id || object?.id,
-      token: ++focusSerial.current,
-    };
-    setFocusRequest(request);
-    if (!isScene && object) {
-      const box = objectFocusBounds(document, request);
-      if (box) {
-        const origin = planOrigin(document),
-          plan = bounds(document.layout);
-        const spanX = box.max.x - box.min.x,
-          spanY = box.max.z - box.min.z;
-        navigation.focus(
-          {
-            x: (box.min.x + box.max.x) / 2 + origin.x,
-            y: (box.min.z + box.max.z) / 2 + origin.y,
-          },
-          Math.max(
-            1.2,
-            Math.min(4, plan.width / (spanX * 2), plan.height / (spanY * 2)),
-          ),
-        );
-      }
-    }
-  };
-  useEffect(() => {
-    if (!focusRequest || !isActive) return;
-    const frame = requestAnimationFrame(() => {
-      const panel = root.current?.querySelector(".edit-inspector");
-      if (panel) panel.scrollTop = 0;
-      const list = root.current?.querySelector(".edit-object-list");
-      const selectedRow = list?.querySelector('[aria-pressed="true"]');
-      if (selectedRow) {
-        const rowBox = selectedRow.getBoundingClientRect(),
-          listBox = list.getBoundingClientRect();
-        list.scrollTop +=
-          rowBox.top - listBox.top - (list.clientHeight - rowBox.height) / 2;
-      }
-      const dimension = panel?.querySelector(
-        'input[aria-label*="高度"], input[aria-label*="宽度"]',
-      );
-      const group = dimension?.closest("details");
-      if (group) group.open = true;
-      panel?.focus({ preventScroll: true });
-      const canvas = isScene
-        ? root.current?.querySelector(".scene-editor-canvas")
-        : svg.current;
-      canvas?.scrollIntoView({ block: "nearest", behavior: "auto" });
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [focusRequest, isActive, isScene]);
-  const chooseOpeningWall = (id, point) => {
-    setWallId(id);
-    setSelected(null);
-    setPickingWall(false);
-    setError("");
-    if (openingKind && point) {
-      const wall = document.layout.walls.find((wall) => wall.id === id);
-      const length = wallLength(wall);
-      setOpeningAnchor({
-        wallId: id,
-        offset: length
-          ? ((point.x - wall.start.x) * (wall.end.x - wall.start.x) +
-              (point.y - wall.start.y) * (wall.end.y - wall.start.y)) /
-            length
-          : 0,
-      });
-    } else setOpeningAnchor(null);
+    focusObject({ type, index }, object, document);
   };
   const commitParameter = (next) => {
     if (busy || drawing || sceneDrag.current) return false;
@@ -550,17 +463,10 @@ function ManualEditorContent({
         fitOutline(draft.document, next),
       );
     } catch (e) {
-      setError(e.message);
+      setError(e);
       return e.message;
     }
-    const previousIssues = new Set(
-      problems(draft.document).map((p) => `${p.type}:${p.index}:${p.text}`),
-    );
-    const issue =
-      isScene &&
-      problems(fitted).find(
-        (p) => !previousIssues.has(`${p.type}:${p.index}:${p.text}`),
-      );
+    const issue = isScene && firstNewProblem(issues, problems(fitted));
     const message = lockedChange(draft.document, fitted) || issue?.text;
     if (message) {
       setError(message);
@@ -570,20 +476,14 @@ function ManualEditorContent({
     setError("");
     return true;
   };
-  function commitPlacement({document: next, selection}) {
+  function commitPlacement({ document: next, selection }) {
     if (busy) return false;
-    const {type, index} = selection;
+    const { type, index } = selection;
     if (type === "furniture") draft.commit(next);
     else if (commitParameter(next) !== true) return false;
     const object = objects(next, type)[index];
     select(type, index, object);
-    if (type !== "furniture") {
-      setFocusRequest({
-        ...selection,
-        id: object.edit_id || object.id,
-        token: ++focusSerial.current,
-      });
-    }
+    if (type !== "furniture") focusObject(selection, object);
     return true;
   }
   const patchFields = (fields) => {
@@ -592,6 +492,8 @@ function ManualEditorContent({
     const next = clone(draft.document);
     const target = objects(next, selected.type)[selected.index];
     Object.assign(target, fields);
+    if (selected.type === "rooms" && "kind" in fields)
+      delete next.layout.room_uses?.[target.id];
     if (
       selected.type === "furniture" &&
       ["x", "y", "width", "depth"].some((key) => key in fields)
@@ -599,7 +501,6 @@ function ManualEditorContent({
       reconcileFurnitureRoom(next, target);
     return commitParameter(next);
   };
-  const consumedBoundary = useRef(null);
   function applyBoundary(source, request) {
     if (request.placement || request.lightPreset) {
       beginArchitecturePlacement(request);
@@ -609,7 +510,11 @@ function ManualEditorContent({
     const next = applyArchitecture(source, wallId, configuration);
     const result = commitParameter(next);
     if (result !== true)
-      throw Error(typeof result === "string" ? result : "请先完成当前编辑。");
+      throw Error(
+        typeof result === "string"
+          ? result
+          : t("live.finishTheCurrentEditFirst"),
+      );
     const target = architectureSelection(source, next, wallId, configuration);
     setTool(toolFor(target.type, objects(next, target.type)[target.index]));
     setSelected(target);
@@ -635,49 +540,43 @@ function ManualEditorContent({
       };
       applyBoundary(document, { wallId, configuration });
     } catch (e) {
-      setError(e.message);
+      setError(e);
     }
   };
-  useEffect(() => {
-    if (
-      !boundaryRequest ||
-      !draft.document ||
-      consumedBoundary.current === boundaryRequest.id
-    )
-      return;
-    consumedBoundary.current = boundaryRequest.id;
-    try {
-      applyBoundary(draft.document, boundaryRequest);
-    } catch (e) {
-      setError(e.message);
-    }
-    onBoundaryConsumed?.();
-  }, [boundaryRequest, draft.document]);
   const active = (type, index) =>
     (selected?.type === type && selected.index === index) ||
     (type === "furniture" && multi.includes(index));
-  const canSelect = (type) => designMode
-    ? type === "walls" || type === "rooms"
-    : !reviewing || !["lights", "furniture"].includes(type);
+  const canSelect = (type) =>
+    designMode
+      ? type === "walls" || type === "rooms"
+      : !reviewing || !["lights", "furniture"].includes(type);
   const clearSelection = () => {
     setSelected(null);
     setMulti([]);
-    setFocusRequest(null);
+    clearFocus();
     setPendingDelete(null);
   };
   const selectFromCanvas = (target) => {
     if (!target) return clearSelection();
-    const {type,index} = target;
-    if(!canSelect(type)) return;
+    const { type, index } = target;
+    if (!canSelect(type)) return;
     setQuery("");
-    if(type === "furniture"){
+    if (type === "furniture") {
       const group = document.furniture.items[index]?.edit_group;
-      setMulti(group ? document.furniture.items.flatMap((f,i)=>f.edit_group === group ? [i] : []) : []);
+      setMulti(
+        group
+          ? document.furniture.items.flatMap((f, i) =>
+              f.edit_group === group ? [i] : [],
+            )
+          : [],
+      );
     }
-    select(type,index);
+    select(type, index);
   };
   const selection = {
-    canSelect, clearSelection, selectFromCanvas,
+    canSelect,
+    clearSelection,
+    selectFromCanvas,
     tool,
     selected,
     item,
@@ -691,8 +590,19 @@ function ManualEditorContent({
   const transform = useEditorTransforms({
     draft,
     selection,
-    disabled: !!(busy || drawing || placement || architecturePlacement || aiPreview || pickingWall),
-    isActive, editorView, commitParameter, setPreview, setError,
+    disabled: !!(
+      busy ||
+      drawing ||
+      placement ||
+      architecturePlacement ||
+      aiPreview ||
+      pickingWall
+    ),
+    isActive,
+    editorView,
+    commitParameter,
+    setPreview,
+    setError,
   });
   const { sceneDrag } = transform;
   const applyHistory = (redo, steps = 1) => {
@@ -703,7 +613,6 @@ function ManualEditorContent({
     cancelPlacement();
     setDrawing(null);
     setPendingDelete(null);
-    setPickingWall(false);
     cancelOpening();
     setMulti([]);
     setSelected(null);
@@ -718,7 +627,8 @@ function ManualEditorContent({
     placementTools,
     applyHistory,
     () => {
-      if (validationOpen || aiPreview || sceneDrag.current || drag.current) return;
+      if (validationOpen || aiPreview || sceneDrag.current || drag.current)
+        return;
       if (pendingDelete) return setPendingDelete(null);
       if (drawing) return setDrawing(null);
       if (pickingWall || openingKind) return cancelOpening();
@@ -731,130 +641,49 @@ function ManualEditorContent({
     startPlacement(template);
     setLibraryOpen(false);
   };
-  useEffect(() => {
-    if (
-      !placementRequest ||
-      !draft.document ||
-      consumedPlacement.current === placementRequest.id
-    )
-      return;
-    consumedPlacement.current = placementRequest.id;
-    try {
-      placeFromLibrary(placementRequest.template);
-    } catch (e) {
-      setError(e.message);
-    }
-    onPlacementConsumed?.();
-  }, [placementRequest, draft.document]);
+  useEditorRequest({
+    pendingEdit,
+    active: isActive,
+    draft,
+    setError,
+    applyBoundary,
+    placeFromLibrary,
+    onSurfaceSelected(selection, side) {
+      setTool(selection.type);
+      setSelected(selection);
+      if (side) setWallSide(side);
+      setSidebarTab("objects");
+    },
+  });
   const applyDiy = (design, { preserveSize = true } = {}) => {
-    const next = clone(draft.document);
-    if (diyOpen.mode === "edit") {
-      const target = next.furniture.items[diyOpen.index];
-      if (!target || target.kind !== "custom")
-        throw Error("选中家具已变化，请重新打开编辑。");
-      Object.assign(target, updatePlacedDesign(target, design, preserveSize));
-      reconcileFurnitureRoom(next, target);
-    } else {
+    if (diyOpen.mode !== "edit") {
       startPlacement(placedDesign(design, { x: 0, y: 0 }, ""));
       setDiyOpen(null);
       return;
     }
-    if (
-      next.furniture.items.reduce(
-        (sum, f) => sum + (f.diy?.parts.length || 0),
-        0,
-      ) > 512
-    )
-      throw Error("单个户型最多容纳 512 个 DIY 部件，请简化素材或减少数量。");
-    draft.commit(next);
-    setError("");
+    const next = clone(draft.document);
+    const index = currentDiyIndex(next, diyOpen.item);
+    const target = next.furniture.items[index];
+    Object.assign(target, updatePlacedDesign(target, design, preserveSize));
+    reconcileFurnitureRoom(next, target);
+    if (!withinFurnitureLimits(next.furniture.items))
+      throw Error(t("live.layoutPartLimit"));
+    const result = commitParameter(next);
+    if (result !== true)
+      throw Error(typeof result === "string" ? result : t("live.finishTheCurrentEditFirst"));
+    setSelected({ type: "furniture", index });
   };
   const addFurniture = () => {
-    const sizes = {
-      sofa: [2, 0.85, 0.85],
-      bed: [1.5, 2, 0.9],
-      table: [1.2, 0.8, 0.75],
-      chair: [0.45, 0.45, 0.8],
-      cabinet: [1, 0.45, 1.5],
-      counter: [1.2, 0.6, 0.85],
-      bathtub: [0.7, 1.5, 0.6],
-      toilet: [0.4, 0.65, 0.75],
-      sink: [0.6, 0.45, 0.85],
-      plant: [0.4, 0.4, 0.8],
-      rug: [1.5, 1, 0.03],
-      desk: [1.2, 0.6, 0.75],
-      shower: [0.9, 0.9, 2.1],
-      shower_walk_in: [1, 1, 2.1],
-      shower_open: [0.9, 0.9, 2.1],
-      refrigerator: [0.65, 0.65, 1.8],
-      television: [1.24, 0.42, 1.36],
-      wall_television: [1.24, 0.1, 0.71],
-      tv_console: [1.8, 0.4, 0.52],
-      coffee_table: [1.1, 0.62, 0.42],
-      side_table: [0.45, 0.45, 0.55],
-      nightstand: [0.48, 0.4, 0.52],
-      bookshelf: [0.9, 0.32, 1.85],
-      shoe_cabinet: [1, 0.35, 1.05],
-      washing_machine: [0.6, 0.62, 0.85],
-      dishwasher: [0.6, 0.6, 0.85],
-      oven: [0.6, 0.6, 0.85],
-      armchair: [0.78, 0.8, 0.86],
-      bench: [0.9, 0.36, 0.46],
-    }[furnitureKind];
     try {
-      startPlacement({
-        kind: furnitureKind,
-        name: furnitureNames[furnitureKind],
-        width: sizes[0],
-        depth: sizes[1],
-        height: sizes[2],
-        elevation: furnitureKind === "wall_television" ? 1.05 : 0,
-        rotation: 0,
-      });
+      startPlacement(furnitureTemplate(furnitureKind));
     } catch (e) {
-      setError(e.message);
+      setError(e);
     }
-  };
-  const addOpening = (kind, targetId = targetWallId) => {
-    cancelPlacement();
-    const next = clone(draft.document),
-      wall = next.layout.walls.find((wall) => wall.id === targetId);
-    if (!wall) {
-      setError("请先选择要安装门窗或通道的墙体。");
-      return;
-    }
-    if (next.layout.openings.length >= 80) {
-      setError("最多可放置 80 个门窗或通道。");
-      return;
-    }
-    setWallId(targetId);
-    setSelected(null);
-    setTool(kind === "passage" ? "passages" : "openings");
-    setDrawing(null);
-    setPendingDelete(null);
-    setPickingWall(false);
-    setOpeningAnchor(null);
-    setOpeningPreview(null);
-    setOpeningKind(kind);
-    setOpeningSequence((value) => value + 1);
-    setError("");
-  };
-  const commitOpening = (opening) => {
-    if (busy) return;
-    const next = clone(draft.document);
-    const errors = validateOpening(next.layout, opening);
-    if (errors.length) {
-      setError(errors.join(" "));
-      return;
-    }
-    next.layout.openings.push(opening);
-    draft.commit(next);
-    select("openings", next.layout.openings.length - 1, opening);
   };
   const remove = () => {
     if (!item || busy || locked.includes(`${selected.type}:${selected.index}`))
       return;
-    setPendingDelete({ ...selected });
+    setPendingDelete({ ...selected, target: item.edit_id || item });
     setDeleteFurniture(false);
   };
   const confirmRemove = () => {
@@ -868,7 +697,7 @@ function ManualEditorContent({
       setPendingDelete(null);
       setError("");
     } catch (e) {
-      setError(e.message);
+      setError(e);
     }
   };
   const startDrawing = (type) => {
@@ -883,57 +712,14 @@ function ManualEditorContent({
   const finishDrawing = (points = drawing?.points) => {
     if (!drawing || busy) return;
     try {
-      const next = clone(draft.document);
-      if (drawing.type === "walls") {
-        if (
-          points.length !== 2 ||
-          Math.hypot(points[1].x - points[0].x, points[1].y - points[0].y) <
-            0.05
-        )
-          throw Error("墙体需要两个不同端点，长度至少 5 厘米。");
-        if (next.layout.walls.length >= 120) throw Error("最多支持 120 面墙。");
-        next.layout.walls.push({
-          id: `manual_${crypto.randomUUID().slice(0, 12)}`,
-          start: points[0],
-          end: points[1],
-          thickness: 0.12,
-          height: 2.7,
-          exterior: false,
-          finish: "default",
-        });
-        select("walls", next.layout.walls.length - 1, next.layout.walls.at(-1));
-      } else {
-        if (
-          points.length < 3 ||
-          !simplePolygon(points) ||
-          polygonArea(points) < 0.2
-        )
-          throw Error("请绘制至少三个不交叉的角点，空间至少 0.2 ㎡。");
-        if (next.layout.rooms.length >= 35) throw Error("最多支持 35 个空间。");
-        if (
-          next.layout.rooms.some(
-            (r) =>
-              simplePolygon(r.polygon) && overlapArea(points, r.polygon) > 1e-6,
-          )
-        )
-          throw Error(
-            "新增空间与已有空间重叠。请先缩小或删除原空间，也可以使用「拆分空间」。",
-          );
-        next.layout.rooms.push({
-          id: `room_${crypto.randomUUID().slice(0, 12)}`,
-          name: `新空间 ${next.layout.rooms.length + 1}`,
-          kind: "other",
-          polygon: points,
-          floor_finish: "default",
-          floor_enabled: true,
-        });
-        select("rooms", next.layout.rooms.length - 1);
-      }
+      const next = drawStructure(draft.document, drawing.type, points, t);
+      const created = next.layout[drawing.type];
+      select(drawing.type, created.length - 1, created.at(-1));
       draft.commit(next);
       setDrawing(null);
       setError("");
     } catch (e) {
-      setError(e.message);
+      setError(e);
     }
   };
 
@@ -943,35 +729,30 @@ function ManualEditorContent({
         {draft.error ? (
           <>
             <AlertTriangle size={26} />
-            <h2>无法读取可编辑户型</h2>
+            <h2>{t("live.cannotLoadEditableLayout")}</h2>
             <p>{draft.error}</p>
           </>
         ) : (
-          <p>正在读取墙体、地板、门窗和家具。</p>
+          <p>{t("live.loadingWallsFloorsOpeningsAndFurniture")}</p>
         )}
         {draft.error && (
           <button className="secondary-button" onClick={draft.reload}>
-            重新读取
+            {t("live.reload")}
           </button>
         )}
         <button className="text-button" onClick={onClose}>
           {reviewing
-            ? "返回结构核对"
+            ? t("live.backToLayoutReview")
             : onLayoutSaved
-              ? "返回漫游"
-              : "返回三维预览"}
+              ? t("live.backToTour")
+              : t("live.backTo3DPreview")}
         </button>
       </div>
     );
 
-  const openingChoices =
-    tool === "passages"
-      ? { passage: "开放通道" }
-      : { door: "门", window: "窗户" };
-
   const selectedName = item
     ? labelFor(item, selected.type, selected.index, duplicates)
-    : "选择一个对象";
+    : t("live.selectAnObject");
   const changeTool = (id) => {
     cancelPlacement();
     setTool(id);
@@ -981,7 +762,11 @@ function ManualEditorContent({
     setPendingDelete(null);
     cancelOpening();
     setError("");
-    if (selected?.type === "walls" && item && ["openings","passages"].includes(id)) {
+    if (
+      selected?.type === "walls" &&
+      item &&
+      ["openings", "passages"].includes(id)
+    ) {
       setWallId(item.id);
     }
     if (tool !== id) clearSelection();
@@ -1009,23 +794,6 @@ function ManualEditorContent({
       aiPreview
     );
 
-  const openings = {
-    pickingWall,
-    setPickingWall,
-    openingKind,
-    openingPreview,
-    setOpeningPreview,
-    cancelOpening,
-    openingTool,
-    targetWallId,
-    chooseOpeningWall,
-    openingChoices,
-    openingSequence,
-    openingAnchor,
-    addOpening,
-    commitOpening,
-    setWallId,
-  };
   const drawingTools = { drawing, setDrawing, startDrawing, finishDrawing };
   const surfaces = {
     wallSide,
@@ -1111,7 +879,7 @@ function ManualEditorContent({
     );
   if (diyOpen?.mode === "surface")
     return (
-      <ProgressBoundary label="正在打开地板材质创作…">
+      <ProgressBoundary label={t("live.openingFloorMaterialStudio")}>
         <SurfaceStudio
           category="floor"
           onLibrary={() => {
@@ -1123,7 +891,7 @@ function ManualEditorContent({
     );
   if (diyOpen)
     return (
-      <ProgressBoundary label="正在打开家具设计器…">
+      <ProgressBoundary label={t("live.openingFurnitureDesigner")}>
         <DiyStudio
           onClose={() => setDiyOpen(null)}
           onUse={applyDiy}
@@ -1131,19 +899,17 @@ function ManualEditorContent({
           placementSize={
             diyOpen.mode === "edit"
               ? [
-                  document.furniture.items[diyOpen.index].width,
-                  document.furniture.items[diyOpen.index].depth,
-                  document.furniture.items[diyOpen.index].height,
+                  diyOpen.item.width,
+                  diyOpen.item.depth,
+                  diyOpen.item.height,
                 ]
               : null
           }
-          initialDesign={
-            diyOpen.mode === "edit"
-              ? document.furniture.items[diyOpen.index]?.diy
-              : null
-          }
+          initialDesign={diyOpen.item?.diy}
           useLabel={
-            diyOpen.mode === "edit" ? "应用到选中家具" : "去户型选择位置"
+            diyOpen.mode === "edit"
+              ? t("live.applyToSelectedFurniture")
+              : t("live.choosePositionOnPlan")
           }
         />
       </ProgressBoundary>
@@ -1156,8 +922,10 @@ function ManualEditorContent({
         checked={showOverheadLights}
         onChange={(event) => setShowOverheadLights(event.target.checked)}
       />
-      <span>显示顶部灯具</span>
-      <small aria-hidden="true">夜间照明独立控制</small>
+      <span>{t("live.showCeilingLights")}</span>
+      <small aria-hidden="true">
+        {t("live.nightLightingHasSeparateControls")}
+      </small>
     </label>
   );
   const sceneCanvas = (
@@ -1195,14 +963,15 @@ function ManualEditorContent({
       onRotationFinish={transform.finishRotation}
       onRotationCancel={transform.cancelRotation}
       jobId={job.id}
-      canSelect={pickingWall ? (type)=>type === "walls" : canSelect}
+      canSelect={pickingWall ? (type) => type === "walls" : canSelect}
       onSelect={(target) => {
-        if (busy || aiPreview || drawing || placement || architecturePlacement) return;
+        if (busy || aiPreview || drawing || placement || architecturePlacement)
+          return;
         if (!target) {
           if (!pickingWall) clearSelection();
           return;
         }
-        const {type,index}=target;
+        const { type, index } = target;
         if (pickingWall) {
           if (type === "walls")
             chooseOpeningWall(document.layout.walls[index].id);
@@ -1220,14 +989,23 @@ function ManualEditorContent({
       onPointerDownCapture={(event) => {
         // Both canvases cancel native pointer focus. Commit the pending dimension
         // before their pointer-up handlers read the placement configuration.
-        if (!architecturePlacement || event.target.closest(".architecture-placement-bar")) return;
-        const field = event.currentTarget.querySelector(".architecture-placement-bar input:focus");
+        if (
+          !architecturePlacement ||
+          event.target.closest(".architecture-placement-bar")
+        )
+          return;
+        const field = event.currentTarget.querySelector(
+          ".architecture-placement-bar input:focus",
+        );
         field?.blur();
       }}
     >
       {architecturePlacement && (
         <ArchitecturePlacementBar
-          key={architecturePlacement.configuration.preset_id ?? architecturePlacement.configuration.light_kind}
+          key={
+            architecturePlacement.configuration.preset_id ??
+            architecturePlacement.configuration.light_kind
+          }
           placement={architecturePlacement}
           result={architectureResult}
           busy={busy}
@@ -1237,7 +1015,11 @@ function ManualEditorContent({
         />
       )}
       {placement && (
-        <FurniturePlacementBar placementTools={placementTools} rooms={document.layout.rooms} busy={busy} />
+        <FurniturePlacementBar
+          placementTools={placementTools}
+          rooms={document.layout.rooms}
+          busy={busy}
+        />
       )}
       <EditorToolbar
         designMode={designMode}
@@ -1265,9 +1047,9 @@ function ManualEditorContent({
         <div className="edit-drawing-bar" role="status">
           <span>
             {drawing.type === "walls"
-              ? "在图中点击起点和终点"
-              : "在图中依次点击边界角点，再点击完成"}{" "}
-            · 已选 {drawing.points.length} 点
+              ? t("live.clickStartAndEndPoints")
+              : t("live.clickBoundaryCornersInOrderThen")}{" "}
+            {t("live.selected")} {drawing.points.length} {t("live.points")}
           </span>
           <button
             disabled={busy || !drawing.points.length}
@@ -1278,14 +1060,14 @@ function ManualEditorContent({
               })
             }
           >
-            撤回一点
+            {t("live.undoPoint")}
           </button>
           {drawing.type !== "walls" && (
             <button
               disabled={busy || drawing.points.length < 3}
               onClick={() => finishDrawing()}
             >
-              完成绘制
+              {t("live.finishDrawing")}
             </button>
           )}
           <button
@@ -1295,7 +1077,7 @@ function ManualEditorContent({
               setError("");
             }}
           >
-            取消绘制
+            {t("live.cancelDrawing")}
           </button>
         </div>
       )}
@@ -1383,13 +1165,21 @@ function ManualEditorContent({
       {pendingDelete && (
         <div className="edit-delete-confirm" role="alert">
           <div>
-            <strong>删除{selectedName}？</strong>
+            <strong>{t("live.deleteSelection", { name: selectedName })}</strong>
             <p>
               {pendingDelete.type === "walls"
-                ? `将同时删除 ${document.layout.openings.filter((o) => o.wall_id === item?.id).length} 个附着的门、窗户或通道。`
+                ? t("live.alsoRemovesAttachedDoorsWindowsOr", {
+                    openings: document.layout.openings.filter(
+                      (o) => o.wall_id === item?.id,
+                    ).length,
+                  })
                 : pendingDelete.type === "rooms"
-                  ? `将删除该空间及地板；关联 ${document.furniture.items.filter((f) => f.room_id === item?.id).length} 件家具。`
-                  : "删除后可通过撤销恢复。"}
+                  ? t("live.deletesThisSpaceAndItsFloor", {
+                      items: document.furniture.items.filter(
+                        (f) => f.room_id === item?.id,
+                      ).length,
+                    })
+                  : t("live.youCanUndoTheDeletion")}
             </p>
             {pendingDelete.type === "rooms" && (
               <label>
@@ -1398,22 +1188,30 @@ function ManualEditorContent({
                   checked={deleteFurniture}
                   onChange={(e) => setDeleteFurniture(e.target.checked)}
                 />
-                同时删除该空间的家具（否则尝试归入其他空间）
+                {t("live.deleteFurnitureInThisSpaceToo")}
               </label>
             )}
           </div>
           <button disabled={busy} onClick={confirmRemove}>
-            确认删除
+            {t("live.confirmDeletion")}
           </button>
           <button disabled={busy} onClick={() => setPendingDelete(null)}>
-            取消
+            {t("gaussian.cancel")}
           </button>
         </div>
       )}
       <EditorFeedback
         applyHistory={applyHistory}
         resetDesign={resetDesign}
-        editing={!!(preview || aiPreview || drawing || placement || architecturePlacement)}
+        editing={
+          !!(
+            preview ||
+            aiPreview ||
+            drawing ||
+            placement ||
+            architecturePlacement
+          )
+        }
         job={job}
         draft={draft}
         busy={busy}

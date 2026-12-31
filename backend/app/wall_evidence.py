@@ -7,8 +7,11 @@ from PIL import Image
 from shapely.geometry import LineString, Polygon, box
 from shapely.ops import unary_union
 
-from .ai_contracts import apply_review_patch
+from .ai_contracts import validate_review_patch
 from .architecture import opening_footprint, wall_footprint, wall_line
+from .project_ids import normalize_generated_ids
+from .public_errors import diagnostic
+from .review_diagnostics import StructureError
 
 
 def _line_support(gray, segment, scale):
@@ -88,9 +91,9 @@ def wall_findings(layout, evidence, alignment, *, source=None, check_extra=True)
                     "blocking": support != "weak",
                     "support": support,
                     "span_px": [list(point) for point in segment.coords],
-                    "message": "原图此处的墙线在当前结构中缺了一段，请核对是否漏墙。"
+                    "message": diagnostic("source_wall_gap")
                     if support != "weak"
-                    else "此处有较细的线迹，需结合原图区分隔墙与家具边线。",
+                    else diagnostic("source_faint_line"),
                     "box": [
                         max(0, x0 - padding),
                         max(0, y0 - padding),
@@ -108,7 +111,7 @@ def wall_findings(layout, evidence, alignment, *, source=None, check_extra=True)
                 {
                     "code": "wall_position",
                     "blocking": True,
-                    "message": "部分识别墙线偏离原图读到的墙线，请检查是否多画或错位。",
+                    "message": diagnostic("source_wall_shift"),
                 }
             )
     return findings
@@ -137,8 +140,8 @@ def combine_wall_observations(first, second):
 def apply_wall_detail(candidate, patch, findings, views, alignment):
     """Apply a sparse repair only within the disputed spans and their immediate surroundings."""
     if patch.outline or patch.scale_note or not patch.walls or patch.warnings:
-        raise ValueError("局部读图未能确认漏墙，保留原结构待核对")
-    proposed = apply_review_patch(candidate, patch)
+        raise StructureError("insufficient_evidence", diagnostic("insufficient_evidence"))
+    proposed = validate_review_patch(candidate, patch)
     before, after = candidate.model_dump(), proposed.model_dump()
     ox, oy = alignment["origin_px"]
     scale = alignment["meters_per_pixel"]
@@ -153,20 +156,20 @@ def apply_wall_detail(candidate, patch, findings, views, alignment):
     new_walls = {w["id"]: w for w in after["walls"]}
     for change in patch.walls:
         if change.action == "delete":
-            raise ValueError("漏墙修正不能删除已有墙体")
+            raise ValueError(diagnostic("repair_wall_delete"))
         line = wall_line(new_walls[change.id])
         if change.action == "update":
             original = old_walls[change.id]
             if any(
                 new_walls[change.id][key] != original[key] for key in original if key not in {"start", "end"}
             ):
-                raise ValueError("局部延长墙体时须保留原有墙体属性")
+                raise ValueError(diagnostic("repair_wall_attributes"))
             old_line = wall_line(original)
             if not line.buffer(0.025).covers(old_line):
-                raise ValueError("漏墙修正不能移走已识别墙线")
+                raise ValueError(diagnostic("repair_wall_move"))
             line = line.difference(old_line.buffer(0.025))
         if not corridor.covers(line):
-            raise ValueError("墙线修正超出原图疑点范围")
+            raise StructureError("repair_wall_out_of_scope", diagnostic("repair_wall_out_of_scope"))
     # A wall extension can shift openings even if the patch omitted the openings field.
     for doc, walls, other, other_walls in (
         (before, old_walls, after, new_walls),
@@ -179,7 +182,7 @@ def apply_wall_detail(candidate, patch, findings, views, alignment):
                 opening not in other["openings"]
                 or not footprint.equals_exact(opening_footprint(other_walls[wall_id], opening), 0.01)
             ):
-                raise ValueError("局部修正影响了其他位置的洞口")
+                raise StructureError("repair_unrelated_change", diagnostic("repair_unrelated_opening"))
 
     def floor(room):
         return Polygon([(p["x"], p["y"]) for p in room["polygon"]]) if room else Polygon()
@@ -196,10 +199,11 @@ def apply_wall_detail(candidate, patch, findings, views, alignment):
         ):
             changed_area = floor(old_room).union(floor(new_room))
         if not changed_area.difference(context).is_empty:
-            raise ValueError("局部修正影响了疑点区域外的房间")
+            raise StructureError("repair_unrelated_change", diagnostic("repair_unrelated_room"))
     changed_walls = unary_union([wall_footprint(new_walls[change.id]) for change in patch.walls])
     for room in new_rooms.values():
         pieces = floor(room).difference(changed_walls)
         if sum(part.area > 0.5 for part in getattr(pieces, "geoms", [pieces])) > 1:
-            raise ValueError("补墙后原房间被分成两块，请核对房间边界")
+            raise ValueError(diagnostic("repair_split_room"))
+    normalize_generated_ids(proposed, candidate)
     return proposed

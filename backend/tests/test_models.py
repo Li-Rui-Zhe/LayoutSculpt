@@ -1,5 +1,6 @@
 import asyncio
 from dataclasses import replace
+from types import SimpleNamespace
 
 import pytest
 
@@ -142,6 +143,9 @@ async def test_configured_model_missing_from_catalog_respects_provider(
     assert catalog["items"][-1]["available"] is available
     assert catalog["default_model"] == ("new-model" if available else "vision")
     assert bool(catalog["notice"]) is not available
+    if not available:
+        assert catalog["notice_code"] == "codexConfigured"
+        assert catalog["items"][-1]["unavailable_reason_code"] == "codexCatalog"
     assert catalog["items"][1]["efforts"] == ["high"]
     assert "private@example.test" not in str(catalog)
     assert "do-not-expose" not in str(catalog)
@@ -190,7 +194,64 @@ async def test_definite_rejection_disables_catalog_model_and_notifies_only_its_t
     catalog = await client.list_models(refresh=True)
     assert catalog["default_model"] == "vision"
     assert catalog["items"][0]["available"] is False
+    assert catalog["items"][0]["unavailable_reason_code"] == "codexUnsupportedModel"
     assert "不支持模型「blocked」" in catalog["items"][0]["unavailable_reason"]
+
+    async def notify(message):
+        stream = asyncio.StreamReader()
+        stream.feed_data(message)
+        stream.feed_eof()
+        await client._read(SimpleNamespace(stdout=stream))
+
+    await notify(b'{"method":"account/login/completed","params":{"success":false}}\n')
+    assert (await client.list_models())["default_model"] == "vision"
+    for notification in (
+        b'{"method":"account/updated","params":{}}\n',
+        b'{"method":"account/login/completed","params":{"success":true}}\n',
+    ):
+        client.record_model_rejection(
+            "The 'blocked' model is not supported when using Codex with a ChatGPT account."
+        )
+        await notify(notification)
+        assert client.cache_identity is None
+        assert (await client.list_models())["default_model"] == "blocked"
+
+
+@pytest.mark.asyncio
+async def test_cancel_during_turn_start_interrupts_delayed_acknowledgement(tmp_path):
+    client = CodexClient(Settings())
+    pending = asyncio.Event()
+    acknowledged = asyncio.Event()
+    interrupted = []
+
+    async def start():
+        pass
+
+    async def request(method, params, timeout=60):
+        if method == "config/read":
+            return {"config": {}}
+        if method == "thread/start":
+            return {"thread": {"id": "room"}}
+        if method == "turn/start":
+            pending.set()
+            await acknowledged.wait()
+            return {"turn": {"id": "late"}}
+        assert method == "turn/interrupt"
+        interrupted.append(params)
+
+    client.ensure_started = start
+    client.request = request
+    task = asyncio.create_task(client.generate(
+        workspace=tmp_path, image=None, prompt="plan", instructions="layout", schema={},
+    ))
+    await asyncio.wait_for(pending.wait(), 2)
+    task.cancel()
+    await asyncio.sleep(0)
+    acknowledged.set()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert interrupted == [{"threadId": "room", "turnId": "late"}]
+    assert not client.threads and not client.thread_models and client.active_generations == 0
 
 
 @pytest.mark.asyncio

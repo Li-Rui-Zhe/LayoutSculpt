@@ -283,7 +283,7 @@
   outline: 2px solid #9db28a;
   outline-offset: 2px;
 }
-.ai-key-input input:focus-visible {
+.ai-connections .ai-key-input input:focus-visible {
   outline: none;
 }
 .ai-key-input input::placeholder {

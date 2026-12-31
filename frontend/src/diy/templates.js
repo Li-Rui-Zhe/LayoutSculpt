@@ -1,3 +1,4 @@
+import { i18n } from "../i18n/index.js";
 import { newPart } from "./design.js";
 
 const part = (name, values) => ({ ...newPart(), name, ...values });
@@ -5,14 +6,14 @@ export function furnitureTemplate(kind) {
   let parts;
   if (kind === "bed") {
     parts = [
-      part("内收落地托座", {
+      part(i18n.t("diy.insetPlinth"), {
         shape: "rounded_box",
         width: 1.3,
         depth: 1.73,
         height: 0.11,
         color: "#684c3c",
       }),
-      part("原木床架", {
+      part(i18n.t("diy.woodBedFrame"), {
         shape: "rounded_box",
         width: 1.62,
         depth: 2.08,
@@ -20,7 +21,7 @@ export function furnitureTemplate(kind) {
         z: 0.1,
         color: "#8b674e",
       }),
-      part("织物床垫", {
+      part(i18n.t("diy.fabricMattress"), {
         shape: "rounded_box",
         width: 1.58,
         depth: 2,
@@ -29,7 +30,7 @@ export function furnitureTemplate(kind) {
         color: "#eee7dc",
         roughness: 0.95,
       }),
-      part("软包床头", {
+      part(i18n.t("diy.paddedHeadboard"), {
         shape: "rounded_box",
         width: 1.7,
         depth: 0.13,
@@ -39,7 +40,7 @@ export function furnitureTemplate(kind) {
         color: "#c6b8a2",
         roughness: 0.95,
       }),
-      part("薄被", {
+      part(i18n.t("diy.lightQuilt"), {
         shape: "rounded_box",
         width: 1.59,
         depth: 1.2,
@@ -50,7 +51,7 @@ export function furnitureTemplate(kind) {
         roughness: 0.95,
       }),
       ...[-0.4, 0.4].map((x) =>
-        part("枕头", {
+        part(i18n.t("diy.pillow"), {
           shape: "rounded_box",
           width: 0.65,
           depth: 0.43,
@@ -65,7 +66,7 @@ export function furnitureTemplate(kind) {
     ];
   } else if (kind === "sofa") {
     parts = [
-      part("底座", {
+      part(i18n.t("diy.base"), {
         shape: "rounded_box",
         width: 2.1,
         depth: 0.9,
@@ -74,7 +75,7 @@ export function furnitureTemplate(kind) {
         color: "#897765",
       }),
       ...[-0.45, 0.45].map((x) =>
-        part("座垫", {
+        part(i18n.t("diy.seatCushion"), {
           shape: "rounded_box",
           width: 0.88,
           depth: 0.71,
@@ -87,7 +88,7 @@ export function furnitureTemplate(kind) {
         }),
       ),
       ...[-0.45, 0.45].map((x) =>
-        part("靠垫", {
+        part(i18n.t("diy.backCushion"), {
           shape: "rounded_box",
           width: 0.88,
           depth: 0.19,
@@ -100,7 +101,7 @@ export function furnitureTemplate(kind) {
         }),
       ),
       ...[-0.99, 0.99].map((x) =>
-        part("扶手", {
+        part(i18n.t("diy.armrest"), {
           shape: "rounded_box",
           width: 0.16,
           depth: 0.89,
@@ -113,7 +114,7 @@ export function furnitureTemplate(kind) {
       ),
       ...[-0.85, 0.85].flatMap((x) =>
         [-0.31, 0.31].map((y) =>
-          part("木脚", {
+          part(i18n.t("diy.woodFoot"), {
             width: 0.06,
             depth: 0.06,
             height: 0.12,
@@ -127,12 +128,22 @@ export function furnitureTemplate(kind) {
   } else if (kind === "shelf") {
     parts = [
       ...[-0.46, 0.46].map((x) =>
-        part("侧板", { x, width: 0.04, depth: 0.32, height: 1.8 }),
+        part(i18n.t("diy.sidePanel"), {
+          x,
+          width: 0.04,
+          depth: 0.32,
+          height: 1.8,
+        }),
       ),
       ...[0.06, 0.48, 0.9, 1.32, 1.76].map((z) =>
-        part("层板", { width: 0.88, depth: 0.32, height: 0.04, z }),
+        part(i18n.t("diy.shelf"), {
+          width: 0.88,
+          depth: 0.32,
+          height: 0.04,
+          z,
+        }),
       ),
-      part("背板", {
+      part(i18n.t("diy.backPanel"), {
         width: 0.88,
         depth: 0.02,
         height: 1.76,
@@ -142,7 +153,7 @@ export function furnitureTemplate(kind) {
     ];
   } else if (kind === "table" || kind === "desk") {
     parts = [
-      part("圆角桌面", {
+      part(i18n.t("diy.roundedDesktop"), {
         shape: "rounded_box",
         width: 1.2,
         depth: 0.75,
@@ -151,7 +162,7 @@ export function furnitureTemplate(kind) {
       }),
       ...[-0.48, 0.48].flatMap((x) =>
         [-0.27, 0.27].map((y) =>
-          part("实木桌腿", {
+          part(i18n.t("diy.woodTableLeg"), {
             shape: "cylinder",
             x,
             y,
@@ -164,15 +175,20 @@ export function furnitureTemplate(kind) {
     ];
   } else if (kind === "cabinet") {
     parts = [
-      part("内收落地底座", {
+      part(i18n.t("diy.insetBase"), {
         width: 1.06,
         depth: 0.28,
         height: 0.105,
         color: "#6e5647",
       }),
-      part("柜体", { width: 1.2, depth: 0.35, height: 0.85, z: 0.1 }),
+      part(i18n.t("diy.cabinetBody"), {
+        width: 1.2,
+        depth: 0.35,
+        height: 0.85,
+        z: 0.1,
+      }),
       ...[-0.3, 0.3].map((x) =>
-        part("柜门", {
+        part(i18n.t("diy.cabinetDoor"), {
           x,
           y: -0.19,
           width: 0.59,
@@ -183,7 +199,7 @@ export function furnitureTemplate(kind) {
         }),
       ),
       ...[-0.08, 0.08].map((x) =>
-        part("黄铜把手", {
+        part(i18n.t("diy.brassHandle"), {
           x,
           y: -0.215,
           width: 0.018,
@@ -198,7 +214,7 @@ export function furnitureTemplate(kind) {
     ];
   } else {
     parts = [
-      part("座垫", {
+      part(i18n.t("diy.seatCushion"), {
         shape: "rounded_box",
         width: 0.5,
         depth: 0.48,
@@ -206,7 +222,7 @@ export function furnitureTemplate(kind) {
         z: 0.43,
         color: "#d3c8b7",
       }),
-      part("靠背", {
+      part(i18n.t("diy.backrest"), {
         shape: "rounded_box",
         width: 0.5,
         depth: 0.07,
@@ -217,7 +233,7 @@ export function furnitureTemplate(kind) {
       }),
       ...[-0.2, 0.2].flatMap((x) =>
         [-0.18, 0.18].map((y) =>
-          part("椅腿", {
+          part(i18n.t("diy.chairLeg"), {
             shape: "cylinder",
             x,
             y,
@@ -231,13 +247,13 @@ export function furnitureTemplate(kind) {
   }
   return {
     name: {
-      table: "圆角实木餐桌",
-      cabinet: "双门玄关柜",
-      chair: "软包餐椅",
-      bed: "原木软包双人床",
-      sofa: "双人布艺沙发",
-      desk: "简约实木书桌",
-      shelf: "五层开放书架",
+      table: i18n.t("diy.roundedSolidWoodDiningTable"),
+      cabinet: i18n.t("diy.doubleDoorEntryCabinet"),
+      chair: i18n.t("diy.upholsteredDiningChair"),
+      bed: i18n.t("diy.woodDoubleBedWithPaddedHeadboard"),
+      sofa: i18n.t("diy.twoSeatFabricSofa"),
+      desk: i18n.t("diy.simpleSolidWoodDesk"),
+      shelf: i18n.t("diy.openFiveTierBookcase"),
     }[kind],
     category: "furniture",
     parts,

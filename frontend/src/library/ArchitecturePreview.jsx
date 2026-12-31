@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -14,10 +15,11 @@ export default function ArchitecturePreview({
   material = null,
   opening = null,
   interactive = false,
-  label = "建筑构件三维预览",
+  label,
 }) {
   const host = useRef(null);
-  const [error, setError] = useState("");
+  const { t } = useTranslation();
+  const [error, setError] = useState(false);
   const [thumbnail, setThumbnail] = useState("");
   const openingSignature = JSON.stringify(opening || null);
   useEffect(() => {
@@ -35,7 +37,7 @@ export default function ArchitecturePreview({
     );
     const sill = Math.max(0, Math.min(safeHeight, Number(sillHeight) || 0));
     try {
-      setError("");
+      setError(false);
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
       renderer.setPixelRatio(
         Math.min(devicePixelRatio || 1, interactive ? 2 : 1),
@@ -281,7 +283,7 @@ export default function ArchitecturePreview({
           load(`${prefix}_normal.png`, true);
       }
     } catch {
-      setError("三维预览暂不可用，请刷新页面重试。");
+      setError(true);
     }
     return () => {
       disposed = true;
@@ -312,7 +314,7 @@ export default function ArchitecturePreview({
       ref={host}
       className={`architecture-preview ${interactive ? "is-interactive" : ""}`}
       role="img"
-      aria-label={label}
+      aria-label={label ?? t("architecture.defaultPreview")}
     >
       {thumbnail && !interactive && (
         <img
@@ -324,11 +326,13 @@ export default function ArchitecturePreview({
       )}
       {error ? (
         <span className="architecture-preview-error" role="status">
-          {error}
+          {t("architecture.error")}
         </span>
       ) : (
         interactive && (
-          <span className="architecture-preview-hint">拖动旋转 · 滚轮缩放</span>
+          <span className="architecture-preview-hint">
+            {t("architecture.rotate")}
+          </span>
         )
       )}
     </div>

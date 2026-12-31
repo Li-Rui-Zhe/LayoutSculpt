@@ -3,21 +3,33 @@
 import hashlib
 import json
 import os
+import re
 import shutil
 import sqlite3
-import re
 import zipfile
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
-DATA_VERSION = "2026.10.26.1"
-DATA_NAMES = (
+from .interior_image_gallery import InteriorImageGallery
+from .project_labels import project_label
+from .public_errors import diagnostic
+
+DATA_VERSION = "2026.12.31.1"
+SNAPSHOT_FORMAT = 2
+PROJECT_NAMES = (
     "studio.sqlite3", "graph.sqlite3", "jobs", "diy", "diy_references",
     "library", "imports", "materials", "material_sources", "material_jobs",
 )
-LIVE_NAMES = DATA_NAMES + tuple(name + suffix for name in ("studio.sqlite3", "graph.sqlite3") for suffix in ("-wal", "-shm"))
+DATA_NAMES = PROJECT_NAMES + ("interior_images",)
+DATABASE_SIDECARS = tuple(name + suffix for name in ("studio.sqlite3", "graph.sqlite3") for suffix in ("-wal", "-shm"))
+
+
+def snapshot_names(version):
+    if type(version) is not int or version not in (1, SNAPSHOT_FORMAT):
+        raise ValueError(diagnostic("backupManifestMissing"))
+    return PROJECT_NAMES if version == 1 else DATA_NAMES
 
 
 def atomic_json(path, value):
@@ -37,7 +49,7 @@ def read_json(path, default=None):
 def checked(root, path):
     root = root.resolve()
     if path.is_symlink() or (hasattr(path, "is_junction") and path.is_junction()) or not path.resolve().is_relative_to(root) or path.resolve() == root:
-        raise ValueError("数据目录包含外部链接，已停止操作，请检查数据位置。")
+        raise ValueError(diagnostic("backupExternalLink"))
     return path
 
 
@@ -55,13 +67,35 @@ def files(root):
     entries = list(root.rglob("*")) if root.is_dir() else [root]
     for path in entries:
         if path.is_symlink() or (hasattr(path, "is_junction") and path.is_junction()):
-            raise ValueError("数据目录包含链接，不能安全备份。")
+            raise ValueError(diagnostic("backupLink"))
     return [p for p in entries if p.is_file()]
 
 
 def digest(path):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def read_manifest(path):
+    value = read_json(path)
+    if (
+        not isinstance(value, dict)
+        or not isinstance(value.get("files"), dict)
+        or "studio.sqlite3" not in value["files"]
+        or not isinstance(value.get("created_at"), str)
+    ):
+        raise ValueError(diagnostic("backupManifestMissing"))
+    snapshot_names(value.get("format"))
+    datetime.fromisoformat(value["created_at"])
+    for record in value["files"].values():
+        if (
+            not isinstance(record, dict)
+            or type(record.get("bytes")) is not int
+            or record["bytes"] < 0
+            or not isinstance(record.get("sha256"), str)
+        ):
+            raise ValueError(diagnostic("backupIntegrity"))
+    return value
 
 
 def snapshots(root):
@@ -71,7 +105,7 @@ def snapshots(root):
             continue
         try:
             checked(root, path)
-            value = read_json(path)
+            value = read_manifest(path)
             result.append({"id": path.parent.name, "created_at": value["created_at"],
                            "bytes": sum(v["bytes"] for v in value["files"].values()),
                            "reason": value.get("reason", "manual")})
@@ -85,8 +119,8 @@ def create_snapshot(root, reason="manual", keep_id=None):
     source_files = [p for name in DATA_NAMES for p in files(checked(root, root / name))]
     size = sum(p.stat().st_size for p in source_files)
     if shutil.disk_usage(root).free < size + 128 * 1024 * 1024:
-        raise ValueError("磁盘空间不足以备份，原数据未改动；请释放空间后重试。")
-    identifier = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S") + "-" + uuid4().hex[:8]
+        raise ValueError(diagnostic("backupDiskSpace"))
+    identifier = datetime.now(UTC).strftime("%Y%m%dT%H%M%S") + "-" + uuid4().hex[:8]
     target = checked(root, root / "backups" / identifier)
     staging = checked(root, root / "backups" / ("pending-" + identifier))
     staging.mkdir(parents=True)
@@ -101,11 +135,11 @@ def create_snapshot(root, reason="manual", keep_id=None):
                 with closing(sqlite3.connect(source)) as original, closing(sqlite3.connect(dest)) as copy:
                     original.backup(copy)
                     if copy.execute("PRAGMA quick_check").fetchone()[0] != "ok":
-                        raise ValueError("数据库检查未通过，已保留原数据。")
+                        raise ValueError(diagnostic("backupDatabaseCheck"))
             elif source.is_dir():
                 shutil.copytree(source, dest)
-        manifest = {"format": 1, "version": DATA_VERSION, "reason": reason,
-                    "created_at": datetime.now(timezone.utc).isoformat(),
+        manifest = {"format": SNAPSHOT_FORMAT, "version": DATA_VERSION, "reason": reason,
+                    "created_at": datetime.now(UTC).isoformat(),
                     "files": {p.relative_to(payload).as_posix(): {"bytes": p.stat().st_size, "sha256": digest(p)} for p in files(payload)}}
         atomic_json(staging / "manifest.json", manifest)
         os.replace(staging, target)
@@ -119,26 +153,29 @@ def create_snapshot(root, reason="manual", keep_id=None):
     return identifier
 
 
-def verified_snapshot(root, identifier):
-    if not identifier or any(c not in "0123456789Tabcdef-" for c in identifier):
-        raise ValueError("备份标识无效。")
+def _verify(root, identifier):
+    if not isinstance(identifier, str) or not re.fullmatch(r"[0-9]{8}T[0-9]{6}-[0-9a-f]{8}", identifier):
+        raise ValueError(diagnostic("backupInvalidId"))
     source = checked(root, root / "backups" / identifier)
-    manifest = read_json(source / "manifest.json")
-    if not isinstance(manifest, dict) or manifest.get("format") != 1 or not isinstance(manifest.get("files"), dict):
-        raise ValueError("备份记录缺失。")
-    payload = source / "data"
+    manifest = read_manifest(checked(source, source / "manifest.json"))
+    payload = checked(source, source / "data")
     actual = {p.relative_to(payload).as_posix(): p for p in files(payload)}
     if "studio.sqlite3" not in actual:
-        raise ValueError("备份缺少项目数据库，已停止恢复。")
+        raise ValueError(diagnostic("backupDatabaseMissing"))
     if set(actual) != set(manifest["files"]):
-        raise ValueError("备份文件不完整，已停止恢复。")
+        raise ValueError(diagnostic("backupIncomplete"))
+    names = snapshot_names(manifest["format"])
     for name, path in actual.items():
-        if Path(name).parts[0] not in DATA_NAMES:
-            raise ValueError("备份包含不支持的数据。")
+        if Path(name).parts[0] not in names:
+            raise ValueError(diagnostic("backupUnsupported"))
         record = manifest["files"][name]
         if path.stat().st_size != record["bytes"] or digest(path) != record["sha256"]:
-            raise ValueError("备份校验失败，原数据未改动。")
-    return payload
+            raise ValueError(diagnostic("backupIntegrity"))
+    return payload, manifest["format"]
+
+
+def verified_snapshot(root, identifier):
+    return _verify(root, identifier)[0]
 
 
 def export_snapshot(root, identifier, target):
@@ -148,7 +185,7 @@ def export_snapshot(root, identifier, target):
         archive.write(payload.parent / "manifest.json", f"{identifier}/manifest.json")
         for path in files(payload):
             archive.write(path, f"{identifier}/data/{path.relative_to(payload).as_posix()}")
-        archive.writestr("恢复说明.txt", "将备份中的时间戳文件夹解压到项目 data/backups 下，在工作台的使用帮助→本机数据与备份中选择恢复，重启后执行。\n本备份不包含 AI 密钥、Codex 登录和未同步的浏览器草稿。换电脑建议优先使用项目成果包导入。\n")
+        archive.writestr(project_label("restoreFile"), project_label("restoreGuide"))
 
 
 def recover_restore(root):
@@ -157,9 +194,12 @@ def recover_restore(root):
     if not state:
         return
     rollback = checked(root, root / "restore-rollback")
-    if not isinstance(state, dict) or not isinstance(state.get("present"), list) or "studio.sqlite3" not in state["present"] or any(name not in LIVE_NAMES for name in state["present"]) or not rollback.is_dir():
-        raise ValueError("恢复中断记录不完整，已停止操作，请保留数据目录并检查备份。")
-    for name in LIVE_NAMES:
+    if not isinstance(state, dict) or not isinstance(state.get("present"), list) or "studio.sqlite3" not in state["present"] or not rollback.is_dir():
+        raise ValueError(diagnostic("restoreJournalIncomplete"))
+    names = snapshot_names(state.get("format", 1)) + DATABASE_SIDECARS
+    if any(name not in names for name in state["present"]):
+        raise ValueError(diagnostic("restoreJournalIncomplete"))
+    for name in names:
         old, live = rollback / name, checked(root, root / name)
         if old.exists():
             remove(root, live)
@@ -171,17 +211,23 @@ def recover_restore(root):
 
 
 def restore_snapshot(root, identifier):
-    payload = verified_snapshot(root, identifier)
+    payload, version = _verify(root, identifier)
+    names = snapshot_names(version) + DATABASE_SIDECARS
     create_snapshot(root, "before_restore", keep_id=identifier)
     staging = checked(root, root / "restore-staging")
     rollback = checked(root, root / "restore-rollback")
     remove(root, staging)
     remove(root, rollback)
     shutil.copytree(payload, staging)
+    # Restoring saved views must not resubmit an old image request on startup.
+    gallery = InteriorImageGallery(staging)
+    for item in gallery.list(None, queued_only=True):
+        if item["status"] == "queued":
+            gallery.fail(item, "renderStopped")
     rollback.mkdir()
-    atomic_json(root / "restore-journal.json", {"present": [n for n in LIVE_NAMES if (root / n).exists()]})
+    atomic_json(root / "restore-journal.json", {"format": version, "present": [n for n in names if (root / n).exists()]})
     try:
-        for name in LIVE_NAMES:
+        for name in names:
             live = checked(root, root / name)
             if live.exists():
                 os.replace(live, rollback / name)
@@ -211,7 +257,10 @@ def prepare_data(root):
     marker = root / "data-version.json"
     previous = read_json(marker, {})
     if pending.get("action") == "restore":
-        restore_snapshot(root, pending["id"])
+        # Consume a one-shot request before replacing data. The journal handles
+        # interrupted installs, even if the selected backup later disappears.
+        pending_path.unlink()
+        restore_snapshot(root, pending.get("id"))
     elif pending.get("action") == "backup" or ((root / "studio.sqlite3").exists() and previous.get("version") != DATA_VERSION):
         create_snapshot(root, "manual" if pending else "before_upgrade")
     atomic_json(marker, {"version": DATA_VERSION})

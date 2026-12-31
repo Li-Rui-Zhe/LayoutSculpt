@@ -1,3 +1,5 @@
+import { displayApiError } from "../apiErrors.js";
+import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -14,6 +16,7 @@ import ContextRecovery from "./ContextRecovery.jsx";
 import WhiteModelCaption from "../components/WhiteModelCaption.jsx";
 
 export default function WhiteModelOverview({ project, onRoomChange }) {
+  const { t } = useTranslation();
   const host = useRef(null);
   const angles = useRef(null);
   const pickRoom = useRef(null);
@@ -29,7 +32,7 @@ export default function WhiteModelOverview({ project, onRoomChange }) {
     try {
       renderer = new THREE.WebGLRenderer({ antialias: true });
     } catch {
-      setError("当前设备无法显示三维俯视图，请检查浏览器的图形加速设置。");
+      setError({ localKey: "tours.cannotDisplay3DTopView" });
       return;
     }
     const { scene, model, bounds, dispose, primaryLight, hemi } =
@@ -41,7 +44,11 @@ export default function WhiteModelOverview({ project, onRoomChange }) {
     const floors = [];
     model.traverse((mesh) => {
       if (mesh.userData.structure_kind === "ceiling") mesh.visible = false;
-      if (mesh.isMesh && mesh.visible && mesh.userData.structure_kind === "room")
+      if (
+        mesh.isMesh &&
+        mesh.visible &&
+        mesh.userData.structure_kind === "room"
+      )
         floors.push(mesh);
     });
     const center = bounds.getCenter(new THREE.Vector3());
@@ -59,13 +66,16 @@ export default function WhiteModelOverview({ project, onRoomChange }) {
     ground.position.set(center.x, bounds.min.y - 0.012, center.z);
     ground.receiveShadow = true;
     scene.add(ground);
-    const enhanced = !usesSoftwareRenderer(renderer) &&
+    const enhanced =
+      !usesSoftwareRenderer(renderer) &&
       renderer.extensions.has("EXT_color_buffer_float");
     hemi.color.set("#f1f6ff");
     hemi.intensity = 2.06;
     primaryLight.color.set("#fff8ec");
-    primaryLight.position.set(-0.65, 1.7, -0.35)
-      .multiplyScalar(Math.max(1, extent * 0.58)).add(center);
+    primaryLight.position
+      .set(-0.65, 1.7, -0.35)
+      .multiplyScalar(Math.max(1, extent * 0.58))
+      .add(center);
     primaryLight.shadow.intensity = 0.78;
     if (enhanced) {
       primaryLight.shadow.mapSize.set(2048, 2048);
@@ -74,19 +84,27 @@ export default function WhiteModelOverview({ project, onRoomChange }) {
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.needsUpdate = true;
-    const pipeline = enhanced ? interiorComposer(renderer, scene, camera) : null;
+    const pipeline = enhanced
+      ? interiorComposer(renderer, scene, camera)
+      : null;
     const canvas = renderer.domElement;
     const ray = new THREE.Raycaster();
     pickRoom.current = (event) => {
       const rect = canvas.getBoundingClientRect();
-      ray.setFromCamera({
-        x: ((event.clientX - rect.left) / rect.width) * 2 - 1,
-        y: 1 - ((event.clientY - rect.top) / rect.height) * 2,
-      }, camera);
+      ray.setFromCamera(
+        {
+          x: ((event.clientX - rect.left) / rect.width) * 2 - 1,
+          y: 1 - ((event.clientY - rect.top) / rect.height) * 2,
+        },
+        camera,
+      );
       const hit = ray.intersectObjects(floors, false)[0];
-      return hit && project.rooms.find((room) => room.id === hit.object.userData.room_id);
+      return (
+        hit &&
+        project.rooms.find((room) => room.id === hit.object.userData.room_id)
+      );
     };
-    canvas.setAttribute("aria-label", "整屋白模，可拖动旋转和缩放");
+    canvas.setAttribute("aria-label", t("tours.wholeHomeWhiteModelDragTo"));
     container.appendChild(canvas);
     const controls = new OrbitControls(camera, canvas);
     controls.target.copy(center);
@@ -130,12 +148,16 @@ export default function WhiteModelOverview({ project, onRoomChange }) {
         const bar = angles.current;
         const top = bar.offsetTop + bar.offsetHeight + 6;
         const planHeight = (w * size.z) / (size.x * 1.07);
-        inset = THREE.MathUtils.clamp(2 * top + planHeight - h, 0, Math.min(top, h / 3));
+        inset = THREE.MathUtils.clamp(
+          2 * top + planHeight - h,
+          0,
+          Math.min(top, h / 3),
+        );
       }
       const usableHeight = h - inset;
       const frame = frameBounds(size, direction, w / usableHeight, 35, 1.07);
-      const halfHeight = frame.halfHeight * h / usableHeight;
-      const shift = halfHeight * inset / h;
+      const halfHeight = (frame.halfHeight * h) / usableHeight;
+      const shift = (halfHeight * inset) / h;
       camera.top = halfHeight + shift;
       camera.bottom = -halfHeight + shift;
       camera.left = -halfHeight * aspect;
@@ -184,7 +206,13 @@ export default function WhiteModelOverview({ project, onRoomChange }) {
 
   function pointerMove(event) {
     if (!onRoomChange) return;
-    if (press.current && Math.hypot(event.clientX - press.current.x, event.clientY - press.current.y) > 5)
+    if (
+      press.current &&
+      Math.hypot(
+        event.clientX - press.current.x,
+        event.clientY - press.current.y,
+      ) > 5
+    )
       press.current = null;
     if (event.buttons || event.pointerType === "touch") return;
     setHovered(pickRoom.current?.(event)?.name || "");
@@ -193,29 +221,47 @@ export default function WhiteModelOverview({ project, onRoomChange }) {
   function pointerUp(event) {
     const start = press.current;
     press.current = null;
-    if (start?.id !== event.pointerId || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 5) return;
+    if (
+      start?.id !== event.pointerId ||
+      Math.hypot(event.clientX - start.x, event.clientY - start.y) > 5
+    )
+      return;
     const room = pickRoom.current?.(event);
     if (room) onRoomChange?.(room.id);
   }
 
   return (
-    <div className="roam-panorama" role="region" aria-label="整屋白模俯视">
-      <div className="roam-canvas" ref={host} data-room-hover={!!hovered}
+    <div
+      className="roam-panorama"
+      role="region"
+      aria-label={t("tours.wholeHomeWhiteModelOverview")}
+    >
+      <div
+        className="roam-canvas"
+        ref={host}
+        data-room-hover={!!hovered}
         onPointerDown={(event) => {
           setHovered("");
-          press.current = onRoomChange && event.isPrimary && event.button === 0
-            ? { id: event.pointerId, x: event.clientX, y: event.clientY }
-            : null;
+          press.current =
+            onRoomChange && event.isPrimary && event.button === 0
+              ? { id: event.pointerId, x: event.clientX, y: event.clientY }
+              : null;
         }}
         onPointerMove={pointerMove}
         onPointerUp={pointerUp}
-        onPointerCancel={() => { press.current = null; }}
+        onPointerCancel={() => {
+          press.current = null;
+        }}
         onPointerLeave={() => setHovered("")}
       />
-      {hovered && <span className="roam-room-hint">点击进入 · {hovered}</span>}
+      {hovered && (
+        <span className="roam-room-hint">
+          {t("tours.enter")} {hovered}
+        </span>
+      )}
       {error ? (
         <p role="alert" className="roam-view-message">
-          {error}
+          {displayApiError(error, t)}
         </p>
       ) : (
         <>
@@ -224,13 +270,13 @@ export default function WhiteModelOverview({ project, onRoomChange }) {
             ref={angles}
             className="roam-overview-angles"
             role="group"
-            aria-label="整屋视角"
+            aria-label={t("tours.wholeHomeLabel")}
           >
             <button type="button" onClick={() => resetView.current?.()}>
-              立体鸟瞰
+              {t("tours.aerial3D")}
             </button>
             <button type="button" onClick={() => resetView.current?.(true)}>
-              垂直俯视
+              {t("tours.topView")}
             </button>
           </div>
           <ContextRecovery

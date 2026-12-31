@@ -56,6 +56,8 @@ def test_full_queue_discards_only_rejected_upload(tmp_path, monkeypatch):
     app = app_for(tmp_path, FakeCodex())
     with TestClient(app) as client:
         previous = wait_job(client, create_job(client)["id"])
+        bundle = client.get(f"/api/jobs/{previous['id']}/bundle")
+        assert bundle.status_code == 200
         jobs = tmp_path / "jobs"
         source = jobs / previous["id"] / "source.png"
         before = source.read_bytes()
@@ -68,8 +70,38 @@ def test_full_queue_discards_only_rejected_upload(tmp_path, monkeypatch):
             "/api/jobs", files={"file": ("plan.png", image_bytes(), "image/png")}
         )
         assert response.status_code == 429
+        assert client.post("/api/projects/import", files={"file": ("plan.zip", bundle.content)}).status_code == 429
+        assert client.post("/api/projects/sample").status_code == 429
         assert list(jobs.iterdir()) == [source.parent]
         assert source.read_bytes() == before
+
+
+def test_unreadable_multipart_can_be_retried_with_same_key(tmp_path):
+    with TestClient(app_for(tmp_path, FakeCodex())) as client:
+        headers = {"Idempotency-Key": "retry-broken-upload-001"}
+        broken = client.post(
+            "/api/jobs", content=b"incomplete",
+            headers={**headers, "Content-Type": "multipart/form-data"},
+        )
+        assert broken.status_code == 422
+        assert broken.json()["error_code"] == "requestUnreadable"
+        upload = client.post("/api/jobs", headers=headers, files={"file": ("plan.png", image_bytes())})
+        assert upload.status_code == 201
+        assert len(client.get("/api/jobs").json()["items"]) == 1
+
+
+def test_unreadable_custom_material_reports_selection_problem(tmp_path):
+    with TestClient(app_for(tmp_path, FakeCodex())) as client:
+        root = tmp_path / "materials"
+        root.mkdir(exist_ok=True)
+        identifier = "a" * 64
+        (root / f"{identifier}.png").write_bytes(image_bytes())
+        (root / f"{identifier}.json").write_text("{incomplete", encoding="utf-8")
+        upload = client.post("/api/jobs", data={"wall_material": f"texture:{identifier}"},
+                             files={"file": ("plan.png", image_bytes())})
+        assert upload.status_code == 422
+        assert upload.json()["error_code"] == "missingTexture"
+        assert client.get("/api/jobs").json()["items"] == []
 
 
 def test_atomic_creation_recovers_after_response_loss(tmp_path):
@@ -116,7 +148,7 @@ def test_request_body_limit_precedes_multipart_parser(tmp_path):
 
 
 def test_single_instance_lock_can_be_reacquired(tmp_path):
-    with instance_lock(tmp_path), pytest.raises(RuntimeError, match="已有服务"):  # noqa: SIM117 - 锁冲突本身是被测操作
+    with instance_lock(tmp_path), pytest.raises(RuntimeError, match="Another service"):  # noqa: SIM117 - 锁冲突本身是被测操作
         with instance_lock(tmp_path):
             pass
     with instance_lock(tmp_path):
@@ -200,7 +232,7 @@ def test_history_reads_active_jobs_once_and_batches_parents(tmp_path, monkeypatc
                     folder = app.state.settings.workspace(identifier)
                     folder.mkdir(parents=True)
                     (folder / "rebuild-seed.json").write_text(
-                        json.dumps({"edited_of": f"{i-40:032x}"}), encoding="utf-8"
+                        json.dumps({"operation": "edit", "parent_id": f"{i-40:032x}"}), encoding="utf-8"
                     )
 
         client.portal.call(seed)
@@ -208,12 +240,12 @@ def test_history_reads_active_jobs_once_and_batches_parents(tmp_path, monkeypatc
         monkeypatch.setattr(history, "read_origin", read_once)
         result = client.get("/api/jobs/page").json()
         assert len(result["items"]) == len(observed) == len(set(observed)) == 44
-        parents = [item["edited_of"] for item in result["items"] if item["edited_of"]]
+        parents = [item["parent_id"] for item in result["items"] if item["parent_id"]]
         assert [item["id"] for item in result["items"][-4:]] == parents
         assert sum("FROM jobs WHERE id IN" in query for query in statements) == 1
 
 
-@pytest.mark.parametrize("relation", ["edited_of", "reidentify_of", "recovered_structure_of"])
+@pytest.mark.parametrize("relation", ["edit", "reidentify", "recover"])
 def test_history_pages_include_ancestors_and_do_not_skip_changes(tmp_path, relation):
     from backend.app.schemas import JobOptions
 
@@ -230,7 +262,7 @@ def test_history_pages_include_ancestors_and_do_not_skip_changes(tmp_path, relat
             folder = tmp_path / "jobs" / f"{44:032x}"
             folder.mkdir(parents=True)
             (folder / "rebuild-seed.json").write_text(
-                json.dumps({relation: f"{0:032x}"}), encoding="utf-8"
+                json.dumps({"operation": relation, "parent_id": f"{0:032x}"}), encoding="utf-8"
             )
 
         client.portal.call(seed)
@@ -262,7 +294,7 @@ def test_archive_follows_reidentification_and_isolates_unrelated_corruption(tmp_
                 app.state.settings.workspace(identifier).mkdir(parents=True, exist_ok=True)
 
         client.portal.call(seed)
-        for identifier, origin in [(retry, {"reidentify_of": root}), (edited, {"edited_of": retry})]:
+        for identifier, origin in [(retry, {"operation": "reidentify", "parent_id": root}), (edited, {"operation": "edit", "parent_id": retry})]:
             path = app.state.settings.workspace(identifier) / "rebuild-seed.json"
             path.write_text(json.dumps(origin), encoding="utf-8")
         url = f"/api/projects/{root}/archive"
@@ -287,6 +319,9 @@ def test_material_management_archive_preserves_image_and_cleanup_scope(tmp_path)
         item = client.post(
             "/api/materials/custom", files={"file": ("a.png", image_bytes())}
         ).json()
+        assert item["name"] == "我的饰面"
+        english = {"Accept-Language": "en"}
+        assert client.get("/api/materials/custom", headers=english).json()["items"][0]["name"] == "My finish"
         assert (
             client.post(
                 "/api/library/manage",
@@ -295,7 +330,7 @@ def test_material_management_archive_preserves_image_and_cleanup_scope(tmp_path)
             == 200
         )
         assert client.get("/api/materials/custom").json()["items"] == []
-        archived = client.get("/api/materials/custom?archived=true").json()["items"]
+        archived = client.get("/api/materials/custom?archived=true", headers=english).json()["items"]
         assert archived[0]["name"] == "我的羊毛地毯"
         assert (
             client.get(f"/api/materials/custom/{item['id'][8:]}.png").status_code == 200
@@ -307,6 +342,14 @@ def test_material_management_archive_preserves_image_and_cleanup_scope(tmp_path)
             == 200
         )
         assert len(client.get("/api/materials/custom").json()["items"]) == 1
+        assert client.post("/api/library/manage", json={"id": item["id"], "archived": True}).is_success
+        restored = client.post(
+            "/api/materials/custom", files={"file": ("again.png", image_bytes())}
+        ).json()
+        assert restored["id"] == item["id"]
+        assert restored["name"] == "我的羊毛地毯"
+        assert client.get("/api/materials/custom").json()["items"] == [restored]
+        assert not client.get("/api/materials/custom?archived=true").json()["items"]
         from backend.app.ai_cache import StageCache
         stage_cache = StageCache(tmp_path / "ai-cache")
         stage_cache.write("a" * 64, {})
@@ -315,9 +358,14 @@ def test_material_management_archive_preserves_image_and_cleanup_scope(tmp_path)
         fresh = stage_cache.path("b" * 64)
         expected = cache.stat().st_size + fresh.stat().st_size
         os.utime(cache, (time.time() - 31 * 86400,) * 2)
-        assert client.post("/api/library/cache/clean").json()["removed_bytes"] == expected
+        assert client.post("/api/maintenance/cache").json()["removed_bytes"] == expected
         assert not fresh.exists() and not cache.exists()
-        assert len(client.get("/api/library/manage").json()["items"]) == 1
+        inventory = client.get("/api/library/manage").json()
+        assert len(inventory["items"]) == 1
+        assert inventory["items"][0]["kind_code"] == "textures"
+        assert inventory["items"][0]["kind"] == "textures"
+        groups = {group["code"]: group for group in inventory["usage"]}
+        assert groups["ai_cache"]["name"] == "AI 结果缓存"
 
 
 def test_export_budget_closes_temporary_file_on_rejection(monkeypatch):
@@ -503,3 +551,33 @@ def test_timeline_compact_stream_and_resume_keep_original_snapshots(tmp_path):
         assert stream(205) == [{"items": [], "job": job}]
         assert client.get(f"{url}/events", headers={"Last-Event-ID": str(2**64)}).status_code == 422
         assert client.get(f"{url}/timeline?after={2**64}").status_code == 422
+
+
+def test_structured_validation_localizes_without_echoing_private_input(tmp_path):
+    from backend.app.public_errors import ApiError, diagnostic
+    from backend.app.schemas import Layout
+    from backend.tests.test_workflow import layout_data
+
+    app = app_for(tmp_path, FakeCodex())
+
+    @app.post("/api/test-layout")
+    async def validate_layout(layout: Layout):
+        raise ApiError(422, "planInvalid", detail=ValueError(
+            diagnostic("opening_wall_missing", wall="/Users/private/secret")
+        ))
+
+    app.router.routes.insert(0, app.router.routes.pop())
+    with TestClient(app) as client:
+        plan = layout_data()
+        private = client.post("/api/test-layout", json=plan)
+        assert private.status_code == 422 and "private" not in private.text
+        assert private.json()["error_code"] == "planInvalid"
+        plan["rooms"].append(plan["rooms"][0])
+        for lang, text in (("en-US", "Room IDs must be unique."), ("zh-CN", "房间 ID 必须唯一")):
+            result = client.post("/api/test-layout", json=plan, headers={"Accept-Language": lang})
+            assert result.status_code == 422
+            assert result.json() == {
+                "error_code": "duplicate_layout_id",
+                "error_params": {"label": {"error_code": "room_label", "error_params": {}}},
+                "detail": text,
+            }

@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { displayApiError } from "../apiErrors.js";
 import { InlineProgress } from "./LoadingProgress.jsx";
 import { RotateCcw, Monitor, Cloud, ArrowUpRight } from "lucide-react";
 import { effortLabel } from "../hooks/useModels.js";
@@ -20,19 +22,20 @@ export default function ModelFields({
 }
 
 export function SourceField({ models }) {
+  const { t } = useTranslation();
   return (
     <div className="field ai-source-field">
       <div className="field-heading">
-        <label>AI 来源</label>
+        <label>{t("create.provider")}</label>
         <a className="ai-connection-link" href="#ai">
-          接入设置
+          {t("create.setup")}
           <ArrowUpRight size={12} />
         </a>
       </div>
       <div
         className="ai-source-switch"
         role="group"
-        aria-label="生成任务的 AI 来源"
+        aria-label={t("create.providerLabel")}
       >
         <button
           type="button"
@@ -40,7 +43,7 @@ export function SourceField({ models }) {
           onClick={() => models.selectProvider("codex")}
         >
           <Monitor size={14} />
-          本机 Codex
+          {t("create.local")}
         </button>
         <button
           type="button"
@@ -56,14 +59,17 @@ export function SourceField({ models }) {
 }
 
 function ModelField({ models, idPrefix = "project", children }) {
+  const { t } = useTranslation();
   const id = `${idPrefix}-model`;
   return (
     <div className="field model-field">
       <div className="field-heading">
-        <label htmlFor={id}>生成模型</label>
+        <label htmlFor={id}>{t("create.generationModel")}</label>
         <button
           type="button"
           className="text-button"
+          aria-label={t("connections.models")}
+          title={t("connections.models")}
           onClick={() => models.refresh(true)}
           disabled={models.loading}
         >
@@ -73,7 +79,7 @@ function ModelField({ models, idPrefix = "project", children }) {
             operationKey={models.provider}
             fallback={<RotateCcw size={12} />}
           />
-          刷新模型
+          {t("create.refresh")}
         </button>
       </div>
       <select
@@ -85,7 +91,9 @@ function ModelField({ models, idPrefix = "project", children }) {
       >
         {!models.selected && (
           <option value={models.model}>
-            {models.loading ? "正在读取模型…" : "请选择可用模型"}
+            {models.loading
+              ? t("create.loadingModels")
+              : t("create.chooseModel")}
           </option>
         )}
         {models.catalog?.items.map((item) => (
@@ -97,17 +105,17 @@ function ModelField({ models, idPrefix = "project", children }) {
             {item.name}
             {item.id === models.catalog.default_model &&
             selectableModel(item, models.requiresImage)
-              ? " · 默认"
+              ? t("create.defaultModel")
               : ""}
             {item.available === false
-              ? " · 当前不可选"
+              ? t("create.unavailable")
               : models.requiresImage !== false && item.supports_image === false
-                ? " · 不支持识图"
+                ? t("create.noVision")
                 : models.requiresImage !== false && item.supports_image !== true
-                  ? " · 识图能力待检测"
+                  ? t("create.unknownVision")
                   : ""}
             {item.source === "local_config" && item.available !== false
-              ? " · 本地配置"
+              ? t("create.localConfig")
               : ""}
           </option>
         ))}
@@ -118,6 +126,7 @@ function ModelField({ models, idPrefix = "project", children }) {
 }
 
 function ModelFeedback({ models }) {
+  const { t } = useTranslation();
   return (
     <>
       {models.error && <p className="field-error">{models.error}</p>}
@@ -125,14 +134,18 @@ function ModelFeedback({ models }) {
         models.catalog &&
         models.requiresImage !== false &&
         !models.catalog.items.some((item) => selectableModel(item, true)) && (
-          <p className="field-error">
-            这个来源暂时没有支持识图的可用模型，请切换来源或在 AI
-            接入中重新检测。
-          </p>
+          <p className="field-error">{t("create.noModels")}</p>
         )}
       {models.catalog?.notice && (
         <p className="field-note" role="status">
-          {models.catalog.notice}
+          {displayApiError(
+            {
+              code: models.catalog.notice_code,
+              model: models.catalog.configured_model,
+              message: models.catalog.notice,
+            },
+            t,
+          )}
         </p>
       )}
     </>
@@ -140,14 +153,15 @@ function ModelFeedback({ models }) {
 }
 
 function EffortField({ models, idPrefix, purpose }) {
+  const { t } = useTranslation();
   const id = `${idPrefix}-effort`;
   const note =
     models.requiresImage === false || purpose === "diy"
-      ? "用于素材设计，强度越高通常耗时越长。"
-      : "用于户型识别、复核和规划，强度越高通常耗时越长。";
+      ? t("create.designEffort")
+      : t("create.planEffort");
   return (
     <div className="field effort-field">
-      <label htmlFor={id}>推理强度</label>
+      <label htmlFor={id}>{t("create.effort")}</label>
       <select
         id={id}
         aria-describedby={`${id}-note`}
@@ -156,25 +170,28 @@ function EffortField({ models, idPrefix, purpose }) {
         onChange={(e) => models.selectEffort(e.target.value)}
       >
         {!models.effort && (
-          <option value="">{models.loading ? "读取中…" : "服务默认"}</option>
+          <option value="">
+            {models.loading
+              ? t("create.readingModels")
+              : t("create.serviceDefault")}
+          </option>
         )}
         {models.efforts.map((value) => (
           <option key={value} value={value}>
             {effortLabel(value)}
-            {value === models.defaultEffort ? "（默认）" : ""}
+            {value === models.defaultEffort ? t("create.defaultEffort") : ""}
           </option>
         ))}
       </select>
       <small id={`${id}-note`} className="field-note">
-        {models.ready && !models.efforts.length
-          ? "当前模型未提供可选档位，沿用服务默认。"
-          : note}
+        {models.ready && !models.efforts.length ? t("create.fixed") : note}
       </small>
     </div>
   );
 }
 
 export function GenerationModelFields({ models }) {
+  const { t } = useTranslation();
   const options =
     models.efforts.length && !models.defaultEffort
       ? ["", ...models.efforts]
@@ -186,8 +203,8 @@ export function GenerationModelFields({ models }) {
         <ModelField models={models} />
         <div className="generation-effort">
           <div className="field-heading">
-            <span id="project-effort-label">推理强度</span>
-            {adjustable && <small>强度越高，通常耗时越长</small>}
+            <span id="project-effort-label">{t("create.effort")}</span>
+            {adjustable && <small>{t("create.effortHint")}</small>}
           </div>
           {adjustable ? (
             <div
@@ -197,7 +214,7 @@ export function GenerationModelFields({ models }) {
               className="effort-options"
             >
               {options.map((value) => (
-                <label key={value} title={value || "服务默认"}>
+                <label key={value} title={value || t("create.serviceDefault")}>
                   <input
                     type="radio"
                     name="reasoning_effort"
@@ -212,8 +229,12 @@ export function GenerationModelFields({ models }) {
             </div>
           ) : (
             <div id="project-effort" className="effort-fixed">
-              {models.loading ? "读取中…" : effortLabel(models.effort)}
-              {!models.loading && models.effort && <small>仅此档位</small>}
+              {models.loading
+                ? t("create.readingModels")
+                : effortLabel(models.effort)}
+              {!models.loading && models.effort && (
+                <small>{t("create.fixedEffort")}</small>
+              )}
             </div>
           )}
         </div>

@@ -8,23 +8,27 @@ from typing import Annotated
 from uuid import UUID, uuid4
 from weakref import WeakValueDictionary
 
-from fastapi import File, Form, HTTPException, Request, UploadFile
+from fastapi import File, Form, Request, UploadFile
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import ValidationError
 
 from ..architecture import validate_generated_structure
 from ..consistency import source_hash, structure_hash
-from ..generation_errors import generation_validation_message
 from ..modeling import preview_directory
-from ..public_errors import public_message
+from ..project_labels import project_label
+from ..public_errors import ApiError, PublicInputError
 from ..recognition_checkpoint import (
     checkpoint_candidate,
-    readable_issue,
     save_checkpoint,
     saved_candidate,
 )
 from ..schemas import ContinueRequest, JobOptions, StructureConfirmation
+from ..skills import request_language
+from ..source_provenance import read_origin, validate_origin
 from ..store import TERMINAL, now
+from ..workflows.warnings import inherited_messages
+from ..workspace import register_workspace
 from .revisions import install_revision_routes
 from .runtime import read_furniture_catalog
 
@@ -50,9 +54,9 @@ def event_cursor(value):
     try:
         cursor = max(0, int(value))
     except ValueError:
-        raise HTTPException(422, "事件游标无效") from None
+        raise ApiError(422, "eventCursor") from None
     if cursor > 2**63 - 1:
-        raise HTTPException(422, "事件游标无效")
+        raise ApiError(422, "eventCursor")
     return cursor
 
 
@@ -88,28 +92,25 @@ def install_job_routes(
         # 同一任务的确认文件、数据库状态和调度必须一起切换。其他方案可独立停止。
         return transition_locks.setdefault(job_id, asyncio.Lock())
 
-    async def enqueue_design(name, options, source, *, seed=None, message):
+    async def enqueue_design(name, options, source, *, seed=None, message_code):
         job_id = uuid4().hex
         workspace = settings.workspace(job_id)
         await asyncio.to_thread(prepare_workspace, workspace, source, seed)
-        try:
-            await store.create(job_id, name, options.model_dump(), message=message)
-        except HTTPException as exc:
-            # The queue limit is checked before the job is inserted.
-            if exc.status_code == 429:
-                await asyncio.to_thread(shutil.rmtree, workspace, ignore_errors=True)
-            raise
+        await register_workspace(
+            store, workspace, job_id, name, options.model_dump(), message_code=message_code
+        )
         app.state.runner.schedule(job_id)
         return public(await store.get(job_id))
 
     async def require_job(job_id):
         job = await store.get(str(job_id))
         if job is None:
-            raise HTTPException(404, "任务不存在")
+            raise ApiError(404, "notFound")
         return job
 
     @app.post("/api/jobs", status_code=201)
     async def upload(
+        request: Request,
         file: Annotated[UploadFile, File()],
         name: str = Form("", max_length=120),
         style: str = Form("natural"),
@@ -127,7 +128,8 @@ def install_job_routes(
     ):
         try:
             options = JobOptions(
-                creation_mode=creation_mode,
+                output_language=request_language(request),
+                creation_mode=creation_mode or ("roam" if furniture_mode == "basic" else "model"),
                 style=style,
                 style_description=style_description,
                 notes=notes,
@@ -141,9 +143,7 @@ def install_job_routes(
                 floor_material=floor_material or None,
             )
         except ValidationError as exc:
-            raise HTTPException(
-                422, generation_validation_message(exc.errors())
-            ) from exc
+            raise RequestValidationError(exc.errors(include_input=False)) from exc
         from ..texture_assets import texture_info
 
         for category, ref in [
@@ -153,20 +153,25 @@ def install_job_routes(
             if ref and ref.startswith("texture:"):
                 path = settings.data_dir / "materials" / f"{ref[8:]}.json"
                 if not path.is_file() or not path.with_suffix(".png").is_file():
-                    raise HTTPException(422, "所选 DIY 材质不存在，请重新选择")
-                if category not in texture_info(path).get(
-                    "categories", ["walls", "floor"]
-                ):
-                    raise HTTPException(422, "所选 DIY 材质用途不匹配")
+                    raise ApiError(422, "missingTexture")
+                try:
+                    info = await asyncio.to_thread(texture_info, path)
+                    categories = info.get("categories", ["walls", "floor"])
+                    if not isinstance(categories, list):
+                        raise TypeError("Invalid material categories")
+                except (OSError, ValueError, TypeError, KeyError):
+                    raise ApiError(422, "missingTexture") from None
+                if category not in categories:
+                    raise ApiError(422, "wrongTexture")
         content = bytearray()
         try:
             while chunk := await file.read(1024 * 1024):
                 content.extend(chunk)
                 if len(content) > settings.max_upload_bytes:
-                    raise HTTPException(413, "图片不能超过 20 MB")
+                    raise ApiError(413, "imageSize")
             normalized = await asyncio.to_thread(normalize_image, bytes(content))
-        except ValueError as exc:
-            raise HTTPException(422, str(exc)) from exc
+        except PublicInputError as exc:
+            raise ApiError(422, exc.code) from exc
         finally:
             await file.close()
         if options.furniture_mode == "library":
@@ -174,10 +179,10 @@ def install_job_routes(
         options = await resolve_model(options)
         name = (
             name.strip()
-            or (file.filename or "我的户型").replace("\\", "/").split("/")[-1][:120]
+            or (file.filename or project_label("myPlan")).replace("\\", "/").split("/")[-1][:120]
         )
         return await enqueue_design(
-            name, options, normalized, message="户型图上传成功，任务已加入队列"
+            name, options, normalized, message_code="uploaded"
         )
 
     @app.get("/api/jobs/{job_id}")
@@ -204,29 +209,34 @@ def install_job_routes(
         async with transition_lock(job_id):
             job = await require_job(job_id.hex)
             if job["status"] != "awaiting_review":
-                raise HTTPException(409, "该任务不在结构确认阶段，请刷新任务状态")
+                raise ApiError(409, "notInReview")
             workspace = settings.workspace(job_id.hex)
             original = json.loads(
                 (workspace / "structure.json").read_text(encoding="utf-8")
             )
             if document.revision != structure_hash(original):
-                raise HTTPException(409, "结构版本已变化，请重新打开核对页面")
+                raise ApiError(409, "staleStructure")
             if not document.layout.rooms or not document.layout.walls:
-                raise HTTPException(422, "确认的户型必须包含空间和墙体")
+                raise ApiError(422, "invalidLayout")
+            if any(layer.parent_furniture_id for layer in document.layout.presentation_layers):
+                raise ApiError(422, "invalidLayout")
             try:
                 validate_generated_structure(document.layout)
             except ValueError as exc:
-                raise HTTPException(422, str(exc)) from exc
-            seed = json.loads(
-                (workspace / "review-seed.json").read_text(encoding="utf-8")
-            )
+                raise ApiError(422, "planInvalid", detail=exc) from exc
+            try:
+                seed = json.loads((workspace / "review-seed.json").read_text(encoding="utf-8"))
+                validate_origin(seed)
+            except (OSError, TypeError, ValueError) as exc:
+                raise ApiError(409, "corruptOrigin") from exc
             if seed.get("source_sha256") and seed["source_sha256"] != source_hash(
                 workspace / "source.png"
             ):
-                raise HTTPException(409, "原图已变化，请重新识别后再确认")
+                raise ApiError(409, "changedSource")
             seed.pop("recognition_review", None)
             seed.update(
                 layout=document.layout.model_dump(),
+                layout_messages=inherited_messages(job["result"], "layout", document.layout.warnings),
                 awaiting_review=False,
                 confirmed_structure=True,
                 confirmation={
@@ -243,12 +253,12 @@ def install_job_routes(
             claimed = await store.update(
                 job_id.hex,
                 status="queued",
-                stage="结构已确认，准备家具规划",
-                message="已保存确认的结构，后续建模锁定墙体与门窗",
+                stage_code="confirmed",
+                message_code="confirmed",
                 expected_status="awaiting_review",
             )
             if not claimed:
-                raise HTTPException(409, "任务状态已变化，请刷新后重试")
+                raise ApiError(409, "stale")
             pending = request.app.state.runner.tasks.get(job_id.hex)
             if pending:
                 await asyncio.gather(pending, return_exceptions=True)
@@ -262,41 +272,20 @@ def install_job_routes(
             if job["status"] == "awaiting_review":
                 return public(job)
             if job["status"] != "failed":
-                raise HTTPException(409, "此任务当前无需恢复识别平面图")
+                raise ApiError(409, "noRecovery")
             workspace = settings.workspace(job_id.hex)
             try:
-                detail, wire = saved_candidate(workspace)
-                # Old records only retain the first attempt's typed candidate.
-                import re
-
-                match = re.search(r"Value error, (.*?) \[type=", detail)
-                issue = readable_issue(
-                    public_message(match.group(1) if match else "识别结构未通过校验")
-                )
-                attempts = [{"attempt": 1, "issues": [issue]}]
                 from ..ai_cache import read_metrics
 
+                attempts, wire = saved_candidate(workspace)
                 metrics = read_metrics(workspace)
-                recognition = next(
-                    (
-                        m
-                        for m in reversed(metrics.get("stages", []))
-                        if m.get("role") == "recognition"
-                    ),
-                    {},
-                )
-                if recognition.get("attempts", 1) >= 2:
-                    attempts.append(
-                        {
-                            "attempt": 2,
-                            "issues": ["后续修正未得到可用结果；旧任务未保存详细原因"],
-                        }
-                    )
                 layout, review = checkpoint_candidate(wire, attempts)
-                review["candidate_note"] = (
-                    "这是该任务保存的第 1 次识别结果，供你对照原图检查。"
-                )
+                review["candidate_attempt"] = attempts[-1]["attempt"]
+                origin = read_origin(workspace)
+                if origin is None:
+                    raise ApiError(409, "corruptOrigin")
                 state = {
+                    **origin,
                     "job_id": job_id.hex,
                     "options": job["options"],
                     "layout": layout,
@@ -306,14 +295,12 @@ def install_job_routes(
                 }
                 checkpoint = save_checkpoint(state, workspace, metrics)
             except (OSError, ValueError, TypeError, KeyError):
-                raise HTTPException(
-                    409, "没有可显示的完整识别结果，请重新识别；原图仍保留"
-                ) from None
+                raise ApiError(409, "recognitionIncomplete") from None
             claimed = await store.open_recognition_review(
                 job_id.hex, job["updated_at"], checkpoint["result"]
             )
             if not claimed:
-                raise HTTPException(409, "任务状态已变化，请刷新后重试")
+                raise ApiError(409, "stale")
             return public(await store.get(job_id.hex))
 
     @app.post("/api/jobs/{job_id}/continue")
@@ -327,20 +314,18 @@ def install_job_routes(
             if ((job.get("result") or {}).get("failure") or {}).get(
                 "code"
             ) == "input_image_rejected":
-                raise HTTPException(
-                    409, "原图无法可靠识别，请更换户型图；设计偏好和原任务已保留"
-                )
+                raise ApiError(409, "recognitionRejected")
             if job["status"] in {"queued", "running"}:
                 return public(job)
             if job["status"] not in {"failed", "cancelled"}:
-                raise HTTPException(409, "此任务无需恢复，请刷新查看最新结果")
+                raise ApiError(409, "noResume")
             if not (settings.workspace(job_id.hex) / "source.png").is_file():
-                raise HTTPException(409, "原图已丢失，请重新上传；已有设计版本仍保留")
+                raise ApiError(409, "sourceMissing")
             task = runner.tasks.get(job_id.hex)
             if task is not None:
                 await asyncio.gather(task, return_exceptions=True)
             if not await store.continue_job(job_id.hex, document.revision):
-                raise HTTPException(409, "任务状态已变化，请刷新后再继续")
+                raise ApiError(409, "resumeConflict")
             runner.schedule(job_id.hex, resume=True)
             return public(await store.get(job_id.hex))
 
@@ -396,13 +381,13 @@ def install_job_routes(
     async def initial_artifact(job_id: UUID, filename: str, v: str | None = None):
         job = await require_job(job_id.hex)
         preview = (job.get("result") or {}).get("preview")
-        if filename not in {"model.glb", "layout.json"} or not preview:
-            raise HTTPException(404, "三维初稿尚未准备好")
+        if filename not in {"model.glb", "layout.json"} or not preview or not preview.get("snapshot"):
+            raise ApiError(404, "previewPending")
         if v is not None and v != preview.get("structure_hash"):
-            raise HTTPException(409, "三维初稿已经更新，请读取最新版本")
+            raise ApiError(409, "previewChanged")
         path = preview_directory(settings.workspace(job_id.hex), preview) / filename
         if not path.is_file():
-            raise HTTPException(404, "三维初稿文件不存在")
+            raise ApiError(404, "previewMissing")
         return FileResponse(
             path,
             media_type="model/gltf-binary"
@@ -415,7 +400,7 @@ def install_job_routes(
     async def artifact(job_id: UUID, filename: str):
         job = await require_job(job_id.hex)
         if filename not in ARTIFACTS:
-            raise HTTPException(404, "文件不存在")
+            raise ApiError(404, "fileMissing")
         if (
             filename
             in {
@@ -429,10 +414,10 @@ def install_job_routes(
             }
             and job["status"] != "succeeded"
         ):
-            raise HTTPException(409, "任务尚未成功完成")
+            raise ApiError(409, "taskIncomplete")
         path = settings.workspace(job_id.hex) / filename
         if not path.is_file():
-            raise HTTPException(404, "文件不存在")
+            raise ApiError(404, "fileMissing")
         media = {
             "model.glb": "model/gltf-binary",
             "source.png": "image/png",

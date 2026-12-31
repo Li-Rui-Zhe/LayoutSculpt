@@ -6,6 +6,9 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from .public_errors import diagnostic
+from .skills import OutputLanguage
+from .spatial.rules import RULES
 from .spatial.surface_catalog import MATERIALS, ROOT
 
 FURNITURE_MATERIALS = {
@@ -54,17 +57,17 @@ class DiyDesign(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
     name: str = Field(min_length=1, max_length=60)
     category: Literal["furniture", "wall_panel", "decor"]
-    parts: list[DiyPart] = Field(min_length=1, max_length=48)
+    parts: list[DiyPart] = Field(min_length=1, max_length=RULES["maxPartsPerAsset"])
 
     @model_validator(mode="after")
     def valid_geometry(self):
         if not self.name.strip() or any(not p.name.strip() for p in self.parts):
-            raise ValueError("素材及部件名称不能为空")
+            raise ValueError(diagnostic("diyNameRequired"))
         if len({p.id for p in self.parts}) != len(self.parts):
-            raise ValueError("部件编号不能重复")
+            raise ValueError(diagnostic("diyDuplicatePart"))
         low, high = design_bounds(self.parts)
         if any(high[i] - low[i] > limit + 1e-6 for i, limit in enumerate([6, 6, 3])):
-            raise ValueError("组合后的宽、深不能超过 6 米，高不能超过 3 米")
+            raise ValueError(diagnostic("diyDimensions"))
         return self
 
     def dimensions(self):
@@ -75,6 +78,7 @@ class DiyDesign(BaseModel):
 
 
 class DiyGenerate(BaseModel):
+    output_language: OutputLanguage = "zh"
     model_config = ConfigDict(extra="forbid")
     prompt: str = Field(default="", max_length=3000)
     reference_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
@@ -84,13 +88,17 @@ class DiyGenerate(BaseModel):
     target_part_id: str | None = Field(default=None, max_length=40)
     preserve_dimensions: bool = False
 
+    @property
+    def has_input(self):
+        return bool(self.prompt.strip() or self.reference_id)
+
     @model_validator(mode="after")
     def valid_target(self):
         if self.target_part_id and (
             not self.base
             or not any(p.id == self.target_part_id for p in self.base.parts)
         ):
-            raise ValueError("要修改的部件不存在")
+            raise ValueError(diagnostic("diyTargetMissing"))
         return self
 
 

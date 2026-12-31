@@ -1,3 +1,5 @@
+import { normalizeDesign } from "./objectIdentity.js";
+import { i18n } from "../i18n/index.js";
 // 名称、说明及编辑器元数据不改变可见几何；仍随草稿保存和正式导出。
 // 只消除浮点尾差（米制数据保留 9 位小数），不修改保存数据或吞掉毫米级编辑。
 export const previewNumber = (value) =>
@@ -5,44 +7,39 @@ export const previewNumber = (value) =>
     ? Number(value.toFixed(9))
     : value;
 
+const previewIgnored = new Set([
+  "edit_id",
+  "edit_locked",
+  "edit_group",
+  "parent_furniture_id",
+  "parent_wall_id",
+  "name",
+  "auto_name",
+  "title",
+  "confidence",
+  "scale_note",
+  "dimension_basis",
+  "size_reference",
+  "warnings",
+  "notes",
+]);
+const previewPolicy = {
+  ignore: (key) => previewIgnored.has(key),
+  number: previewNumber,
+};
+
 export function previewKey(value) {
-  const normalize = (item) => {
-    if (Array.isArray(item)) return item.map(normalize);
-    if (item && typeof item === "object")
-      return Object.fromEntries(
-        Object.keys(item)
-          .sort()
-          .filter(
-            (key) =>
-              ![
-                "edit_id",
-                "edit_locked",
-                "edit_group",
-                "parent_furniture_id",
-                "parent_wall_id",
-                "name",
-                "title",
-                "confidence",
-                "scale_note",
-                "dimension_basis",
-                "size_reference",
-                "warnings",
-                "notes",
-              ].includes(key),
-          )
-          .map((key) => [key, normalize(item[key])]),
-      );
-    return previewNumber(item);
-  };
-  return JSON.stringify(normalize(value));
+  return JSON.stringify(normalizeDesign(value, previewPolicy));
 }
 
 export function previewFeedback(phase, hasContent, fallback = false) {
-  if (phase === "error") return { label: "同步失败" };
-  if (phase === "ready") return { label: "已同步" };
+  if (phase === "error") return { label: i18n.t("live.syncFailed") };
+  if (phase === "ready") return { label: i18n.t("live.synced") };
   return hasContent
     ? {
-        label: fallback ? "已显示保存版本 · 同步修改中" : "细节更新中",
+        label: fallback
+          ? i18n.t("live.savedVersionVisibleSyncingEdits")
+          : i18n.t("live.updatingDetails"),
       }
-    : { label: "加载中…" };
+    : { label: i18n.t("live.loading") };
 }

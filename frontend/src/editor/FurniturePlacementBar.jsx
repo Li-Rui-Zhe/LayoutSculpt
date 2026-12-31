@@ -1,6 +1,9 @@
-import { furnitureNames, round } from "./geometry.js";
+import { furnitureName } from "../library/furnitureName.js";
+import { useTranslation } from "react-i18next";
+import { round } from "./geometry.js";
 
 export default function FurniturePlacementBar({ placementTools, rooms, busy }) {
+  const { t } = useTranslation();
   const {
     placement,
     placementResult,
@@ -13,30 +16,33 @@ export default function FurniturePlacementBar({ placementTools, rooms, busy }) {
   return (
     <section
       className="furniture-placement-bar"
-      aria-label="家具放置"
+      aria-label={t("furnishing.furniturePlacement")}
       data-valid={placementResult?.valid ?? true}
     >
       <div>
         <strong>
-          正在放置 ·{" "}
-          {placement.template.name || furnitureNames[placement.template.kind]}
+          {t("furnishing.placing")}{" "}
+          {furnitureName(placement.template)}
         </strong>
         <span>
           {placementResult?.item.room_id
             ? `${rooms.find((r) => r.id === placementResult.item.room_id)?.name || ""} · `
             : ""}
           {round(placement.template.width)} × {round(placement.template.depth)}{" "}
-          米 · {round(placementResult?.item.rotation ?? placement.rotation)}°
+          {t("furnishing.m")}{" "}
+          {round(placementResult?.item.rotation ?? placement.rotation)}°
         </span>
         <p role="status">
           {placement.suggested && placementResult?.valid
-            ? "已找到建议落点，尚未添加。确认放置，或移动鼠标换个位置。"
+            ? t("furnishing.suggestedPositionFoundConfirmPlacementOr")
             : placementResult?.message ||
               (!canRotate
-                ? "移动到墙边预览安装位置，点击放下；Esc 取消。"
-                : "移动鼠标预览占地，点击画布放下；R 旋转，Esc 取消。")}
+                ? t("furnishing.moveNearAWallToPreview")
+                : t("furnishing.moveToPreviewTheFootprintClick"))}
         </p>
-        {!canRotate && <small>靠近墙面自动吸附，方向随墙面调整。</small>}
+        {!canRotate && (
+          <small>{t("furnishing.snapsAndAlignsToNearbyWalls")}</small>
+        )}
       </div>
       <div className="furniture-placement-actions">
         <button
@@ -44,20 +50,20 @@ export default function FurniturePlacementBar({ placementTools, rooms, busy }) {
           disabled={busy || !canRotate}
           onClick={rotatePlacement}
         >
-          旋转 90°
+          {t("furnishing.rotate90")}
         </button>
         <button type="button" disabled={busy} onClick={autoPlacement}>
-          自动找空位
+          {t("furnishing.findSpace")}
         </button>
         <button
           type="button"
           disabled={busy || !placementResult?.valid}
           onClick={() => confirmPlacement()}
         >
-          确认放置
+          {t("editor.confirmPlacement")}
         </button>
         <button type="button" onClick={cancelPlacement}>
-          取消
+          {t("gaussian.cancel")}
         </button>
       </div>
     </section>

@@ -14,7 +14,8 @@ from shapely.geometry import LineString
 from .architecture import wall_line
 from .floorplan_inference import classify_span
 from .layoutlens_install import VERSION, prepare
-from .opening_review import NAMES
+from .public_errors import diagnostic
+from .source_evidence import opening_name
 
 MASK_FILE = "local-floorplan-mask.png"
 WORKER = Path(__file__).with_name("floorplan_inference.py")
@@ -62,7 +63,7 @@ def _run_model(model, python, source, timeout):
             provider = json.loads(result.stdout)["provider"]
             with Image.open(file) as image:
                 if image.mode != "P" or max(image.size) > 1024:
-                    raise ValueError("无效的本地分割图")
+                    raise ValueError("Invalid local segmentation mask")
                 mask = np.asarray(image).copy()
             if not (0 < np.count_nonzero(mask) <= mask.size * 0.65):
                 return None
@@ -77,7 +78,7 @@ def _run_model(model, python, source, timeout):
         TypeError,
         subprocess.SubprocessError,
     ) as error:
-        LOGGER.warning("本地户型分割暂不可用 (%s)", type(error).__name__)
+        LOGGER.warning("Local segmentation unavailable (%s)", type(error).__name__)
         return None
 
 
@@ -106,8 +107,8 @@ def compare_floorplan_mask(mask, layout, alignment):
         )
         if predicted is None or predicted == opening["kind"]:
             continue
-        kind = NAMES[opening["kind"]]
-        suggestion = NAMES[predicted]
+        kind = opening_name(opening["kind"])
+        suggestion = opening_name(predicted)
         left, top = ends.min(axis=0).tolist()
         right, bottom = ends.max(axis=0).tolist()
         x_pad, y_pad = (4 / ratio).tolist()
@@ -115,7 +116,7 @@ def compare_floorplan_mask(mask, layout, alignment):
             {
                 "code": "local_opening_disagreement",
                 "blocking": False,
-                "message": f"本地分割在候选{kind}位置读到{suggestion}，请对照原图核对。",
+                "message": diagnostic("localOpeningConflict", kind=kind, suggestion=suggestion),
                 "box": [
                     max(0.0, left - x_pad),
                     max(0.0, top - y_pad),

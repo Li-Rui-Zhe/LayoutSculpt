@@ -1,3 +1,4 @@
+import { i18n } from "../i18n/index.js";
 import { useRef, useState } from "react";
 import { useProgressGate } from "../components/useProgressGate.js";
 import { nextDesignName } from "../library/projectTargets.js";
@@ -74,7 +75,7 @@ export function useEditorSave({
       action.preview
     )
       return;
-    if (!validInputs("请先修正标红的输入值，再保存三维版本。")) return;
+    if (!validInputs(i18n.t("draft.fixHighlightedFieldsBeforeSavingA"))) return;
     saveLock.current = true;
     completion.reset();
     setBusy(true);
@@ -91,7 +92,7 @@ export function useEditorSave({
         const result = await projects.edit(
           job.id,
           {
-            name: name.trim() || "人工设计方案",
+            name: name.trim() || i18n.t("draft.manualDesign"),
             ...draft.document,
           },
           { selectResult: false },
@@ -107,7 +108,7 @@ export function useEditorSave({
         }
       }
     } catch (e) {
-      setError(e.message);
+      setError(e);
     } finally {
       saveLock.current = false;
       setBusy(false);
@@ -116,7 +117,7 @@ export function useEditorSave({
 
   function returnToPreview() {
     if (saveLock.current || returnAction.disabled) return;
-    if (validInputs("请先修正输入值，或按 Esc 放弃该项输入。")) onClose();
+    if (validInputs(i18n.t("draft.correctTheInputOrPressEsc"))) onClose();
   }
 
   return {

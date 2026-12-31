@@ -1,6 +1,14 @@
+import rules from "../../../shared/space-rules.json" with { type: "json" };
 import clipping from "polygon-clipping";
 import { clipRing, polygonArea } from "./planShapes.js";
-import { clone, problems, simplePolygon, itemFits } from "./geometry.js";
+import {
+  clone,
+  firstNewProblem,
+  problemKey,
+  problems,
+  simplePolygon,
+  itemFits,
+} from "./geometry.js";
 import { deriveOutline } from "./autoOutline.js";
 import { lockedChange } from "./objectIdentity.js";
 
@@ -8,9 +16,7 @@ import { lockedChange } from "./objectIdentity.js";
 export function roomRepairs(doc, issue, issues) {
   if (issue.code !== "room_overlap") return [];
   const { index, otherIndex } = issue;
-  const remaining = new Set(
-    issues.filter((i) => i !== issue).map((i) => i.text),
-  );
+  const remaining = issues.filter((i) => problemKey(i) !== problemKey(issue));
   return [
     [index, otherIndex],
     [otherIndex, index],
@@ -26,7 +32,7 @@ export function roomRepairs(doc, issue, issues) {
       if (parts.length !== 1 || parts[0].length !== 1) return [];
       const polygon = parts[0][0].slice(0, -1).map(([x, y]) => ({ x, y }));
       if (
-        polygon.length > 24 ||
+        polygon.length > rules.maxRoomCorners ||
         !simplePolygon(polygon) ||
         polygonArea(polygon) < 0.2
       )
@@ -47,16 +53,7 @@ export function roomRepairs(doc, issue, issues) {
       const { outline } = deriveOutline(next.layout);
       if (!outline) return [];
       next.layout.outline = outline;
-      if (
-        lockedChange(doc, next) ||
-        problems(next).some(
-          (i) =>
-            !remaining.has(i.text) ||
-            (i.code === issue.code &&
-              i.index === index &&
-              i.otherIndex === otherIndex),
-        )
-      )
+      if (lockedChange(doc, next) || firstNewProblem(remaining, problems(next)))
         return [];
       return [
         {

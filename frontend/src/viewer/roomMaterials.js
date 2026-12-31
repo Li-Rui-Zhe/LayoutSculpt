@@ -1,3 +1,13 @@
+export function roomInfo(mesh) {
+  const data = mesh.userData;
+  const id = data.floor_room_id || data.room_id;
+  return {
+    id,
+    name: data.room_name || id,
+    kind: data.intended_use || data.room_type,
+  };
+}
+
 // Floors can share a GLTF material. Isolate each room before editing it.
 export function isolateRoomFloors(model) {
   if (model.userData.roomFloorCatalog) return model.userData.roomFloorCatalog;
@@ -18,10 +28,7 @@ export function isolateRoomFloors(model) {
       material.userData.floor_room_id = roomId;
     }
     if (obj.userData.structure_kind === "room")
-      rooms.set(roomId, {
-        id: roomId,
-        name: obj.userData.room_name || obj.name.replace(/_\d+$/, "") || roomId,
-      });
+      rooms.set(roomId, roomInfo(obj));
   });
   model.traverse((obj) => {
     if (obj.isMesh) [obj.material].flat().forEach((m) => replaced.delete(m));

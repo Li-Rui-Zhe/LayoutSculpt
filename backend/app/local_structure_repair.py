@@ -5,6 +5,8 @@ from shapely.ops import unary_union
 
 from .ai_contracts import apply_review_patch
 from .architecture import opening_footprint, rooms_with_open_access, wall_footprint
+from .public_errors import diagnostic
+from .review_diagnostics import StructureError
 
 
 def needs_fresh_read(comparison):
@@ -37,8 +39,8 @@ def outline_differences(actual, expected, scale):
     minimum = max(36, min(actual.area, expected.area) * .0025)
     regions = []
     for source, other, reason in (
-        (expected, actual, "可能漏掉凸出空间或斜墙"),
-        (actual, expected, "可能填平外墙凹口或扩大房间"),
+        (expected, actual, diagnostic("outline_projection_missing")),
+        (actual, expected, diagnostic("outline_recess_filled")),
     ):
         difference = source.difference(other.buffer(tolerance))
         for piece in getattr(difference, "geoms", [difference]):
@@ -52,7 +54,7 @@ def outline_differences(actual, expected, scale):
                 continue
             regions.append((piece.area, {
                 "code": "outline_mismatch", "box": list(piece.bounds), "blocking": True,
-                "message": f"外轮廓局部{reason}，请核对斜边、转角、相邻隔墙及出入口。",
+                "message": diagnostic("outline_check_region", reason=reason),
             }))
     return [item for _, item in sorted(regions, key=lambda row: -row[0])[:2]]
 
@@ -100,7 +102,7 @@ def apply_local_structure(candidate, patch, views, alignment):
     if patch.scale_note or not (
         patch.walls or patch.openings or patch.rooms or patch.outline
     ):
-        raise ValueError("局部复核未提交可验证的结构修正")
+        raise StructureError("no_verifiable_repair", diagnostic("no_verifiable_repair"))
     proposed = apply_review_patch(candidate, patch)
     before, after = candidate.model_dump(), proposed.model_dump()
     validate_repair_extent(before, after, views, alignment)
@@ -112,7 +114,7 @@ def validate_access(before, after):
     old_access = rooms_with_open_access(before)
     surviving_ids = {room["id"] for room in after["rooms"]}
     if (old_access & surviving_ids) - rooms_with_open_access(after):
-        raise ValueError("修正造成已有房间失去通行路径")
+        raise StructureError("access_blocked", diagnostic("access_blocked"))
 
 
 def validate_repair_extent(before, after, views, alignment):
@@ -136,7 +138,7 @@ def validate_repair_extent(before, after, views, alignment):
 
     def check(change):
         if change.difference(context).area > 0.0001:
-            raise ValueError("结构补丁影响了原图局部取景范围以外的内容")
+            raise StructureError("repair_out_of_scope", diagnostic("repair_out_of_scope"))
 
     check(polygon(before["outline"]).symmetric_difference(polygon(after["outline"])))
     for key, geometry, shape_keys in (

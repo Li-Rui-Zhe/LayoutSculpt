@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
@@ -6,6 +7,7 @@ import {
 } from "../hooks/buildRefresh.js";
 
 export default function BuildNotice() {
+  const { t } = useTranslation();
   const [version, setVersion] = useState("");
   const [dismissed, setDismissed] = useState("");
   useEffect(() => {
@@ -64,19 +66,26 @@ export default function BuildNotice() {
   }, []);
   if (!version || version === dismissed) return null;
   return (
-    <aside className="connection-notice" role="status" aria-label="工作台更新">
+    <aside
+      className="connection-notice"
+      role="status"
+      aria-label={t("utility.workspaceUpdate")}
+    >
       <div>
-        <strong>新版已就绪</strong>
-        <p>请先保存当前设计，再刷新使用新功能。</p>
+        <strong>{t("utility.updateAvailable")}</strong>
+        <p>{t("utility.saveYourDesignBeforeRefreshingTo")}</p>
       </div>
       <button
         onClick={() =>
           location.replace(buildRefreshUrl(location.href, version))
         }
       >
-        我已保存，刷新
+        {t("utility.savedRefresh")}
       </button>
-      <button aria-label="稍后更新" onClick={() => setDismissed(version)}>
+      <button
+        aria-label={t("utility.updateLater")}
+        onClick={() => setDismissed(version)}
+      >
         <X size={16} aria-hidden="true" />
       </button>
     </aside>

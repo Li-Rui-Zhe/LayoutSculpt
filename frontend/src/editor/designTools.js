@@ -1,3 +1,4 @@
+import { i18n } from "../i18n/index.js";
 import { contains } from "./geometry.js";
 
 export function nextWallFinish(wall) {
@@ -53,7 +54,7 @@ export function wallSides(wall, rooms) {
       label: index ? "B" : "A",
       room:
         rooms.find((r) => contains(point, r.polygon))?.name ||
-        "室外 / 未划分空间",
+        i18n.t("structure.outsideUnassigned"),
     };
   });
 }

@@ -1,15 +1,25 @@
+import { materialLabel } from "../materials/labels.js";
+import { i18n, localizedLabels } from "../i18n/index.js";
 export const SURFACE_MODES = ["ai", "draw", "preset", "upload"];
-export const MODE_LABELS = {
-  ai: "AI 生成",
-  draw: "手绘创作",
-  preset: "选用样板",
-  upload: "上传图片",
-};
+export const MODE_LABELS = localizedLabels({
+  ai: "surfaces.generateWithAi",
+  draw: "surfaces.draw",
+  preset: "surfaces.useASample",
+  upload: "surfaces.uploadImage",
+});
 
 export function emptySurface(category, mode) {
-  const label = category === "walls" ? "墙面" : "地板";
+  const label = category === "walls" ? i18n.t("diy.wall") : i18n.t("diy.floor");
   return {
-    name: `我的${label}${mode === "draw" ? "手绘" : mode === "ai" ? " AI" : ""}材质`,
+    name: i18n.t("surfaces.myMaterialLabel", {
+      surface: label,
+      mode:
+        mode === "draw"
+          ? i18n.t("surfaces.drawing")
+          : mode === "ai"
+            ? " AI"
+            : "",
+    }),
     category,
     base_id: "",
     color: "#ffffff",
@@ -36,14 +46,16 @@ export function sourceRecipe(previous, source, reset = true) {
   };
 }
 
-export function restoreSurfaces(category, bases, stored, legacy) {
+export function restoreSurfaces(category, bases, stored) {
   const drafts = Object.fromEntries(
     SURFACE_MODES.map((mode) => [mode, emptySurface(category, mode)]),
   );
   drafts.preset = {
     ...drafts.preset,
     base_id: bases[0].id,
-    name: `${bases[0].name} · 自定义`,
+    name: i18n.t("surfaces.custom", {
+      name: materialLabel(bases[0], i18n.language).name,
+    }),
     color: bases[0].color,
     roughness: bases[0].roughness ?? 0.8,
   };
@@ -78,14 +90,6 @@ export function restoreSurfaces(category, bases, stored, legacy) {
     const value = stored?.drafts?.[mode];
     if (valid(value)) drafts[mode] = { ...drafts[mode], ...value, category };
   }
-  if (!stored && valid(legacy)) {
-    const mode = bases.some((m) => m.id === legacy.base_id)
-      ? "preset"
-      : SURFACE_MODES.includes(legacy.origin)
-        ? legacy.origin
-        : "upload";
-    drafts[mode] = { ...drafts[mode], ...legacy, category };
-  }
   return {
     mode: SURFACE_MODES.includes(stored?.mode) ? stored.mode : "ai",
     drafts,
@@ -102,18 +106,20 @@ export function surfaceSaveReason({
   name,
   busy,
 }) {
-  if (busy) return "正在保存…";
+  if (busy) return i18n.t("surfaces.saving");
   if (
     mode === "draw" &&
     ["loading", "pending", "syncing"].includes(paintStatus)
   )
-    return "正在同步画布…";
+    return i18n.t("surfaces.syncingCanvas");
   if (mode === "draw" && paintStatus === "failed")
-    return "画布同步失败，请重试";
+    return i18n.t("surfaces.canvasSyncFailedRetry");
   if (!hasSource)
-    return mode === "ai" ? "生成材质后即可保存" : "创建或选择材质后即可保存";
-  if (!name.trim()) return "请填写材质名称";
-  if (previewBusy) return "正在更新预览…";
-  if (previewError) return "预览失败，请重试";
+    return mode === "ai"
+      ? i18n.t("surfaces.generateAMaterialToSave")
+      : i18n.t("surfaces.createOrChooseAMaterialTo");
+  if (!name.trim()) return i18n.t("surfaces.enterAMaterialName");
+  if (previewBusy) return i18n.t("surfaces.updatingPreview");
+  if (previewError) return i18n.t("surfaces.previewFailedRetry");
   return "";
 }

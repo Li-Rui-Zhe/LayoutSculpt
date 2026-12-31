@@ -283,7 +283,7 @@ export function updateLiveArchitecture(rt, document, cutaway, night) {
     }
     for (const o of openings) {
       const partMaterials = {};
-      for (const part of openingParts(o, wall.thickness)) {
+      for (const [index, part] of openingParts(o, wall.thickness).entries()) {
         const low = part.position[1] - part.size[1] / 2;
         const high = Math.min(part.position[1] + part.size[1] / 2, height);
         if (high - low < 0.001) continue;
@@ -321,6 +321,9 @@ export function updateLiveArchitecture(rt, document, cutaway, night) {
           angle + part.angle,
           {
             opening_index: o.index,
+            opening_part: part.role,
+            opening_part_index: index,
+            opening_kind: o.kind,
             wall_id: wall.id,
             live_selection: { type: "openings", key: liveKey(o, o.index) },
           },

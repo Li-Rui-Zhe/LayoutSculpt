@@ -7,7 +7,7 @@ import platform
 import re
 import subprocess
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import httpx
 
@@ -15,6 +15,7 @@ from .ai_credentials import atomic_private_write
 from .ai_failures import classify_ai_error
 from .codex import CodexError, codex_command_args, codex_command_signature
 from .network import codex_environment, windows_system_proxies
+from .public_errors import diagnostic
 from .toolchain_paths import architecture_label
 
 VERSION = re.compile(r"^(\d{1,6})\.(\d{1,6})\.(\d{1,6})(?:-([a-zA-Z0-9.-]+))?$")
@@ -22,8 +23,17 @@ RELEASE_URL = "https://registry.npmjs.org/@openai%2fcodex/latest"
 CLI_DOCS = "https://developers.openai.com/codex/cli"
 
 
+def connection_message(code, **params):
+    """Keep the key and parameters so the UI can retranslate stored progress."""
+    return {
+        "message_code": code,
+        "message": diagnostic(code, **params),
+        "message_params": params,
+    }
+
+
 def now():
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def newer_version(latest, current):
@@ -48,14 +58,20 @@ async def cli_version(command):
             )
             output = await process.stdout.read(8193)
             if len(output) > 8192:
-                raise CodexError("CLI 版本输出异常，请检查 CODEX_CMD。")
+                raise CodexError(
+                    "Unexpected CLI version output. Check CODEX_CMD.",
+                    code="incompatible",
+                )
             await process.wait()
             match = re.search(
                 r"\bcodex(?:-cli)?\s+(\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?)\b",
                 output.decode(errors="replace"),
             )
             if process.returncode or not match:
-                raise CodexError("无法识别 CLI 版本，请确认 CODEX_CMD 指向 Codex CLI。")
+                raise CodexError(
+                    "Unrecognized CLI version. Check that CODEX_CMD points to Codex CLI.",
+                    code="incompatible",
+                )
             return match[1]
     finally:
         if process and process.returncode is None:
@@ -66,57 +82,30 @@ async def cli_version(command):
 def failure(error):
     """Only return curated messages, never CLI stderr/config/account objects."""
     code = classify_ai_error(error)["code"]
-    text = str(error).casefold()
-    if "正在处理任务" in text:
-        return "busy", "本机 Codex 正在处理任务，请等待任务结束后再重连。", "wait"
+    text = str(error).casefold() if code == "unknown" else ""
+    if code == "busy":
+        return "busy", "codexBusy", "wait"
     if isinstance(error, FileNotFoundError):
-        return (
-            "not_installed",
-            "未找到可执行的 Codex CLI，请安装后重新检测。",
-            "install",
-        )
+        return "not_installed", "codexMissing", "install"
     if isinstance(error, PermissionError):
-        return (
-            "permission",
-            "Codex CLI 无法执行，请检查文件权限或 CODEX_CMD。",
-            "configure",
-        )
+        return "permission", "codexPermissions", "configure"
     if code == "authentication":
-        return (
-            code,
-            "Codex 尚未登录或登录已失效，请点击登录按钮完成连接。",
-            "login",
-        )
-    if isinstance(error, TimeoutError) or "timeout" in text:
-        return "timeout", "检测超时，请检查网络与代理，稍后重新检测。", "retry"
-    if any(
+        return code, "codexSignIn", "login"
+    if code == "timeout" or "timeout" in text:
+        return "timeout", "codexTimeout", "retry"
+    if code == "incompatible" or any(
         s in text
         for s in (
             "method not found",
             "unknown variant",
             "unexpected argument",
             "-32601",
-            "版本输出",
-            "识别 cli",
-            "返回格式",
         )
     ):
-        return (
-            "incompatible",
-            "当前 CLI 未通过协议检测，请检查版本和 CODEX_CMD，升级后安全重连。",
-            "upgrade",
-        )
+        return "incompatible", "codexProtocol", "upgrade"
     if code in {"connection_lost", "service_unavailable", "rate_limited"}:
-        return (
-            code,
-            "CLI 连接暂时不可用，请稍后重试；持续失败时可安全重连。",
-            "reconnect",
-        )
-    return (
-        "check_failed",
-        "CLI 检测未通过，请检查本机配置、网络和版本后重新检测。",
-        "configure",
-    )
+        return code, "codexConnection", "reconnect"
+    return "check_failed", "codexCheck", "configure"
 
 
 class CodexRuntime:
@@ -161,7 +150,7 @@ class CodexRuntime:
                 status="disconnected",
                 action="reconnect",
                 code="connection_lost",
-                message="上次检测通过的 CLI 连接已断开，请重新检测或安全重连。",
+                **connection_message("codexDisconnected"),
             )
         return {
             **(
@@ -170,7 +159,7 @@ class CodexRuntime:
                     "status": "unchecked",
                     "version": None,
                     "checked_at": None,
-                    "message": "尚未检测 CLI 版本与连接。",
+                    **connection_message("codexUnchecked"),
                     "auth_status": "unknown",
                 }
             ),
@@ -209,13 +198,15 @@ class CodexRuntime:
                             status="restart_required",
                             code="version_changed",
                             action="reconnect",
-                            message="检测到 CLI 文件已更新，请在任务结束后安全重连，再验证新版本。",
+                            **connection_message("codexChanged"),
                         )
                         self.report = report
                         return {"diagnostics": self.snapshot(), "catalog": None}
                     if reconnect:
                         if not hasattr(self.local, "reconnect"):
-                            raise CodexError("此本机连接不支持安全重连")
+                            raise CodexError(
+                                "This local connection does not support reconnecting."
+                            )
                         await self.local.reconnect()
                     for attempt in range(2):
                         try:
@@ -232,7 +223,10 @@ class CodexRuntime:
                     if not isinstance(catalog, dict) or not isinstance(
                         catalog.get("items"), list
                     ):
-                        raise CodexError("CLI 模型目录返回格式不兼容")
+                        raise CodexError(
+                            "Incompatible CLI model catalog format.",
+                            code="incompatible",
+                        )
                     selectable = [
                         m for m in catalog["items"] if m.get("available") is not False
                     ]
@@ -244,7 +238,7 @@ class CodexRuntime:
                             status="no_models",
                             code="model_unavailable",
                             action="configure",
-                            message="已连接 CLI，但没有可选择的模型，请检查登录、模型配置和账户权限。",
+                            **connection_message("codexNoModels"),
                         )
                     else:
                         report.update(
@@ -252,7 +246,7 @@ class CodexRuntime:
                             code=None,
                             action=None,
                             model_count=len(selectable),
-                            message="CLI 协议与模型目录检测通过；实际推理权限以任务结果为准。",
+                            **connection_message("codexReady"),
                         )
                         self.history = {
                             "version": report["version"],
@@ -265,8 +259,9 @@ class CodexRuntime:
                                 self.history_path, json.dumps(self.history).encode()
                             )
                         except OSError:
-                            report["history_warning"] = (
-                                "检测通过，但无法保存版本记录，请检查本地数据目录权限。"
+                            report.update(
+                                history_warning=diagnostic("codexHistory"),
+                                history_warning_code="codexHistory",
                             )
             except (
                 CodexError,
@@ -277,18 +272,18 @@ class CodexRuntime:
                 KeyError,
                 TypeError,
             ) as exc:
-                code, message, action = failure(exc)
+                code, message_code, action = failure(exc)
                 # A CLI that rejects startup flags can exit before replying to
                 # initialize. Inspect its bounded stderr only for classification.
                 if code in {"connection_lost", "check_failed"} and not self.local.alive:
                     hint = "\n".join(getattr(self.local, "stderr", ()))
                     candidate = failure(CodexError(hint))
                     if candidate[0] == "incompatible":
-                        code, message, action = candidate
+                        code, message_code, action = candidate
                 report.update(
                     status="error",
                     code=code,
-                    message=message,
+                    **connection_message(message_code),
                     action=action,
                     auth_status=getattr(self.local, "auth_status", "unknown"),
                 )
@@ -344,6 +339,7 @@ class CodexRuntime:
                 }
             except (
                 httpx.HTTPError,
+                httpx.InvalidURL,
                 TimeoutError,
                 ValueError,
                 TypeError,
@@ -353,7 +349,7 @@ class CodexRuntime:
                     "status": "unavailable",
                     "latest_version": None,
                     "checked_at": checked,
-                    "message": "暂时无法检查更新，现有连接不受影响，可稍后重试或查看官方安装说明。",
+                    **connection_message("codexUpdates"),
                 }
             self.update_at = time.monotonic()
             return self.snapshot()

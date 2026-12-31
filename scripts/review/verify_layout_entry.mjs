@@ -1,4 +1,9 @@
-import { launchReviewBrowser, openInspector } from "./browser.mjs";
+import {
+  developmentUrl,
+  isolateReviewDrafts,
+  launchReviewBrowser,
+  openInspector,
+} from "./browser.mjs";
 import { expect } from "@playwright/test";
 import { mkdir, writeFile, readFile } from "node:fs/promises";
 
@@ -11,7 +16,7 @@ const showcase = JSON.parse(
 
 const id = process.argv[2];
 if (!/^[a-f0-9]{32}$/.test(id || "")) throw Error("请提供成功任务 ID。");
-const base = process.env.STUDIO_BASE_URL || "http://127.0.0.1:5173";
+const base = await developmentUrl(process.env.STUDIO_BASE_URL);
 const output = "data/visual-review/layout-entry";
 await mkdir(output, { recursive: true });
 const browser = await launchReviewBrowser();
@@ -19,6 +24,7 @@ const errors = [],
   checks = [];
 try {
   const page = await browser.newPage();
+  await isolateReviewDrafts(page);
   page.on("pageerror", (error) => errors.push(error.message));
   await page.addInitScript(
     (jobId) => localStorage.setItem("habitat-job", jobId),
@@ -123,9 +129,6 @@ try {
   await page.getByRole("button", { name: "设计预览", exact: true }).click();
   await expect(inspector).toHaveAttribute("data-panel", "rooms");
   checks.push("原始户型显示任务信息，关闭对照保留侧栏，回到三维后自动恢复房间面板");
-  await page.route("**/api/drafts/**", (route) =>
-    route.fulfill({ json: { document: null, revision: 0 } }),
-  );
   await page.goto(`${base}/?project=${id}&roamView=white#roam`);
   await page.getByRole("button", { name: "调整布局", exact: true }).click();
   const returnButton = page.locator(".editor-return");

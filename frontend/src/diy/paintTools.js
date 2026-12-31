@@ -1,3 +1,4 @@
+import { i18n } from "../i18n/index.js";
 export const PAINT_SIZE = 1024;
 
 export function canvasPoint(rect, clientX, clientY) {
@@ -75,7 +76,7 @@ function database() {
       reject(error);
     };
     const timer = setTimeout(
-      () => fail(Error("读取手绘草稿超时，请关闭其他工作台页面后重试")),
+      () => fail(Error(i18n.t("surfaces.draftLoadingTimedOutCloseOther"))),
       5000,
     );
     request.onupgradeneeded = () => request.result.createObjectStore("drafts");
@@ -90,8 +91,9 @@ function database() {
       resolve(request.result);
     };
     request.onblocked = () =>
-      fail(Error("手绘草稿正被其他页面占用，请关闭旧页面后重试"));
-    request.onerror = () => fail(request.error || Error("无法读取手绘草稿"));
+      fail(Error(i18n.t("surfaces.anotherTabIsUsingThisDrawing")));
+    request.onerror = () =>
+      fail(request.error || Error(i18n.t("surfaces.unableToReadDrawingDraft")));
   });
 }
 const pendingWrites = new Map();
@@ -106,7 +108,10 @@ export async function readArtwork(category) {
       const request = tx.objectStore("drafts").get(category);
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
-      tx.onabort = () => reject(tx.error || Error("手绘草稿读取被中断"));
+      tx.onabort = () =>
+        reject(
+          tx.error || Error(i18n.t("surfaces.drawingDraftLoadingInterrupted")),
+        );
     });
   } finally {
     db.close();
@@ -114,8 +119,12 @@ export async function readArtwork(category) {
 }
 export function writeArtwork(category, value) {
   const previous = pendingWrites.get(category);
-  const write = Promise.all([value, previous?.catch(() => {})]).then(
-    ([record]) => storeArtwork(category, record),
+  // 编码失败也要等前一笔写完，否则下一笔会越过它，被迟到的旧稿覆盖。
+  const write = Promise.allSettled([value, previous]).then(
+    ([record]) => {
+      if (record.status === "rejected") throw record.reason;
+      return storeArtwork(category, record.value);
+    },
   );
   pendingWrites.set(category, write);
   const clear = () => {
@@ -133,7 +142,10 @@ async function storeArtwork(category, value) {
       tx.objectStore("drafts").put(value, category);
       tx.oncomplete = resolve;
       tx.onerror = () => reject(tx.error);
-      tx.onabort = () => reject(tx.error || Error("手绘草稿保存被中断"));
+      tx.onabort = () =>
+        reject(
+          tx.error || Error(i18n.t("surfaces.drawingDraftSavingInterrupted")),
+        );
     });
   } finally {
     db.close();

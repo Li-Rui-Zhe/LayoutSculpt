@@ -1,4 +1,4 @@
-import { launchReviewBrowser } from "./browser.mjs";
+import { developmentUrl, launchReviewBrowser } from "./browser.mjs";
 import { expect } from "@playwright/test";
 import { mkdir, writeFile } from "node:fs/promises";
 
@@ -7,6 +7,7 @@ if (!/^[a-f0-9]{32}$/.test(id || "")) throw Error("请提供失败任务 ID。")
 const submit = process.argv.includes("--retry");
 const output = "data/visual-review/model-compatibility";
 await mkdir(output, { recursive: true });
+const base = await developmentUrl(process.env.REVIEW_URL);
 const browser = await launchReviewBrowser();
 const report = { checks: [], errors: [], retried: null };
 try {
@@ -18,7 +19,7 @@ try {
     (jobId) => localStorage.setItem("habitat-job", jobId),
     id,
   );
-  await page.goto("http://127.0.0.1:5173/", { waitUntil: "domcontentloaded" });
+  await page.goto(base + "/", { waitUntil: "domcontentloaded" });
   await expect(page.locator(".activity-page .form-error")).toContainText(
     "当前本地 Codex 登录不支持模型",
   );

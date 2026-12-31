@@ -6,7 +6,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.app.ai_contracts import pack_layout
-from backend.app.recognition_checkpoint import checkpoint_candidate
+from backend.app.consistency import source_hash
+from backend.app.recognition_checkpoint import checkpoint_candidate, save_candidate
 from backend.app.schemas import Layout
 from backend.tests.test_progressive_generation import upload, wait_for
 from backend.tests.test_workflow import FakeCodex, app_for, layout_data
@@ -30,7 +31,7 @@ class InvalidGeometry(FakeCodex):
 def test_geometry_resolved_before_only_selected_confirmation(tmp_path, mode, overshoot):
     class Recoverable(InvalidGeometry):
         async def generate(self, **kwargs):
-            if "对照原图修正候选结构中的几何错误" in kwargs["prompt"]:
+            if '"candidate":' in kwargs["prompt"]:
                 return await FakeCodex.generate(self, **kwargs)
             return await super().generate(**kwargs)
 
@@ -68,7 +69,7 @@ def test_unrecoverable_geometry_cannot_be_built(tmp_path):
         assert not (tmp_path / "jobs" / job_id / "model.glb").exists()
 
 
-def test_legacy_failure_can_show_saved_candidate_without_any_ai_call(tmp_path):
+def test_failure_can_show_verified_candidate_without_any_ai_call(tmp_path):
     ai = FakeCodex(malformed=True)
     with TestClient(app_for(tmp_path, ai)) as client:
         job_id = upload(client)
@@ -77,7 +78,12 @@ def test_legacy_failure_can_show_saved_candidate_without_any_ai_call(tmp_path):
         wire = pack_layout(Layout.model_validate(layout_data()))
         wire["walls"][0]["b"][0] += 0.06
         folder = tmp_path / "jobs" / job_id
-        (folder / "recognition-validation.txt").write_text("Value error, 墙体 w0 中心线超出户型轮廓 [type=value_error]\n\n" + json.dumps(wire), encoding="utf-8")
+        attempts = [{"attempt": 1, "issues": ["墙体 w0 伸出了户型的外边界"]}]
+        origin = {"operation": "reidentify", "parent_id": "a" * 32}
+        (folder / "rebuild-seed.json").write_text(json.dumps(origin), encoding="utf-8")
+        save_candidate(folder, "different-source", wire, attempts)
+        assert not client.get(f"/api/jobs/{job_id}").json()["can_review_recognition"]
+        save_candidate(folder, source_hash(folder / "source.png"), wire, attempts)
         assert client.get(f"/api/jobs/{job_id}").json()["can_review_recognition"]
         before = len(ai.calls)
         response = client.post(f"/api/jobs/{job_id}/recognition-review")
@@ -86,7 +92,9 @@ def test_legacy_failure_can_show_saved_candidate_without_any_ai_call(tmp_path):
         assert opened["status"] == "awaiting_review"
         assert opened["error"] is None
         assert opened["result"]["recognition_review"]["can_continue"]
-        assert "第 1 次" in opened["result"]["recognition_review"]["candidate_note"]
+        assert opened["result"]["recognition_review"]["candidate_attempt"] == 1
+        review_seed = json.loads((folder / "review-seed.json").read_text(encoding="utf-8"))
+        assert {key: review_seed[key] for key in origin} == origin
         assert len(ai.calls) == before
         assert client.post(f"/api/jobs/{job_id}/recognition-review").status_code == 200
         assert failed["status"] == "failed"

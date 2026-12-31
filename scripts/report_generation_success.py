@@ -22,18 +22,26 @@ from backend.app.quality import finish_design, prepare_generated_furnishing
 from backend.app.schemas import Furnishing, Layout
 
 
-def category(error):
-    message = (error or "").casefold()
-    if "schema" in message:
-        return "response_schema"
-    if "not supported" in message or "不支持" in message:
-        return "model_compatibility"
-    if "超时" in message or "timeout" in message:
-        return "timeout"
-    if "重启" in message or "中断" in message:
-        return "service_interruption"
-    if "结构或原图发生变化" in message:
-        return "structure_confirmation"
+FAILURE_CATEGORIES = {
+    "invalid_contract": "response_schema",
+    "model_unavailable": "model_compatibility",
+    "incompatible": "model_compatibility",
+    "timeout": "timeout",
+    "inferenceTimeout": "timeout",
+    "interrupted": "service_interruption",
+    "confirmChangedSource": "structure_confirmation",
+}
+
+
+def category(failure):
+    if not isinstance(failure, dict):
+        return "other"
+    for field in ("error_code", "code"):
+        code = failure.get(field)
+        if isinstance(code, str):
+            group = FAILURE_CATEGORIES.get(code.removeprefix("ai_"))
+            if group:
+                return group
     return "other"
 
 
@@ -61,7 +69,7 @@ def main():
         result = job["result"]
         policies[result.get("generation_policy_version", "legacy_or_unrecorded")][job["status"]] += 1
         if job["status"] == "failed":
-            failure_categories[category(job["error"])] += 1
+            failure_categories[category(result.get("failure"))] += 1
         if job["status"] == "succeeded" and result.get("delivery_status") == "structure_ready":
             partial += 1
         source = settings.workspace(job["id"]) / "source.png"
@@ -80,6 +88,7 @@ def main():
         "sources_with_at_least_one_success": sum(any(item["status"] == "succeeded" for item in items) for items in groups.values()),
         "policy_cohorts": {key: dict(value) for key, value in policies.items()},
         "limitations": [
+            "失败原因按结构化错误码统计；缺少错误码或无法归类的记录计入 other。",
             "历史任务包含修改版本和重试，已结束任务成功率不等于新原图首次成功率。",
             "同一原图按规范化后的 source.png 内容分组；不同裁剪或编码可能仍属于相同户型。",
             "结构交付与完整家具方案分别统计；任务成功不能证明与原图语义完全一致。",

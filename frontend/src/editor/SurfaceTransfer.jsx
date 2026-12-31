@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useState } from "react";
 
 export default function SurfaceTransfer({
@@ -9,6 +10,7 @@ export default function SurfaceTransfer({
   clipboard,
   onCopy,
 }) {
+  const { t } = useTranslation();
   const [scope, setScope] = useState("selected");
   const source = document.layout[type][index];
   const read = (item) =>
@@ -38,33 +40,39 @@ export default function SurfaceTransfer({
     }, false);
   return (
     <details className="surface-transfer">
-      <summary>复制饰面 / 批量应用</summary>
-      <p className="field-note">
-        选中来源后取样，再选择目标对象粘贴。已锁定对象自动跳过，局部饰面保留。
-      </p>
+      <summary>{t("structure.copyApplyFinishes")}</summary>
+      <p className="field-note">{t("structure.sampleTheSourceThenSelectA")}</p>
       <button
         type="button"
         onClick={() => onCopy({ value: read(source) || null })}
       >
-        取样当前饰面
+        {t("structure.sampleCurrentFinish")}
       </button>
-      {clipboard && <small role="status">已取样，可切换目标后粘贴</small>}
+      {clipboard && (
+        <small role="status">
+          {t("structure.sampledSelectATargetAndPaste")}
+        </small>
+      )}
       <label className="edit-label">
-        应用范围
+        {t("diy.applyTo")}
         <select
           value={scope}
           onChange={(e) => setScope(e.target.value)}
-          aria-label="批量饰面范围"
+          aria-label={t("structure.batchFinishScope")}
         >
-          <option value="selected">仅当前对象</option>
-          <option value="matching">与当前对象相同基础饰面</option>
+          <option value="selected">{t("structure.currentObjectOnly")}</option>
+          <option value="matching">
+            {t("structure.sameBaseFinishAsCurrentObject")}
+          </option>
           <option value="all">
-            全部{type === "rooms" ? "房间地板" : "墙体所选侧"}
+            {type === "rooms"
+              ? t("structure.allRoomFloors")
+              : t("structure.allWallSides")}
           </option>
         </select>
       </label>
       <button type="button" disabled={!clipboard} onClick={apply}>
-        粘贴饰面
+        {t("structure.pasteFinish")}
       </button>
     </details>
   );

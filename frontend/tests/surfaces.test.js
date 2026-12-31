@@ -11,11 +11,11 @@ import { StudioScene } from "../src/viewer/StudioScene.js";
 import { materialSelection } from "../src/materials/assignments.js";
 import { initialStudio } from "../src/hooks/useStudio.js";
 
-test("装修样板分类独立且纹理文件齐全，旧配色不再出现在选材列表", () => {
+test("装修样板分类独立且纹理文件齐全", () => {
   for (const [category, ids] of Object.entries(materialCategories)) {
     for (const id of ids) {
       const sample = materials.find((m) => m.id === id);
-      assert.ok(sample && !sample.legacy);
+      assert.ok(sample);
       assert.equal(sample.type, category);
       const profiles = sample.scheme
         ? Object.values(sample.scheme)
@@ -45,17 +45,11 @@ test("软装按用途拆分共用材质，真实应用纹理与粗糙度，画�
     color: "#bbbbbb",
     roughness: 0.4,
   });
-  const names = [
-    "沙发坐垫",
-    "沙发靠枕",
-    "窗帘",
-    "羊毛地毯",
-    "床单",
-    "画作苔绿色块",
-  ];
-  for (const name of names) {
+  original.userData.surface_category = "fabric";
+  for (const role of ["upholstery", "accent", "curtain", "rug", "bedding", "keep"]) {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), original);
-    mesh.name = name;
+    mesh.userData.soft_role = role;
+    mesh.name = "同名";
     model.add(mesh);
   }
   isolateSoftSurfaces(model);
@@ -105,4 +99,18 @@ test("软装按用途拆分共用材质，真实应用纹理与粗糙度，画�
     assert.equal(material.map, null);
   }
   assert.equal(original.color.getHexString(), "bbbbbb");
+});
+
+test("材质用途优先于冲突的名称，家具改名不影响布料分配", () => {
+  const model = new THREE.Group();
+  const material = new THREE.MeshStandardMaterial({ name: "地板_素材_oak" });
+  material.userData.surface_category = "fabric";
+  for (const role of ["rug", "accent", "bedding"]) {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(), material);
+    mesh.userData = { soft_role: role, furniture_name: "画作 𠮷" };
+    mesh.name = "Artwork";
+    model.add(mesh);
+  }
+  isolateSoftSurfaces(model);
+  assert.deepEqual(model.children.map(m => m.material.userData.soft_role), ["rug", "accent", "bedding"]);
 });

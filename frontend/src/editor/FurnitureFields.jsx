@@ -1,6 +1,10 @@
+import { limitText } from "../text.js";
+import rules from "../../../shared/space-rules.json" with { type: "json" };
+import { useTranslation } from "react-i18next";
 import { Sparkles } from "lucide-react";
 import { showerKinds } from "./showerPlacement.js";
 import { furnitureNames } from "./geometry.js";
+import { furnitureName } from "../library/furnitureName.js";
 import FurnitureReplacement from "./FurnitureReplacement.jsx";
 import RotationControl from "./RotationControl.jsx";
 import FurnitureExtras from "./FurnitureExtras.jsx";
@@ -21,7 +25,21 @@ export default function FurnitureFields({
   cancelRotation,
   rotate,
 }) {
+  const { t } = useTranslation();
   const template = whiteFurnitureCatalog[item.white_template];
+  function changeKind(kind) {
+    patch({
+      kind,
+      name: item.auto_name ? furnitureNames[kind] : item.name,
+      asset_id: null,
+      source_asset_id: null,
+      asset_family: null,
+      panorama_asset: null,
+      use_id: null,
+      white_template: null,
+      placement_surface: null,
+    });
+  }
   const canReplace = !template || template.catalog.length > 0;
   return (
     <>
@@ -38,33 +56,30 @@ export default function FurnitureFields({
       {template && (
         <p className="field-note">
           {canReplace
-            ? "自动试配仅供预览。更换款式后，生成的新版模型会带上选定款式。"
-            : "暂无对应款式，预览和导出均保留原造型。"}
+            ? t("furnishing.autoFitIsAPreviewGenerate")
+            : t("furnishing.noMatchingStylePreviewAndExport")}
         </p>
       )}
       {showerKinds.includes(item.kind) && (
         <label className="edit-label">
-          淋浴形式
+          {t("furnishing.showerType")}
           <select
-            aria-label="淋浴形式"
+            aria-label={t("furnishing.showerType")}
             value={item.kind}
-            onChange={(e) =>
-              patch({
-                kind: e.target.value,
-                name: furnitureNames[e.target.value],
-                asset_id: null,
-              })
-            }
+            onChange={(e) => changeKind(e.target.value)}
           >
-            <option value="shower">独立淋浴房 · 带实体背板</option>
-            <option value="shower_walk_in">步入式 · 单片玻璃隔断</option>
-            <option value="shower_open">开放式 · 花洒与地漏</option>
+            <option value="shower">
+              {t("furnishing.enclosedSolidBackPanel")}
+            </option>
+            <option value="shower_walk_in">
+              {t("furnishing.walkInSingleGlassPanel")}
+            </option>
+            <option value="shower_open">
+              {t("furnishing.openShowerheadAndDrain")}
+            </option>
           </select>
           <span className="field-note">
-            步入式和开放式借用房间原有墙面，不新增房间。0°
-            时花洒朝上方墙面、入口朝下方；旋转可调整方向。请避开窗户并预留至少
-            0.55 米入口空间。
-            开放式需结合实际防水、排水和挡水设计。切换形式保留位置与尺寸，并同步三维预览。
+            {t("furnishing.walkInAndOpenShowersUse")}
           </span>
         </label>
       )}
@@ -74,16 +89,16 @@ export default function FurnitureFields({
           onClick={() =>
             setDiyOpen({
               mode: "edit",
-              index,
+              item,
             })
           }
         >
           <Sparkles size={14} />
-          编辑 DIY 部件
+          {t("furnishing.editDiyParts")}
         </button>
       )}
       <details className="inspector-group" open={isScene ? undefined : true}>
-        <summary>旋转与朝向</summary>
+        <summary>{t("furnishing.rotationAndDirection")}</summary>
         <RotationControl
           key={item.edit_id || index}
           onPreview={previewRotation}
@@ -95,29 +110,44 @@ export default function FurnitureFields({
         />
       </details>
       <details className="inspector-group">
-        <summary>尺寸</summary>
+        <summary>{t("furnishing.dimensions")}</summary>
         <div className="edit-number-grid">
-          {renderNumber("家具宽度", "width", 0.1, 6)}
-          {renderNumber("家具进深", "depth", 0.1, 6)}
-          {renderNumber("家具高度", "height", 0.02, 3)}
+          {renderNumber(
+            t("furnishing.furnitureWidth"),
+            "width",
+            rules.minSpan,
+            rules.maxSpan,
+          )}
+          {renderNumber(
+            t("furnishing.furnitureDepth"),
+            "depth",
+            rules.minSpan,
+            rules.maxSpan,
+          )}
+          {renderNumber(
+            t("furnishing.furnitureHeight"),
+            "height",
+            rules.minHeight,
+            rules.maxHeight,
+          )}
         </div>
       </details>
       <details className="inspector-group">
-        <summary>位置与离地高度</summary>
+        <summary>{t("furnishing.positionAndElevation")}</summary>
         <div className="edit-number-grid">
-          {renderNumber("左右位置", "x", -60, 60)}
-          {renderNumber("上下位置", "y", -60, 60)}
+          {renderNumber(t("furnishing.horizontalPosition"), "x", -60, 60)}
+          {renderNumber(t("furnishing.verticalPosition"), "y", -60, 60)}
           {renderNumber(
-            "底部离地高度",
+            t("furnishing.heightAboveFloor"),
             "elevation",
             0,
-            Math.min(3, 4.5 - item.height),
+            Math.min(rules.maxElevation, rules.maxTop - item.height),
           )}
         </div>
         <p className="field-note">
-          坐标为家具中心，尺寸为旋转前的本体尺寸。跨空间移动后自动匹配能完整容纳家具的空间。
+          {t("furnishing.coordinatesReferToTheCenterDimensions")}{" "}
           {item.kind === "wall_television" &&
-            "壁挂电视建议底部离地 1.05 米，可放在低电视柜上方；安装高度保存后反映在三维模型中。"}
+            t("furnishing.aWallMountedTvCanSit")}
         </p>
       </details>
       <FurnitureExtras
@@ -127,41 +157,34 @@ export default function FurnitureFields({
         onParentChange={(id) => patch({ parent_furniture_id: id })}
       />
       <details className="edit-vertices">
-        <summary>名称、类型与所属空间</summary>
+        <summary>{t("furnishing.nameTypeAndSpace")}</summary>
         <label className="edit-label">
-          家具名称
+          {t("furnishing.furnitureName")}
           <input
-            aria-label="家具名称"
-            value={item.name || ""}
-            maxLength={60}
+            aria-label={t("furnishing.furnitureName")}
+            value={item.auto_name ? furnitureName(item) : item.name || ""}
             placeholder={furnitureNames[item.kind]}
-            onChange={(e) => patch({ name: e.target.value })}
+            onChange={(e) =>
+              patch({ name: limitText(e.target.value, 60), auto_name: false })
+            }
           />
         </label>
         <label className="edit-label">
-          家具类型
+          {t("furnishing.furnitureType")}
           <select
-            aria-label="家具类型"
+            aria-label={t("furnishing.furnitureType")}
             disabled={item.kind === "custom" || !!item.asset_id}
             value={item.kind}
-            onChange={(e) =>
-              patch(
-                item.white_template
-                  ? {
-                      kind: e.target.value,
-                      white_template: null,
-                      placement_surface: null,
-                    }
-                  : { kind: e.target.value },
-              )
-            }
+            onChange={(e) => changeKind(e.target.value)}
           >
             {item.kind === "custom" && (
-              <option value="custom">DIY 自定义素材</option>
+              <option value="custom">{t("furnishing.customDiyAsset")}</option>
             )}
             {item.kind === "model" && (
               <option value="model">
-                {item.white_template ? "通用设备" : "GLB 素材"}
+                {item.white_template
+                  ? t("furnishing.genericEquipment")
+                  : t("furnitureKinds.model")}
               </option>
             )}
             {Object.entries(furnitureNames)
@@ -174,7 +197,7 @@ export default function FurnitureFields({
           </select>
         </label>
         <label className="edit-label">
-          所属空间
+          {t("furnishing.space")}
           <select
             value={item.room_id}
             onChange={(e) => patch({ room_id: e.target.value })}

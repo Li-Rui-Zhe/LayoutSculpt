@@ -8,11 +8,6 @@ const colors = {
 // Calibrate saved lumens for the real-time preview; keep brightness linear so
 // the editor's intensity and on/off controls retain their meaning.
 const previewIntensity = 0.55;
-const sampleFixtures = [
-  { name: "床头灯罩", id: "sample_bedside_left", lumens: 350 },
-  { name: "床头灯罩.001", id: "sample_bedside_right", lumens: 350 },
-  { name: "落地灯灯罩", id: "sample_floor_lamp", lumens: 650 },
-];
 
 // Approximate an extended, diffused emitter: its own nearby shade must not
 // magnify a point-source silhouette across the room. Keep the shade's shadows
@@ -45,34 +40,13 @@ function softenOwnShadeShadow(mesh, light) {
   };
 }
 
-function fixtureShades(model, data, position) {
+function fixtureShades(model, data) {
   const shades = [];
-  const legacyName =
-    data.fixture_kind === "floor_lamp"
-      ? /^落地灯顶罩(?:_\d+)?$/
-      : data.fixture_kind === "table_lamp"
-        ? /^台灯顶罩(?:_\d+)?$/
-        : null;
   model.traverse((obj) => {
-    if (!obj.isMesh) return;
-    if (obj.userData.fixture_owner_id) {
-      if (
-        obj.userData.fixture_owner_id === data.fixture_id &&
-        obj.userData.fixture_soft_shadow
-      )
-        shades.push(obj);
-      return;
-    }
-    // Older GLBs have independent shade nodes without owner metadata. Restrict
-    // compatibility to the builder's known cap geometry immediately above a bulb.
-    if (!legacyName?.test(obj.name)) return;
-    const center = model.worldToLocal(
-      new THREE.Box3().setFromObject(obj).getCenter(new THREE.Vector3()),
-    );
-    const offset = data.fixture_kind === "floor_lamp" ? 0.16 : 0.1;
     if (
-      Math.hypot(center.x - position.x, center.z - position.z) < 0.015 &&
-      Math.abs(center.y - position.y - offset) < 0.015
+      obj.isMesh &&
+      obj.userData.fixture_owner_id === data.fixture_id &&
+      obj.userData.fixture_soft_shadow
     )
       shades.push(obj);
   });
@@ -107,69 +81,19 @@ export function setOverheadLightsVisible(model, visible) {
   model.userData.hiddenFixtureVisualCount = visible ? 0 : meshes.length;
 }
 
-export function hidePlaceholderVisuals(model, markers = fixtureMarkers(model)) {
-  const legacyKinds = new Set(
-    markers
-      .filter(
-        ({ marker, data }) =>
-          data.fixture_visual_placeholder !== false &&
-          (data.fixture_kind === "bulb" ||
-            (data.fixture_kind === "pendant" &&
-              marker.name.startsWith("灯泡_"))),
-      )
-      .map(({ data }) => data.fixture_kind),
-  );
+export function hidePlaceholderVisuals(model) {
   const meshes = [];
   model.traverse((obj) => {
-    if (!obj.isMesh) return;
-    const data = obj.userData;
-    const placeholder =
-      data.fixture_visual_placeholder ??
-      ((data.fixture_id &&
-        (data.fixture_kind === "bulb" ||
-          (data.fixture_kind === "pendant" && obj.name.startsWith("灯泡_")))) ||
-        (legacyKinds.has("bulb") && obj.name.startsWith("灯泡底座_")) ||
-        (legacyKinds.has("pendant") && /^(吊灯灯座|吊灯吊线)_/.test(obj.name)));
-    if (!placeholder) return;
+    if (!obj.isMesh || obj.userData.fixture_visual_placeholder !== true) return;
     obj.castShadow = false;
     meshes.push(obj);
   });
   registerOverheadMeshes(model, meshes);
 }
 
-export function installFixtureLights(model, { sample = false } = {}) {
+export function installFixtureLights(model) {
   if (model.userData.designLights) return;
   const markers = fixtureMarkers(model);
-  if (sample && markers.length === 0) {
-    for (const fixture of sampleFixtures) {
-      const marker =
-        model.getObjectByName(fixture.name) ||
-        model.getObjectByName(
-          THREE.PropertyBinding.sanitizeNodeName(fixture.name),
-        );
-      if (!marker) continue;
-      const color = colors[3000];
-      marker.traverse((obj) => {
-        if (!obj.isMesh) return;
-        obj.material = [obj.material].flat().map((material) => {
-          const shade = material.clone();
-          shade.emissive?.set(color);
-          shade.emissiveIntensity = 0;
-          return shade;
-        });
-        if (obj.material.length === 1) obj.material = obj.material[0];
-      });
-      markers.push({
-        marker,
-        data: {
-          fixture_id: fixture.id,
-          fixture_lumens: fixture.lumens,
-          fixture_temperature: 3000,
-          fixture_enabled: true,
-        },
-      });
-    }
-  }
   model.updateMatrixWorld(true);
   model.userData.designLights = markers.map(({ marker, data }) => {
     const LightType = ["pendant", "downlight", "ceiling"].includes(
@@ -183,7 +107,7 @@ export function installFixtureLights(model, { sample = false } = {}) {
       0,
       2,
     );
-    light.name = `人工设计光源_${data.fixture_id}`;
+    light.name = `fixture_light_${data.fixture_id}`;
     if (data.presentation_layer_id) {
       light.userData.presentation_layer_id = data.presentation_layer_id;
       if (light.isSpotLight)
@@ -223,7 +147,7 @@ export function installFixtureLights(model, { sample = false } = {}) {
     light.shadow.normalBias = 0.035;
     light.shadow.camera.near = 0.1;
     light.shadow.camera.far = 30;
-    for (const shade of fixtureShades(model, data, light.position))
+    for (const shade of fixtureShades(model, data))
       softenOwnShadeShadow(shade, light);
     const materials = [],
       surfaces = [];
@@ -259,7 +183,7 @@ export function installFixtureLights(model, { sample = false } = {}) {
   });
   // Lights are siblings of their geometry. Hiding a placeholder never hides
   // its illumination or removes its editable source record.
-  hidePlaceholderVisuals(model, markers);
+  hidePlaceholderVisuals(model);
 }
 
 export function syncFixtureParameters(model, lights) {

@@ -12,6 +12,10 @@ const canonical = (v) =>
 export const sameDraft = (a, b) =>
   JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
 
+// Room IDs are data keys, even when they match inherited object properties.
+const ownValue = (object, key) =>
+  Object.hasOwn(object, key) ? object[key] : undefined;
+
 export function mergeDraft(base, local, remote) {
   const conflicts = [];
   const merge = (a, b, c, path) => {
@@ -20,16 +24,21 @@ export function mergeDraft(base, local, remote) {
     if (
       [a, b, c].every((v) => v && typeof v === "object" && !Array.isArray(v))
     ) {
-      const result = {};
+      const entries = [];
       for (const key of new Set([
         ...Object.keys(a),
         ...Object.keys(b),
         ...Object.keys(c),
       ])) {
-        const value = merge(a[key], b[key], c[key], `${path}/${key}`);
-        if (value !== undefined) result[key] = value;
+        const value = merge(
+          ownValue(a, key),
+          ownValue(b, key),
+          ownValue(c, key),
+          `${path}/${key}`,
+        );
+        if (value !== undefined) entries.push([key, value]);
       }
-      return result;
+      return Object.fromEntries(entries);
     }
     if ([a, b, c].every(Array.isArray)) {
       const identify = (v) => v?.edit_id || v?.id;

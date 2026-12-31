@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import * as THREE from "three";
 import { StudioScene } from "../src/viewer/StudioScene.js";
 import { initialStudio } from "../src/hooks/useStudio.js";
-import { showcase } from "../src/catalog.js";
+import { materials, materialCategories, showcase } from "../src/catalog.js";
+import { loadCustomTextures } from "../src/materials/customTextures.js";
 
 function fixture() {
   const loads = [],
@@ -37,6 +38,7 @@ function fixture() {
       onView: () => installed.push(scene.modelUrl),
     },
     light() {},
+    surfaceTexture() { return new THREE.Texture(); },
     resize() {},
     async loadModel(url) {
       loads.push(url);
@@ -52,6 +54,18 @@ function fixture() {
   }
   return { scene, loads, loading, discarded, installed, model };
 }
+
+test("俯视和三维复位保留渲染器的镜头惯性设置", async () => {
+  for (const enabled of [false, true]) {
+    const { scene } = fixture();
+    scene.controls.enableDamping = enabled;
+    await scene.load("A");
+    scene.reset(true);
+    assert.equal(scene.controls.enableDamping, enabled);
+    scene.reset(false);
+    assert.equal(scene.controls.enableDamping, enabled);
+  }
+});
 
 test("缩略图结束前恢复选中光照，错误路径也不能残留其他光照", () => {
   let displayed, light;
@@ -140,7 +154,7 @@ test("已查看的任务复用模型并恢复镜头，材质仍按任务独立�
   const { scene, loads, loading } = fixture();
   await scene.load("A");
   const a = scene.model;
-  scene.apply({ ...initialStudio, selected: { walls: "sage" } });
+  scene.apply({ ...initialStudio, selected: { walls: "wall-matte" } });
   scene.camera.position.set(12, 18, 24);
   scene.camera.zoom = 1.5;
   scene.topView = true;
@@ -148,17 +162,55 @@ test("已查看的任务复用模型并恢复镜头，材质仍按任务独立�
   scene.apply(initialStudio);
   assert.notEqual(scene.model, a);
   assert.equal(scene.model.material.color.getHexString(), "eeeeee");
-  scene.apply({ ...initialStudio, selected: { walls: "sage" } });
+  scene.apply({ ...initialStudio, selected: { walls: "wall-matte" } });
   loading.length = 0;
   await scene.load("A");
   assert.equal(scene.model, a);
   assert.deepEqual(loads, ["A", "B"]);
   assert.deepEqual(loading, [false]);
-  assert.equal(scene.model.material.color.getHexString(), "c7cec0");
+  assert.equal(scene.model.material.color.getHexString(), "e9e5dc");
   assert.equal(scene.camera.zoom, 1.5);
   assert.equal(scene.topView, true);
   assert.deepEqual(scene.camera.position.toArray(), [12, 18, 24]);
   assert.equal(scene.renderer.domElement.style.visibility, "visible");
+});
+
+test("切换到另一个任务还没加载完就返回时重新应用缓存模型的墙面", async () => {
+  const { scene } = fixture();
+  await scene.load("A");
+  scene.apply({ ...initialStudio, selected: { walls: "wall-matte" } });
+  const pending = scene.load("B");
+  await scene.load("A");
+  await pending;
+  assert.equal(scene.modelUrl, "A");
+  assert.equal(scene.model.material.color.getHexString(), "e9e5dc");
+});
+
+test("自定义材质比模型晚到时重新应用，保存后的刷新不复用保存前的列表", async (t) => {
+  const { scene } = fixture();
+  const id = "texture:" + "a".repeat(64);
+  const texture = { id, categories: ["walls"], color: "#abcdef", surface: id };
+  const state = { ...initialStudio, selected: { walls: id } };
+  await scene.load("A");
+  scene.apply(state);
+  assert.equal(scene.model.material.color.getHexString(), "eeeeee");
+  const originalCategories = { ...materialCategories };
+  const originalLength = materials.length;
+  t.after(() => {
+    materials.length = originalLength;
+    Object.assign(materialCategories, originalCategories);
+  });
+  let reads = 0;
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json({ items: ++reads === 1 ? [] : [texture] }),
+  );
+  const initial = loadCustomTextures();
+  const refreshed = loadCustomTextures(true);
+  await Promise.all([initial, refreshed]);
+  assert.ok(materialCategories.walls.includes(id));
+  scene.apply(state);
+  assert.equal(scene.model.material.color.getHexString(), "abcdef");
+  assert.ok(scene.model.material.map);
 });
 
 test("首次取景等模型和阴影就绪后只绘制一次", () => {
@@ -192,6 +244,7 @@ test("加载示例时灯罩不遮挡自身光源，墙体仍可投射阴影", ()
         new THREE.MeshStandardMaterial(),
       );
       shade.name = name;
+      shade.userData = { fixture_id: String(index), fixture_lumens: 350 };
       shade.position.set(index, 1.5, 0);
       house.add(shade);
       return shade;

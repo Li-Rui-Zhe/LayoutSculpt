@@ -2,14 +2,25 @@
 
 from ..furnishing_quality import supports_device
 from ..placement_geometry import (
+    blocked_doors,
     door_clearances,
-    excessive_overlap,
     footprint,
+    furniture_collision,
     solid_walls,
     walls_at_height,
 )
+from ..public_errors import diagnostic
 from ..shower_layout import SHOWER_KINDS, entrance
 from ..shower_layout import placement_issues as shower_issues
+from .rules import RULES, bed_minimum
+
+
+def blocks_shower(access, other, shape):
+    return (
+        other.kind != "rug"
+        and other.elevation < RULES["showerClearHeight"]
+        and access.intersection(shape).area > RULES["showerObstacleArea"]
+    )
 
 
 def furnishing_issues(plan, layout, *, check_sizes=True):
@@ -40,58 +51,40 @@ def furnishing_issues(plan, layout, *, check_sizes=True):
             for j, other in enumerate(plan.items)
             if j != i
         ):
-            issues.append(f"{label} 缺少可用台面支撑，请检查位置和离地高度")
+            issues.append(diagnostic("furniture_countertop_support", label=label))
         issues.extend(shower_issues(item, layout))
         if item.kind in SHOWER_KINDS:
             access = entrance(item)
-            if access.intersection(solids).area > 0.012 or any(
-                j != i
-                and other.kind != "rug"
-                and other.elevation < 1.8
-                and access.intersection(other_shape).area > 0.025
+            if access.intersection(solids).area > RULES["showerWallArea"] or any(
+                j != i and blocks_shower(access, other, other_shape)
                 for j, (other, other_shape) in enumerate(zip(plan.items, footprints))
             ):
-                issues.append(f"{label} 入口受阻，请在正面留出至少 0.55 米通行空间")
+                issues.append(diagnostic("furniture_entrance_blocked", label=label))
         if item.kind != "rug":
             span = (item.elevation, item.elevation + item.height)
             if span not in wall_spans:
                 wall_spans[span] = walls_at_height(layout, *span)
             if shape.intersection(wall_spans[span]).area > 1e-6:
-                issues.append(f"{label} 与实体墙体相交，请移动到室内净空区域")
-            for wall_id, door, bottom, top in doors:
-                if (
-                    min(item.elevation + item.height, top)
-                    > max(item.elevation, bottom) + 1e-6
-                    and shape.intersection(door).area > 0.035
-                ):
-                    issues.append(
-                        f"{label} 阻挡 {wall_id} 门口，请留出至少 0.45 米通行区"
-                    )
+                issues.append(diagnostic("furniture_wall_collision", label=label))
+            for wall_id in blocked_doors(item, shape, doors):
+                issues.append(
+                    diagnostic("furniture_door_clearance", label=label, wall=wall_id, distance=RULES['doorClearance'])
+                )
         for other, other_shape in zip(plan.items[:i], footprints[:i]):
-            if (
-                min(item.elevation + item.height, other.elevation + other.height)
-                <= max(item.elevation, other.elevation) + 1e-6
-            ):
-                continue
-            if "rug" in {item.kind, other.kind}:
-                continue
-            if excessive_overlap(item, shape, other, other_shape):
-                issues.append(f"{label} 与 {other.name or other.kind} 重叠，请调整位置")
+            if furniture_collision(item, shape, other, other_shape):
+                issues.append(diagnostic("furniture_overlap", label=label, other=other.name or other.kind))
         # 局部调整保留既有尺寸。旧方案中的短床提示仍写入交付报告，避免阻塞其他房间的摆放。
         if not check_sizes:
             continue
         if item.kind == "bed":
-            # 明确标注的儿童短床和带护栏的婴儿床按各自尺度检查。
-            if item.white_template == "crib" or "婴儿床" in item.name:
-                if item.width < 0.55 or item.depth < 0.9:
-                    issues.append(f"{label} 婴儿床尺寸偏小，请核对原图比例")
-            elif "儿童短床" in item.name or "儿童床" in item.name:
-                if item.width < 0.7 or item.depth < 1.4:
-                    issues.append(f"{label} 儿童床尺寸偏小，请核对原图比例")
-            elif item.width < 0.85 or item.depth < 1.8:
+            width, depth = bed_minimum(item)
+            if item.width < width or item.depth < depth:
                 issues.append(
-                    f"{label} 尺寸不符合床的基本使用要求（宽 ≥ 0.85、长 ≥ 1.8 米）"
+                    diagnostic("bed_size", label=label, width=width, depth=depth)
                 )
-        if item.kind == "chair" and not 0.65 <= item.height <= 1.2:
-            issues.append(f"{label} 高度不合理，请使用正常座椅尺寸")
+        if (
+            item.kind == "chair"
+            and not RULES["chairHeight"][0] <= item.height <= RULES["chairHeight"][1]
+        ):
+            issues.append(diagnostic("chair_height", label=label))
     return list(dict.fromkeys(issues))

@@ -8,7 +8,7 @@ from PIL import Image, ImageColor
 from .spatial.surface_catalog import MATERIALS, ROOT
 
 
-def tiled_material(material, room):
+def tiled_material(material, room, *, finish=None):
     result = deepcopy(material)
     image = getattr(result, "baseColorTexture", None)
     identifier = room.get("floor_material")
@@ -16,7 +16,7 @@ def tiled_material(material, room):
     # Built-in swatches contain several planks/tiles. Extract a single face
     # before repeating it at the requested physical size, avoiding false joints.
     if image is not None:
-        if surface in {"tiles", "marble_tiles"} or (result.name or "").endswith(("_tile", "_stone")):
+        if surface in {"tiles", "marble_tiles"} or (not identifier and finish in {"tile", "stone"}):
             w, h = image.size
             image = image.crop(
                 (max(1, round(w * 0.006)), max(1, round(h * 0.006)), w // 2, h // 2)
@@ -24,7 +24,7 @@ def tiled_material(material, room):
         elif surface in {"boards", "herringbone"}:
             with Image.open(ROOT / "public/materials/veneer_color.png") as source:
                 image = source.copy()
-        elif not identifier and (result.name or "").startswith("地板"):
+        elif not identifier and finish is not None:
             w, h = image.size
             image = image.crop(
                 (
@@ -81,5 +81,5 @@ def tiled_material(material, room):
     normal /= np.linalg.norm(normal, axis=-1, keepdims=True)
     result.normalTexture = Image.fromarray(np.uint8(np.rint((normal + 1) * 127.5)))
     result.baseColorFactor = [255, 255, 255, 255]
-    result.name = f"{result.name}_规格铺贴"
+    result.name = f"{result.name}_tiles"
     return result

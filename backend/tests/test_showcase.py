@@ -12,6 +12,7 @@ from backend.app.architecture import (
 )
 from backend.app.consistency import verify_export
 from backend.app.quality import footprint, validate_generated_furnishing
+from backend.app.sample_objects import SAMPLE_OBJECTS
 from backend.app.schemas import Furnishing, Layout
 from scripts.build_showcase import ROOT, SHOWCASE_ID, document
 
@@ -77,13 +78,18 @@ def test_shipped_showcase_uses_real_assets_and_tv_elevation():
     scene = trimesh.load(ROOT / f"public/models/{SHOWCASE_ID}.glb", force="scene")
     doc = document()
     groups, fixtures = {}, []
+    owners, attachments = set(), []
     vanity_top, countertop_objects = None, []
     for (_, node), edge in scene.graph.transforms.edge_data.items():
         metadata = edge.get("metadata", {})
+        if "sample_object_id" in metadata:
+            owners.add(metadata["sample_object_id"])
+        if "attachment_index" in metadata:
+            attachments.append(doc["furniture"][metadata["attachment_index"]]["kind"])
         if metadata.get("fixture_id"):
             fixtures.append(metadata)
         index = metadata.get("furniture_index")
-        on_vanity = node.startswith(("洗手台叠放毛巾", "洗手台洗护瓶"))
+        on_vanity = node.startswith(("vanity_towels", "vanity_bottle"))
         if index is None and not on_vanity:
             continue
         transform, geometry = scene.graph[node]
@@ -93,7 +99,7 @@ def test_shipped_showcase_uses_real_assets_and_tv_elevation():
             countertop_objects.append(mesh.bounds)
         else:
             groups.setdefault(index, []).append(mesh.bounds)
-            if doc["furniture"][index]["kind"] == "sink" and mesh.visual.material.name == "石材_细纹":
+            if doc["furniture"][index]["kind"] == "sink" and mesh.visual.material.name == "fine_stone":
                 vanity_top = mesh.bounds
     assert vanity_top is not None and len(countertop_objects) == 2
     for bounds in countertop_objects:
@@ -107,6 +113,9 @@ def test_shipped_showcase_uses_real_assets_and_tv_elevation():
         assert bottom == pytest.approx(0.035 + item["elevation"], abs=1e-4)
         assert top - bottom == pytest.approx(item["height"], abs=1e-4)
     assert len(fixtures) == 13
+    assert owners == SAMPLE_OBJECTS.keys()
+    assert attachments == ["sofa"] * 3
+    assert all(f["fixture_id"].isascii() for f in fixtures)
     assert sum(f.get("fixture_visual_placeholder") is False for f in fixtures) == 8
 
 
@@ -119,10 +128,10 @@ def test_media_wall_mount_contacts_stone_and_trim_clears_tv():
         if edge.get("metadata", {}).get("builtin_kind") == "wall_television":
             transform, key = scene.graph[node]
             tv.add_geometry(scene.geometry[key], transform=transform)
-        elif node.startswith(("电视墙洞石背板", "胡桃木格栅")):
+        elif node.startswith(("tv_backdrop", "walnut_slats")):
             transform, key = scene.graph[node]
             bounds = scene.geometry[key].copy().apply_transform(transform).bounds
-            if node.startswith("电视墙洞石背板"):
+            if node.startswith("tv_backdrop"):
                 panel = bounds
             else:
                 slats.append(bounds)
@@ -172,14 +181,14 @@ def test_shipped_showcase_retains_backdrop_and_attached_decorations_follow_walls
             # 高墙只能出现在北/西背景墙范围，前侧及内部墙仍剖低。
             assert all(x <= -4.68 + 1e-5 or z <= -4.68 + 1e-5 for x, _, z in upper)
             walls.append(node)
-        if '连续亚麻窗帘' in node or '窗帘细轨道' in node:
+        if '_curtain_panel_' in node or '_curtain_track_' in node:
             curtains.append(node)
             assert meta.get('cutaway_upper') is (meta['wall_id'] == 'east')
-        if any(word in node for word in ('画框', '画底纸', '织物画底', '浮雕织物', '艺术画色块')):
+        if node.startswith('art_'):
             pictures.append(node)
             assert meta.get('cutaway_upper') is False
     assert walls and len(curtains) == 6 and len(pictures) >= 8
-    assert sum('剖切窗帘' in node for node in scene.graph.nodes_geometry) == 2
+    assert sum('_curtain_cutaway_' in node for node in scene.graph.nodes_geometry) == 2
     assert {w['id'] for w in document()['walls'] if w.get('cutaway_keep')} == {'north', 'west'}
 
 

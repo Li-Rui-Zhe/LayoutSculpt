@@ -1,3 +1,4 @@
+import { i18n } from "../i18n/index.js";
 // 仅为显示裁切超出墙顶的门窗，保留对象 ID、顺序和原始草稿。
 // 保存仍校验原稿；用户显式应用修正后才进入撤销记录。
 export function preparePreviewDocument(document) {
@@ -21,7 +22,7 @@ export function preparePreviewDocument(document) {
         ? Math.min(opening.bottom, wall.height - Math.min(height, 0.1))
         : 0;
     const nextHeight = Math.min(height, wall.height - bottom);
-    const label = `${{ window: "窗户", door: "门", passage: "通道" }[opening.kind]} ${index + 1}`;
+    const label = `${{ window: i18n.t("live.window"), door: i18n.t("live.door"), passage: i18n.t("live.passage") }[opening.kind]} ${index + 1}`;
     const adjusted = { ...opening, bottom, height: nextHeight };
     adjustments.push({
       index,
@@ -47,7 +48,7 @@ export function applyOpeningHeightFix(document, index) {
   const preview = preparePreviewDocument(document);
   const change = preview.adjustments.find((entry) => entry.index === index);
   if (!change) return document;
-  if (change.locked) throw Error("该门窗已锁定，请先解锁再修正。");
+  if (change.locked) throw Error(i18n.t("validation.unlockFirst"));
   return {
     ...document,
     layout: {

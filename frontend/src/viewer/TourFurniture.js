@@ -1,5 +1,15 @@
 import * as THREE from "three";
 
+const focusKinds = new Set([
+  "sofa",
+  "bed",
+  "table",
+  "desk",
+  "television",
+  "wall_television",
+  "tv_console",
+]);
+
 // 只改漫游期间的独立材质副本；共享材质、墙面与保存的模型都不受影响。
 export class TourFurniture {
   constructor(model) {
@@ -25,7 +35,9 @@ export class TourFurniture {
         groups.set(key, {
           box: new THREE.Box3(),
           roomId: d.room_id,
-          name: d.furniture_name || d.asset_id || mesh.name,
+          kind: d.furniture_kind || d.builtin_kind,
+          template: d.white_template,
+          asset: d.builtin_kind,
           meshes: [],
           clones: new Map(),
           factor: 1,
@@ -46,10 +58,9 @@ export class TourFurniture {
       .filter(
         (g) =>
           g.roomId === roomId &&
-          /沙发|sofa|床|bed|餐桌|dining|书桌|desk|电视|tv|岛台|island/i.test(
-            g.name,
-          ) &&
-          !/床头|bedside|地毯|rug/i.test(g.name),
+          (focusKinds.has(g.kind) ||
+            g.template === "island" ||
+            g.asset === "kitchen_island"),
       )
       .map((g) => {
         const p = g.box.getCenter(new THREE.Vector3());

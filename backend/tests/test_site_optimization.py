@@ -2,10 +2,10 @@ import json
 import struct
 
 from backend.app.furnishing_quality import functional_gaps
-from backend.app.schemas import Layout, Furnishing
 from backend.app.quality import finish_design, furnishing_issues
+from backend.app.schemas import Furnishing, Layout, RoomIntent
 from backend.app.usability import access_issues, improve_access
-from backend.tests.test_workflow import layout_data, furniture_data
+from backend.tests.test_workflow import furniture_data, layout_data
 
 
 def test_missing_basin_dining_and_scoped_exclusions():
@@ -14,9 +14,8 @@ def test_missing_basin_dining_and_scoped_exclusions():
     layout = Layout.model_validate(data)
     plan = Furnishing(items=[], notes=[])
     assert {gap['need'] for gap in functional_gaps(layout, plan)} == {'坐便器', '洗手台'}
-    assert len(functional_gaps(layout, plan, '客卫不要洗手台')) == 2
-    assert len(functional_gaps(layout, plan, '主卫不要洗手台')) == 1
-    assert len(functional_gaps(layout, plan, '全屋不要洗手台')) == 1
+    intent = RoomIntent(room_id="living", intended_use="bathroom", excluded_furniture=["sink"])
+    assert [gap["kinds"] for gap in functional_gaps(layout, plan, {"living": intent})] == [["toilet"]]
     layout.rooms[0].kind = 'dining'
     assert functional_gaps(layout, plan)[0]['need'] == '餐桌'
     item = furniture_data()['items'][0]
@@ -24,24 +23,19 @@ def test_missing_basin_dining_and_scoped_exclusions():
     assert functional_gaps(layout, Furnishing(items=[item], notes=[]))
 
 
-def test_historical_sample_requires_manifest_chain_and_unchanged_source(tmp_path):
-    from backend.app.source_provenance import source_kind
-    from backend.app.config import Settings
+def test_sample_origin_requires_explicit_metadata(tmp_path):
     from dataclasses import replace
+    from backend.app.api.history import public_job
+    from backend.app.config import Settings
+
     settings = replace(Settings(), data_dir=tmp_path)
-    first, second = 'a'*32, 'b'*32
-    for identifier in (first, second):
-        settings.workspace(identifier).mkdir(parents=True)
-        (settings.workspace(identifier)/'source.png').write_bytes(b'authored-source')
-    (settings.workspace(first)/'manifest.json').write_text(json.dumps({'source':'authored_sample'}))
-    (settings.workspace(second)/'rebuild-seed.json').write_text(json.dumps({'edited_of':first}))
-    job = {'id':second, 'result':{'consistency':{'source_reviewed':False}}}
-    assert source_kind(settings, job) == 'authored_sample'
-    assert job['result']['consistency']['source_reviewed'] is False
-    (settings.workspace(second)/'source.png').write_bytes(b'different-source')
-    assert source_kind(settings, job) == 'uploaded_plan'
-    job['result']['consistency']['source_kind']='uploaded_plan'
-    assert source_kind(settings, job) == 'uploaded_plan'
+    folder = settings.workspace("a" * 32)
+    folder.mkdir(parents=True)
+    (folder / "manifest.json").write_text(json.dumps({"source": "authored_sample"}))
+    job = {"id": folder.name, "status": "succeeded", "result": {"consistency": {"source_reviewed": False}}}
+    assert "source_kind" not in public_job(settings, job)["result"]["consistency"]
+    job["result"]["consistency"]["source_kind"] = "authored_sample"
+    assert public_job(settings, job)["result"]["consistency"]["source_kind"] == "authored_sample"
 
 
 def test_automatic_access_repair_never_changes_locked_or_manual_data():
@@ -88,15 +82,30 @@ def test_editable_sample_keeps_binary_assets_and_complete_object_bindings(tmp_pa
     # 缓存恢复同一对象集合，不能丢新家具或重复添加。
     assert preserve_sample(original, source, tmp_path / 'library') == copied
     output = tmp_path / 'editable.glb'
-    write_editable_sample(source, tmp_path / 'library', output)
+    write_editable_sample(source, tmp_path / 'library', output, copied)
     def chunks(path):
         raw = path.read_bytes()
         length = struct.unpack_from('<I', raw, 12)[0]
         return json.loads(raw[20:20+length]), raw[20+length:]
-    original_tree, original_binary = chunks(source)
+    _, original_binary = chunks(source)
     tree, binary = chunks(output)
     assert binary == original_binary
+    for section in ("nodes", "meshes", "materials"):
+        assert all(entry.get("name", "").isascii() for entry in tree[section])
     indices = {node.get('extras', {}).get('furniture_index') for node in tree['nodes']}
     assert set(range(len(copied['furniture']))) <= indices
     bound = {node.get('extras', {}).get('presentation_layer_id') for node in tree['nodes']}
     assert {layer['id'] for layer in copied['presentation_layers']} <= bound
+    layers = {layer["id"]: layer for layer in copied["presentation_layers"]}
+    linked = {key for key, layer in layers.items() if layer.get("parent_furniture_id")}
+    attachments = []
+    for node in tree["nodes"]:
+        meta = node.get("extras", {})
+        layer_id = meta.get("presentation_layer_id")
+        if "attachment_index" not in meta:
+            assert layer_id not in linked
+            continue
+        owner = copied["furniture"][meta["attachment_index"]]
+        assert layers[layer_id]["parent_furniture_id"] == owner["edit_id"]
+        attachments.append(node["name"])
+    assert len(attachments) == 3

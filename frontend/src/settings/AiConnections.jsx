@@ -1,3 +1,5 @@
+import { displayApiError } from "../apiErrors.js";
+import { useTranslation } from "react-i18next";
 import WorkspaceSidebar from "../components/WorkspaceSidebar.jsx";
 import { InlineProgress } from "../components/LoadingProgress.jsx";
 import OperationStatus from "../components/OperationStatus.jsx";
@@ -28,6 +30,7 @@ import {
 import "./ai-connections.css";
 
 export default function AiConnections({ lastLensStatus }) {
+  const { t } = useTranslation();
   const [settings, setSettings] = useState(null);
   const [provider, setProvider] = useState("deepseek");
   const [catalog, setCatalog] = useState(null);
@@ -36,7 +39,8 @@ export default function AiConnections({ lastLensStatus }) {
   const [key, setKey] = useState("");
   const [visible, setVisible] = useState(false);
   const [phase, setPhase] = useState("loading");
-  const [error, setError] = useState("");
+  const [failure, setError] = useState("");
+  const error = failure?.key ? t(failure.key) : displayApiError(failure, t);
   const [reloadNeeded, setReloadNeeded] = useState(false);
   const [notice, setNotice] = useState("");
   const [readingModels, setReadingModels] = useState(false);
@@ -49,7 +53,7 @@ export default function AiConnections({ lastLensStatus }) {
   const busy = phase !== "idle";
   const managedLoad = useBoundaryLoad(
     phase === "loading" && !settings,
-    "正在读取连接设置",
+    t("connections.loading"),
     !settings ? error : "",
   );
   const selected = catalog?.items.find(
@@ -67,10 +71,12 @@ export default function AiConnections({ lastLensStatus }) {
   const currentModelLabel = currentModelId
     ? currentModel?.name || readableModelId(currentModelId)
     : currentCatalog?.default_model
-      ? `${readableModelId(currentCatalog.default_model)} · 服务默认`
+      ? t("connections.serviceModel", {
+          name: readableModelId(currentCatalog.default_model),
+        })
       : settings?.default_provider === "deepseek"
-        ? "连接保存后显示实际模型"
-        : "跟随本机 Codex 配置";
+        ? t("connections.afterSave")
+        : t("connections.localModel");
   const missingModel = Boolean(
     model && catalog && !catalog.items.some((item) => item.id === model),
   );
@@ -93,7 +99,7 @@ export default function AiConnections({ lastLensStatus }) {
       });
       if (token === catalogSequence.current) setCatalog(value);
     } catch (e) {
-      if (token === catalogSequence.current) setCatalogError(e.message);
+      if (token === catalogSequence.current) setCatalogError(e);
     } finally {
       if (token === catalogSequence.current) setReadingModels(false);
     }
@@ -136,7 +142,7 @@ export default function AiConnections({ lastLensStatus }) {
       )
         void readSavedCatalog(source);
     } catch (e) {
-      if (current === sequence.current) setError(e.message);
+      if (current === sequence.current) setError(e);
     } finally {
       if (current === sequence.current) setPhase("idle");
     }
@@ -200,7 +206,7 @@ export default function AiConnections({ lastLensStatus }) {
       if (current !== sequence.current) return;
       if (testing) {
         applyCatalog(value.catalog, model || undefined);
-        setNotice("模型列表已更新。");
+        setNotice("connections.updated");
       } else {
         applyCatalog(
           value.catalog,
@@ -212,7 +218,7 @@ export default function AiConnections({ lastLensStatus }) {
         setVisible(false);
         setReloadNeeded(false);
         if (removeKey) setProvider(value.default_provider);
-        if (removeKey) setNotice("密钥已移除，默认来源已切换为 Codex。");
+        if (removeKey) setNotice("connections.keyRemoved");
         window.dispatchEvent(
           new CustomEvent("habitat:ai-changed", {
             detail: { provider: value.default_provider },
@@ -223,11 +229,7 @@ export default function AiConnections({ lastLensStatus }) {
       if (current !== sequence.current) return;
       const uncertain = !testing && (e.status === 409 || !e.status);
       if (uncertain) setReloadNeeded(true);
-      setError(
-        uncertain
-          ? "连接设置可能已保存或被其他页面更新，请先重新读取状态。"
-          : e.message,
-      );
+      setError(uncertain ? { key: "connections.uncertain" } : e);
       if (provider === "codex") {
         try {
           await refreshCodex();
@@ -262,12 +264,12 @@ export default function AiConnections({ lastLensStatus }) {
           readableModelId(value.model);
         setModelTest({
           success: true,
-          message: `${label} 已成功返回文字回复。`,
+          model: label,
         });
       }
     } catch (e) {
       if (current === sequence.current)
-        setModelTest({ success: false, message: e.message });
+        setModelTest({ success: false, error: e });
     } finally {
       if (current === sequence.current) setPhase("idle");
     }
@@ -281,25 +283,25 @@ export default function AiConnections({ lastLensStatus }) {
   const codexReport = settings?.codex.runtime;
   const codexStatus =
     codexReport?.status === "ready"
-      ? "已连接"
+      ? t("connections.connected")
       : codexReport?.status === "disconnected"
-        ? "已断开"
+        ? t("connections.disconnected")
         : codexReport?.action === "login" ||
             codexReport?.code === "authentication"
-          ? "待登录"
+          ? t("connections.signIn")
           : settings?.codex.available
-            ? "已安装"
-            : "待安装";
+            ? t("connections.installed")
+            : t("connections.install");
   return (
     <section
       className="settings-page ai-connections ai-simple"
-      aria-label="AI 接入设置"
+      aria-label={t("connections.settings")}
     >
       <header className="settings-heading ai-page-heading">
-        <h1>AI 接入</h1>
+        <h1>{t("connections.title")}</h1>
         <button className="ai-text-button" disabled={busy} onClick={load}>
           <RefreshCw size={14} />
-          刷新状态
+          {t("connections.refresh")}
         </button>
       </header>
       <div className="ai-settings-body">
@@ -307,20 +309,23 @@ export default function AiConnections({ lastLensStatus }) {
           active={phase === "loading" && (!!settings || !managedLoad)}
           failed={!!error}
           background={!!settings}
-          label="正在读取连接设置"
-          successLabel="连接设置已读取"
+          label={t("connections.loading")}
+          successLabel={t("connections.loaded")}
         />
         {(error || (reloadNeeded && phase !== "loading")) && (
           <div className="ai-feedback error" role="alert">
             <AlertCircle size={16} />
-            <span>{error || "配置有变动，请重新读取状态后再保存。"}</span>
+            <span>{error || t("connections.changed")}</span>
             {(reloadNeeded || !settings) && (
               <button disabled={busy} onClick={load}>
-                重新读取状态
+                {t("connections.reload")}
               </button>
             )}
             {!reloadNeeded && (
-              <button aria-label="关闭接入提示" onClick={() => setError("")}>
+              <button
+                aria-label={t("connections.dismiss")}
+                onClick={() => setError("")}
+              >
                 <X size={16} aria-hidden="true" />
               </button>
             )}
@@ -328,23 +333,35 @@ export default function AiConnections({ lastLensStatus }) {
         )}
         {settings?.warning && (
           <p className="ai-feedback warning" role="status">
-            {settings.warning}
+            {displayApiError(
+              { code: settings.warning_code, message: settings.warning },
+              t,
+            )}
           </p>
         )}
         {!settings ? (
           <div className="ai-loading" role="status">
-            {!busy && "暂时无法读取设置，请重试。"}
+            {!busy && t("connections.failed")}
           </div>
         ) : (
           <div className="settings-layout ai-settings-layout">
-            <section className="ai-connection-panel" aria-label="AI 服务设置">
+            <section
+              className="ai-connection-panel"
+              aria-label={t("connections.service")}
+            >
               <div
                 className="ai-provider-cards"
                 role="group"
-                aria-label="AI 来源"
+                aria-label={t("connections.provider")}
               >
                 {[
-                  ["deepseek", Cloud, configured ? "密钥已保存" : "待配置"],
+                  [
+                    "deepseek",
+                    Cloud,
+                    configured
+                      ? t("connections.configured")
+                      : t("connections.configure"),
+                  ],
                   ["codex", Monitor, codexStatus],
                 ].map(([id, Icon, status]) => (
                   <button
@@ -365,12 +382,16 @@ export default function AiConnections({ lastLensStatus }) {
                     {settings.revision > 0 &&
                       !reloadNeeded &&
                       settings.default_provider === id && (
-                        <span className="ai-default-tag">默认</span>
+                        <span className="ai-default-tag">
+                          {t("connections.default")}
+                        </span>
                       )}
                   </button>
                 ))}
               </div>
-              <h2 id="ai-provider-title">{names[provider]} 设置</h2>
+              <h2 id="ai-provider-title">
+                {t("connections.providerTitle", { name: names[provider] })}
+              </h2>
               <div className="ai-connection-fields">
                 {provider === "deepseek" ? (
                   <div className="ai-deepseek-fields">
@@ -379,7 +400,7 @@ export default function AiConnections({ lastLensStatus }) {
                       {configured && (
                         <span className="ai-saved-key" role="status">
                           <CheckCircle2 size={13} aria-hidden="true" />
-                          已保存{" "}
+                          {t("connections.saved")}{" "}
                           <code>
                             {settings.deepseek.key_hint || "••••••••"}
                           </code>
@@ -390,7 +411,7 @@ export default function AiConnections({ lastLensStatus }) {
                         target="_blank"
                         rel="noreferrer"
                       >
-                        获取密钥
+                        {t("connections.getKey")}
                         <ExternalLink size={12} />
                       </a>
                     </div>
@@ -403,8 +424,8 @@ export default function AiConnections({ lastLensStatus }) {
                         spellCheck={false}
                         placeholder={
                           configured
-                            ? "留空沿用已保存的密钥"
-                            : "粘贴你的 API Key"
+                            ? t("connections.reuse")
+                            : t("connections.paste")
                         }
                         value={key}
                         disabled={busy}
@@ -421,7 +442,11 @@ export default function AiConnections({ lastLensStatus }) {
                       <button
                         type="button"
                         disabled={!key}
-                        aria-label={visible ? "隐藏密钥" : "显示本次输入的密钥"}
+                        aria-label={
+                          visible
+                            ? t("connections.hideKey")
+                            : t("connections.showKey")
+                        }
                         onClick={() => setVisible(!visible)}
                       >
                         {visible ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -429,13 +454,13 @@ export default function AiConnections({ lastLensStatus }) {
                     </div>
                     {provider === "deepseek" && configured && (
                       <details className="ai-advanced ai-remove">
-                        <summary>密钥管理</summary>
-                        <p>移除密钥后，默认来源将切换为 Codex。</p>
+                        <summary>{t("connections.keyManagement")}</summary>
+                        <p>{t("connections.removeNote")}</p>
                         <button
                           disabled={busy || reloadNeeded}
                           onClick={() => send(false, true)}
                         >
-                          确认移除密钥
+                          {t("connections.remove")}
                         </button>
                       </details>
                     )}
@@ -471,9 +496,11 @@ export default function AiConnections({ lastLensStatus }) {
                 <div className="ai-model-options">
                   <section
                     className="ai-model-picker"
-                    aria-label="默认模型设置"
+                    aria-label={t("connections.modelSettings")}
                   >
-                    <label htmlFor="ai-default-model">新任务默认模型</label>
+                    <label htmlFor="ai-default-model">
+                      {t("connections.defaultModel")}
+                    </label>
                     <div className="ai-model-controls">
                       <select
                         id="ai-default-model"
@@ -485,12 +512,12 @@ export default function AiConnections({ lastLensStatus }) {
                           setModelTest(null);
                         }}
                       >
-                        <option value="">自动选择</option>
+                        <option value="">{t("connections.auto")}</option>
                         {model &&
                           !catalog?.items.some((item) => item.id === model) && (
                             <option value={model}>
                               {readableModelId(model)}
-                              {catalog ? " · 当前目录未返回" : ""}
+                              {catalog ? t("connections.missing") : ""}
                             </option>
                           )}
                         {catalog?.items.map((item) => (
@@ -501,11 +528,11 @@ export default function AiConnections({ lastLensStatus }) {
                           >
                             {item.name}
                             {item.available === false
-                              ? " · 不可用"
+                              ? t("connections.unavailable")
                               : item.supports_image === true
-                                ? " · 支持识图"
+                                ? t("connections.vision")
                                 : item.supports_image === false
-                                  ? " · 仅文字"
+                                  ? t("connections.text")
                                   : ""}
                           </option>
                         ))}
@@ -523,16 +550,16 @@ export default function AiConnections({ lastLensStatus }) {
                       >
                         <RefreshCw size={14} />
                         {readingModels || phase === "testing"
-                          ? "正在读取…"
-                          : "刷新模型"}
+                          ? t("connections.reading")
+                          : t("connections.models")}
                       </button>
                     </div>
                     {catalogError && (
-                      <p className="ai-catalog-error">{catalogError}</p>
+                      <p className="ai-catalog-error">{displayApiError(catalogError, t)}</p>
                     )}
                     {missingModel && (
                       <p className="ai-catalog-error">
-                        所选模型已不在列表中，请重新选择。
+                        {t("connections.chooseAgain")}
                       </p>
                     )}
                   </section>
@@ -542,7 +569,7 @@ export default function AiConnections({ lastLensStatus }) {
                       aria-labelledby="ai-model-test-title"
                     >
                       <p id="ai-model-test-title">
-                        可选测试 · 使用少量 API 额度
+                        {t("connections.testCost")}
                       </p>
                       <button
                         type="button"
@@ -555,7 +582,9 @@ export default function AiConnections({ lastLensStatus }) {
                         }
                         onClick={testModel}
                       >
-                        {phase === "testing-model" ? "正在测试…" : "测试模型"}
+                        {phase === "testing-model"
+                          ? t("connections.testing")
+                          : t("connections.test")}
                       </button>
                       <div
                         className="ai-model-test-status"
@@ -571,7 +600,13 @@ export default function AiConnections({ lastLensStatus }) {
                             ) : (
                               <AlertCircle size={16} aria-hidden="true" />
                             )}
-                            <span>{modelTest.message}</span>
+                            <span>
+                              {modelTest.success
+                                ? t("connections.tested", {
+                                    name: modelTest.model,
+                                  })
+                                : displayApiError(modelTest.error, t)}
+                            </span>
                           </p>
                         )}
                       </div>
@@ -581,9 +616,9 @@ export default function AiConnections({ lastLensStatus }) {
                 {notice && (
                   <div className="ai-feedback success" role="status">
                     <CheckCircle2 size={17} />
-                    <span>{notice}</span>
+                    <span>{t(notice)}</span>
                     <button
-                      aria-label="关闭成功提示"
+                      aria-label={t("connections.success")}
                       onClick={() => setNotice("")}
                     >
                       <X size={16} aria-hidden="true" />
@@ -595,27 +630,25 @@ export default function AiConnections({ lastLensStatus }) {
                     {saved && (
                       <span className="ai-save-result" role="status">
                         <CheckCircle2 size={18} />
-                        已保存，新任务默认使用{" "}
-                        {names[settings.default_provider]} · {currentModelLabel}
+                        {t("connections.savedDefault", {
+                          provider: names[settings.default_provider],
+                          model: currentModelLabel,
+                        })}
                       </span>
                     )}
                     {(error || reloadNeeded) && (
                       <span className="ai-save-error">
-                        {reloadNeeded
-                          ? "保存结果待确认，请重新读取状态"
-                          : error}
+                        {reloadNeeded ? t("connections.unknown") : error}
                       </span>
                     )}
                     {changed && !reloadNeeded && (
                       <span className="ai-unsaved-note" role="status">
                         {provider !== settings.default_provider
-                          ? "保存后将切换新任务的默认服务"
-                          : "修改尚未保存"}
+                          ? t("connections.willSwitch")
+                          : t("connections.unsaved")}
                       </span>
                     )}
-                    <p className="ai-data-note">
-                      设计描述和图片会发送给所选 AI 服务。
-                    </p>
+                    <p className="ai-data-note">{t("connections.data")}</p>
                   </div>
                   <button
                     className="primary-button"
@@ -640,18 +673,28 @@ export default function AiConnections({ lastLensStatus }) {
                       />
                     )}{" "}
                     {phase === "saving"
-                      ? "正在连接并保存…"
+                      ? t("connections.saving")
                       : saved
-                        ? `已保存 ${names[provider]}`
-                        : `${settings.revision > 0 ? "保存并使用" : "连接并使用"} ${names[provider]}`}
+                        ? t("connections.savedProvider", {
+                            provider: names[provider],
+                          })
+                        : t(
+                            settings.revision > 0
+                              ? "connections.use"
+                              : "connections.connect",
+                            { provider: names[provider] },
+                          )}
                   </button>
                 </footer>
               </div>
             </section>
-            <WorkspaceSidebar label="AI 接入侧栏" className="ai-source-column">
+            <WorkspaceSidebar
+              label={t("connections.sidebar")}
+              className="ai-source-column"
+            >
               <section
                 className="ai-saved-summary"
-                aria-label="已保存的 AI 配置"
+                aria-label={t("connections.summary")}
                 data-uncertain={reloadNeeded || undefined}
               >
                 <span className="ai-summary-label">
@@ -662,7 +705,7 @@ export default function AiConnections({ lastLensStatus }) {
                       <CheckCircle2 size={16} aria-hidden="true" />
                     )
                   )}
-                  {reloadNeeded ? "上次读取的配置" : "新任务默认配置"}
+                  {reloadNeeded ? t("connections.last") : t("connections.new")}
                 </span>
                 {settings.revision > 0 ? (
                   <div className="ai-summary-selection">
@@ -673,12 +716,12 @@ export default function AiConnections({ lastLensStatus }) {
                       settings.codex.runtime?.status === "ready" && (
                         <span className="ai-connected-badge">
                           <CheckCircle2 size={13} aria-hidden="true" />
-                          已连接
+                          {t("connections.connected")}
                         </span>
                       )}
                   </div>
                 ) : (
-                  <strong>尚未设置</strong>
+                  <strong>{t("connections.unset")}</strong>
                 )}
               </section>
               <LayoutLensPanel

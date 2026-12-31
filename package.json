@@ -19,10 +19,12 @@
     "review:interactions": "node scripts/review/interaction_audit.mjs"
   },
   "dependencies": {
+    "i18next": "^27.2.17",
     "lucide-react": "^1.49.0",
     "polygon-clipping": "^0.15.7",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
+    "react-i18next": "^18.0.5",
     "three": "^0.186.1",
     "vite": "^8.3.3"
   },

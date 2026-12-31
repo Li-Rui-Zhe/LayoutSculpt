@@ -2,15 +2,17 @@
 import json
 import struct
 
+from .public_errors import diagnostic
+
 
 def model_lighting_summary(path, editable_ids=()):
     with open(path, "rb") as source:
         header = source.read(20)
         if len(header) != 20:
-            raise ValueError("模型缺少 GLB 索引")
+            raise ValueError(diagnostic("glb_index_missing"))
         magic, version, total, length, kind = struct.unpack("<4sIIII", header)
         if magic != b"glTF" or version != 2 or kind != 0x4E4F534A or not 0 < length <= 4 * 1024 * 1024 or length + 20 > total:
-            raise ValueError("模型 GLB 索引无效")
+            raise ValueError(diagnostic("glb_index_invalid"))
         tree = json.loads(source.read(length))
     emitters = {}
     for node in tree.get("nodes", []):

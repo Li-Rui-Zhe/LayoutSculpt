@@ -461,10 +461,10 @@ def test_crop_budget_keeps_cloud_context_and_flags_strong_disagreements():
     assert report["possible_missing_count"] == 1
     hints = cloud_opening_context(report)
     assert [hint["hypothesis"] for hint in hints] == [
-        "本地像素支持窗",
-        "本地像素支持门",
+        "Local pixels suggest a window",
+        "Local pixels suggest a door",
     ]
-    assert hints[1]["first_read"] == "此处未定位洞口"
+    assert hints[1]["first_read"] == "No opening detected here"
 
     original.regions = original.regions[:1]
     regions, report, deferred = plan_opening_review(original, mask, (200, 150))
@@ -473,8 +473,8 @@ def test_crop_budget_keeps_cloud_context_and_flags_strong_disagreements():
     assert report["selected_count"] == 2
     assert deferred == {0}
     assert [hint["first_read"] for hint in cloud_opening_context(report)] == [
-        "门",
-        "此处未定位洞口",
+        "door",
+        "No opening detected here",
     ]
 
 

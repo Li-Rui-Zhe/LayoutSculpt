@@ -5,23 +5,9 @@ export { showcase };
 
 export const materials = materialCatalog.items;
 export const materialCategories = materialCatalog.categories;
-export const compatibleMaterialCategories = Object.fromEntries(
-  Object.entries(materialCategories).map(([category, ids]) => [
-    category,
-    [
-      ...new Set([
-        ...ids,
-        ...(materialCatalog.legacy_categories?.[category] || []),
-      ]),
-    ],
-  ]),
-);
 export const presets = [
   {
     id: "midday",
-    name: "晴天",
-    description: "明净日光 · 自然层次",
-    time: "12:00",
     icon: "sun",
     intensity: 2.7,
     color: "#fff2db",
@@ -39,9 +25,6 @@ export const presets = [
   },
   {
     id: "sunset",
-    name: "日落",
-    description: "琥珀斜阳 · 温暖归家",
-    time: "日落",
     icon: "sunset",
     intensity: 2.7,
     color: "#ffba78",
@@ -59,9 +42,6 @@ export const presets = [
   },
   {
     id: "night",
-    name: "夜晚",
-    description: "静谧夜色 · 室内暖光",
-    time: "21:00",
     icon: "moon",
     intensity: 0.07,
     color: "#96c7ff",
