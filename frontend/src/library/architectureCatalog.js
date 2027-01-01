@@ -1,4 +1,4 @@
-import { i18n } from "../i18n/index.js";
+import { localError } from "../apiErrors.js";
 import { changeBoundary } from "../editor/balcony.js";
 import {
   openingPosition,
@@ -271,13 +271,13 @@ function replacementIndex(document, reference) {
       ? [i]
       : [],
   );
-  if (indices.length !== 1) throw Error(i18n.t("validation.openingChanged"));
+  if (indices.length !== 1) throw localError("validation.openingChanged");
   return indices[0];
 }
 
 export function architectureOpening(document, wallId, configuration) {
   const preset = architecturePreset(configuration);
-  if (!preset?.opening) throw Error(i18n.t("validation.selectOpening"));
+  if (!preset?.opening) throw localError("validation.selectOpening");
   const index = replacementIndex(document, configuration.opening_ref);
   const layout = {
     ...document.layout,
@@ -307,9 +307,9 @@ export function architectureOpening(document, wallId, configuration) {
 
 export function applyArchitecture(document, wallId, configuration) {
   const preset = architecturePreset(configuration);
-  if (!preset) throw Error(i18n.t("validation.selectElement"));
+  if (!preset) throw localError("validation.selectElement");
   const index = document.layout.walls.findIndex((wall) => wall.id === wallId);
-  if (index < 0) throw Error(i18n.t("validation.wallMissing"));
+  if (index < 0) throw localError("validation.wallMissing");
   if (preset.opening) {
     const {
       opening,
@@ -317,9 +317,9 @@ export function applyArchitecture(document, wallId, configuration) {
       layout,
     } = architectureOpening(document, wallId, configuration);
     if (replace >= 0 && document.layout.openings[replace].wall_id !== wallId)
-      throw Error(i18n.t("validation.originalWall"));
+      throw localError("validation.originalWall");
     if (replace >= 0 && document.layout.openings[replace].edit_locked)
-      throw Error(i18n.t("validation.lockedOpening"));
+      throw localError("validation.lockedOpening");
     const errors = validateOpening(layout, opening);
     if (errors.length) throw Error(errors[0]);
     if (
@@ -327,7 +327,7 @@ export function applyArchitecture(document, wallId, configuration) {
       !["start", "end"].includes(opening.hinge) ||
       !["left", "right"].includes(opening.swing)
     )
-      throw Error(i18n.t("validation.invalidSwing"));
+      throw localError("validation.invalidSwing");
     const next = structuredClone(document);
     if (replace >= 0)
       next.layout.openings[replace] = {

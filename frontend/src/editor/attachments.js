@@ -1,3 +1,4 @@
+import { localError } from "../apiErrors.js";
 import { i18n } from "../i18n/index.js";
 import { reconcileFurnitureRoom } from "./geometry.js";
 // 按稳定对象 ID 联动；新绑定保持当前位置，解除或删除父物体也不改变位置。
@@ -7,6 +8,10 @@ const unchangedPose = (a, b) =>
   poseKeys.every((k) => (a[k] || 0) === (b[k] || 0));
 
 export function attachmentError(document) {
+  const key = attachmentProblem(document);
+  return key ? i18n.t(key) : "";
+}
+function attachmentProblem(document) {
   const items = document.furniture.items;
   const byId = new Map(items.map((item) => [item.edit_id, item]));
   for (const item of [
@@ -16,10 +21,10 @@ export function attachmentError(document) {
     let id = item.parent_furniture_id;
     const seen = new Set(item.edit_id ? [item.edit_id] : []);
     while (id) {
-      if (seen.has(id)) return i18n.t("placement.linksCannotFormACycle");
+      if (seen.has(id)) return "placement.linksCannotFormACycle";
       seen.add(id);
       const parent = byId.get(id);
-      if (!parent) return i18n.t("placement.linkedFurnitureIsMissingUnlinkAnd");
+      if (!parent) return "placement.linkedFurnitureIsMissingUnlinkAnd";
       id = parent.parent_furniture_id;
     }
   }
@@ -49,8 +54,8 @@ export function followAttachments(previous, changed) {
     if (item.parent_furniture_id && !current.has(item.parent_furniture_id))
       item.parent_furniture_id = null;
   }
-  const problem = attachmentError(next);
-  if (problem) throw Error(problem);
+  const problem = attachmentProblem(next);
+  if (problem) throw localError(problem);
   const done = new Set();
   const follow = (item, before) => {
     const id = item.parent_furniture_id;

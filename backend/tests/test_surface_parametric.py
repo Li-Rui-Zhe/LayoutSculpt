@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 from pydantic import ValidationError
 
+from backend.app.data_schema import IncompatibleData
 from backend.app.surface_parametric import MaterialParameters, render_parameters
 from backend.tests.test_surface_creation import wait_surface
 from backend.tests.test_surface_studio import recipe
@@ -328,7 +329,7 @@ def test_reference_requires_explicit_image_mode(tmp_path):
         assert result.status_code == 422
 
 
-def test_existing_generation_table_migrates_as_image(tmp_path):
+def test_unversioned_generation_table_is_not_migrated(tmp_path):
     app = app_for(tmp_path, MaterialCodex())
     service = app.state.surface_generations
     with sqlite3.connect(service.settings.db_path) as db:
@@ -338,10 +339,7 @@ def test_existing_generation_table_migrates_as_image(tmp_path):
         db.execute(
             "INSERT INTO surface_generations VALUES('old','walls','旧生图','failed',NULL,'旧错误','2026','2026')"
         )
-    with TestClient(app):
-        rows = asyncio.run(service.rows())
-        assert rows[0]["error_code"] == "generation_failed"
-        assert (
-            rows[0]["method"] == "image"
-            and rows[0]["error"] == "材质生成未完成，请调整描述后重试；现有设计已保留。"
-        )
+    original = service.settings.db_path.read_bytes()
+    with pytest.raises(IncompatibleData), TestClient(app):
+        pytest.fail("An unversioned database must not start")
+    assert service.settings.db_path.read_bytes() == original

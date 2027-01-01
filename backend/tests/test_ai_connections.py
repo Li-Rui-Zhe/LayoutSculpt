@@ -11,7 +11,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.app.ai_credentials import ConnectionStore
-from backend.app.ai_providers import DEEPSEEK_PREFIX, AIClientRouter
+from backend.app.ai_providers import AIClientRouter
+from backend.app.deepseek import DEEPSEEK_PREFIX
 from backend.app.codex import CodexError
 from backend.app.config import Settings
 from backend.app.main import create_app

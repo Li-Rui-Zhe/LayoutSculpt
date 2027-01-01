@@ -1,4 +1,4 @@
-import { i18n } from "../i18n/index.js";
+import { localError } from "../apiErrors.js";
 import { clone, furnitureSpace } from "../editor/geometry.js";
 import {
   templateStyles,
@@ -46,9 +46,9 @@ export function replacementCandidates(items, current, archived = [], room) {
 export function replaceFurniture(document, index, template) {
   const previous = document.furniture.items[index];
   if (!previous)
-    throw Error(i18n.t("replacement.missing"));
+    throw localError("replacement.missing");
   if (previous.edit_locked)
-    throw Error(i18n.t("replacement.locked"));
+    throw localError("replacement.locked");
   const without = clone(document);
   without.furniture.items.splice(index, 1);
   const nextItem = {
@@ -71,7 +71,7 @@ export function replaceFurniture(document, index, template) {
   validateFurnitureTemplate(without, nextItem);
   const room = document.layout.rooms.find((r) => r.id === previous.room_id);
   if (!room || !furnitureSpace(document.layout)(nextItem))
-    throw Error(i18n.t("replacement.tooBig"));
+    throw localError("replacement.tooBig");
   // 原位置校验不做自动移位；隐含的墙面吸附也不得改变用户的位置与朝向。
   const check = furniturePlacementAt(
     without,
@@ -86,7 +86,7 @@ export function replaceFurniture(document, index, template) {
     Math.abs(check.item.y - previous.y) > 0.002 ||
     Math.min(turn, 360 - turn) > 0.002
   )
-    throw Error(i18n.t("replacement.cannotInstall"));
+    throw localError("replacement.cannotInstall");
   const next = clone(document);
   next.furniture.items[index] = nextItem;
   return next;

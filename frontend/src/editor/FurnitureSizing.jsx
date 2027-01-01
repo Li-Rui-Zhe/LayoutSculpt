@@ -1,4 +1,4 @@
-import { displayApiError } from "../apiErrors.js";
+import { displayApiError, localError } from "../apiErrors.js";
 import { limitText } from "../text.js";
 import { useTranslation } from "react-i18next";
 import { useState, useRef, useEffect } from "react";
@@ -48,9 +48,9 @@ export default function FurnitureSizing({ item, document, onApply }) {
       height < 0.02 ||
       height > 3
     )
-      throw Error(t("furnishing.enterWidthAndDepthOf10"));
+      throw localError("furnishing.enterWidthAndDepthOf10");
     if (!name.trim() && item.name)
-      throw Error(t("furnishing.enterAFurnitureName"));
+      throw localError("furnishing.enterAFurnitureName");
     return {
       ...item,
       ...(editedName !== null && { name: name.trim(), auto_name: false }),
@@ -134,15 +134,13 @@ export default function FurnitureSizing({ item, document, onApply }) {
             const next = value();
             const result = onApply(next);
             if (result !== true)
-              throw Error(
-                typeof result === "string"
-                  ? result
-                  : t("furnishing.cannotApplyDimensionsNow"),
-              );
+              throw typeof result === "string"
+                ? Error(result)
+                : localError("furnishing.cannotApplyDimensionsNow");
             setMessage("");
             setApplied(next.size_reference);
           } catch (e) {
-            setMessage(e.message);
+            setMessage(e);
           }
         }}
       >
@@ -166,9 +164,9 @@ export default function FurnitureSizing({ item, document, onApply }) {
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify(preset),
             });
-            setMessage(t("furnishing.savedToMyFurnitureForReuse"));
+            setMessage({ localKey: "furnishing.savedToMyFurnitureForReuse" });
           } catch (e) {
-            setMessage(e.message);
+            setMessage(e);
           } finally {
             lock.current = false;
             setBusy(false);
@@ -177,7 +175,7 @@ export default function FurnitureSizing({ item, document, onApply }) {
       >
         {busy ? t("surfaces.saving") : t("furnishing.saveToMyFurniture")}
       </button>
-      {message && <p role="status">{message}</p>}
+      {message && <p role="status">{displayApiError(message, t)}</p>}
       {applied &&
         item.size_reference?.source === applied.source &&
         ["width", "depth", "height"].every(

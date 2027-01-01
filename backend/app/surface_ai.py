@@ -58,16 +58,12 @@ class SurfaceGenerationService:
         db = await self.store.connect()
         try:
             await db.execute(
-                "CREATE TABLE IF NOT EXISTS surface_generations (id TEXT PRIMARY KEY, category TEXT NOT NULL, prompt TEXT NOT NULL, status TEXT NOT NULL, result TEXT, error TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)"
+                """CREATE TABLE IF NOT EXISTS surface_generations (
+                    id TEXT PRIMARY KEY, category TEXT NOT NULL, prompt TEXT NOT NULL,
+                    status TEXT NOT NULL, result TEXT, error TEXT, created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL, method TEXT NOT NULL DEFAULT 'image', request TEXT
+                )"""
             )
-            cursor = await db.execute("PRAGMA table_info(surface_generations)")
-            columns = {row[1] for row in await cursor.fetchall()}
-            if "method" not in columns:
-                await db.execute(
-                    "ALTER TABLE surface_generations ADD COLUMN method TEXT NOT NULL DEFAULT 'image'"
-                )
-            if "request" not in columns:
-                await db.execute("ALTER TABLE surface_generations ADD COLUMN request TEXT")
             await db.execute(
                 "UPDATE surface_generations SET status='failed',error='interrupted' WHERE status='running'"
             )

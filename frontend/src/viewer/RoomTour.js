@@ -1,3 +1,4 @@
+import { sampleRooms } from "../sampleLabels.js";
 import { i18n } from "../i18n/index.js";
 import * as THREE from "three";
 import { buildTour } from "./tourModel.js";
@@ -24,7 +25,7 @@ export class RoomTour {
     this.active = false;
     this.moveInputs = new Map();
   }
-  start(preferred) {
+  start(preferred, isSample = false) {
     if (this.active) return true;
     const s = this.scene;
     if (!s.model) return false;
@@ -47,7 +48,16 @@ export class RoomTour {
       (r, point) =>
         !walkPathError(point, point, r.polygon, this.obstaclesFor(r)),
     );
-    this.recommendations = recommendedRooms(this.data.available);
+    const recommendations = recommendedRooms(this.data.available);
+    const refreshLabels = () => {
+      this.displayRooms = isSample ? sampleRooms(this.data.rooms, i18n.language) : this.data.rooms;
+      this.recommendations = isSample ? sampleRooms(recommendations, i18n.language) : recommendations;
+      this.canvas.setAttribute("aria-label", i18n.t("tours.roomTourMoveWithWasdOr"));
+      if (this.room) {
+        this.renderHotspots();
+        this.publish("", !!this.walking || !!this.moveInputs.size);
+      }
+    };
     this.saved = cameraState(s);
     this.savedClip = { near: s.camera.near, far: s.camera.far };
     this.savedSettings = { ...s.viewSettings };
@@ -75,11 +85,10 @@ export class RoomTour {
     this.canvas = s.renderer.domElement;
     this.previousTabIndex = this.canvas.getAttribute("tabindex");
     this.canvas.tabIndex = 0;
-    this.canvas.setAttribute(
-      "aria-label",
-      i18n.t("tours.roomTourMoveWithWasdOr"),
-    );
     this.events = new AbortController();
+    refreshLabels();
+    i18n.on("languageChanged", refreshLabels);
+    this.events.signal.addEventListener("abort", () => i18n.off("languageChanged", refreshLabels));
     const listen = (type, fn, extra = {}) =>
       this.canvas.addEventListener(type, fn, {
         signal: this.events.signal,
@@ -331,7 +340,7 @@ export class RoomTour {
     this.scene.callbacks.onTour?.({
       room: this.room.id,
       position: { x: p.x, y: p.z },
-      rooms: this.data.rooms,
+      rooms: this.displayRooms,
       portals: this.data.portals,
       message,
       moving,
@@ -584,7 +593,7 @@ export class RoomTour {
       );
       if (!target) continue;
       add(
-        target.name,
+        this.displayRooms.find((room) => room.id === target.id)?.name ?? target.name,
         new THREE.Vector3(p.x, p.height, p.y),
         () => this.move(target.id, p),
         "door",
@@ -693,6 +702,7 @@ export class RoomTour {
     this.walkRouters?.clear();
     this.roomViews = null;
     this.recommendations = [];
+    this.displayRooms = [];
     this.furnitureView?.dispose();
     this.furnitureView = null;
     this.ceilingView?.dispose();

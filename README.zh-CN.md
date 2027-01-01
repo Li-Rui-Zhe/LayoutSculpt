@@ -194,7 +194,7 @@
 
 可选择 **DeepSeek 官方 API**、复用本机 Codex，或为项目准备独立的 Codex 环境。户型识别和参考图创作需要支持图片的模型。纯文字模型可用于描述式家具、墙面和地板创作。写实全景与室内效果图还需要本机 Codex 的 ImageGen 能力。
 
-首次接入 DeepSeek 时，输入 API Key 后点击「连接并使用 DeepSeek API」。使用 Codex 时，连接已有的 CLI 或准备独立环境并完成登录。更改默认模型后，点击「保存并使用」使选择生效。
+首次接入 DeepSeek 时，输入 API Key 后点击「连接并使用 DeepSeek API」。首次使用 Codex 时，工作台优先检测本机 CLI 并沿用登录状态。只有找不到 CLI 或版本不兼容时，才会提示准备项目独立环境。更改默认模型后，点击「保存并使用」使选择生效。
 
 [AI 接入与模型选择 →](docs/ai-connections.md)
 

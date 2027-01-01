@@ -1,5 +1,5 @@
 import { displayApiError } from "../apiErrors.js";
-import { connectionMessage } from "./connectionState.js";
+import { connectionMessage, needsCodexSetup } from "./connectionState.js";
 import { useTranslation } from "react-i18next";
 import OperationStatus from "../components/OperationStatus.jsx";
 import { useEffect, useRef, useState } from "react";
@@ -150,19 +150,22 @@ export default function CodexRuntime({
     setReport(value.diagnostics);
     onResult(null, value.diagnostics, true);
     try {
-      await onEnvironment();
+      await onEnvironment(true);
     } catch {
       setError({ key: "connections.runtimeDone" });
     }
   };
-  const ready = report?.status === "ready";
+  const setupRequired = needsCodexSetup(connection, report);
+  const ready = !setupRequired && report?.status === "ready";
   const isolated = connection.environment === "isolated";
   const needLogin =
-    report?.action === "login" || report?.code === "authentication";
+    !setupRequired &&
+    (report?.action === "login" || report?.code === "authentication");
   const disconnected = report?.status === "disconnected";
   const installer = (
     <CodexInstall
       disabled={busy}
+      fallback={setupRequired}
       update={report?.update}
       onBusy={(active) =>
         onPhase(
@@ -191,19 +194,23 @@ export default function CodexRuntime({
         )}
         <div>
           <strong>
-            {ready
-              ? t("connections.online")
-              : needLogin
-                ? t("connections.login")
-                : disconnected
-                  ? t("connections.offline")
-                  : isolated
-                    ? t("connections.isolated")
-                    : connection.available
-                      ? connection.managed
+            {setupRequired
+              ? t(
+                  report?.code === "incompatible"
+                    ? "connections.incompatible"
+                    : "connections.notFound",
+                )
+              : ready
+                ? t("connections.online")
+                : needLogin
+                  ? t("connections.login")
+                  : disconnected
+                    ? t("connections.offline")
+                    : isolated
+                      ? t("connections.isolated")
+                      : connection.managed
                         ? t("connections.cliLocal")
-                        : t("connections.found")
-                      : t("connections.notFound")}
+                        : t("connections.found")}
           </strong>
           {ready && (
             <p>
@@ -226,6 +233,7 @@ export default function CodexRuntime({
         )}
       </div>
       {(report?.message_code || report?.message) &&
+        !setupRequired &&
         !needLogin &&
         !disconnected &&
         report.status !== "unchecked" &&
@@ -283,7 +291,7 @@ export default function CodexRuntime({
           </button>
         </p>
       )}
-      {!connection.available && installer}
+      {setupRequired && installer}
       <details className="ai-advanced">
         <summary>{t("connections.advanced")}</summary>
         <dl className="ai-runtime-facts">
@@ -340,8 +348,10 @@ export default function CodexRuntime({
               : connectionMessage(report.update, t)}
           </p>
         )}
-        {connection.available && installer}
-        <p className="ai-field-help">{t("connections.updateNote")}</p>
+        {!setupRequired && (connection.managed || isolated) && installer}
+        {connection.managed && (
+          <p className="ai-field-help">{t("connections.updateNote")}</p>
+        )}
       </details>
     </div>
   );

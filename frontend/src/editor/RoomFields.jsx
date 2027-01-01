@@ -73,7 +73,7 @@ export default function RoomFields({
           />
           <NumberField
             label={t("structure.textureScale")}
-            value={item.floor_scale || 1}
+            value={item.floor_scale ?? 1}
             min={0.1}
             max={10}
 

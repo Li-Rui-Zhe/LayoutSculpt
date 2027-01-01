@@ -143,7 +143,8 @@ try {
   await expect(page.locator(".plan-zoom-value")).not.toHaveText("100%");
   await page.keyboard.press("0");
   await expect(svg).toHaveAttribute("viewBox", original);
-  await page.mouse.move(mouse.x, mouse.y);
+  // Anchor the zoom in the margin so the double click still hits empty space.
+  await page.mouse.move(bounds.x + 25, bounds.y + 25);
   await page.mouse.wheel(0, -300);
   await expect(svg).not.toHaveAttribute("viewBox", original);
   await page.mouse.dblclick(bounds.x + 25, bounds.y + 25);

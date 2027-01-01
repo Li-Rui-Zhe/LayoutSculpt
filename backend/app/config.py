@@ -30,6 +30,8 @@ def find_codex_command():
         Path("/usr/local/bin/codex"),
         Path.home() / ".local/bin/codex",
         Path.home() / ".npm-global/bin/codex",
+        Path("/Applications/Codex.app/Contents/Resources/codex"),
+        Path("/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"),
     ):
         if candidate.is_file():
             return str(candidate)

@@ -1,3 +1,4 @@
+import { viewLabels } from "../sampleLabels.js";
 import { useTranslation } from "react-i18next";
 import { ArrowUpRight, Box } from "lucide-react";
 import LoadingProgress from "./LoadingProgress.jsx";
@@ -46,7 +47,7 @@ export default function RoamHistory({
             </span>
           )}
           <span className="roam-history-meta">
-            <strong>{item.context.roomName || t("roam.panorama")}</strong>
+            <strong>{viewLabels(item.context, i18n.language).roomName || t("roam.panorama")}</strong>
             <small>
               <time dateTime={item.created_at}>
                 {historyDate(item.created_at, i18n.language)}

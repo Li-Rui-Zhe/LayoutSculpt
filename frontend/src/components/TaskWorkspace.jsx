@@ -1,4 +1,5 @@
-import { displayApiError, generationError } from "../apiErrors.js";
+import { sampleRooms } from "../sampleLabels.js";
+import { localError, displayApiError, generationError } from "../apiErrors.js";
 import { useTranslation } from "react-i18next";
 import { deliveryNotice, jobStageLabel } from "../jobStages.js";
 import { ReferencePlan } from "./InlineComparison.jsx";
@@ -27,7 +28,8 @@ import CaptureDialog from "./CaptureDialog.jsx";
 import ShareExport from "./ShareExport.jsx";
 import Viewport from "./Viewport.jsx";
 import RoomTourOverlay from "./RoomTourOverlay.jsx";
-import Modal from "./Modal.jsx";
+import ImprovementDialog from "./ImprovementDialog.jsx";
+import { useWorkspaceActions } from "./useWorkspaceActions.js";
 import { useWorkspaceNavigation } from "./useWorkspaceNavigation.js";
 import { useStudio } from "../hooks/useStudio.js";
 import { showcase } from "../catalog.js";
@@ -39,7 +41,7 @@ import StructureReview from "./StructureReview.jsx";
 import SourceOverlay from "./SourceOverlay.jsx";
 import RetryDialog from "./RetryDialog.jsx";
 import { useUrlContext } from "../hooks/urlContext.js";
-import { materialSelection } from "../materials/assignments.js";
+import { useWorkspaceMaterials } from "./useWorkspaceMaterials.js";
 import { Activity } from "./TaskActivity.jsx";
 import { CanvasActions } from "./CanvasActions.jsx";
 import { RoomViewTools } from "./RoomViewTools.jsx";
@@ -94,7 +96,12 @@ export default function TaskWorkspace({
   const parentId = job?.parent_id;
   const studio = useStudio(id);
   const { state, update, undo, redo, storageError } = studio;
-  const [rooms, setRooms] = useState([]);
+  const [sourceRooms, setRooms] = useState([]);
+  const isSample = !job && !imported;
+  const rooms = useMemo(
+    () => isSample ? sampleRooms(sourceRooms, i18n.language) : sourceRooms,
+    [isSample, sourceRooms, i18n.language],
+  );
   const [roomView, setRoomView] = useUrlContext("room", "", active);
   const [roomIsolated, setRoomIsolated] = useState(false);
   const [comparePlan, setComparePlan] = useState(false);
@@ -108,17 +115,28 @@ export default function TaskWorkspace({
     }
   });
   const [floorRequest, setFloorRequest] = useState(null);
-  useEffect(() => {
-    onMaterialContext?.({ id, rooms });
-  }, [id, rooms, onMaterialContext]);
-  const lastMaterialRequest = useRef(null);
+
   const hasModel = !job || job.status === "succeeded";
   const reviewing = job?.status === "awaiting_review";
   const host = useRef(null);
   const {
-    tab, setTab, panel, setPanel, mobile,
-    inspectorOpen, setInspectorOpen, inspectorVisible,
-  } = useWorkspaceNavigation({ id, job, active, host, tour, hasModel, reviewing });
+    tab,
+    setTab,
+    panel,
+    setPanel,
+    mobile,
+    inspectorOpen,
+    setInspectorOpen,
+    inspectorVisible,
+  } = useWorkspaceNavigation({
+    id,
+    job,
+    active,
+    host,
+    tour,
+    hasModel,
+    reviewing,
+  });
   const editRequest =
     job?.status === "succeeded"
       ? placementRequest || boundaryRequest || diyMode
@@ -127,27 +145,17 @@ export default function TaskWorkspace({
   useEffect(() => {
     if (editRequest || editingRoamLayout) setTab("edit");
   }, [editRequest, editingRoamLayout, setTab]);
-  useEffect(() => {
-    if (!materialRequest || lastMaterialRequest.current === materialRequest.id)
-      return;
-    if (materialRequest.edit) {
-      setTab("edit");
-      return;
-    }
-    lastMaterialRequest.current = materialRequest.id;
-    update((s) =>
-      materialSelection(
-        s,
-        materialRequest.materialId,
-        materialRequest.category,
-        materialRequest.roomId,
-      ),
-    );
-    setPanel("design");
-    setTab("design");
-    setInspectorOpen(true);
-    onMaterialConsumed?.();
-  }, [materialRequest, update, onMaterialConsumed]);
+  const selectMaterial = useWorkspaceMaterials({
+    id,
+    rooms,
+    onMaterialContext,
+    materialRequest,
+    update,
+    setPanel,
+    setTab,
+    setInspectorOpen,
+    onMaterialConsumed,
+  });
   const [loading, setLoading] = useState(true);
   const sawGeneration = useRef(false);
   const [completedUrl, setCompletedUrl] = useState(null);
@@ -163,24 +171,31 @@ export default function TaskWorkspace({
   const [spaceVisible, setSpaceVisible] = useState(false);
   const [modelError, setModelError] = useState("");
   useEffect(() => {
-    if (!loading && roomView && rooms.some((r) => r.id === roomView))
+    if (!loading && roomView && sourceRooms.some((r) => r.id === roomView))
       viewer.current?.focusRoom(roomView, false);
-  }, [loading, rooms]);
+  }, [loading, sourceRooms]);
   const [zoom, setZoom] = useState(100);
   const [thumbs, setThumbs] = useState({});
   const [view, setView] = useState("perspective");
-  const [busy, setBusy] = useState(false);
-  const [actionFailure, setActionError] = useState("");
-  const actionError = displayApiError(actionFailure, t);
+  const actions = useWorkspaceActions(projects, id);
+  const {
+    busy,
+    setBusy,
+    actionError,
+    setActionError,
+    improving,
+    setImproving,
+    retrying,
+    setRetrying,
+    action,
+  } = actions;
   useEffect(() => {
     if (!imported) return;
     setModelError("");
     setTab("design");
   }, [imported, setTab]);
   const [notice, setNotice] = useState("");
-  const [improving, setImproving] = useState(false);
-  const [retrying, setRetrying] = useState(false);
-  const [improvement, setImprovement] = useState("restructure");
+
   const [captureRequested, setCaptureRequested] = useState(false);
   const [shareRequested, setShareRequested] = useState(false),
     [sharing, setSharing] = useState(false);
@@ -190,7 +205,7 @@ export default function TaskWorkspace({
       setShareRequested(false);
     }
   }, [shareRequested, tab, loading, modelError]);
-  const actionLock = useRef(false);
+
   useEffect(() => {
     if (!active || tab !== "design" || modelError) setCaptureRequested(false);
   }, [active, tab, modelError]);
@@ -228,7 +243,7 @@ export default function TaskWorkspace({
   const title =
     job?.name.replace(/\.(png|jpe?g|webp)$/i, "") ||
     imported?.name ||
-    showcase.title;
+    t("shell.showcase");
   const url =
     job?.result?.model_url ||
     imported?.url ||
@@ -267,30 +282,7 @@ export default function TaskWorkspace({
     setRoomView(roomId);
     viewer.current?.focusRoom(roomId, false);
   };
-  const selectMaterial = (material, category) =>
-    update((s) =>
-      materialSelection(
-        s,
-        material.id,
-        category,
-        rooms.some((r) => r.id === s.floorTarget) ? s.floorTarget : "all",
-      ),
-    );
-  const action = async (verb, changes) => {
-    if (actionLock.current) return;
-    actionLock.current = true;
-    setBusy(true);
-    setActionError("");
-    try {
-      await projects[verb](id, changes);
-      setImproving(false);
-    } catch (e) {
-      setActionError(e);
-    } finally {
-      setBusy(false);
-      actionLock.current = false;
-    }
-  };
+
   const selectInteriorView = () => {
     try {
       const image = viewer.current?.snapshot({
@@ -299,7 +291,7 @@ export default function TaskWorkspace({
         interiorReference: true,
       });
       if (!image?.startsWith("data:image/jpeg;base64,"))
-        throw Error(t("tours.viewNotReady"));
+        throw localError("tours.viewNotReady");
       const room = rooms.find((r) => r.id === (tour?.room || roomView));
       onInteriorView({
         image,
@@ -398,7 +390,10 @@ export default function TaskWorkspace({
       )}
       {job?.record_warning && (
         <p className="connection-alert" role="alert">
-          {displayApiError({ code: job.record_warning_code, message: job.record_warning }, t)}
+          {displayApiError(
+            { code: job.record_warning_code, message: job.record_warning },
+            t,
+          )}
         </p>
       )}
       {tab === "edit" && job && (
@@ -433,7 +428,10 @@ export default function TaskWorkspace({
                 request: placementRequest,
                 done: onPlacementConsumed,
               },
-            ].find(({ request }) => request && (!request.jobId || request.jobId === job.id))}
+            ].find(
+              ({ request }) =>
+                request && (!request.jobId || request.jobId === job.id),
+            )}
             onClose={() => {
               setTab(reviewing ? "review" : hasModel ? "design" : "activity");
               if (onReturnFromLayout) onReturnFromLayout();
@@ -1028,55 +1026,7 @@ export default function TaskWorkspace({
           {displayApiError(notice, t)}
         </div>
       )}
-      {improving && (
-        <Modal
-          title={t("workspace.improve")}
-          onClose={() => !busy && setImproving(false)}
-          className="improvement-dialog"
-        >
-          <fieldset disabled={busy} className="improvement-options">
-            <legend>{t("workspace.choose")}</legend>
-            {[
-              [
-                "restructure",
-                t("workspace.structure"),
-                t("workspace.structureHint"),
-              ],
-              [
-                "refine",
-                t("workspace.furniture"),
-                t("workspace.furnitureHint"),
-              ],
-              ["rebuild", t("tasks.update"), t("workspace.updateHint")],
-            ].map(([value, label, description]) => (
-              <label key={value}>
-                <input
-                  type="radio"
-                  name="improvement"
-                  checked={improvement === value}
-                  onChange={() => setImprovement(value)}
-                />
-                <span>
-                  <b>{label}</b>
-                  <small>{description}</small>
-                </span>
-              </label>
-            ))}
-          </fieldset>
-          {actionError && (
-            <p role="alert" className="field-error">
-              {actionError}
-            </p>
-          )}
-          <button
-            className="primary-button full-width"
-            disabled={busy}
-            onClick={() => action(improvement)}
-          >
-            {busy ? t("workspace.creating") : t("workspace.newVersion")}
-          </button>
-        </Modal>
-      )}
+      {improving && <ImprovementDialog {...actions} />}
       {retrying && job && (
         <RetryDialog
           job={job}

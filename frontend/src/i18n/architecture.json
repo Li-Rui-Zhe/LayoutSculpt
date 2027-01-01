@@ -1,6 +1,6 @@
 {
   "search": { "zh": "搜索建筑构件", "en": "Search building elements" },
-  "searchHint": { "zh": "搜索门、窗、墙体、通道、阳台围护", "en": "Doors, windows, walls, passages or balcony enclosures" },
+  "searchHint": { "zh": "搜索门、窗、墙体、通道、阳台围护", "en": "Search doors, windows or walls" },
   "category": { "zh": "建筑构件分类", "en": "Building element categories" },
   "all": { "zh": "全部构件", "en": "All elements" },
   "walls": { "zh": "墙体", "en": "Walls" },

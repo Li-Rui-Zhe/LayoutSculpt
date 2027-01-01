@@ -1,12 +1,12 @@
 """Job scheduling, durable progress and validation before resuming a checkpoint."""
 
 import asyncio
-import json
 
 from langgraph.graph import START
 
 from ..ai_failures import ai_failure_message, classify_ai_error
 from ..consistency import source_hash
+from ..data_schema import read_seed
 from ..input_quality import SourceImageRejected
 from ..public_errors import (
     diagnostic,
@@ -65,7 +65,7 @@ class JobRunner:
                     else None
                 )
                 seed = (
-                    json.loads(seed_path.read_text(encoding="utf-8"))
+                    read_seed(seed_path)
                     if seed_path and seed_path.exists()
                     else {}
                 )

@@ -1,4 +1,5 @@
-import { displayApiError } from "../apiErrors.js";
+import {languageQuery as reportQuery} from "../i18n/languages.js";
+import { displayApiError, localError } from "../apiErrors.js";
 import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import Modal from "./Modal.jsx";
@@ -33,9 +34,9 @@ export default function ShareExport({ job, viewer, rooms, roomId, onClose }) {
     const controller = new AbortController();
     request.current = controller;
     try {
-      if (!engine || !original) throw Error(t("tours.waitForThe3DSceneTo"));
+      if (!engine || !original) throw localError("tours.waitForThe3DSceneTo");
       const response = await guardedFetch(
-        `/api/jobs/${job.id}/report${i18n.language === "en" ? "?lang=en" : ""}`,
+        `/api/jobs/${job.id}/report${reportQuery(i18n.language)}`,
         {
           signal: AbortSignal.any([
             controller.signal,
@@ -43,7 +44,7 @@ export default function ShareExport({ job, viewer, rooms, roomId, onClose }) {
           ]),
         },
       );
-      if (!response.ok) throw Error(t("tours.unableToReadTheDesignReport"));
+      if (!response.ok) throw localError("tours.unableToReadTheDesignReport");
       const report = new DOMParser().parseFromString(
         await response.text(),
         "text/html",
@@ -52,7 +53,7 @@ export default function ShareExport({ job, viewer, rooms, roomId, onClose }) {
       const gallery = report.createElement("section");
       gallery.className = "share-gallery";
       const append = (name, image) => {
-        if (!image) throw Error(t("tours.theRenderIsStillLoadingTry"));
+        if (!image) throw localError("tours.theRenderIsStillLoadingTry");
         const figure = report.createElement("figure"),
           caption = report.createElement("figcaption"),
           img = report.createElement("img");

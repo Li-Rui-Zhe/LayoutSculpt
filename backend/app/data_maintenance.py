@@ -12,11 +12,17 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
+from .data_schema import (
+    SCHEMA_VERSION,
+    IncompatibleData,
+    check_database,
+    require_version,
+)
 from .interior_image_gallery import InteriorImageGallery
 from .project_labels import project_label
 from .public_errors import diagnostic
 
-DATA_VERSION = "2026.12.31.1"
+DATA_VERSION = "2027.01.01.1"
 SNAPSHOT_FORMAT = 2
 PROJECT_NAMES = (
     "studio.sqlite3", "graph.sqlite3", "jobs", "diy", "diy_references",
@@ -116,6 +122,7 @@ def snapshots(root):
 
 def create_snapshot(root, reason="manual", keep_id=None):
     root = root.resolve()
+    check_database(root / "studio.sqlite3")
     source_files = [p for name in DATA_NAMES for p in files(checked(root, root / name))]
     size = sum(p.stat().st_size for p in source_files)
     if shutil.disk_usage(root).free < size + 128 * 1024 * 1024:
@@ -138,7 +145,7 @@ def create_snapshot(root, reason="manual", keep_id=None):
                         raise ValueError(diagnostic("backupDatabaseCheck"))
             elif source.is_dir():
                 shutil.copytree(source, dest)
-        manifest = {"format": SNAPSHOT_FORMAT, "version": DATA_VERSION, "reason": reason,
+        manifest = {"schema_version": SCHEMA_VERSION, "format": SNAPSHOT_FORMAT, "version": DATA_VERSION, "reason": reason,
                     "created_at": datetime.now(UTC).isoformat(),
                     "files": {p.relative_to(payload).as_posix(): {"bytes": p.stat().st_size, "sha256": digest(p)} for p in files(payload)}}
         atomic_json(staging / "manifest.json", manifest)
@@ -171,6 +178,13 @@ def _verify(root, identifier):
         record = manifest["files"][name]
         if path.stat().st_size != record["bytes"] or digest(path) != record["sha256"]:
             raise ValueError(diagnostic("backupIntegrity"))
+    require_version(manifest, "backupIncompatible")
+    if manifest["format"] != SNAPSHOT_FORMAT:
+        raise IncompatibleData("backupIncompatible")
+    try:
+        check_database(payload / "studio.sqlite3", snapshot=True)
+    except IncompatibleData as exc:
+        raise IncompatibleData("backupIncompatible") from exc
     return payload, manifest["format"]
 
 
@@ -247,6 +261,11 @@ def prepare_data(root):
     root = root.resolve()
     root.mkdir(parents=True, exist_ok=True)
     recover_restore(root)
+    check_database(root / "studio.sqlite3")
+    marker = root / "data-version.json"
+    previous = read_json(marker, {})
+    if marker.exists() or (root / "graph.sqlite3").exists():
+        require_version(previous, "databaseIncompatible")
     for name in ("restore-staging", "restore-rollback"):
         remove(root, root / name)
     for incomplete in (root / "backups").glob("pending-*"):
@@ -254,8 +273,6 @@ def prepare_data(root):
             remove(root, incomplete)
     pending_path = root / "maintenance-request.json"
     pending = read_json(pending_path, {})
-    marker = root / "data-version.json"
-    previous = read_json(marker, {})
     if pending.get("action") == "restore":
         # Consume a one-shot request before replacing data. The journal handles
         # interrupted installs, even if the selected backup later disappears.
@@ -263,5 +280,5 @@ def prepare_data(root):
         restore_snapshot(root, pending.get("id"))
     elif pending.get("action") == "backup" or ((root / "studio.sqlite3").exists() and previous.get("version") != DATA_VERSION):
         create_snapshot(root, "manual" if pending else "before_upgrade")
-    atomic_json(marker, {"version": DATA_VERSION})
+    atomic_json(marker, {"version": DATA_VERSION, "schema_version": SCHEMA_VERSION})
     pending_path.unlink(missing_ok=True)

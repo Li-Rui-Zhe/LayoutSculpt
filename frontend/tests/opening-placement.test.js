@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  fitOpening,
   openingGaps,
   openingPosition,
   validateOpening,
@@ -115,4 +116,24 @@ test("拒绝重叠、顶部越界、负值、空输入及无效门扇角度，�
   assert.ok(
     validateOpening(layout(), { ...candidate, wall_id: "missing" }).length,
   );
+});
+
+test("自动适配按毫米保留刚好 10 厘米和 30 厘米的净宽", () => {
+  assert.deepEqual(fitOpening({ start: 0.2, end: 0.3 }, 0.9), {
+    width: 0.1, offset: 0.2,
+  });
+  assert.deepEqual(fitOpening({ start: 0.4, end: 0.7 }, 0.9), {
+    width: 0.3, offset: 0.4,
+  });
+  assert.equal(fitOpening({ start: 0.2, end: 0.299 }, 0.9), null);
+  assert.equal(fitOpening({ start: 0, end: 80 }, 90).width, 60);
+});
+
+test("毫米取整不侵占相邻开口或越过斜墙末端", () => {
+  const target = { ...wall, end: { x: 1, y: 1 } };
+  const d = layout([{ ...candidate, offset: 0, width: 0.2003 }], target);
+  const [gap] = openingGaps(d, target);
+  assert.deepEqual(gap, { start: 0.201, end: 1.414 });
+  const opening = { ...candidate, ...fitOpening(gap, 2) };
+  assert.deepEqual(validateOpening(d, opening), []);
 });

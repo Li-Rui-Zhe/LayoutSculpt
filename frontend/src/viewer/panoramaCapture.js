@@ -1,3 +1,4 @@
+import { localError } from "../apiErrors.js";
 import { modelResources } from "./modelResources.js";
 import { i18n } from "../i18n/index.js";
 import * as THREE from "three";
@@ -210,7 +211,7 @@ export async function loadPanoramaProject(
           furnitureKeys: [...groups.keys()],
         })
       )
-        throw new Error(i18n.t("tours.exportingTheFullEditedModel"));
+        throw localError("tours.exportingTheFullEditedModel");
       syncLiveFurniture(groups, edit.current);
       edit.current.furniture.items.forEach((item, index) => {
         const group = groups.get(liveKey(item, index));
@@ -263,7 +264,7 @@ export async function loadPanoramaProject(
           Number(b.id === preferred?.id) - Number(a.id === preferred?.id),
       );
     function getSession() {
-      if (disposed) throw new Error(i18n.t("tours.layoutChanged"));
+      if (disposed) throw localError("tours.layoutChanged");
       if (!session || session.lost()) {
         session?.dispose();
         session = openPanoramaCapture(model.clone(true), rooms, captureLayout);
@@ -510,7 +511,7 @@ function openPanoramaCapture(model, rooms, layout) {
     function capture(roomId, preferredHeading, fixedRotation) {
       const room = rooms.find((value) => value.id === roomId);
       if (!room)
-        throw new Error(i18n.t("tours.noAvailableViewpointInThisRoom"));
+        throw localError("tours.noAvailableViewpointInThisRoom");
       captureRoom(room.eye, true);
       screen.uniforms.rotation.value = 0;
       // 存档和重拍共用同一个规范化接缝角，避免 GPU 对相差一整圈的浮点数取样略有差异。
@@ -525,7 +526,7 @@ function openPanoramaCapture(model, rooms, layout) {
       renderer.render(output, outputCamera);
       const image = renderer.domElement.toDataURL("image/jpeg", 0.94);
       if (!image.startsWith("data:image/jpeg;base64,"))
-        throw new Error(i18n.t("tours.whiteModelPanoramaExportFailed"));
+        throw localError("tours.whiteModelPanoramaExportFailed");
       if (!finder) {
         const visiblePoint = panoramaSightline(model);
         const objects = panoramaObjects(model, layout, rooms);

@@ -174,17 +174,25 @@ export default function RoomTourOverlay({
         </div>
         <button
           className="tour-map-toggle"
+          aria-label={t("tours.roomMap")}
+          title={t("tours.roomMap")}
           aria-expanded={mapOpen}
           onClick={() => {
             setMapOpen((v) => !v);
           }}
         >
           <Map size={16} />
-          {t("tours.roomMap")}
+          <span>{t("tours.roomMap")}</span>
         </button>
-        <button type="button" className="tour-image" onClick={onCaptureView}>
+        <button
+          type="button"
+          className="tour-image"
+          aria-label={t("tours.renderThisView")}
+          title={t("tours.renderThisView")}
+          onClick={onCaptureView}
+        >
           <Sparkles size={16} aria-hidden="true" />
-          {t("tours.renderThisView")}
+          <span>{t("tours.renderThisView")}</span>
         </button>
       </div>
       {!!tour.recommendations?.length && (

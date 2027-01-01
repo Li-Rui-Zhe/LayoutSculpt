@@ -65,6 +65,11 @@ const fixedLabels = {
   "settings/LayoutLensPanel.jsx": ["LayoutLens", "LayoutLens.onnx"],
 };
 
+function parseSource(code, path = "") {
+  const parser = /\.(?:[cm]?ts|tsx)$/.test(path) ? parsers["babel-ts"] : parsers.babel;
+  return parser.parse(code).program;
+}
+
 function untranslatedText(code, path) {
   const findings = [];
   function visible(node) {
@@ -97,7 +102,7 @@ function untranslatedText(code, path) {
       node.children.forEach(visible);
     for (const child of Object.values(node)) visit(child);
   }
-  visit(parsers.babel.parse(code).program);
+  visit(parseSource(code, path));
   return findings;
 }
 
@@ -105,7 +110,12 @@ function labelChecks(code, file) {
   const findings = [];
   const han = /\p{Script=Han}/u;
   const literal = (node) =>
-    node?.type === "StringLiteral" && han.test(node.value);
+    (node?.type === "StringLiteral" && han.test(node.value)) ||
+    (node?.type === "TemplateLiteral" &&
+      node.quasis.some((part) => han.test(part.value.cooked)));
+  const translated = (node) =>
+    node?.callee?.name === "t" || node?.callee?.property?.name === "t";
+  const displayText = (node) => literal(node) || translated(node);
   const identifier =
     /^(?:id|kind|category|family|asset_family|variant|style|finish|role|status|method|code|type|mode|white_template|placement_surface|\w+_(?:id|kind|mode|code))$/;
   function checkValue(node) {
@@ -114,11 +124,9 @@ function labelChecks(code, file) {
       checkValue(node.consequent);
       checkValue(node.alternate);
     }
-    if (
-      literal(node) ||
-      (node?.type === "TemplateLiteral" &&
-        node.quasis.some((part) => han.test(part.value.cooked)))
-    )
+    if (node?.type === "TSAsExpression" || node?.type === "TSSatisfiesExpression")
+      checkValue(node.expression);
+    if (displayText(node))
       findings.push(code.slice(node.start, node.end));
   }
   function visit(node) {
@@ -131,6 +139,7 @@ function labelChecks(code, file) {
     if (node.type === "JSXAttribute" && identifier.test(node.name.name))
       checkValue(node.value);
     if (node.type === "SwitchCase") checkValue(node.test);
+    if (node.type === "Identifier" && han.test(node.name)) findings.push(node.name);
     if (node.type === "ObjectProperty" && literal(node.key))
       findings.push(code.slice(node.key.start, node.key.end));
     if (node.type === "AssignmentExpression" || node.type === "VariableDeclarator") {
@@ -146,28 +155,22 @@ function labelChecks(code, file) {
     if (
       node.type === "BinaryExpression" &&
       ["==", "!=", "===", "!=="].includes(node.operator) &&
-      (literal(node.left) || literal(node.right))
+      (displayText(node.left) || displayText(node.right))
     )
       findings.push(code.slice(node.start, node.end));
     if (
-      node.type === "CallExpression" &&
-      ["includes", "startsWith", "endsWith", "indexOf"].includes(
+      ["CallExpression", "OptionalCallExpression"].includes(node.type) &&
+      ["includes", "startsWith", "endsWith", "indexOf", "has", "get", "match", "search"].includes(
         node.callee.property?.name,
       )
     ) {
       const arg = node.arguments[0];
-      const translated =
-        arg?.callee?.name === "t" || arg?.callee?.property?.name === "t";
-      if (
-        translated ||
-        literal(arg) ||
-        node.callee.object.elements?.some(literal)
-      )
+      if (displayText(arg) || node.callee.object.elements?.some(displayText))
         findings.push(code.slice(node.start, node.end));
     }
     for (const child of Object.values(node)) visit(child);
   }
-  visit(parsers.babel.parse(code).program);
+  visit(parseSource(code, file));
   return findings;
 }
 
@@ -179,7 +182,11 @@ test("前端、共享逻辑和工具脚本使用语言无关的标识", () => {
     labelChecks('const id = `墙_${n}`; item.wall_id = "隔墙"; item.name = "客厅";').length,
     2,
   );
-  for (const directory of ["../src/", "../../shared/", "../../scripts/"]) {
+  assert.equal(labelChecks(
+    'const kind: string = "床" as const; item?.type === t("room.bed"); labels.has("床");',
+    "Fixture.ts",
+  ).length, 3);
+  for (const directory of ["../src/", "../../shared/", "../../scripts/", "../../tools/"]) {
     const root = new URL(directory, import.meta.url);
     for (const path of readdirSync(root, { recursive: true })) {
       const file = path.replaceAll("\\", "/");
@@ -188,7 +195,7 @@ test("前端、共享逻辑和工具脚本使用语言无关的标识", () => {
         assert.doesNotMatch(css, /\[\s*(?:aria-label|title|placeholder|alt)\s*[*^$|~]?=/i, file);
         continue;
       }
-      if (!/\.(?:jsx?|mjs)$/.test(file)) continue;
+      if (!/\.(?:[cm]?[jt]s|[jt]sx)$/.test(file)) continue;
       if (directory === "../../scripts/" && file.startsWith("review/")) continue;
       const code = readFileSync(new URL(file, root), "utf8");
       assert.deepEqual(labelChecks(code, file), [], file);
@@ -250,9 +257,9 @@ test("所有词条均有中英对照，插值变量与静态引用一致", () =>
   }
   const root = new URL("../src/", import.meta.url);
   for (const path of readdirSync(root, { recursive: true })) {
-    if (!/\.jsx?$/.test(path)) continue;
+    if (!/\.[jt]sx?$/.test(path)) continue;
     const code = readFileSync(new URL(path, root), "utf8");
-    if (path.endsWith(".jsx"))
+    if (/\.[jt]sx$/.test(path))
       assert.deepEqual(untranslatedText(code, path.replaceAll("\\", "/")), []);
     for (const [, id] of code.matchAll(
       /(?:\b(?:t|localError|ConnectionGuardError)\(\s*|\blocalKey:\s*)["']([\w]+\.[\w]+)["']/g,

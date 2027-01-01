@@ -825,6 +825,11 @@
     display: none;
   }
 }
+@media (701px <= width <= 820px) {
+  .result-first .task-heading .status-badge {
+    display: none;
+  }
+}
 @media (max-width: 1000px) {
   .result-first .factory-brand strong {
     display: none;
@@ -1204,6 +1209,18 @@
     height: 34px;
   }
   .canvas-actionbar .environment-prefix { display: none; }
+}
+.canvas-actionbar .comparison-short {
+  display: none;
+}
+@container design-preview (max-width: 410px) {
+  html:lang(en) .canvas-actionbar .comparison-short {
+    display: inline;
+  }
+  html:lang(en) .canvas-actionbar .environment-trigger > span,
+  html:lang(en) .canvas-actionbar .comparison-detail {
+    display: none;
+  }
 }
 @container design-preview (max-width: 360px) {
   .canvas-actionbar .environment-trigger > span { display: none; }

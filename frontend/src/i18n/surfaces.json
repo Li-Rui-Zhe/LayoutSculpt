@@ -154,7 +154,7 @@
   "draw": { "zh": "手绘创作", "en": "Draw" },
   "useASample": { "zh": "选用样板", "en": "Use a sample" },
   "uploadImage": { "zh": "上传图片", "en": "Upload image" },
-  "myMaterialLabel": { "zh": "我的{{surface}}{{mode}}材质", "en": "My {{surface}} {{mode}} material" },
+  "myMaterialLabel": { "zh": "我的{{surface}}{{modeLabel}}材质", "en": "My {{surface}} {{modeLabel}} material" },
   "drawing": { "zh": "手绘", "en": "Drawing" },
   "canvasSyncFailedRetry": { "zh": "画布同步失败，请重试", "en": "Canvas sync failed. Retry." },
   "generateAMaterialToSave": { "zh": "生成材质后即可保存", "en": "Generate a material to save" },

@@ -1,3 +1,4 @@
+import { localError } from "../apiErrors.js";
 import { textLength } from "../text.js";
 import rules from "../../../shared/space-rules.json" with { type: "json" };
 import { i18n, localizedLabels } from "../i18n/index.js";
@@ -86,7 +87,7 @@ export function updatePlacedDesign(item, design, preserveSize = true) {
   const errors = designIssues(design);
   if (errors.length) throw Error(errors[0]);
   if (item?.kind !== "custom")
-    throw Error(i18n.t("diy.onlyDiyFurnitureCanBeUpdated"));
+    throw localError("diy.onlyDiyFurnitureCanBeUpdated");
   const [width, depth, height] = designBounds(design).dimensions;
   return {
     ...structuredClone(item),

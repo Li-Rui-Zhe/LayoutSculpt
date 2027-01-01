@@ -487,7 +487,13 @@ export default function GenerationForm({
           }}
         />
       )}
-      <form onSubmit={submit}>
+      <form
+        onSubmit={submit}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget))
+            flushDraft.current?.();
+        }}
+      >
         <fieldset
           disabled={busy || clearing || !draftLoaded}
           className="generation-fields"

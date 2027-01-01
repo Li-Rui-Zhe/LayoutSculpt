@@ -11,18 +11,19 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
 from .. import layoutlens_install as lens
-from ..ai_providers import DEEPSEEK_BASE, DEEPSEEK_PREFIX
 from ..codex import CodexClient, CodexError
 from ..codex_installer import CodexInstaller
 from ..codex_login import CodexLogin
 from ..codex_runtime import CodexRuntime, connection_message
+from ..deepseek import DEEPSEEK_BASE
+from ..provider_registry import PROVIDERS, ProviderId
 from ..public_errors import ApiError, diagnostic
 from ..runtime_downloads import InstallError
 
 
 class ConnectionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    provider: Literal["codex", "deepseek"]
+    provider: ProviderId
     api_key: SecretStr | None = None
 
     @field_validator("api_key")
@@ -100,18 +101,18 @@ def install_ai_routes(app, settings, client):
         }
 
     async def checked(body):
-        if body.provider == "codex" and body.api_key:
+        if PROVIDERS[body.provider]["connection"] == "runtime" and body.api_key:
             raise ApiError(422, "codexKey")
         try:
             async with asyncio.timeout(50):
-                if body.provider == "codex":
+                if PROVIDERS[body.provider]["connection"] == "runtime":
                     if isinstance(client.local, CodexClient):
                         result = await runtime.inspect()
                         if result["diagnostics"]["status"] != "ready":
                             raise CodexError(result["diagnostics"]["message"])
-                    return await client.list_models(refresh=True, provider="codex")
+                    return await client.list_models(refresh=True, provider=body.provider)
                 key = body.api_key.get_secret_value() if body.api_key else None
-                return await client.remote.list_models(refresh=True, key=key)
+                return await client.adapter(body.provider).list_models(refresh=True, key=key)
         except TimeoutError:
             raise ApiError(504, "connectionTimeout") from None
         except CodexError as exc:
@@ -245,7 +246,7 @@ def install_ai_routes(app, settings, client):
                 try:
                     store.save(
                         provider=body.provider,
-                        model=model.removeprefix(DEEPSEEK_PREFIX),
+                        model=model.removeprefix(PROVIDERS[body.provider]["prefix"]),
                         secret=secret,
                     )
                 except (ValueError, OSError):

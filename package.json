@@ -12,6 +12,8 @@
     "dev:all": "node scripts/backend.mjs all",
     "build": "vite build --config frontend/vite.config.js",
     "preview": "vite preview --config frontend/vite.config.js --host 127.0.0.1",
+    "types:generate": "node scripts/api-types.mjs",
+    "typecheck": "pnpm types:generate && tsc --noEmit",
     "test:backend": "node scripts/backend.mjs test",
     "test:frontend": "node --test frontend/tests/*.test.js",
     "test:prelaunch": "node scripts/prelaunch.mjs",
@@ -29,8 +31,10 @@
     "vite": "^8.3.3"
   },
   "devDependencies": {
+    "@hey-api/openapi-ts": "0.99.0",
     "@playwright/test": "^1.63.0",
     "@vitejs/plugin-react": "^6.1.1",
-    "prettier": "^3.9.9"
+    "prettier": "^3.9.9",
+    "typescript": "^5.9.3"
   }
 }

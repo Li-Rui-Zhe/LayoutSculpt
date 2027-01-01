@@ -1,4 +1,5 @@
-import { displayApiError } from "../apiErrors.js";
+import { canRecoverOffline, EDIT_DRAFT_VERSION, readEditDraft } from "./draftCache.js";
+import { localError, displayApiError } from "../apiErrors.js";
 import { i18n } from "../i18n/index.js";
 import { restoreHistory, undoSteps } from "./draftHistory.js";
 import { acknowledgeDraft, saveHistory } from "../hooks/historyStorage.js";
@@ -7,7 +8,7 @@ import { api } from "../api.js";
 import { toDraft, clone, restorableDraft } from "./geometry.js";
 import {
   identifyObjects,
-  lockedChange,
+  lockedChangeKey,
   designFingerprint,
 } from "./objectIdentity.js";
 import { fitOutline } from "./autoOutline.js";
@@ -63,11 +64,13 @@ export function useEditDraft(jobId, reviewing = false) {
       api(
         `/jobs/${jobId}/artifacts/${reviewing ? "structure" : "layout"}.json`,
       ).catch((error) => {
+        if (!canRecoverOffline(error)) throw error;
         // 已打开过的版本可从本地原始基线恢复，断网不必阻断继续编辑。
         try {
-          const saved = JSON.parse(localStorage.getItem(key));
+          const saved = readEditDraft(localStorage, key);
           if (restorableDraft(saved?.generatedBase)) return saved.generatedBase;
-        } catch {
+        } catch (cause) {
+          if (cause?.code === "draftIncompatible") throw cause;
           /* 原始基线不可用时保留真实读取错误。 */
         }
         throw error;
@@ -79,10 +82,11 @@ export function useEditDraft(jobId, reviewing = false) {
         const original = identifyObjects(toDraft(data), true);
         let local = null;
         try {
-          const saved = JSON.parse(localStorage.getItem(key));
-          if (saved?.version === 1 && restorableDraft(saved.document))
+          const saved = readEditDraft(localStorage, key);
+          if (restorableDraft(saved?.document))
             local = saved;
-        } catch {
+        } catch (cause) {
+          if (cause?.code === "draftIncompatible") throw cause;
           /* 损坏的本地草稿回退至原始数据。 */
         }
         const remote =
@@ -104,7 +108,7 @@ export function useEditDraft(jobId, reviewing = false) {
         );
         setServerRevision(server?.revision ?? null);
         if (!server)
-          setStorageError(i18n.t("draft.draftStoredInThisBrowserKeep"));
+          setStorageError("draft.draftStoredInThisBrowserKeep");
       })
       .catch((e) => {
         if (alive) setError(e);
@@ -120,7 +124,7 @@ export function useEditDraft(jobId, reviewing = false) {
       async (signal) => {
         const remote = await api(`/drafts/${serverKey}`, { signal });
         if (remote?.document && !restorableDraft(remote.document))
-          throw new Error(i18n.t("draft.invalidDraftFormat"));
+          throw localError("draft.invalidDraftFormat");
         return remote;
       },
       (remote) => {
@@ -167,7 +171,7 @@ export function useEditDraft(jobId, reviewing = false) {
         localStorage,
         key,
         {
-          version: 1,
+          version: EDIT_DRAFT_VERSION,
           editorId,
           document: history.present,
           baseDocument: syncBase.current,
@@ -177,7 +181,7 @@ export function useEditDraft(jobId, reviewing = false) {
       );
       if (serverRevision !== null) setStorageError("");
     } catch {
-      setStorageError(i18n.t("draft.browserStorageFullAutosaveFailedSave"));
+      setStorageError("draft.browserStorageFullAutosaveFailedSave");
     }
   }, [
     history?.present,
@@ -199,12 +203,12 @@ export function useEditDraft(jobId, reviewing = false) {
       try {
         value = followAttachments(current.present, value);
       } catch (e) {
-        setConstraintError(e.message);
+        setConstraintError(e);
         return current;
       }
-      const violation = lockedChange(current.present, value);
+      const violation = lockedChangeKey(current.present, value);
       if (violation) {
-        setConstraintError(violation);
+        setConstraintError({ localKey: violation });
         return current;
       }
       setConstraintError("");
@@ -254,7 +258,7 @@ export function useEditDraft(jobId, reviewing = false) {
           }),
         );
       } catch {
-        setStorageError(i18n.t("draft.cannotBackUpConflictingDraftsSave"));
+        setStorageError("draft.cannotBackUpConflictingDraftsSave");
         return;
       }
       syncBase.current = restoreConflict.document;
@@ -268,12 +272,12 @@ export function useEditDraft(jobId, reviewing = false) {
       setRestoreConflict(null);
     },
     base,
-    constraintError,
+    constraintError: displayApiError(constraintError, i18n.t),
     document: loadedKey === serverKey ? history?.present : null,
     error: displayApiError(error, i18n.t),
     storageError: restoreConflict
-      ? storageError || i18n.t("draft.localChangesConflictWithTheServer")
-      : sync.error || storageError,
+      ? i18n.t(storageError || "draft.localChangesConflictWithTheServer")
+      : sync.error || (storageError && i18n.t(storageError)),
     syncStatus: sync.message,
     syncPhase: serverRevision === null ? "offline" : sync.phase,
     dirty,

@@ -78,6 +78,12 @@ try {
     page.getByRole("button", { name: "户型轮廓", exact: true }),
   ).toHaveCount(0);
   checks.push("进入编辑器保留原结构，移除独立的轮廓编辑工具");
+  const restore = async () => {
+    const menu = page.locator(".editor-more");
+    await menu.locator("summary").click();
+    await menu.getByRole("button", { name: "还原原方案", exact: true }).click();
+    if (await menu.evaluate((node) => node.open)) await menu.locator("summary").click();
+  };
   const clickPoint = async (x, y) => {
     const p = await svg.evaluate(
       (element, coordinates) => {
@@ -91,6 +97,7 @@ try {
     await page.mouse.click(p.x, p.y);
   };
   await page.getByRole("button", { name: "地板 / 空间", exact: true }).click();
+  await page.getByRole("button", { name: "添加", exact: true }).click();
   await page
     .getByRole("button", { name: "绘制新空间 / 地板", exact: true })
     .click();
@@ -107,7 +114,7 @@ try {
   expect(contains({ x: 8.5, y: 2 }, expanded.layout.outline)).toBe(true);
   expect(contains({ x: 8.5, y: 4 }, expanded.layout.outline)).toBe(false);
   await expect(
-    page.getByRole("button", { name: "保存并生成三维", exact: true }),
+    page.getByRole("button", { name: "生成最新三维效果", exact: true }),
   ).toBeEnabled();
   expect(
     (await svg.locator("[data-plan-outline]").getAttribute("points")).split(" ")
@@ -126,27 +133,29 @@ try {
   await expect
     .poll(async () => (await saved()).layout.outline)
     .toEqual(expanded.layout.outline);
-  await page.getByRole("button", { name: "还原原方案", exact: true }).click();
+  await restore();
   await expect
     .poll(async () => (await saved()).layout.outline)
     .toEqual(rectangle);
   checks.push("新增空间与自动轮廓共用一步撤销，重做与还原精确恢复");
   await page.getByRole("button", { name: "墙体", exact: true }).click();
+  await page.getByRole("button", { name: "添加", exact: true }).click();
   await page.getByRole("button", { name: "绘制新墙体", exact: true }).click();
   await clickPoint(1, 1);
   await clickPoint(1, 3);
   await expect.poll(async () => (await saved()).layout.walls.length).toBe(5);
   await expect(page.locator(".edit-check-summary")).toContainText(
-    "布局检查通过",
+    "几何与通行检查通过",
   );
   checks.push("绘制新墙体可正常提交，自动轮廓不影响添加墙体");
-  await page.getByRole("button", { name: "还原原方案", exact: true }).click();
+  await restore();
+  await page.getByRole("button", { name: "添加", exact: true }).click();
   await page.getByRole("button", { name: "绘制新墙体", exact: true }).click();
   await clickPoint(8.6, 1);
   await clickPoint(8.6, 3);
   await expect.poll(async () => (await saved()).layout.walls.length).toBe(5);
   await expect(
-    page.getByRole("button", { name: "保存并生成三维", exact: true }),
+    page.getByRole("button", { name: "请先处理布局问题", exact: true }),
   ).toBeDisabled();
   await page.getByRole("button", { name: "查看布局问题", exact: true }).click();
   await expect(page.locator(".edit-issues")).toContainText("脱离");

@@ -1,6 +1,6 @@
 import { furnitureName } from "../library/furnitureName.js";
 import { roomUse } from "../roomUse.js";
-import { i18n } from "../i18n/index.js";
+import { localError } from "../apiErrors.js";
 import { Box3, Matrix4, Mesh, Vector3 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { designFixture } from "./designFixtures.js";
@@ -69,7 +69,7 @@ export function designAsset(item, room, assets) {
 
 async function read(url, signal) {
   const response = await fetch(url, { signal });
-  if (!response.ok) throw Error(i18n.t("validation.assetMissing"));
+  if (!response.ok) throw localError("validation.assetMissing");
   return response;
 }
 

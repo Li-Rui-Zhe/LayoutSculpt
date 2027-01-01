@@ -1,3 +1,8 @@
+import {
+  confirmStructure,
+  saveEdit,
+  runJobAction,
+} from "../projectRequests.ts";
 import { useTranslation } from "react-i18next";
 import { displayApiError } from "../apiErrors.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -239,20 +244,7 @@ export function useProjects() {
     return item;
   };
   const action = async (id, verb, changes) => {
-    const type = `${id}:${verb}`;
-    const item = await api(`/jobs/${id}/${verb}`, {
-      method: "POST",
-      headers: {
-        "Idempotency-Key": operationKey(type, JSON.stringify(changes || {})),
-        ...(changes ? { "Content-Type": "application/json" } : {}),
-      },
-      ...(changes
-        ? {
-            body: JSON.stringify(changes),
-          }
-        : {}),
-    });
-    finishOperation(type);
+    const item = await runJobAction(id, verb, changes);
     merge([item]);
     if (verb !== "cancel" && selection.current === id) select(item);
     return item;
@@ -336,11 +328,7 @@ export function useProjects() {
     refine: (id) => action(id, "rebuild?replan=true"),
     restructure: (id) => action(id, "rebuild?restructure=true"),
     confirmStructure: async (id, document) => {
-      const item = await api(`/jobs/${id}/confirm-structure`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(document),
-      });
+      const item = await confirmStructure(id, document);
       merge([item]);
       return item;
     },
@@ -352,18 +340,7 @@ export function useProjects() {
       return item;
     },
     edit: async (id, document, { selectResult = true } = {}) => {
-      const item = await api(`/jobs/${id}/edit`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Idempotency-Key": operationKey(
-            `edit:${id}`,
-            JSON.stringify(document),
-          ),
-        },
-        body: JSON.stringify(document),
-      });
-      finishOperation(`edit:${id}`);
+      const item = await saveEdit(id, document);
       merge([item]);
       if (selectResult && selection.current === id) select(item);
       return item;

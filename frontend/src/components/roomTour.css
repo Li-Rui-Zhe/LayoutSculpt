@@ -461,7 +461,7 @@
     white-space: nowrap;
   }
 }
-@container room-tour (width < 500px) {
+@container room-tour (width < 650px) {
   .tour-heading {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
@@ -477,6 +477,22 @@
   }
   .tour-map-panel ~ .tour-movement-pad {
     visibility: hidden;
+  }
+}
+@container room-tour (width < 390px) {
+  html:lang(en) .tour-heading .tour-image span,
+  html:lang(en) .tour-heading .tour-map-toggle span {
+    display: none;
+  }
+  html:lang(en) .tour-heading :is(.tour-map-toggle, .tour-image) {
+    justify-content: center;
+    min-width: 40px;
+  }
+  html:lang(en) .room-tour-overlay .tour-recommended button {
+    flex: 1 1 auto;
+    white-space: normal;
+    text-wrap: balance;
+    padding-inline: 5px;
   }
 }
 @container room-tour (max-height: 340px) {
@@ -511,12 +527,12 @@
     display: none;
   }
 }
-@container room-tour (max-height: 340px) or (width < 500px) {
+@container room-tour (max-height: 340px) or (width < 650px) {
   .tour-map-panel ~ .tour-bottom {
     visibility: hidden;
   }
 }
-@container room-tour (height < 225px) and (width < 500px) {
+@container room-tour (height < 225px) and (width < 650px) {
   .tour-recommended {
     margin-left: 148px;
     max-width: calc(100% - 156px);

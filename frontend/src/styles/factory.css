@@ -503,7 +503,8 @@ textarea {
   font-size: 9px;
   color: #72918c;
   margin-top: 17px;
-  white-space: nowrap;
+  line-height: 1.5;
+  text-wrap: pretty;
 }
 .rail-bottom p i {
   margin-right: 6px;
@@ -1582,15 +1583,30 @@ dialog::backdrop {
   margin-bottom: 20px;
 }
 .dialog-title h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-size: 16px;
   font-weight: 400;
 }
 .dialog-title button {
+  flex: none;
   padding: 6px;
   color: #9cb4b1;
 }
 .capture-dialog {
   width: min(950px, 94vw);
+}
+.capture-dialog[open] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.capture-dialog > :is(.dialog-title, .field-note) {
+  flex-basis: 100%;
+  margin: 0;
+}
+.capture-dialog > :is(.primary-button, .secondary-button) {
+  flex: 1 1 max-content;
 }
 .capture-image {
   display: block;
@@ -1602,7 +1618,9 @@ dialog::backdrop {
 }
 .toast {
   position: fixed;
-  bottom: 30px;
+  bottom: calc(var(--bottom-nav-height, 0px) + 30px);
+  width: max-content;
+  overflow-wrap: anywhere;
   left: 50%;
   transform: translateX(-50%);
   max-width: 90vw;

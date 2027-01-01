@@ -1,0 +1,4 @@
+{
+  "deepseek": { "label": "DeepSeek API", "prefix": "deepseek::", "connection": "apiKey", "geometry": "local" },
+  "codex": { "label": "Codex", "prefix": "", "connection": "runtime", "geometry": "vision" }
+}

@@ -116,4 +116,15 @@ GitHub About / Description 是仓库设置，推送 `package.json` 不会自动�
 
 ---
 
+### 扩展工作台
+
+| 修改目标 | 实现入口 | 验证方式 |
+|---|---|---|
+| 增加 AI 服务 | 在 `shared/ai-providers.json` 声明前缀和识别方式，在 `backend/app/ai_providers.py` 注册适配器。网络请求、凭据和供应商特有错误留在各自的实现中 | 检查未知前缀是否被拒绝、模型列表与生成是否使用同一供应商。新增密钥时要按服务隔离存储 |
+| 增加语言 | 在 `shared/languages.json` 登记语言标签与提示词名称，补齐界面、报告、素材和 AI 文案 | `pnpm test:frontend` 和 `node scripts/prelaunch.mjs --bilingual`，新语言另加界面验收 |
+| 修改任务接口 | FastAPI 请求模型和 `api/history.py` 的 `JobResponse` 定义任务契约，前端 `projectRequests.ts` 负责提交 | `pnpm typecheck` 和后端接口测试 |
+| 修改全景生成 | `interior_image.py` 校验请求并执行渲染，`interior_queue.py` 管理排队、暂停、恢复与取消，`interior_image_gallery.py` 持久化结果 | `node scripts/prelaunch.mjs --panorama`，覆盖单房间、全屋和移动端 |
+| 扩展编辑器 | `useEditorSelection.js` 保存选取状态，`editorCommands.js` 提交操作，`layoutValidation.js` 检查布局，`cameraControls.js` 控制相机 | `node scripts/prelaunch.mjs --placement`，验证平面与三维放置、撤销和导出 |
+| 扩展 GLB | 在 `glb_materials.py` 管理材质，在 `glb_walls.py` 生成墙段，`glb_builder.py` 组织场景并导出 | `backend/tests/test_glb_builder.py` 和 `backend/tests/test_consistency.py` |
+
 [← 文档中心](README.md) · [返回项目首页](../README.md)

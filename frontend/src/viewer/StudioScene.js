@@ -1,5 +1,5 @@
 import { disposeModel } from "./modelResources.js";
-import { i18n } from "../i18n/index.js";
+import { displayApiError, localError } from "../apiErrors.js";
 import { frameMetrics } from "./frameMetrics.js";
 import { exportPixelRatio } from "./exportResolution.js";
 import { RoomTour } from "./RoomTour.js";
@@ -31,7 +31,8 @@ import {
 } from "./environment.js";
 import { resolveMaterial } from "../materials/custom.js";
 import { isolateSoftSurfaces, surfaceProfile } from "../materials/surfaces.js";
-import { frameBounds, visualCenter, perspectiveCenter } from "./viewFraming.js";
+import { frameBounds } from "./viewFraming.js";
+import {resetCamera, zoomCamera, cameraZoomPercent} from "./cameraControls.js";
 import { isolateRoomFloors } from "./roomMaterials.js";
 import { selectedFloor } from "../materials/assignments.js";
 import {
@@ -558,7 +559,9 @@ export class StudioScene {
       if (!this.disposed && revision === this.revision) {
         this.callbacks.onLoading?.(false);
         this.callbacks.onError?.(
-          i18n.t("tours.modelLoadingFailed", { reason: error.message }),
+          localError("tours.modelLoadingFailed", (t) => ({
+            reason: displayApiError(error, t),
+          })),
         );
       }
     }
@@ -757,7 +760,7 @@ export class StudioScene {
   }
   startTour(room) {
     this.tour ||= new RoomTour(this);
-    return this.tour.start(room);
+    return this.tour.start(room, isShowcase(this.modelUrl));
   }
   stopTour() {
     this.tour?.stop();
@@ -785,132 +788,13 @@ export class StudioScene {
     return result;
   }
   reset(top = false) {
-    this.tour?.stop();
-    if (this.perspectiveCamera) {
-      this.perspectiveCamera.fov = 22;
-      this.perspectiveCamera.near = 0.1;
-      this.perspectiveCamera.updateProjectionMatrix();
-    }
-    this.controls.minDistance = 3;
-    this.controls.maxPolarAngle = Math.PI * 0.43;
-    this.controls.cursor?.copy(this.center);
-    // 先耗尽残留惯性，避免复位后继续漂移。
-    this.controls.autoRotate = false;
-    const damping = this.controls.enableDamping;
-    this.controls.enableDamping = false;
-    this.controls.update();
-    this.topView = top;
-    const nextCamera = top ? this.orthographicCamera : this.perspectiveCamera;
-    if (nextCamera && nextCamera !== this.camera) {
-      this.camera = nextCamera;
-      this.controls.object = nextCamera;
-      for (const pass of this.composer.passes || []) {
-        if ("camera" in pass) pass.camera = nextCamera;
-      }
-      if (this.ao?.gtaoMaterial) {
-        this.ao.gtaoMaterial.defines.PERSPECTIVE_CAMERA =
-          nextCamera.isPerspectiveCamera ? 1 : 0;
-        this.ao.gtaoMaterial.needsUpdate = true;
-      }
-    }
-    this.controls.enableRotate = !top;
-    this.controls.minPolarAngle = top ? 0 : 0.08;
-    this.controls.target.copy(this.center);
-    const distance = Math.max(20, this.modelSize.length() * 2);
-    const wideCanvas =
-      (this.host?.clientWidth || this.width || 1) /
-        (this.host?.clientHeight || this.height || 1) >=
-      1.2;
-    const longAlongZ = this.modelSize.z > this.modelSize.x;
-    const showZAcross = wideCanvas ? longAlongZ : !longAlongZ;
-    const offset = new THREE.Vector3(
-      ...(top
-        ? [0, 1, 0.00001]
-        : isShowcase(this.modelUrl)
-          ? [1.35, 2.45, 2.8]
-          : showZAcross
-            ? [1.85, 3.1, 0.55]
-            : [0.55, 3.1, 1.85]),
-    )
-      .normalize()
-      .multiplyScalar(distance);
-    updateCutaway(this.model, this.camera, {
-      enabled: this.cutaway !== false,
-    });
-    const points = [];
-    this.model?.updateMatrixWorld(true);
-    this.model?.traverseVisible((obj) => {
-      if (!obj.isMesh || !obj.geometry) return;
-      obj.geometry.computeBoundingBox();
-      const box = obj.geometry.boundingBox;
-      if (!box || box.isEmpty()) return;
-      for (const x of [box.min.x, box.max.x])
-        for (const y of [box.min.y, box.max.y])
-          for (const z of [box.min.z, box.max.z]) {
-            points.push(
-              new THREE.Vector3(x, y, z)
-                .applyMatrix4(obj.matrixWorld)
-                .sub(this.center),
-            );
-          }
-    });
-    const aspect =
-      (this.host?.clientWidth || this.width || 1) /
-      (this.host?.clientHeight || this.height || 1);
-    const shift = points.length
-      ? top
-        ? visualCenter(points, offset)
-        : perspectiveCenter(points, offset, aspect, this.camera.fov || 22)
-      : new THREE.Vector3();
-    this.framingPoints = points.length
-      ? points.map((point) => point.sub(shift))
-      : null;
-    this.controls.target.copy(this.center).add(shift);
-    this.camera.position.copy(this.controls.target).add(offset);
-    this.camera.zoom = 1;
-    this.fittingCamera = true;
-    this.resize();
-    this.fittingCamera = false;
-    this.controls.update();
-    this.controls.enableDamping = damping;
-    this.controls.autoRotate = this.autoRotate && !top;
-    updateCutaway(this.model, this.camera, {
-      enabled: this.cutaway !== false,
-    });
-    this.dirty = true;
+    resetCamera(this, top, isShowcase(this.modelUrl));
   }
   zoom(factor) {
-    if (this.camera.isPerspectiveCamera) {
-      const offset = this.camera.position.clone().sub(this.controls.target);
-      const distance = THREE.MathUtils.clamp(
-        offset.length() / factor,
-        this.controls.minDistance,
-        this.controls.maxDistance,
-      );
-      this.camera.position
-        .copy(this.controls.target)
-        .add(offset.setLength(distance));
-      this.controls.update();
-      this.dirty = true;
-      this.callbacks.onZoom?.(this.zoomPercent());
-      return;
-    }
-    this.camera.zoom = THREE.MathUtils.clamp(
-      this.camera.zoom * factor,
-      this.controls.minZoom,
-      this.controls.maxZoom,
-    );
-    this.camera.updateProjectionMatrix();
-    this.dirty = true;
-    this.callbacks.onZoom?.(Math.round(this.camera.zoom * 100));
+    zoomCamera(this, factor);
   }
   zoomPercent() {
-    return Math.round(
-      this.camera.isPerspectiveCamera && this.fitDistance
-        ? (100 * this.fitDistance) /
-            this.camera.position.distanceTo(this.controls.target)
-        : this.camera.zoom * 100,
-    );
+    return cameraZoomPercent(this);
   }
   // 截图与缩略图临时借用主画布，编码开始后即恢复视口尺寸。
   withPixelRatio(ratio, render) {

@@ -1,3 +1,4 @@
+import { modelProvider } from "../settings/connectionState.js";
 import { displayApiError } from "../apiErrors.js";
 import { i18n } from "../i18n/index.js";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -30,11 +31,7 @@ export function useModels({
   rememberEffort = true,
   requiresImage = true,
 } = {}) {
-  const initialProvider = initialModel
-    ? initialModel.startsWith("deepseek::")
-      ? "deepseek"
-      : "codex"
-    : "";
+  const initialProvider = modelProvider(initialModel);
   const [provider, setProvider] = useState(initialProvider);
   const providerRef = useRef(initialProvider);
   const manualChoice = useRef(Boolean(initialModel));

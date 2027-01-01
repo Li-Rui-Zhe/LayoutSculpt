@@ -96,6 +96,8 @@ def test_report_escapes_names_and_includes_deliverables():
 def test_import_requires_stable_ids_and_preserves_authored_names(tmp_path):
     data = layout_data()
     data["room_uses"] = {"living": "living"}
+    from backend.app.data_schema import SCHEMA_VERSION
+    data["schema_version"] = SCHEMA_VERSION
     data["dimension_basis"] = {
         "source": "user_reference",
         "anchors": [{"wall_id": "w0", "meters": 8, "source": "measured"}],

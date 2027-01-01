@@ -1,4 +1,4 @@
-import { i18n } from "../i18n/index.js";
+import { localError } from "../apiErrors.js";
 export function applySurface(document, request) {
   const type =
     request.category === "floor"
@@ -7,16 +7,16 @@ export function applySurface(document, request) {
         ? "walls"
         : null;
   if (!type || !request.materialId)
-    throw Error(i18n.t("placement.incompleteMaterialSettingsSelectAgain"));
+    throw localError("placement.incompleteMaterialSettingsSelectAgain");
   const next = structuredClone(document);
   const index = next.layout[type].findIndex(
     (item) => item.id === request.targetId,
   );
   const item = next.layout[type][index];
   if (!item || item.edit_hidden)
-    throw Error(i18n.t("placement.targetChangedSelectARoomOr"));
+    throw localError("placement.targetChangedSelectARoomOr");
   if (item.edit_locked)
-    throw Error(i18n.t("placement.unlockTheTargetBeforeApplyingA"));
+    throw localError("placement.unlockTheTargetBeforeApplyingA");
   if (type === "rooms") item.floor_material = request.materialId;
   else if (request.side === "both") {
     item.wall_material = request.materialId;
@@ -24,6 +24,6 @@ export function applySurface(document, request) {
     item.material_right = null;
   } else if (["left", "right"].includes(request.side))
     item[`material_${request.side}`] = request.materialId;
-  else throw Error(i18n.t("placement.chooseAWallSide"));
+  else throw localError("placement.chooseAWallSide");
   return { document: next, selection: { type, index } };
 }

@@ -1,4 +1,6 @@
-import { displayApiError } from "../apiErrors.js";
+import {languageQuery as reportQuery} from "../i18n/languages.js";
+import { readEditDraft } from "../editor/draftCache.js";
+import { displayApiError, localError } from "../apiErrors.js";
 import { useTranslation } from "react-i18next";
 import { jobStageLabel } from "../jobStages.js";
 import { useEffect, useRef, useState } from "react";
@@ -26,7 +28,7 @@ export default function Deliverables({
   onShare,
 }) {
   const { t, i18n } = useTranslation();
-  const languageQuery = i18n.language === "en" ? "?lang=en" : "";
+  const languageQuery = reportQuery(i18n.language);
   const [draftState, setDraftState] = useState({ loading: true });
   const [checkRevision, setCheckRevision] = useState(0);
   const [busy, setBusy] = useState(false),
@@ -52,8 +54,9 @@ export default function Deliverables({
     ]);
     let local = null;
     try {
-      local = JSON.parse(localStorage.getItem(`habitat-edit:${job.id}`));
+      local = readEditDraft(localStorage, `habitat-edit:${job.id}`);
     } catch (error) {
+      if (error?.code === "draftIncompatible") throw error;
       if (error instanceof SyntaxError) return { unavailable: true };
     }
     return deliveryState(local, remote, layout);
@@ -66,8 +69,8 @@ export default function Deliverables({
       .then((value) => {
         if (alive) setDraftState(value);
       })
-      .catch(() => {
-        if (alive) setDraftState({ unavailable: true });
+      .catch((cause) => {
+        if (alive) setDraftState({ unavailable: true, cause });
       });
     return () => {
       alive = false;
@@ -109,8 +112,8 @@ export default function Deliverables({
       const current = await readCurrent();
       if (!alive.current) return;
       setDraftState(current);
-      if (current.unavailable) throw Error(t("draft.invalidDraftFormat"));
-      if (current.conflict) throw Error(t("delivery.conflictExport"));
+      if (current.unavailable) throw localError("draft.invalidDraftFormat");
+      if (current.conflict) throw localError("delivery.conflictExport");
       const fingerprint = deliveryFingerprint(current.document);
       if (
         pending?.status === "succeeded" &&
@@ -168,7 +171,7 @@ export default function Deliverables({
         {draftState.loading
           ? t("delivery.checking")
           : draftState.unavailable
-            ? t("delivery.retryHint")
+            ? displayApiError(draftState.cause, t) || t("delivery.retryHint")
             : draftState.conflict
               ? t("delivery.conflict")
               : updated

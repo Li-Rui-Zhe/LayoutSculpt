@@ -14,6 +14,7 @@ from .ai_contracts import (
     wall_dict,
 )
 from .consistency import source_hash, structure_hash
+from .data_schema import SCHEMA_VERSION
 from .project_ids import normalize_generated_ids
 from .public_errors import diagnostic, diagnostic_list, public_message
 from .review_diagnostics import StructureError
@@ -152,9 +153,9 @@ def checkpoint_candidate(wire, attempts):
 
 def save_checkpoint(state, workspace, pipeline_metrics):
     layout = state["layout"]
-    document = {**layout, "furniture": [], "furniture_notes": []}
+    document = {**layout, "schema_version": SCHEMA_VERSION, "furniture": [], "furniture_notes": []}
     (workspace / "structure.json").write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
-    (workspace / "review-seed.json").write_text(json.dumps({**state, "awaiting_review": False}, ensure_ascii=False), encoding="utf-8")
+    (workspace / "review-seed.json").write_text(json.dumps({**state, "schema_version": SCHEMA_VERSION, "awaiting_review": False}, ensure_ascii=False), encoding="utf-8")
     area = Polygon([(p["x"], p["y"]) for p in layout["outline"]]).area
     return {"awaiting_review": True, "result": {
         "title": layout["title"], "area": round(area, 1), "room_count": len(layout["rooms"]),

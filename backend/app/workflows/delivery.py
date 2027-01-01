@@ -10,6 +10,7 @@ from uuid import uuid4
 
 from ..ai_cache import read_metrics, record_metric
 from ..consistency import source_hash, structure_hash
+from ..data_schema import read_project
 from ..furnishing_quality import planning_requirements
 from ..modeling import preview_directory
 from ..public_errors import diagnostic, diagnostic_language
@@ -205,7 +206,7 @@ def create_delivery_nodes(settings, store, model_builder, finish_design, furnish
         # 成果包保留自定义要求，style 存实际建模基调。
         layout_path = workspace / "layout.json"
         if layout_path.is_file():
-            document = json.loads(layout_path.read_text(encoding="utf-8"))
+            document = read_project(layout_path)
             document.update(
                 creation_mode=state["options"].get("creation_mode"),
                 style_choice=state["options"]["style"],

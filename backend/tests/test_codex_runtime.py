@@ -151,7 +151,7 @@ async def test_unlogged_cli_is_not_reported_ready_and_does_not_read_catalog():
 
 @pytest.mark.asyncio
 async def test_invalid_proxy_configuration_returns_actionable_errors(runtime, monkeypatch):
-    from backend.app.ai_providers import DeepSeekClient
+    from backend.app.deepseek import DeepSeekClient
 
     monkeypatch.setattr(httpx, "AsyncClient", Mock(side_effect=httpx.InvalidURL("bad proxy")))
     result = await runtime.check_update()
@@ -313,3 +313,14 @@ def test_cli_discovery_honors_override_and_common_mac_path(monkeypatch):
         lambda p: p.as_posix().endswith("/opt/homebrew/bin/codex"),
     )
     assert find_codex_command().replace("\\", "/").endswith("/opt/homebrew/bin/codex")
+
+
+def test_cli_discovery_with_desktop_only_and_no_path(monkeypatch):
+    monkeypatch.delenv("CODEX_CMD", raising=False)
+    monkeypatch.setattr("backend.app.config.shutil.which", lambda _: None)
+    suffix = "ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"
+    monkeypatch.setattr(
+        "backend.app.config.Path.is_file",
+        lambda path: path.as_posix().endswith(suffix),
+    )
+    assert find_codex_command().replace("\\", "/").endswith(suffix)

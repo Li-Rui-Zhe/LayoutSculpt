@@ -1,11 +1,33 @@
 """任务列表、变更游标与版本关系。"""
 
 import asyncio
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict
 
 from ..public_errors import ApiError, diagnostic, public_message
 from ..recognition_checkpoint import has_saved_candidate
 from ..recovery import recoverable_recognition
 from ..source_provenance import read_origin
+from ..store import JOB_STATUSES
+
+JobStatus = Literal[tuple(sorted(JOB_STATUSES))]
+
+
+class JobResponse(BaseModel):
+    """Stable envelope shared by jobs at different stages of generation."""
+
+    model_config = ConfigDict(extra="allow")
+    id: str
+    name: str
+    status: JobStatus
+    stage: str
+    progress: float
+    options: dict
+    result: dict | None
+    error: str | None
+    source_url: str
+    parent_id: str | None
 
 
 def public_job(settings, job):

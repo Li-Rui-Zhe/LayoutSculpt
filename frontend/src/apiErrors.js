@@ -2,8 +2,13 @@ import { i18n } from "./i18n/index.js";
 import errors from "../../shared/api-errors.json" with { type: "json" };
 import generationFields from "../../shared/generation-fields.json" with { type: "json" };
 
+function localMessage({ localKey, values }, t) {
+  return t(localKey, typeof values === "function" ? values(t) : values);
+}
+
 export function localError(localKey, values) {
-  return Object.assign(new Error(i18n.t(localKey, values)), { localKey, values });
+  const data = { localKey, values };
+  return Object.assign(new Error(localMessage(data, i18n.t)), data);
 }
 
 // Only interpolate parameters declared in the dictionary. Never pass response
@@ -33,9 +38,9 @@ function translatedDiagnostic(code, params, t, depth = 0) {
 export function displayApiError(error, t) {
   if (!error) return "";
   if (typeof error === "string") return error;
-  if (error.localKey) return t(error.localKey, error.values);
   if (error.issues?.length)
     return error.issues.map((issue) => displayApiError(issue, t)).join(" ");
+  if (error.localKey) return localMessage(error, t);
   const code = error.error_code || error.code;
   if (!Object.hasOwn(errors, code)) return error.message || error.error;
   const translation = translatedDiagnostic(code, error.error_params ?? error, t);
@@ -45,22 +50,29 @@ export function displayApiError(error, t) {
     : translation.res;
 }
 
-export function apiErrorMessage(detail, status) {
+function fallbackMessage(detail, status) {
   if (typeof detail === "string" && detail.length > 0) {
     if (/errors\.pydantic\.dev|\[type=\w+.*input_value=/s.test(detail))
-      return i18n.t("utility.checkYourEntriesAndTryAgain");
-    return detail;
+      return { localKey: "utility.checkYourEntriesAndTryAgain" };
+    return null;
   }
-  return i18n.t("utility.requestFailedCheckThatTheLocal", { status });
+  return { localKey: "utility.requestFailedCheckThatTheLocal", values: { status } };
+}
+
+export function apiErrorMessage(detail, status) {
+  const fallback = fallbackMessage(detail, status);
+  return fallback ? localMessage(fallback, i18n.t) : detail;
 }
 
 function errorFields(body, status) {
-  const message = apiErrorMessage(body?.detail, status);
+  const fallback = fallbackMessage(body?.detail, status);
+  const message = fallback ? localMessage(fallback, i18n.t) : body.detail;
   return {
+    ...(!Object.hasOwn(errors, body?.error_code) && fallback),
     code: body?.error_code,
     error_params: body?.error_params,
     detailLanguage: body?.detail_language,
-    detail: typeof body?.detail === "string" ? message : undefined,
+    detail: fallback ? undefined : message,
     message,
   };
 }

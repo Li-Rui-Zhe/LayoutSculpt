@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { openingNames, round, wallLength } from "./geometry.js";
 import {
+  fitOpening,
   openingGaps,
   openingPosition,
   validateOpening,
@@ -83,17 +84,20 @@ export default function OpeningComposer({
   );
   const errors = useMemo(
     () => validateOpening(layout, opening),
-    [layout, opening],
+    [layout, opening, t],
   );
   useEffect(() => {
     onPreview({ opening, valid: errors.length === 0 });
   }, [opening, errors, onPreview]);
   const gaps = openingGaps(layout, wall);
-  const largest = gaps.reduce(
-    (best, gap) =>
-      gap.end - gap.start > (best?.end - best?.start || 0) ? gap : best,
-    null,
-  );
+  const largest = gaps
+    .filter((gap) => gap.start <= 60)
+    .reduce(
+      (best, gap) =>
+        gap.end - gap.start > (best?.end - best?.start || 0) ? gap : best,
+      null,
+    );
+  const fitted = fitOpening(largest, opening.width);
   const change = (key, value) =>
     setValues((current) => ({ ...current, [key]: value }));
   const field = (label, key, min, max, unit = "m") => (
@@ -149,7 +153,7 @@ export default function OpeningComposer({
           t("openings.fromWallStart"),
           "offset",
           0,
-          wall ? wallLength(wall) : 60,
+          wall ? Math.min(60, wallLength(wall)) : 60,
         )}
         {kind === "window" && field(t("editor.sillHeight"), "bottom", 0, 3)}
       </div>
@@ -165,36 +169,19 @@ export default function OpeningComposer({
         </strong>
         <p>
           {gaps.length
-            ? gaps.map((gap) => `${gap.start}–${gap.end} m`).join("；")
+            ? gaps.map((gap) => `${gap.start}–${gap.end} m`).join(" · ")
             : t("openings.openingsFillThisWallChooseAnother")}
         </p>
         <button
           className="secondary-button full-width"
-          disabled={!largest || largest.end - largest.start < 0.1}
-          onClick={() => {
-            const width =
-              Math.floor(
-                Math.min(
-                  Number.isFinite(opening.width) && opening.width >= 0.1
-                    ? opening.width
-                    : 0.9,
-                  largest.end - largest.start,
-                ) * 1000,
-              ) / 1000;
+          disabled={!fitted}
+          onClick={() =>
             setValues((current) => ({
               ...current,
-              width: String(width),
-              offset: String(
-                round(
-                  largest.start +
-                    Math.min(
-                      0.05,
-                      Math.max(0, (largest.end - largest.start - width) / 2),
-                    ),
-                ),
-              ),
-            }));
-          }}
+              width: String(fitted.width),
+              offset: String(fitted.offset),
+            }))
+          }
         >
           {t("openings.fitAvailableSpace")}
         </button>

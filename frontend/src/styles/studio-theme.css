@@ -805,10 +805,8 @@
 
 @media (max-width: 1100px) {
   .studio-shell .header-meta .connection {
-    max-width: 190px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    white-space: normal;
+    text-wrap: balance;
   }
   .studio-shell .factory-header {
     gap: 16px;

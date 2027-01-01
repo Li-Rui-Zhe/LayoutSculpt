@@ -189,7 +189,7 @@ export default function LoadingProgress({
         >
           {steps.map((text, index) => (
             <span
-              key={text}
+              key={index}
               data-active={index === step}
               data-done={complete || index < step}
             >

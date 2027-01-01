@@ -52,12 +52,16 @@
   color: #8c968e;
 }
 .environment-options {
+  container: lighting / inline-size;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
 }
 .environment-picker .environment-option {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
   text-align: left;
   padding: 5px 5px 9px;
   border: 1px solid #e3e8e1;
@@ -197,6 +201,15 @@
   color: #899385;
   font-size: 10px;
   white-space: normal;
+}
+@container lighting (max-width: 290px) {
+  html:lang(en) .environment-name,
+  html:lang(en) .environment-option > small {
+    margin-inline: 0;
+  }
+  html:lang(en) .environment-name svg {
+    display: none;
+  }
 }
 .environment-caption {
   font-size: 10px;

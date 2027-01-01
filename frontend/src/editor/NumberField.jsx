@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { useContext, useEffect, useRef, useState } from "react";
+import { displayApiError } from "../apiErrors.js";
 import { LiveParameterContext } from "./LiveParameterContext.js";
 import { UnitContext } from "./UnitContext.js";
 import { round } from "./geometry.js";
@@ -34,13 +35,14 @@ export default function NumberField({
       number < (min - 1e-9) * factor ||
       number > (max + 1e-9) * factor
     ) {
-      setInvalid(
-        t("live.enter", {
+      setInvalid({
+        localKey: "live.enter",
+        values: {
           min: round(min * factor),
           max: round(max * factor),
           unit: displayUnit,
-        }),
-      );
+        },
+      });
       return;
     }
     const canonical = normalize(number / factor);
@@ -49,7 +51,7 @@ export default function NumberField({
       setInvalid(
         typeof result === "string"
           ? result
-          : t("live.changeNotAppliedCheckObjectStatus"),
+          : { localKey: "live.changeNotAppliedCheckObjectStatus" },
       );
       return;
     }
@@ -104,7 +106,7 @@ export default function NumberField({
         />
         <small>{displayUnit}</small>
       </div>
-      {invalid && <small>{invalid}</small>}
+      {invalid && <small>{displayApiError(invalid, t)}</small>}
     </label>
   );
 }

@@ -1,5 +1,6 @@
+import { localError } from "../apiErrors.js";
 import { i18n } from "../i18n/index.js";
-import { lockedChange } from "./objectIdentity.js";
+import { lockedChangeKey } from "./objectIdentity.js";
 
 export const referenceLength = (wall) =>
   Math.hypot(wall.end.x - wall.start.x, wall.end.y - wall.start.y);
@@ -77,10 +78,10 @@ export function calibrate(document, measured, actual, options = {}) {
     ![measured, actual].every((v) => Number.isFinite(v) && v > 0) ||
     actual > 60
   )
-    throw Error(i18n.t("calibration.enterAReferenceLengthAbove0"));
+    throw localError("calibration.enterAReferenceLengthAbove0");
   const ratio = actual / measured;
   if (ratio < 0.1 || ratio > 10)
-    throw Error(i18n.t("calibration.scaleMustBe0110"));
+    throw localError("calibration.scaleMustBe0110");
   const wall =
     options.wallId &&
     document.layout.walls.find((w) => w.id === options.wallId);
@@ -88,7 +89,7 @@ export function calibrate(document, measured, actual, options = {}) {
     options.wallId &&
     (!wall || Math.abs(referenceLength(wall) - measured) > 0.00001)
   )
-    throw Error(i18n.t("calibration.referenceWallChangedSelectItAgain"));
+    throw localError("calibration.referenceWallChangedSelectItAgain");
   const anchors = wall
     ? [
         {
@@ -103,17 +104,15 @@ export function calibrate(document, measured, actual, options = {}) {
       (w) => w.id === options.secondWallId,
     );
     if (!wall || !second || !differentDirection(wall, second))
-      throw Error(i18n.t("calibration.selectAWallInAnotherDirection"));
+      throw localError("calibration.selectAWallInAnotherDirection");
     const value = options.secondActual;
     if (!Number.isFinite(value) || value <= 0 || value > 60)
-      throw Error(i18n.t("calibration.enterTheSecondReferenceLength"));
+      throw localError("calibration.enterTheSecondReferenceLength");
     const error = Math.abs((referenceLength(second) * ratio) / value - 1);
     if (error > 0.02)
-      throw Error(
-        i18n.t("calibration.scalesDifferByCalibrationPausedCheck", {
-          percent: (error * 100).toFixed(1),
-        }),
-      );
+      throw localError("calibration.scalesDifferByCalibrationPausedCheck", {
+        percent: (error * 100).toFixed(1),
+      });
     anchors.push({
       wall_id: second.id,
       meters: value,
@@ -151,7 +150,7 @@ export function calibrate(document, measured, actual, options = {}) {
   const move = (f, seen = new Set()) => {
     if (moved.has(f)) return;
     if (seen.has(f))
-      throw Error(i18n.t("calibration.removeCircularFurnitureLinksFirst"));
+      throw localError("calibration.removeCircularFurnitureLinksFirst");
     seen.add(f);
     const before = old.get(f.edit_id),
       parent = next.furniture.items.find(
@@ -189,9 +188,9 @@ export function calibrate(document, measured, actual, options = {}) {
       (p) => ![p.x, p.y].every((v) => Number.isFinite(v) && Math.abs(v) <= 60),
     )
   )
-    throw Error(i18n.t("calibration.calibrationWouldMoveObjectsBeyond60"));
+    throw localError("calibration.calibrationWouldMoveObjectsBeyond60");
   if (next.layout.walls.some((w) => w.thickness < 0.06 || w.thickness > 0.6))
-    throw Error(i18n.t("calibration.wallThicknessWouldExceed660"));
+    throw localError("calibration.wallThicknessWouldExceed660");
   if (
     next.layout.openings.some((o) => o.offset > 60 || o.width > 60) ||
     next.layout.walls.some((w) =>
@@ -200,13 +199,12 @@ export function calibrate(document, measured, actual, options = {}) {
       ),
     )
   )
-    throw Error(i18n.t("calibration.openingOrFinishDimensionsWouldExceed"));
-  const violation = lockedChange(document, next);
+    throw localError("calibration.openingOrFinishDimensionsWouldExceed");
+  const violation = lockedChangeKey(document, next);
   if (violation)
-    throw Error(
-      i18n.t("calibration.calibrationBlockedUnlockAffectedObjectsFirst", {
-        reason: violation,
-      }),
+    throw localError(
+      "calibration.calibrationBlockedUnlockAffectedObjectsFirst",
+      (t) => ({ reason: t(violation) }),
     );
   next.layout.dimension_basis = {
     source: anchors.length ? "user_reference" : "unknown",

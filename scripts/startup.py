@@ -204,9 +204,12 @@ class Launcher:
                 if not self.reused:
                     self.notify("正在检查数据备份，首次升级可能需要稍候…")
                     from backend.app.data_maintenance import prepare_data
+                    from backend.app.data_schema import IncompatibleData
                     try:
                         with instance_lock(settings.data_dir):
                             prepare_data(settings.data_dir)
+                    except IncompatibleData as exc:
+                        raise StartupError(str(exc)) from exc
                     except DataDirectoryInUse as exc:
                         raise StartupError(DATA_BUSY) from exc
                     self.notify("正在启动后端，等待服务就绪…")

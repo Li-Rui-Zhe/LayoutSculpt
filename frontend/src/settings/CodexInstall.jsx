@@ -18,7 +18,13 @@ const megabytes = (value) => `${(value / 1024 / 1024).toFixed(1)} MB`;
 const cancellable = (job) =>
   activeJob(job) && !["activate", "reconnect", "restore"].includes(job.stage);
 
-export default function CodexInstall({ disabled, update, onBusy, onComplete }) {
+export default function CodexInstall({
+  disabled,
+  fallback,
+  update,
+  onBusy,
+  onComplete,
+}) {
   const { t } = useTranslation();
   const [state, setState] = useState(null);
   const [error, setError] = useState("");
@@ -124,20 +130,18 @@ export default function CodexInstall({ disabled, update, onBusy, onComplete }) {
     >
       <div className="ai-cli-install-heading">
         <div>
-          <h4>{t("connections.manage")}</h4>
-          <p>{t("connections.official")}</p>
+          <h4>
+            {t(fallback ? "connections.projectEnv" : "connections.manage")}
+          </h4>
+          {fallback && <p>{t("connections.official")}</p>}
         </div>
-        <span>
-          {state?.managed
-            ? t("connections.managed")
-            : t("connections.localCli")}
-        </span>
+        {state?.managed && <span>{t("connections.managed")}</span>}
       </div>
       <div className="ai-cli-install-actions">
         <button
           className="primary-button"
           disabled={locked}
-          onClick={() => act(state?.managed ? "install" : "isolated")}
+          onClick={() => act(fallback ? "isolated" : "install")}
         >
           <InlineProgress
             active={running || sending}
@@ -147,11 +151,11 @@ export default function CodexInstall({ disabled, update, onBusy, onComplete }) {
           />
           {running
             ? t("connections.processing")
-            : update?.available === true
-              ? t("connections.upgrade", { version: update.latest_version })
-              : state?.managed && update?.available === false
-                ? t("connections.reset")
-                : t("connections.prepare")}
+            : fallback
+              ? t("connections.prepare")
+              : update?.available === true
+                ? t("connections.upgrade", { version: update.latest_version })
+                : t("connections.reset")}
         </button>
         {state?.can_rollback && (
           <button
@@ -182,19 +186,12 @@ export default function CodexInstall({ disabled, update, onBusy, onComplete }) {
           </button>
         )}
       </div>
-      <p className="ai-cli-install-note">
-        {state?.environment === "isolated"
-          ? t("connections.isolatedSetup")
-          : t("connections.localSetup")}
-      </p>
-      {state?.managed && state.environment !== "isolated" && (
-        <button
-          className="ai-text-button"
-          disabled={locked}
-          onClick={() => act("isolated")}
-        >
-          {t("connections.switch")}
-        </button>
+      {!fallback && (
+        <p className="ai-cli-install-note">
+          {state?.environment === "isolated"
+            ? t("connections.isolatedSetup")
+            : t("connections.localSetup")}
+        </p>
       )}
       {state?.install_dir && (
         <details className="ai-install-location">
@@ -256,14 +253,18 @@ export default function CodexInstall({ disabled, update, onBusy, onComplete }) {
           />
           <ol aria-label={t("connections.steps")}>
             {(job.events || []).slice(-5).map((event, index) => (
-              <li key={`${event.at}-${index}`}>{connectionMessage(event, t)}</li>
+              <li key={`${event.at}-${index}`}>
+                {connectionMessage(event, t)}
+              </li>
             ))}
           </ol>
         </div>
       )}
       {error && (
         <div className="ai-feedback error" role="alert">
-          <span>{t(error.key, { error: displayApiError(error.error, t) })}</span>
+          <span>
+            {t(error.key, { error: displayApiError(error.error, t) })}
+          </span>
           <button disabled={sending} onClick={load}>
             <RefreshCw size={12} />
             {t("connections.status")}

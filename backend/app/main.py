@@ -25,6 +25,7 @@ from .api.runtime import resolve_model as resolve_options
 from .codex import CodexClient
 from .config import ROOT, Settings
 from .data_maintenance import prepare_data
+from .data_schema import IncompatibleData
 from .deliverables import install_delivery_routes
 from .diy import DiyService, install_diy_routes
 from .frontend_files import FrontendFiles
@@ -154,6 +155,10 @@ def create_app(settings=None, *, client=None, model_builder=None):
                 yield
 
     app = FastAPI(title="LayoutSculpt", version="2.1.0", lifespan=lifespan)
+
+    @app.exception_handler(IncompatibleData)
+    async def incompatible_data(request, exc):
+        return JSONResponse(error_payload(exc.code), status_code=409)
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request, exc):

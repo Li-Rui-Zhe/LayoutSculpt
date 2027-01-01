@@ -5,11 +5,10 @@ import io
 import json
 import logging
 import shutil
-from collections import deque
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Literal
-from uuid import UUID, uuid4
+from uuid import UUID
 
 from fastapi import Request
 from fastapi.responses import FileResponse, JSONResponse
@@ -20,7 +19,8 @@ from starlette.datastructures import UploadFile
 from .ai_failures import classify_ai_error
 from .codex import CodexError, codex_command_args
 from .interior_image_gallery import MEDIA_TYPES, InteriorImageGallery
-from .panorama_reference import panorama_style, shared_furniture_reference
+from .interior_queue import InteriorQueue
+from .panorama_reference import shared_furniture_reference
 from .project_ids import PROJECT_ID_PATTERN
 from .public_errors import ApiError, error_text
 from .request_limits import (
@@ -402,12 +402,6 @@ async def generate_interior_png(
 
 def install_interior_image_route(app, ai, data_dir):
     gallery = InteriorImageGallery(data_dir)
-    lock = asyncio.Lock()
-    worker = None
-    active_id = None
-    pending = deque()
-    paused_id = pause_reason = previous_failure = None
-    closing = False
 
     def require_local(request):
         if request.client is None or request.client.host not in {"127.0.0.1", "::1"}:
@@ -490,97 +484,7 @@ def install_interior_image_route(app, ai, data_dir):
         except OSError:
             logger.warning("Failed to persist render failure")
 
-    def launch(record, reference, guide):
-        nonlocal worker, active_id
-        active_id = record["id"]
-        worker = asyncio.create_task(run_generation(record, reference, guide))
-        worker.add_done_callback(schedule_next)
-
-    def schedule_next(task):
-        if not closing:
-            asyncio.create_task(advance(task))
-
-    # 调用时持有锁。已开始的房间标注为处理中，待生成的房间保留在磁盘。
-    async def start_next():
-        nonlocal previous_failure
-        if pause_reason or worker is not None:
-            return
-        while pending:
-            identifier = pending.popleft()
-            try:
-                record, reference, guide = await asyncio.to_thread(
-                    gallery.start, identifier
-                )
-            except (OSError, ValueError):
-                previous_failure = None
-                try:
-                    await asyncio.to_thread(
-                        gallery.fail,
-                        {"id": identifier},
-                        "missingView",
-                    )
-                except (OSError, ValueError):
-                    logger.warning("Failed to update queued panorama")
-                continue
-            launch(record, reference, guide)
-            break
-        else:
-            previous_failure = None
-
-    async def handle_failure(record, reason):
-        nonlocal paused_id, pause_reason, previous_failure
-        # One ambiguous CLI failure can be specific to the room.
-        if not reason and not previous_failure:
-            await asyncio.to_thread(gallery.fail, record, "noRender")
-            previous_failure = record
-            return
-        reason = reason or "panoramaFailures"
-        if await asyncio.to_thread(gallery.requeue, record["id"], reason):
-            paused_id, pause_reason = record["id"], reason
-            pending.appendleft(paused_id)
-            if (
-                previous_failure
-                and previous_failure["batch_id"] == record["batch_id"]
-                and not previous_failure.get("resubmitted")
-            ):
-                previous_id = previous_failure["id"]
-                if await asyncio.to_thread(gallery.requeue, previous_id):
-                    pending.appendleft(previous_id)
-        previous_failure = None
-
-    async def advance(task):
-        nonlocal worker, active_id, previous_failure
-        async with lock:
-            if task is worker and not closing:
-                worker = active_id = None
-                try:
-                    failure = (
-                        None if task.cancelled() or task.exception() else task.result()
-                    )
-                    if not task.cancelled() and task.exception():
-                        logger.warning("Render task stopped unexpectedly")
-                    if failure:
-                        await handle_failure(*failure)
-                    else:
-                        previous_failure = None
-                except (OSError, ValueError):
-                    logger.warning("Failed to update panorama queue status")
-                await start_next()
-
-    async def resume():
-        nonlocal closing, worker, active_id, previous_failure, paused_id, pause_reason
-        async with lock:
-            closing = False
-            worker = active_id = None
-            previous_failure = paused_id = pause_reason = None
-            pending.clear()
-            saved = await asyncio.to_thread(gallery.list, None, True)
-            for item in reversed(saved):
-                if item["status"] == "queued":
-                    pending.append(item["id"])
-                    if item.get("pause_reason"):
-                        paused_id, pause_reason = item["id"], item["pause_reason"]
-            await start_next()
+    queue = InteriorQueue(gallery, run_generation)
 
     async def read_reference(view, *, panorama):
         data = await view.read(INTERIOR_VIEW_LIMIT + 1)
@@ -603,13 +507,10 @@ def install_interior_image_route(app, ai, data_dir):
     @app.get("/api/interior-images")
     async def list_interior_images(request: Request, since: str = ""):
         require_local(request)
-        async with lock:
-            # Snapshot before reading: a render may finish during the disk scan.
-            revision = f"{gallery.revision}:{active_id or ''}:{pause_reason or ''}"
-            if since == revision:
-                return JSONResponse({"unchanged": True}, headers=NO_STORE)
-            items = await asyncio.to_thread(gallery.list, active_id)
-            pause = pause_reason
+        snapshot = await queue.snapshot(since)
+        if snapshot is None:
+            return JSONResponse({"unchanged": True}, headers=NO_STORE)
+        revision, items, pause = snapshot
         return JSONResponse(
             {
                 "revision": revision,
@@ -623,18 +524,8 @@ def install_interior_image_route(app, ai, data_dir):
 
     @app.post("/api/interior-images/queue/resume")
     async def continue_queue(request: Request):
-        nonlocal paused_id, pause_reason
         require_local(request)
-        async with lock:
-            if paused_id:
-                try:
-                    await asyncio.to_thread(gallery.requeue, paused_id)
-                except FileNotFoundError:
-                    pending.remove(paused_id)
-                except (OSError, ValueError):
-                    raise ApiError(503, "queueRecovery") from None
-                paused_id = pause_reason = None
-                await start_next()
+        await queue.unpause()
         return {"ok": True}
 
     @app.get("/api/interior-images/{identifier}/{filename}")
@@ -678,18 +569,7 @@ def install_interior_image_route(app, ai, data_dir):
             if "guide" in form and context.get("framing") != "panorama":
                 raise ApiError(422, "mapUnsupported")
             guide = await read_guide(form.get("guide"), image)
-        async with lock:
-            if pause_reason:
-                raise ApiError(409, pause_reason)
-            if pending or worker is not None:
-                raise ApiError(409, "renderBusy")
-            try:
-                record = await asyncio.to_thread(
-                    gallery.create, prompt.strip(), image, context, guide
-                )
-            except (OSError, ValueError):
-                raise ApiError(503, "saveRenderFailed") from None
-            launch(record, image, guide)
+        record = await queue.submit(prompt, image, context, guide)
         return JSONResponse(record, status_code=202, headers=NO_STORE)
 
     @app.post("/api/interior-images/batch", status_code=202)
@@ -741,143 +621,31 @@ def install_interior_image_route(app, ai, data_dir):
                 guide = await read_guide(guides[index], reference) if guides else None
                 entries.append((reference, context, guide))
 
-        async with lock:
-            if pause_reason:
-                raise ApiError(409, pause_reason)
-            existing = await asyncio.to_thread(gallery.list, active_id)
-            occupied = [
-                item
-                for item in existing
-                if item["status"] in ("queued", "generating", "ready")
-                and not item["archived"]
-                and item["context"].get("framing") == "panorama"
-                and item["context"].get("projectId") in projects
-            ]
-
-            def already_submitted(context, item):
-                old = item["context"]
-                return (
-                    old.get("roomId") == context["roomId"]
-                    and old.get("roomKind") == context.get("roomKind")
-                    and panorama_style(old, item["prompt"]) == panorama_style(context, prompt)
-                )
-
-            remaining = [
-                entry
-                for entry in entries
-                if not any(already_submitted(entry[1], old) for old in occupied)
-            ]
-            if not remaining:
-                return JSONResponse({"items": []}, status_code=202, headers=NO_STORE)
-            if len(pending) + len(remaining) > PANORAMA_BATCH_LIMIT * 4:
-                raise ApiError(409, "panoramaQueueFull")
-            try:
-                records = await asyncio.to_thread(
-                    gallery.create_batch, prompt.strip(), remaining, uuid4().hex
-                )
-            except (OSError, ValueError):
-                raise ApiError(503, "saveQueueFailed") from None
-            # A user may already have retried the first room while the second ran.
-            if (
-                previous_failure
-                and previous_failure["context"]["projectId"] in projects
-                and any(
-                    already_submitted(context, previous_failure)
-                    for _, context, _ in remaining
-                )
-            ):
-                previous_failure["resubmitted"] = True
-            pending.extend(record["id"] for record in records)
-            await start_next()
-            items = await asyncio.to_thread(
-                lambda: [gallery.public_record(record, active_id) for record in records]
-            )
+        items = await queue.submit_batch(prompt, entries, projects)
         return JSONResponse({"items": items}, status_code=202, headers=NO_STORE)
-
-    async def cancel_waiting(item):
-        nonlocal paused_id, pause_reason
-        await asyncio.to_thread(gallery.fail, item, "renderStopped")
-        pending.remove(item["id"])
-        if item["id"] == paused_id:
-            if pending:
-                paused_id = pending[0]
-                await asyncio.to_thread(gallery.requeue, paused_id, pause_reason)
-            else:
-                paused_id = pause_reason = None
-
-    async def cancel_active():
-        nonlocal worker, active_id, previous_failure
-        # 持锁切换任务，旧 worker 的完成回调不能重新排入刚取消的房间。
-        worker.cancel()
-        await asyncio.gather(worker, return_exceptions=True)
-        worker = active_id = previous_failure = None
-        await start_next()
 
     @app.post("/api/interior-images/projects/{project_id}/cancel")
     async def cancel_panoramas(project_id: str, request: Request):
         require_local(request)
-        async with lock:
-            # 先清除同方案的等待项，避免取消当前房间后自动启动下一间。
-            items = await asyncio.to_thread(gallery.list, active_id)
-            stop_active = False
-            for item in items:
-                context = item["context"]
-                if context.get("projectId") != project_id or context.get("framing") != "panorama":
-                    continue
-                if item["id"] in pending:
-                    await cancel_waiting(item)
-                elif item["id"] == active_id and item["status"] == "generating":
-                    stop_active = True
-            if stop_active:
-                await cancel_active()
+        await queue.cancel_project(project_id)
         return {"ok": True}
 
     @app.post("/api/interior-images/batches/{batch_id}/cancel")
     async def cancel_batch(batch_id: UUID, request: Request):
         require_local(request)
-        async with lock:
-            items = await asyncio.to_thread(gallery.list, active_id, True)
-            for item in items:
-                if item.get("batch_id") == batch_id.hex and item["id"] in pending:
-                    await cancel_waiting(item)
+        await queue.cancel_batch(batch_id)
         return {"ok": True}
 
     @app.post("/api/interior-images/{identifier}/cancel")
     async def cancel_image(identifier: str, request: Request):
         require_local(request)
-        async with lock:
-            try:
-                record = await asyncio.to_thread(gallery.read, identifier)
-            except (OSError, ValueError):
-                raise ApiError(404, "renderNotFound") from None
-            if identifier == active_id and worker is not None and not worker.done():
-                await cancel_active()
-                record = await asyncio.to_thread(gallery.read, identifier)
-            elif identifier in pending:
-                await cancel_waiting(record)
-                record = await asyncio.to_thread(gallery.read, identifier)
-            return JSONResponse(gallery.public_record(record, None), headers=NO_STORE)
+        record = await queue.cancel_image(identifier)
+        return JSONResponse(record, headers=NO_STORE)
 
     @app.post("/api/interior-images/{identifier}/archive")
     async def archive_image(identifier: str, body: ImageArchive, request: Request):
         require_local(request)
-        async with lock:
-            if identifier in pending or identifier == active_id:
-                raise ApiError(409, "stopFirst")
-            try:
-                await asyncio.to_thread(gallery.archive, identifier, body.archived)
-            except (FileNotFoundError, ValueError):
-                raise ApiError(404, "renderNotFound") from None
-            except OSError:
-                raise ApiError(503, "saveArchiveFailed") from None
+        await queue.archive(identifier, body.archived)
         return {"ok": True}
 
-    async def close():
-        nonlocal closing
-        async with lock:
-            closing = True
-            if worker is not None and not worker.done():
-                worker.cancel()
-                await asyncio.gather(worker, return_exceptions=True)
-
-    return resume, close
+    return queue.resume, queue.close

@@ -1,3 +1,4 @@
+import { localError } from "../apiErrors.js";
 import { i18n } from "../i18n/index.js";
 import { sameDraft } from "../hooks/mergeDraft.js";
 import {
@@ -35,9 +36,9 @@ export function currentDiyIndex(doc, original) {
   );
   const target = doc.furniture.items[index];
   if (target?.kind !== "custom" || !sameDraft(target.diy, original.diy))
-    throw Error(i18n.t("live.selectionChangedReopenTheEditor"));
+    throw localError("live.selectionChangedReopenTheEditor");
   if (target.edit_locked)
-    throw Error(i18n.t("validation.unlockTheAffectedObjectsFirst"));
+    throw localError("validation.unlockTheAffectedObjectsFirst");
   return index;
 }
 export function duplicateFurnitureNames(items) {
@@ -57,13 +58,13 @@ export function labelFor(item, type, index, duplicates) {
   }
   if (type === "lights" || type === "rooms") return item.name;
   if (type === "walls") {
-    const kind =
+    const kindLabel =
       item.boundary_type && item.boundary_type !== "wall"
         ? boundaryNames[item.boundary_type]
         : item.exterior
           ? i18n.t("structure.exteriorWall")
           : i18n.t("structure.partition");
-    return i18n.t("diy.wallLabel", { number: index + 1, length: kind });
+    return i18n.t("diy.wallLabel", { number: index + 1, length: kindLabel });
   }
   return `${openingNames[item.kind]} ${index + 1}`;
 }

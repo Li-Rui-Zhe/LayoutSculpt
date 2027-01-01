@@ -196,6 +196,17 @@ function videoEvent(video, event, signal, change) {
     change();
   });
 }
+// The reconstruction uses frame order as camera order. Keep the same numeric
+// filename order on every UI locale, including for non-Latin file names.
+const frameNames = new Intl.Collator("en", { numeric: true });
+export function orderedPhotos(files) {
+  return [...files].sort((a, b) => {
+    const order = frameNames.compare(a.name, b.name);
+    if (order || a.name === b.name) return order;
+    return a.name < b.name ? -1 : 1;
+  });
+}
+
 export async function captureFrames(
   files,
   signal,
@@ -246,10 +257,7 @@ export async function captureFrames(
   } else {
     if (files.length < 8 || files.length > 48)
       throw localError("gaussian.choose8To48OrbitPhotos");
-    const sorted = [...files].sort((a, b) =>
-      a.name.localeCompare(b.name, undefined, { numeric: true }),
-    );
-    for (const file of sorted) {
+    for (const file of orderedPhotos(files)) {
       signal.throwIfAborted();
       let bitmap;
       try {
@@ -303,12 +311,7 @@ export function buildCapture(frames, options, signal, onProgress) {
         return;
       }
       stop();
-      if (data.error)
-        reject(
-          data.code
-            ? localError("gaussian." + data.code, { defaultValue: data.error })
-            : Error(data.error),
-        );
+      if (data.errorCode) reject(localError("gaussian." + data.errorCode));
       else resolve(data.buffer);
     };
     worker.postMessage(

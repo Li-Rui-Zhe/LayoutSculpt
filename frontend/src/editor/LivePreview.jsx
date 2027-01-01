@@ -6,7 +6,7 @@ import RotationControl from "./RotationControl.jsx";
 import DiyPreview from "../diy/DiyPreview.jsx";
 import { createPreviewQueue } from "./previewQueue.js";
 import { selectionFromHit, liveObjects } from "./liveModel.js";
-import { localError, responseError } from "../apiErrors.js";
+import { displayApiError, localError, responseError } from "../apiErrors.js";
 import SceneSyncStatus from "./SceneSyncStatus.jsx";
 import { preparePreviewDocument } from "./previewDocument.js";
 import { previewKey, previewFeedback } from "./previewIdentity.js";
@@ -217,10 +217,10 @@ export default function LivePreview({
     hasVisibleModel,
     model?.fallback,
   );
-  const status =
+  const statusLabel =
     state.phase === "error"
       ? t("live.modelUpdateFailed", {
-          reason: state.message,
+          reason: displayApiError(state.cause ?? state.message, t),
           action: hasVisibleModel
             ? t("live.currentModelRetainedKeepEditingOr")
             : t("live.retryLoadingYourDraftIsSaved"),
@@ -241,7 +241,7 @@ export default function LivePreview({
       <div className="scene-topbar">
         <div className="live-preview-heading">
           <strong>{placement ? t("live.chooseDestination") : itemLabel}</strong>
-          <span className="scene-sync" title={status} role="status">
+          <span className="scene-sync" title={statusLabel} role="status">
             {dragging && state.phase !== "error"
               ? t("live.adjusting")
               : feedback.label}
@@ -319,7 +319,7 @@ export default function LivePreview({
           <span>
             {editError
               ? t("live.changeNotApplied", { reason: editError })
-              : status}
+              : statusLabel}
           </span>
           {state.phase === "error" && (
             <button onClick={() => setRetry((n) => n + 1)}>

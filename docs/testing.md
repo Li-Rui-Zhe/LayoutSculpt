@@ -8,6 +8,7 @@
 <summary>本页导航</summary>
 
 - [基础检查](#基础检查)
+- [项目数据版本](#项目数据版本)
 - [专项浏览器检查](#专项浏览器检查)
 - [真实 AI 与耗时](#真实-ai-与耗时)
 - [成功率](#成功率)
@@ -41,6 +42,17 @@ pnpm test:prelaunch
 `test:prelaunch` 启动独立测试服务，使用固定 AI 响应和真实建模器，Windows 默认使用本机 Edge，Mac 使用 Playwright Chromium（先执行 `pnpm exec playwright install chromium`）。服务自动选择空闲端口，在 `data/prelaunch-tests/<UUID>` 下运行。成功退出后自动清理本次临时数据库和模型，验收报告和截图保存在 `data/visual-review/`。验收失败或指定 `node scripts/prelaunch.mjs --keep-data` 时保留本次目录，便于复查。
 
 在项目根目录执行 `python -m scripts.clean_prelaunch` 预览超过 7 天的旧验收目录。用 `--days 14` 调整保留天数，追加 `--apply` 才会删除。清理范围限定在上述 UUID 目录，跳过正在使用、近期更新或包含符号链接的目录。
+
+## 项目数据版本
+
+[数据格式定义](../backend/app/data_schema.py)中的 `SCHEMA_VERSION` 单独管理持久化格式。当前值为整数 `1`。发布版本变化时，仅当读写格式发生不兼容变化才递增这个值。
+
+- 本地工作区在 `data-version.json` 中记录 `schema_version`，主数据库使用 SQLite 的 `PRAGMA user_version`。启动前先核对版本。旧数据目录请用原版本打开，也可以把 `STUDIO_DATA_DIR` 指向独立的新目录。不要手动改写版本号。
+- 预览、户型复核、重建和成果包中的项目文档均包含 `schema_version`。导入 ZIP 时按根目录的 `layout.json` 校验版本。缺少版本、类型不符或版本不匹配时拒绝导入，返回 `409 projectIncompatible`。
+- 备份清单同时记录打包格式、数据格式和应用数据发布版本。恢复前先核对清单、文件完整性和数据库版本。旧备份请使用创建备份的版本恢复。
+- 浏览器编辑草稿的本地格式由 [draftCache.js](../frontend/src/editor/draftCache.js) 独立管理。仅断网或请求超时可尝试从本地基线恢复。服务端拒绝打开的项目不能用浏览器副本绕过检查。
+
+修改格式后运行 `python -m pytest backend/tests/test_data_schema.py backend/tests/test_data_maintenance.py` 和 `node --test frontend/tests/draft-cache.test.js`，再验证中英文界面均能显示导入失败原因。
 
 ## 专项浏览器检查
 

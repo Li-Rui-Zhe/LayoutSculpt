@@ -194,6 +194,7 @@
 }
 .result-first .new-task-page .upload-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -318,6 +319,14 @@
   top: 60px;
   transform: rotate(-5deg);
   border-radius: 3px;
+}
+.result-first .new-task-page .style-choice:not(.custom) {
+  display: flex;
+  flex-direction: column;
+}
+.result-first .new-task-page .style-choice:not(.custom) :is(b, small) {
+  white-space: normal;
+  text-wrap: balance;
 }
 .result-first .new-task-page .style-choice b {
   font-size: 14px;
@@ -549,6 +558,8 @@ html:lang(en) .generation-ai .effort-options {
 }
 .generation-review-choice label span {
   display: flex;
+  height: 100%;
+  text-align: center;
   align-items: center;
   justify-content: center;
   gap: 6px;
@@ -634,7 +645,7 @@ html:lang(en) .generation-ai .effort-options {
   box-shadow: none;
   cursor: not-allowed;
 }
-@container generation-form (max-width: 275px) {
+@container generation-form (max-width: 300px) {
   .generation-review-choice label span {
     padding-inline: 4px;
   }
@@ -648,9 +659,9 @@ html:lang(en) .generation-ai .effort-options {
     padding-inline: 4px;
   }
 }
-@container generation-form (min-width: 560px) {
+@container generation-form (min-width: 700px) {
   .result-first .new-task-page .generation-footer {
-    grid-template-columns: 252px 1fr;
+    grid-template-columns: var(--review-width, 252px) 1fr;
     align-items: center;
     padding-block: 12px;
     row-gap: 0;
@@ -687,7 +698,7 @@ html:lang(en) .generation-ai .effort-options {
     gap: 16px;
   }
   .generation-review-choice .review-modes {
-    flex: 0 0 252px;
+    flex: 0 0 var(--review-width, 252px);
   }
   .generation-review-choice small {
     margin: 0;
@@ -714,6 +725,12 @@ html:lang(en) .generation-ai .effort-options {
   }
   .result-first .new-task-page .page-heading h1 span {
     display: none;
+  }
+}
+@media (801px <= width <= 940px) {
+  html:lang(en) .new-task-page .style-choice:not(.custom) :is(b, small) {
+    margin-inline: 6px;
+    font-size: 12px;
   }
 }
 @media (max-width: 800px) {

@@ -1,4 +1,5 @@
-import { i18n } from "../i18n/index.js";
+import { useTranslation } from "react-i18next";
+import { localError } from "../apiErrors.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { initialPlacement } from "../library/initialPlacement.js";
 import {
@@ -29,6 +30,7 @@ export function useEditorPlacement({
   onPlace,
   setError,
 }) {
+  const { i18n } = useTranslation();
   const [pending, setPending] = useState(null);
   const committed = useRef(false);
   const placement = pending?.template ? pending : null;
@@ -56,7 +58,7 @@ export function useEditorPlacement({
   function startPlacement(template) {
     validateFurnitureTemplate(document, template);
     if (!document.layout.rooms.length)
-      throw Error(i18n.t("draft.createASpaceBeforePlacingFurniture"));
+      throw localError("draft.createASpaceBeforePlacingFurniture");
     const suggestion = initialPlacement(document, template, preferredRoomId);
     onBegin("furniture");
     committed.current = false;
@@ -75,7 +77,7 @@ export function useEditorPlacement({
       : request.configuration;
     const target = placementPreset(configuration);
     if (!target)
-      throw Error(i18n.t("placement.chooseAValidArchitecturalElement"));
+      throw localError("placement.chooseAValidArchitecturalElement");
     const type = target.light
       ? "lights"
       : target.opening
@@ -136,7 +138,7 @@ export function useEditorPlacement({
             placement.rotation,
           )
         : null,
-    [document, placement],
+    [document, placement, i18n.language],
   );
   const architectureResult = useMemo(
     () =>
@@ -148,7 +150,7 @@ export function useEditorPlacement({
             architecturePlacement.rotation,
           )
         : null,
-    [document, architecturePlacement],
+    [document, architecturePlacement, i18n.language],
   );
 
   function confirmPlacement(point = pending?.point) {

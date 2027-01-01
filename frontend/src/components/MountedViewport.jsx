@@ -1,3 +1,4 @@
+import { displayApiError, localError } from "../apiErrors.js";
 import { i18n } from "../i18n/index.js";
 import {
   forwardRef,
@@ -59,7 +60,9 @@ export default forwardRef(function MountedViewport(
     } catch (error) {
       callbacks.current.onLoading?.(false);
       callbacks.current.onError?.(
-        i18n.t("renders.cannotInitialize3DView", { reason: error.message }),
+        localError("renders.cannotInitialize3DView", (t) => ({
+          reason: displayApiError(error, t),
+        })),
       );
     }
     return () => {

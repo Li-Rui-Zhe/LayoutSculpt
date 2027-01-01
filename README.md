@@ -194,7 +194,7 @@ You can work on another piece while generation runs and check progress later in 
 
 Connect the **official DeepSeek API**, reuse your local Codex CLI, or set up a separate Codex environment for this project. Floor plan recognition and design from reference images require a model that accepts images. Text models can create furniture and wall or floor finishes from descriptions. Photorealistic panoramas and interior stills also require ImageGen access through local Codex.
 
-For your first DeepSeek connection, enter your API key and click **Connect and use DeepSeek API**. For Codex, connect an existing CLI or prepare a separate environment and sign in. Click **Save and use** to apply a change to the default model.
+For your first DeepSeek connection, enter your API key and click **Connect and use DeepSeek API**. The workspace checks for a local Codex CLI first and reuses your sign-in. It offers a separate project environment only if the CLI is missing or incompatible. Click **Save and use** to apply a change to the default model.
 
 [AI connections and model selection →](docs/ai-connections.en.md)
 

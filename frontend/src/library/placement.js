@@ -1,3 +1,4 @@
+import { localError } from "../apiErrors.js";
 import { roomUse } from "../roomUse.js";
 import rules from "../../../shared/space-rules.json" with { type: "json" };
 import { i18n } from "../i18n/index.js";
@@ -28,13 +29,13 @@ import {
 
 export function validateFurnitureTemplate(document, template) {
   if (document.furniture.items.length >= rules.maxFurniture)
-    throw Error(i18n.t("placement.furnitureLimit"));
+    throw localError("placement.furnitureLimit");
   if (!withinFurnitureLimits(document.furniture.items, [template]))
-    throw Error(i18n.t("placement.totalPartLimit"));
+    throw localError("placement.totalPartLimit");
   if (!validFurnitureElevation(template))
-    throw Error(i18n.t("validation.furnitureElevationMustBe03"));
+    throw localError("validation.furnitureElevationMustBe03");
   if (!validFurnitureDimensions(template))
-    throw Error(i18n.t("placement.widthAndDepthMustBe0"));
+    throw localError("placement.widthAndDepthMustBe0");
 }
 
 function mountingWalls(structure, template) {
@@ -74,14 +75,14 @@ export function placeLibraryFurniture(document, template, preferredRoomId) {
         Number(b.id === preferredRoomId) - Number(a.id === preferredRoomId),
     );
   if (!rooms.length)
-    throw Error(i18n.t("draft.createASpaceBeforePlacingFurniture"));
+    throw localError("draft.createASpaceBeforePlacingFurniture");
   if (showerKinds.includes(template.kind)) {
     rooms = preferredRoomId
       ? rooms.filter((room) => room.id === preferredRoomId)
       : rooms.filter((room) =>
           ["bathroom", "shower_room"].includes(roomUse(document.layout, room)),
         );
-    if (!rooms.length) throw Error(i18n.t("placement.selectARoomForTheShower"));
+    if (!rooms.length) throw localError("placement.selectARoomForTheShower");
   }
   const structure = structureObstacles(document.layout);
   if (isWallMounted(template)) {
@@ -158,11 +159,11 @@ export function placeLibraryFurniture(document, template, preferredRoomId) {
       }
   }
   if (template.placement_surface === "countertop")
-    throw Error(i18n.t("placement.placeOnALargeEnoughTabletop"));
-  throw Error(
+    throw localError("placement.placeOnALargeEnoughTabletop");
+  throw localError(
     showerKinds.includes(template.kind)
-      ? i18n.t("placement.noShowerPositionMeetsSolidWall")
-      : i18n.t("placement.insufficientSpaceMoveFurnitureOrReduce"),
+      ? "placement.noShowerPositionMeetsSolidWall"
+      : "placement.insufficientSpaceMoveFurnitureOrReduce",
   );
 }
 
@@ -177,7 +178,7 @@ export function furniturePlacementAt(document, template, point, rotation = 0) {
   try {
     validateFurnitureTemplate(document, template);
     if (![point.x, point.y, rotation].every(Number.isFinite))
-      throw Error(i18n.t("placement.invalidPlacementCoordinates"));
+      throw localError("placement.invalidPlacementCoordinates");
     const structure = structureObstacles(document.layout);
     if (isWallMounted(template)) {
       item = wallPlacement(
@@ -193,33 +194,33 @@ export function furniturePlacementAt(document, template, point, rotation = 0) {
     }
     const room = furnitureSpace(document.layout)(item);
     if (!room)
-      throw Error(i18n.t("placement.furnitureExtendsBeyondTheRoomMove"));
+      throw localError("placement.furnitureExtendsBeyondTheRoomMove");
     item.room_id = room.id;
     if (template.placement_surface === "countertop") {
       const support = document.furniture.items.find((other) =>
         supportsDevice(other, item),
       );
       if (!support)
-        throw Error(i18n.t("placement.placeOnALargeEnoughTabletop"));
+        throw localError("placement.placeOnALargeEnoughTabletop");
       item.elevation = round((support.elevation || 0) + support.height);
     }
     if (
       structureCollision(item, structure) ||
       blockedByFurniture(document, item)
     )
-      throw Error(i18n.t("placement.overlapsFurnitureWallOrDoorwayChoose"));
+      throw localError("placement.overlapsFurnitureWallOrDoorwayChoose");
     const issues = showerPlacementIssues(item, document);
     if (issues.length) throw Error(issues[0]);
     // 新家具也不能挡住已有淋浴区的入口。
     if (blocksExistingShower(document, item))
-      throw Error(i18n.t("placement.leaveTheShowerEntranceClear"));
+      throw localError("placement.leaveTheShowerEntranceClear");
     return {
       item,
       valid: true,
       message: i18n.t("placement.validLocationClickToPlace"),
     };
   } catch (error) {
-    return { item, valid: false, message: error.message };
+    return { item, valid: false, message: error.message, cause: error };
   }
 }
 
@@ -230,7 +231,7 @@ export function commitFurniturePlacement(
   rotation = 0,
 ) {
   const result = furniturePlacementAt(document, template, point, rotation);
-  if (!result.valid) throw Error(result.message);
+  if (!result.valid) throw result.cause ?? Error(result.message);
   const next = clone(document);
   next.furniture.items.push(result.item);
   return next;

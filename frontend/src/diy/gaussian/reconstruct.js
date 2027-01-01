@@ -1,8 +1,5 @@
-import gaussian from "../../i18n/gaussian.json" with { type: "json" };
 function reconstructionError(code) {
-  const error = new Error(gaussian[code].zh);
-  error.code = code;
-  return error;
+  return Object.assign(new Error(code), { reconstructionCode: code });
 }
 // Visual hull of a centred, evenly spaced turntable capture.
 // Intersect silhouettes, then fit oriented surface Gaussians and sample only visible views.

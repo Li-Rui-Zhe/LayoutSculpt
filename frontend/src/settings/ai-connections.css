@@ -202,7 +202,7 @@
   border: 1px solid #e2e8de;
   border-radius: 7px;
   background: #fff;
-  color: #6a7f5b;
+  color: #405d45;
 }
 .ai-cli-job > div {
   display: flex;
@@ -214,7 +214,7 @@
   margin-top: 2px;
 }
 .ai-cli-job strong {
-  font-size: 11px;
+  font-size: 13px;
   line-height: 1.8;
   font-weight: 500;
 }
@@ -226,18 +226,21 @@
   accent-color: #7a9b60;
 }
 .ai-cli-job small {
-  font-size: 10px;
-  color: #87937d;
+  font-size: 12px;
+  color: #566b59;
 }
 .ai-cli-job ol {
   padding-left: 18px;
   margin: 10px 0 0;
-  color: #94a08a;
-  font-size: 10px;
-  line-height: 1.9;
+  color: #566b59;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.ai-cli-job li + li {
+  margin-top: 4px;
 }
 .ai-cli-job.failed {
-  color: #a86953;
+  color: #934b37;
   border-color: #edddd4;
 }
 @media (max-width: 520px) {

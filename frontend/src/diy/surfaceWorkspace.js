@@ -13,7 +13,7 @@ export function emptySurface(category, mode) {
   return {
     name: i18n.t("surfaces.myMaterialLabel", {
       surface: label,
-      mode:
+      modeLabel:
         mode === "draw"
           ? i18n.t("surfaces.drawing")
           : mode === "ai"

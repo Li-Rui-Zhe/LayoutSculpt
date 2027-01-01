@@ -55,12 +55,10 @@ export default function CaptureDialog({ title, id, viewer, loading, onClose }) {
           src={image.url}
           alt={t("utility.value3DRenderOfTheCurrent")}
           onLoad={({ currentTarget }) =>
-            setDimensions(
-              t("utility.pixels", {
-                width: currentTarget.naturalWidth,
-                height: currentTarget.naturalHeight,
-              }),
-            )
+            setDimensions({
+              width: currentTarget.naturalWidth,
+              height: currentTarget.naturalHeight,
+            })
           }
         />
       )}
@@ -74,7 +72,9 @@ export default function CaptureDialog({ title, id, viewer, loading, onClose }) {
         </p>
       ) : (
         <>
-          {image && <p className="field-note">{dimensions}</p>}
+          {image && dimensions && (
+            <p className="field-note">{t("utility.pixels", dimensions)}</p>
+          )}
           {failed && (
             <p role="alert" className="field-note">
               {t("utility.imageExportFailedTryAgain")}{" "}

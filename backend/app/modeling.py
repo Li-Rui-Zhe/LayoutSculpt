@@ -10,6 +10,7 @@ from uuid import UUID
 
 from .config import ROOT, Settings
 from .consistency import verify_export
+from .data_schema import SCHEMA_VERSION
 from .lighting_summary import model_lighting_summary
 from .public_errors import diagnostic
 from .schemas import Furnishing, Layout
@@ -28,6 +29,7 @@ async def build_model(
     furniture_mode: str = "library",
 ):
     document = {
+        "schema_version": SCHEMA_VERSION,
         **layout.model_dump(),
         "furniture": furniture.model_dump()["items"],
         "style": style,

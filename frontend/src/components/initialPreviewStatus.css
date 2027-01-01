@@ -83,7 +83,7 @@
 }
 .generation-chip {
   position: absolute;
-  top: 16px;
+  bottom: 16px;
   left: 16px;
   z-index: 2;
   display: flex;
@@ -106,7 +106,6 @@
 }
 .generation-chip.is-complete {
   background: #116548;
-  top: 72px;
   left: 50%;
   transform: translateX(-50%);
   white-space: nowrap;

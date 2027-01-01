@@ -73,13 +73,19 @@ def message_entry(text):
     return {"message": str(text), **(cause.fields() if cause else {})}
 
 
+def message_identity(message):
+    """Compare structured notifications without their rendered translation."""
+    entry = message.fields() if isinstance(message, Diagnostic) else message
+    if isinstance(entry, dict) and (entry.get("code") or entry.get("error_code")):
+        entry = {key: value for key, value in entry.items() if key != "message"}
+    return json.dumps(entry, sort_keys=True, ensure_ascii=False)
+
+
 def unique_messages(messages):
     """Preserve order and keep authored text distinct from identical system messages."""
     unique = {}
     for message in messages:
-        entry = message.fields() if isinstance(message, Diagnostic) else message
-        key = json.dumps(entry, sort_keys=True, ensure_ascii=False)
-        unique.setdefault(key, message)
+        unique.setdefault(message_identity(message), message)
     return list(unique.values())
 
 

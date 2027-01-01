@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { i18n } from "../src/i18n/index.js";
 import {
   connectionMessage,
+  needsCodexSetup,
   savedModelId,
   readableModelId,
   hasConnectionChanges,
@@ -24,6 +25,34 @@ test("connection history switches language without rerunning setup", () => {
     assert.doesNotMatch(connectionMessage(result, en), /\p{Script=Han}|\{\{/u);
   }
   assert.equal(connectionMessage({ message: "fallback" }, en), "fallback");
+});
+
+test("pre-code Codex installation history follows the current language", () => {
+  const en = i18n.getFixedT("en");
+  const zh = i18n.getFixedT("zh");
+  const history = [
+    "正在查询 Codex 官方稳定版…",
+    "正在下载 Codex 0.180.0，完成后校验软件包…",
+    "完整性校验通过，正在解压 Codex…",
+    "正在验证 Codex 的版本和连接协议…",
+    "更新已准备好，等待当前任务结束后启用；当前任务继续使用原版本。",
+    "正在切换本项目使用的 CLI…",
+    "正在重新连接 Codex 并读取模型…",
+    "Codex CLI 安装与协议验证已完成；请登录后重新检测模型。",
+  ];
+  const translated = history.map((message) => {
+    const record = Object.freeze({ message });
+    const text = connectionMessage(record, en);
+    assert.ok(text);
+    assert.doesNotMatch(text, /\p{Script=Han}|\{\{/u);
+    assert.equal(connectionMessage(record, zh), message);
+    return text;
+  });
+  assert.match(translated[1], /Downloading Codex 0\.180\.0/);
+  assert.equal(translated.at(-1), en("errors.installLogin"));
+  const message = history[0];
+  assert.equal(connectionMessage({ message, message_code: "installFailed" }, en), en("errors.installFailed"));
+  assert.equal(connectionMessage({ message: message + "!" }, en), message + "!");
 });
 
 const settings = {
@@ -79,4 +108,13 @@ test("blank input keeps a saved key while a replacement requires saving", () => 
     ),
     true,
   );
+});
+
+test("仅在缺少 CLI 或协议不兼容时提示准备独立环境", () => {
+  assert.equal(needsCodexSetup({ available: false }), true);
+  for (const code of ["not_installed", "incompatible"])
+    assert.equal(needsCodexSetup({ available: true, runtime: { code } }), true);
+  for (const code of [null, "authentication", "timeout", "connection_lost",
+    "permission", "version_changed", "model_unavailable", "busy"])
+    assert.equal(needsCodexSetup({ available: true, runtime: { code } }), false);
 });

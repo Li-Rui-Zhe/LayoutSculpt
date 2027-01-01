@@ -86,7 +86,7 @@ export default function AssetManager({ onChange }) {
             <>
               <div className="storage-usage">
                 {data.usage.map((g) => (
-                  <span key={g.name}>
+                  <span key={g.code}>
                     {t("storage." + g.code, { defaultValue: g.name })} ·{" "}
                     {fileSizeLabel(g.bytes)} ·{" "}
                     {t("storage.files", { count: g.files })}

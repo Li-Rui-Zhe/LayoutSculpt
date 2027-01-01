@@ -22,7 +22,7 @@ export default function GroupTransform({ design, group, onCommit, onError }) {
       onCommit(transformPartGroup(design, target, operation, value));
       onError("");
     } catch (e) {
-      onError(e.message);
+      onError(e);
     }
   };
   return (

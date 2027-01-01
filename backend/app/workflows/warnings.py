@@ -1,6 +1,12 @@
 """Keep the message, translation parameters and origin together across revisions."""
 
-from ..public_errors import diagnostic, message_entry, message_list, unique_messages
+from ..public_errors import (
+    diagnostic,
+    message_entry,
+    message_identity,
+    message_list,
+    unique_messages,
+)
 
 
 def document_messages(texts, saved):
@@ -73,6 +79,6 @@ def job_warnings(state, checks, *, delivery=None):
     entries.extend(review.get("notes_entries", []))
     if review.get("message") and (delivery is None or review.get("status") in {"incomplete", "timed_out"}):
         event = review_message(review)
-        if event not in layout:
+        if message_identity(event) not in {message_identity(entry) for entry in layout}:
             entries.append(event)
     return message_list("warnings", unique_messages(entries))

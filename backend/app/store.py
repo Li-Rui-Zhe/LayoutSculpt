@@ -1,5 +1,6 @@
 """SQLite 是任务、状态和 SSE 事件的事实来源，断线可以从事件 ID 续读。"""
 
+import asyncio
 import json
 from datetime import UTC, datetime
 from pathlib import Path
@@ -7,6 +8,7 @@ from typing import NamedTuple
 
 import aiosqlite
 
+from .data_schema import SCHEMA_VERSION, check_database
 from .idempotency import creation_context
 from .public_errors import (
     ApiError,
@@ -93,10 +95,12 @@ class Store:
 
     async def initialize(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        await asyncio.to_thread(check_database, self.path)
         db = await self.connect()
         try:
-            await db.executescript("""
+            await db.executescript(f"""
                 PRAGMA journal_mode=WAL;
+                PRAGMA user_version={SCHEMA_VERSION};
                 CREATE TABLE IF NOT EXISTS jobs (
                     id TEXT PRIMARY KEY, name TEXT NOT NULL, options TEXT NOT NULL,
                     status TEXT NOT NULL, stage TEXT NOT NULL, progress INTEGER NOT NULL,

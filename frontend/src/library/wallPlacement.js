@@ -1,4 +1,4 @@
-import { i18n } from "../i18n/index.js";
+import { localError } from "../apiErrors.js";
 import {
   furnitureCorners,
   itemFits,
@@ -93,6 +93,6 @@ export function wallPlacement(
   }
   if (candidates.length)
     return candidates.sort((a, b) => a.distance - b.distance)[0].item;
-  if (anchor) throw Error(i18n.t("placement.moveNearASolidWallAway"));
-  throw Error(i18n.t("placement.noSuitableSolidWallCheckDimensions"));
+  if (anchor) throw localError("placement.moveNearASolidWallAway");
+  throw localError("placement.noSuitableSolidWallCheckDimensions");
 }

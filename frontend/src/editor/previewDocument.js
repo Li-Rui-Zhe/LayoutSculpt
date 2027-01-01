@@ -1,3 +1,4 @@
+import { localError } from "../apiErrors.js";
 import { i18n } from "../i18n/index.js";
 // 仅为显示裁切超出墙顶的门窗，保留对象 ID、顺序和原始草稿。
 // 保存仍校验原稿；用户显式应用修正后才进入撤销记录。
@@ -48,7 +49,7 @@ export function applyOpeningHeightFix(document, index) {
   const preview = preparePreviewDocument(document);
   const change = preview.adjustments.find((entry) => entry.index === index);
   if (!change) return document;
-  if (change.locked) throw Error(i18n.t("validation.unlockFirst"));
+  if (change.locked) throw localError("validation.unlockFirst");
   return {
     ...document,
     layout: {

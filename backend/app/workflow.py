@@ -13,6 +13,7 @@ from .ai_requests import recognition_request
 from .architecture import structure_issues, validate_generated_structure
 from .codex import CodexError
 from .consistency import source_hash, structure_hash
+from .data_schema import SCHEMA_VERSION
 from .floorplan_evidence import run_floorplan_evidence
 from .modeling import build_model
 from .opening_review import outline_pixel_context
@@ -110,12 +111,12 @@ def create_graph(
         if not layout.rooms or not layout.walls:
             raise ValueError(diagnostic("invalidLayout"))
         validate_generated_structure(layout)
-        document = {**layout.model_dump(), "furniture": [], "furniture_notes": []}
+        document = {**layout.model_dump(), "schema_version": SCHEMA_VERSION, "furniture": [], "furniture_notes": []}
         (workspace / "structure.json").write_text(
             json.dumps(document, ensure_ascii=False, indent=2), encoding="utf-8"
         )
         (workspace / "review-seed.json").write_text(
-            json.dumps({**state, "awaiting_review": False}, ensure_ascii=False),
+            json.dumps({**state, "schema_version": SCHEMA_VERSION, "awaiting_review": False}, ensure_ascii=False),
             encoding="utf-8",
         )
         return {

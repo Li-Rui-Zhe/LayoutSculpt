@@ -1,3 +1,4 @@
+import { localError } from "./apiErrors.js";
 import { useTranslation } from "react-i18next";
 import LanguageSwitch from "./i18n/LanguageSwitch.jsx";
 import ApplySurfaceDialog from "./diy/ApplySurfaceDialog.jsx";
@@ -589,7 +590,7 @@ export default function App() {
                   const job = projects.jobs.find(
                     (j) => j.id === jobId && j.status === "succeeded",
                   );
-                  if (!job) throw Error(t("shell.chooseCompleted"));
+                  if (!job) throw localError("shell.chooseCompleted");
                   setPlacementRequest({
                     id: crypto.randomUUID(),
                     jobId,

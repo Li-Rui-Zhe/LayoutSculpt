@@ -243,8 +243,19 @@ assert verify_export(doc,folder/'model.glb')['geometry_verified']
     page.getByLabel("阳台玻璃栏板可旋转三维预览").locator("canvas"),
   ).toBeVisible();
   await page.getByLabel("建筑构件应用墙段").selectOption("front");
+  const enterPlan = page.getByRole("button", { name: "在平面中放置", exact: true });
+  const enterScene = page.getByRole("button", { name: "在三维中放置", exact: true });
+  await page.getByLabel("构件围护总高").fill("");
+  await expect(enterPlan).toBeDisabled();
   await page.getByLabel("构件围护总高").fill("1.2");
+  await page.getByLabel("新构件长度").fill("30.1");
+  await expect(enterScene).toBeDisabled();
+  await page.getByLabel("新构件长度").fill("2.4");
+  await page.getByLabel("构件实体基座高度").fill("1.2");
+  await expect(enterPlan).toBeDisabled();
   await page.getByLabel("构件实体基座高度").fill(".25");
+  await expect(enterPlan).toBeEnabled();
+  await expect(enterScene).toBeEnabled();
   await expect(
     page.getByRole("button", { name: "应用到选中墙段", exact: true }),
   ).toBeEnabled();
@@ -311,6 +322,13 @@ assert verify_export(doc,folder/'model.glb')['geometry_verified']
     .getByLabel("建筑构件列表")
     .getByRole("button", { name: /^双开平开门/ })
     .click();
+  const openingHeight = page.getByLabel("构件开口高度", { exact: true });
+  const originalHeight = await openingHeight.inputValue();
+  await openingHeight.fill("0.09");
+  await expect(enterPlan).toBeDisabled();
+  await openingHeight.fill("0.1");
+  await expect(enterScene).toBeEnabled();
+  await openingHeight.fill(originalHeight);
   await page
     .getByRole("button", { name: "安装到选中墙段", exact: true })
     .click();
@@ -493,15 +511,43 @@ assert verify_export(doc,folder/'model.glb')['geometry_verified']
   const scene = page.locator(".scene-editor-canvas canvas");
   await expect(scene).toBeVisible();
   const placeScene = async (bar = placementBar) => {
+    // A rebuilt model can change the ray hit between hovering and clicking.
+    await expect(page.locator(".scene-sync")).toHaveText("已同步", {
+      timeout: 60000,
+    });
     const box = await scene.boundingBox();
     for (const fy of [0.55, 0.65, 0.45, 0.75, 0.35]) {
       for (const fx of [0.5, 0.65, 0.35, 0.75, 0.25]) {
         const x = box.x + box.width * fx,
           y = box.y + box.height * fy;
         await page.mouse.move(x, y);
+        // Let React commit this raycast before reading the preview for the next click.
+        await page.evaluate(
+          () =>
+            new Promise((resolve) =>
+              requestAnimationFrame(() =>
+                requestAnimationFrame(() => resolve()),
+              ),
+            ),
+        );
         if ((await bar.getAttribute("data-valid")) === "true") {
           await page.mouse.click(x, y);
-          await expect(bar).toHaveCount(0);
+          await expect(bar)
+            .toHaveCount(0)
+            .catch(async (error) => {
+              console.error("Placement failed", {
+                preview: await bar.innerText(),
+                messages: await page
+                  .locator(".scene-error, [role=alert]")
+                  .allTextContents(),
+                target: await page.evaluate(
+                  ({ x, y }) => document.elementFromPoint(x, y)?.tagName,
+                  { x, y },
+                ),
+                errors,
+              });
+              throw error;
+            });
           return;
         }
       }

@@ -327,3 +327,11 @@ def test_structured_error_precedes_incidental_numbers_and_translated_text():
     assert classify_ai_error(CodexError("任意文字", http_status=429))["code"] == "rate_limited"
     assert classify_ai_error(ValueError("invalid room 401"))["code"] != "authentication"
     assert classify_ai_error(TimeoutError("room 401"))["code"] == "timeout"
+
+
+def test_room_numbers_in_untyped_errors_do_not_control_authentication_or_retries():
+    for message in ("房间 401", "Room 402", "门宽 503 mm", "Room 429", "bedroom 500"):
+        assert classify_ai_error(CodexError(message)) == {"code": "unknown", "retryable": False}
+    for message in ("HTTP 401", "HTTP/1.1 401 Unauthorized", "status code: 401", "401"):
+        assert classify_ai_error(CodexError(message))["code"] == "authentication"
+    assert classify_ai_error(CodexError("room 401, HTTP 503"))["code"] == "service_unavailable"

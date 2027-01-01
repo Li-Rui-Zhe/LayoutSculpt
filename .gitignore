@@ -145,4 +145,7 @@ Desktop.ini
 /docs/images/*.mp4
 /docs/images/*.mov
 
+# Generated from the local FastAPI schema by pnpm types:generate.
+/frontend/src/generated/
+
 # Keep runtime furniture GLB, showcase models, materials and lockfiles tracked.

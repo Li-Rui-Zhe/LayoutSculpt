@@ -30,9 +30,7 @@ export default function ConnectionNotice({ serviceError = "", onRetry }) {
         if (live)
           setIssue({
             code: error.code || "unavailable",
-            message: error.code
-              ? error.message
-              : t("utility.cannotReachTheWorkspaceServiceStart"),
+            localKey: error.localKey || "utility.cannotReachTheWorkspaceServiceStart",
           });
       } finally {
         clearTimeout(timeout);
@@ -55,7 +53,7 @@ export default function ConnectionNotice({ serviceError = "", onRetry }) {
   const issue =
     detected ||
     (serviceError ? { code: "tasks", message: serviceError } : null);
-  const issueKey = issue ? `${issue.code}:${issue.message}` : "";
+  const issueKey = issue ? `${issue.code}:${issue.localKey || issue.message}` : "";
   if (!issue || dismissed === issueKey) return null;
   return (
     <aside
@@ -64,7 +62,7 @@ export default function ConnectionNotice({ serviceError = "", onRetry }) {
       aria-label={t("utility.workspaceConnection")}
     >
       <div>
-        <strong>{issue.message}</strong>
+        <strong>{issue.localKey ? t(issue.localKey) : issue.message}</strong>
         {issue.code === "origin" ? (
           <p>{t("utility.fixTheConfigurationAndRetryBack")}</p>
         ) : (

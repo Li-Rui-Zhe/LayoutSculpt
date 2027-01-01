@@ -3,22 +3,22 @@ from __future__ import annotations
 """只拼接项目内选中的 Skill；为每个任务记录内容摘要，便于复现。"""
 import hashlib
 from pathlib import Path
-from typing import Literal
 
 from fastapi import Request
 
-OutputLanguage = Literal["zh", "en"]
+from .languages import DEFAULT_LANGUAGE, LANGUAGES
+from .languages import Language as OutputLanguage
 
 
-def request_language(request: Request, default: OutputLanguage = "zh") -> OutputLanguage:
+def request_language(request: Request, default: OutputLanguage = DEFAULT_LANGUAGE) -> OutputLanguage:
     """The UI sends its current language independently of the browser locale."""
     tag = request.headers.get("accept-language", "").split(",")[0].split(";")[0]
     language = tag.strip().lower().split("-")[0]
-    return language if language in ("zh", "en") else default
+    return language if language in LANGUAGES else default
 
 
 def language_instruction(language: OutputLanguage) -> str:
-    target = "English" if language == "en" else "Simplified Chinese"
+    target = LANGUAGES[language]["promptName"]
     return (
         f"output_language={language}. Write all generated user-facing text, including "
         f"furniture names, notes, warnings and explanations, in {target}. "

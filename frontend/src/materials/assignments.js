@@ -1,4 +1,4 @@
-import { i18n } from "../i18n/index.js";
+import { localError } from "../apiErrors.js";
 import { materialCategories } from "../catalog.js";
 import { isCustomMaterial, resolveMaterial } from "./custom.js";
 
@@ -9,13 +9,13 @@ export function materialSelection(
   roomId = state.floorTarget || "all",
 ) {
   if (!Object.hasOwn(materialCategories, category))
-    throw Error(i18n.t("placement.unknownMaterialCategory"));
+    throw localError("placement.unknownMaterialCategory");
   if (
     materialId !== null &&
     !isCustomMaterial(materialId) &&
     !materialCategories[category].includes(materialId)
   )
-    throw Error(i18n.t("placement.materialUnavailableForThisCategory"));
+    throw localError("placement.materialUnavailableForThisCategory");
   if (category === "floor" && roomId !== "all") {
     return {
       ...state,
@@ -52,7 +52,7 @@ export function applyFloorDraft(document, state, originalRooms = []) {
       continue;
     }
     if (!isCustomMaterial(id) && !materialCategories.floor.includes(id))
-      throw Error(i18n.t("placement.invalidFloorMaterialChooseAgain"));
+      throw localError("placement.invalidFloorMaterialChooseAgain");
     room.floor_material = id;
   }
   return next;
@@ -67,7 +67,7 @@ export function applySurfaceDraft(document, state, originalRooms = []) {
   const material = state.selected?.walls;
   if (material != null) {
     if (!materialCategories.walls.includes(material))
-      throw Error(i18n.t("placement.invalidWallMaterialChooseAgain"));
+      throw localError("placement.invalidWallMaterialChooseAgain");
     next.layout.walls.forEach((wall) => {
       wall.wall_material = material;
       wall.material_left = null;

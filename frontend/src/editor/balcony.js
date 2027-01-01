@@ -1,3 +1,4 @@
+import { localError } from "../apiErrors.js";
 import { i18n, localizedLabels } from "../i18n/index.js";
 export const boundaryKeys = {
   wall: "structure.solidWall",
@@ -28,18 +29,18 @@ function validWallDimensions({ height, thickness }) {
 
 export function changeBoundary(document, index, type, dimensions = {}) {
   if (!Object.hasOwn(boundaryNames, type))
-    throw Error(i18n.t("structure.chooseAValidEnclosure"));
+    throw localError("structure.chooseAValidEnclosure");
   const next = structuredClone(document),
     wall = next.layout.walls[index];
-  if (!wall) throw Error(i18n.t("structure.missingEnclosureSegment"));
-  if (wall.edit_locked) throw Error(i18n.t("structure.unlockThisWallFirst"));
+  if (!wall) throw localError("structure.missingEnclosureSegment");
+  if (wall.edit_locked) throw localError("structure.unlockThisWallFirst");
   if (
     (wall.boundary_type || "wall") === type &&
     !Object.keys(dimensions).length
   )
     return next;
   if (wall.load_bearing)
-    throw Error(i18n.t("structure.verifyLoadBearingStatusBeforeConverting"));
+    throw localError("structure.verifyLoadBearingStatusBeforeConverting");
   const previous = wall.boundary_type || "wall";
   wall.boundary_type = type;
   wall.sill_height = type === "glass_railing" ? 0.15 : 0;
@@ -50,27 +51,27 @@ export function changeBoundary(document, index, type, dimensions = {}) {
   for (const key of ["height", "thickness", "sill_height"])
     if (dimensions[key] !== undefined) wall[key] = dimensions[key];
   if (!validWallDimensions(wall))
-    throw Error(i18n.t("structure.enclosureHeightMustBe030"));
+    throw localError("structure.enclosureHeightMustBe030");
   if (
     isGlassBoundary(wall) &&
     (!Number.isFinite(wall.sill_height) ||
       wall.sill_height < 0 ||
       wall.sill_height >= wall.height)
   )
-    throw Error(i18n.t("structure.theGlassBaseMustBeBelow"));
+    throw localError("structure.theGlassBaseMustBeBelow");
   const openings = next.layout.openings.filter((o) => o.wall_id === wall.id);
   if (openings.some((o) => o.edit_locked))
-    throw Error(i18n.t("structure.checkAndUnlockDoorsWindowsOr"));
+    throw localError("structure.checkAndUnlockDoorsWindowsOr");
   if (type === "glass_railing" && openings.length)
-    throw Error(i18n.t("structure.adjustOpeningsOrSplitTheWall"));
+    throw localError("structure.adjustOpeningsOrSplitTheWall");
   if (openings.some((o) => o.bottom + o.height > wall.height + 1e-6))
-    throw Error(i18n.t("structure.loweringWouldCutThroughOpeningsAdjust"));
+    throw localError("structure.loweringWouldCutThroughOpeningsAdjust");
   if (
     (wall.finish_regions || []).some(
       (r) => r.bottom + r.height > wall.height + 1e-6,
     )
   )
-    throw Error(i18n.t("structure.loweringWouldCutThroughAFinish"));
+    throw localError("structure.loweringWouldCutThroughAFinish");
   return next;
 }
 

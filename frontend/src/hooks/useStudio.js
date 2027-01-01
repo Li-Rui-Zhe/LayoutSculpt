@@ -78,7 +78,7 @@ export function useStudio(taskId = "sample") {
         })
         .catch(() => {
           if (alive) {
-            setStorageError(i18n.t("draft.appearanceSyncPendingRetrying"));
+            setStorageError("draft.appearanceSyncPendingRetrying");
             retryTimer = setTimeout(read, 5000);
           }
         })
@@ -103,9 +103,7 @@ export function useStudio(taskId = "sample") {
         );
       setStorageError("");
     } catch {
-      setStorageError(
-        i18n.t("draft.browserStorageUnavailableAppearanceChangesLast"),
-      );
+      setStorageError("draft.browserStorageUnavailableAppearanceChangesLast");
     }
   }, [storageKey, history.present, serverRevision]);
   const update = useCallback(
@@ -146,7 +144,7 @@ export function useStudio(taskId = "sample") {
   );
   return {
     state: history.present,
-    storageError: sync.error || storageError,
+    storageError: sync.error || (storageError && i18n.t(storageError)),
     update,
     undo: () => step("undo"),
     redo: () => step("redo"),

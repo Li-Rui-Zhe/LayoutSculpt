@@ -7,7 +7,6 @@ from PIL import Image
 from shapely.geometry import LineString, box
 
 from ..ai_failures import require_account_access
-from ..ai_providers import model_provider
 from ..codex import CodexError
 from ..consistency import source_hash, structure_hash
 from ..floorplan_evidence import (
@@ -45,6 +44,7 @@ from ..outline_recesses import (
     trim_room_edge_spills,
 )
 from ..parallel_read import independent_reads
+from ..provider_registry import model_provider, needs_local_geometry
 from ..public_errors import diagnostic, message_entry, unique_messages
 from ..recognition_checkpoint import (
     RecognitionCheckpoint,
@@ -78,7 +78,7 @@ from .structure_review import create_review_steps
 def discard_geometry_prior(provider, outline_checks, review):
     """Require independent opening evidence before acting on a single disputed axis."""
     return len(outline_checks) == 2 or (
-        provider == "deepseek"
+        needs_local_geometry(provider)
         and len(outline_checks) == 1
         and review["agreement_count"] == 0
         and review["conflict_count"] >= 3
@@ -294,7 +294,7 @@ def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_eviden
                         "wall ends in the source image. Read the entire outline and other rooms as usual."
                     ),
                 })
-            if provider == "codex" and decision["mixed_openings"] and len(outline_context) != 2:
+            if not needs_local_geometry(provider) and decision["mixed_openings"] and len(outline_context) != 2:
                 local_context["mixed_openings"] = decision["mixed_openings"]
                 local_context["mixed_opening_rule"] = (
                     "An uncertain opening spans two pixel classes. Each box uses [left,top,right,bottom] "
@@ -303,7 +303,7 @@ def create_recognition_nodes(settings, store, run_agent, *, run_floorplan_eviden
                     "Use segmentation boxes only for location, relying on the source for classification."
                 )
         axes = []
-        if provider == "deepseek":
+        if needs_local_geometry(provider):
             if mask is not None:
                 axes = await asyncio.to_thread(extract_axes, source, mask)
             if axes:

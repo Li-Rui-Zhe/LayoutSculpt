@@ -1,12 +1,12 @@
 """Create a new version from a saved design, a retry or a manual edit."""
 
 import asyncio
-import json
 from uuid import UUID
 
 from fastapi import Request
 
 from ..consistency import structure_hash
+from ..data_schema import IncompatibleData, read_project, read_seed
 from ..project_ids import require_stable_ids
 from ..project_labels import project_label
 from ..public_errors import ApiError, message_entry, unique_messages
@@ -24,6 +24,7 @@ from ..skills import request_language
 from ..source_provenance import validate_origin
 from ..store import message_fields
 from ..workflows.warnings import inherited_messages
+from .history import JobResponse
 from .runtime import read_furniture_catalog
 
 
@@ -42,13 +43,15 @@ def retry_seed(path):
     if not path.exists():
         return None
     try:
-        seed = json.loads(path.read_text(encoding="utf-8"))
+        seed = read_seed(path)
         validate_origin(seed)
         if "layout" in seed or "furniture" in seed or "design_intent" in seed:
             layout = Layout.model_validate(seed["layout"])
             furniture = Furnishing.model_validate(seed["furniture"]) if "furniture" in seed else None
             validate_saved_design(layout, furniture, seed.get("design_intent"))
         return seed
+    except IncompatibleData:
+        raise
     except (OSError, TypeError, ValueError, KeyError) as exc:
         raise ApiError(409, "structureMissing") from exc
 
@@ -92,7 +95,7 @@ def install_revision_routes(
     resolve_model,
     enqueue_design,
 ):
-    @app.post("/api/jobs/{job_id}/retry", status_code=201)
+    @app.post("/api/jobs/{job_id}/retry", status_code=201, response_model=JobResponse)
     async def retry(
         job_id: UUID,
         request: Request,
@@ -158,14 +161,14 @@ def install_revision_routes(
             previous["name"], options, source, seed=seed, message_code="requeued"
         )
 
-    @app.post("/api/jobs/{job_id}/rebuild", status_code=201)
+    @app.post("/api/jobs/{job_id}/rebuild", status_code=201, response_model=JobResponse)
     async def rebuild(job_id: UUID, request: Request, replan: bool = False, restructure: bool = False):
         previous = await require_job(job_id.hex)
         if previous["status"] != "succeeded":
             raise ApiError(409, "furniturePending")
         source_dir = settings.workspace(job_id.hex)
         try:
-            data = json.loads((source_dir / "layout.json").read_text(encoding="utf-8"))
+            data = read_project(source_dir / "layout.json")
             layout = Layout.model_validate(
                 {key: data[key] for key in Layout.model_fields if key in data}
             )
@@ -176,6 +179,8 @@ def install_revision_routes(
             intent = validate_saved_design(layout, furniture, quality.get("design_intent"))
             if not (source_dir / "source.png").exists():
                 raise ValueError("Source image missing")
+        except IncompatibleData:
+            raise
         except (OSError, ValueError, KeyError) as exc:
             raise ApiError(409, "structureMissing") from exc
         options = JobOptions.model_validate(previous["options"])
@@ -204,11 +209,17 @@ def install_revision_routes(
             message_code=message_code,
         )
 
-    @app.post("/api/jobs/{job_id}/edit", status_code=201)
+    @app.post("/api/jobs/{job_id}/edit", status_code=201, response_model=JobResponse)
     async def edit(job_id: UUID, document: ManualEditRequest, request: Request):
         previous = await require_job(job_id.hex)
         if previous["status"] != "succeeded":
             raise ApiError(409, "designPending")
+        try:
+            await asyncio.to_thread(read_project, settings.workspace(job_id.hex) / "layout.json")
+        except IncompatibleData:
+            raise
+        except (OSError, ValueError) as exc:
+            raise ApiError(409, "structureMissing") from exc
         document.furniture = await library.resolve_furnishing(document.furniture)
         source = settings.workspace(job_id.hex) / "source.png"
         if not source.is_file():

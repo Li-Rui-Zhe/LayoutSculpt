@@ -9,6 +9,7 @@ from uuid import uuid4
 
 from cryptography.fernet import InvalidToken
 
+from .provider_registry import PROVIDERS
 from .public_errors import diagnostic
 
 
@@ -68,24 +69,20 @@ class ConnectionStore:
         self.data = {
             "revision": 0,
             "default_provider": "codex",
-            "codex_model": None,
-            "deepseek_model": None,
+            **{f"{provider}_model": None for provider in PROVIDERS},
             "secret": None,
         }
         self.error = None
         if self.path.exists():
             try:
                 saved = json.loads(self.path.read_text(encoding="utf-8"))
-                if not isinstance(saved, dict) or saved.get("default_provider") not in {
-                    "codex",
-                    "deepseek",
-                }:
+                if not isinstance(saved, dict) or saved.get("default_provider") not in PROVIDERS:
                     raise ValueError()
                 if not isinstance(saved.get("revision"), int) or saved["revision"] < 0:
                     raise ValueError()
                 if any(
                     saved.get(key) is not None and not isinstance(saved[key], str)
-                    for key in ("secret", "codex_model", "deepseek_model")
+                    for key in self.data if key.endswith("_model") or key == "secret"
                 ):
                     raise ValueError()
                 self.data.update({key: saved[key] for key in self.data if key in saved})

@@ -51,6 +51,8 @@ def test_copy_keeps_real_meshes_and_rebuilds_layers_at_original_position(tmp_pat
 def test_project_zip_includes_every_layer_snapshot(tmp_path):
     data, library, _, _ = copied(tmp_path)
     image = io.BytesIO()
+    from backend.app.data_schema import SCHEMA_VERSION
+    data["schema_version"] = SCHEMA_VERSION
     Image.new("RGB",(32,32),"white").save(image,format="PNG")
     output = io.BytesIO()
     with zipfile.ZipFile(output, "w") as archive:

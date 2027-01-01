@@ -254,6 +254,9 @@ dialog.workspace-help[open] {
   text-align: left;
   border-bottom: 1px solid #ddd;
 }
+.workspace-note > .text-button {
+  margin-inline-start: 0.5em;
+}
 .workspace-note {
   padding: 12px;
   background: #fff4db;
@@ -288,11 +291,8 @@ dialog.workspace-help[open] {
     padding: 8px 12px;
   }
   .plan-navigation {
-    position: absolute;
-    right: 8px;
-    bottom: 28px;
-    padding: 0;
-    border: 0;
+    justify-content: flex-end;
+    padding: 4px 8px;
   }
   .plan-navigation-hint {
     display: none;

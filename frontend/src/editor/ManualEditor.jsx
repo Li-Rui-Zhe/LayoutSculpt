@@ -1,9 +1,12 @@
+import { useEditorSelection } from "./useEditorSelection.js";
 import { useEditorRequest } from "./useEditorRequest.js";
 import { useEditorOpenings } from "./useEditorOpenings.js";
-import { drawStructure } from "./drawStructure.js";
+import { editorSelection } from "./editorSelection.js";
+import { deletionCommands, drawingCommands } from "./editorCommands.js";
+import DeleteConfirmation from "./DeleteConfirmation.jsx";
 import { furnitureTemplate } from "./furnitureDefaults.js";
 import { withinFurnitureLimits } from "./placementRules.js";
-import { displayApiError } from "../apiErrors.js";
+import { localError, displayApiError } from "../apiErrors.js";
 import { useTranslation } from "react-i18next";
 import { useEditorPlacement } from "./useEditorPlacement.js";
 import { useEditorShortcuts } from "./useEditorShortcuts.js";
@@ -45,17 +48,13 @@ import { fitOutline } from "./autoOutline.js";
 import {
   clone,
   reconcileFurnitureRoom,
-  round,
   bounds,
-  center,
   firstNewProblem,
   problemKey,
   problems,
   toolFor,
-  removeObject,
 } from "./geometry.js";
 import {
-  currentDeleteTarget,
   currentDiyIndex,
   objects,
   duplicateFurnitureNames,
@@ -120,7 +119,6 @@ function ManualEditorContent({
   const [focusCanvas, setFocusCanvas] = useState(
     () => window.matchMedia("(max-width: 600px)").matches,
   );
-  const [multi, setMulti] = useState([]);
   const [compareSource, setCompareSource] = useState(false);
   const [sourceLoadFailed, setSourceLoadFailed] = useState(false);
   const sourceUrl =
@@ -137,29 +135,26 @@ function ManualEditorContent({
   const [surfaceClipboard, setSurfaceClipboard] = useState(null);
   const reviewing = job.status === "awaiting_review";
   const draft = useEditDraft(job.id, reviewing);
-  const locked = draft.document
-    ? ["furniture", "walls", "rooms", "openings", "lights"].flatMap((type) =>
-        objects(draft.document, type).flatMap((item, index) =>
-          item.edit_locked ? [`${type}:${index}`] : [],
-        ),
-      )
-    : [];
-  const toggleLock = () =>
-    draft.commit((next) => {
-      const value = objects(next, selected.type)[selected.index];
-      value.edit_locked = !value.edit_locked;
-      return next;
-    }, false);
-  const initialTool =
-    designMode === "floor"
-      ? "rooms"
-      : designMode === "walls" || reviewing
-        ? "walls"
-        : "furniture";
-  const [tool, setTool] = useState(initialTool),
-    [selected, setSelected] = useState(
-      designMode || reviewing ? { type: initialTool, index: 0 } : null,
-    );
+  const picking = useEditorSelection(draft, designMode, reviewing);
+  const {
+    selected,
+    setSelected,
+    setMulti,
+    tool,
+    setTool,
+    query,
+    setQuery,
+    drawing,
+    setDrawing,
+    pendingDelete,
+    setPendingDelete,
+    splitAxis,
+    setSplitAxis,
+    splitAt,
+    setSplitAt,
+    locked,
+    toggleLock,
+  } = picking;
   useEffect(() => {
     if (draft.document)
       onArchitectureContext?.({
@@ -223,7 +218,6 @@ function ManualEditorContent({
   const [furnitureKind, setFurnitureKind] = useState("chair");
   const [lightKind, setLightKind] = useState("bulb");
   const [wallSide, setWallSide] = useState("both");
-  const [query, setQuery] = useState("");
   useEffect(() => {
     setQuery("");
   }, [tool]);
@@ -246,29 +240,14 @@ function ManualEditorContent({
       select("openings", next.layout.openings.length - 1, opening);
     },
   });
-  const { pickingWall, openingKind, cancelOpening, setWallId, chooseOpeningWall } = openings;
+  const {
+    pickingWall,
+    openingKind,
+    cancelOpening,
+    setWallId,
+    chooseOpeningWall,
+  } = openings;
   const [validationOpen, setValidationOpen] = useState(false);
-  const [drawing, setDrawing] = useState(null),
-    [deleteRequest, setPendingDelete] = useState(null);
-  const pendingDelete = currentDeleteTarget(draft.document, deleteRequest);
-  const [deleteFurniture, setDeleteFurniture] = useState(false),
-    [splitAxis, setSplitAxis] = useState("x"),
-    [splitAt, setSplitAt] = useState(0);
-  useEffect(() => {
-    if (deleteRequest && !pendingDelete) {
-      setPendingDelete(null);
-      setSelected(null);
-      setMulti([]);
-    }
-  }, [deleteRequest, pendingDelete]);
-  useEffect(() => {
-    setPendingDelete(null);
-    setDeleteFurniture(false);
-    if (draft.document && selected?.type === "rooms") {
-      const room = draft.document.layout.rooms[selected.index];
-      if (room) setSplitAt(round(center(room.polygon)[splitAxis]));
-    }
-  }, [selected?.type, selected?.index, splitAxis]);
   useEffect(() => {
     if (!isActive) drag.current = null;
   }, [isActive]);
@@ -420,7 +399,11 @@ function ManualEditorContent({
     return () => window.removeEventListener("keydown", close);
   }, [isActive, validationOpen]);
   const { focusRequest, focusObject, clearFocus } = useEditorFocus({
-    isActive, isScene, root, svg, navigation,
+    isActive,
+    isScene,
+    root,
+    svg,
+    navigation,
   });
   const select = (type, index, object) => {
     if (type !== "furniture") setMulti([]);
@@ -510,11 +493,9 @@ function ManualEditorContent({
     const next = applyArchitecture(source, wallId, configuration);
     const result = commitParameter(next);
     if (result !== true)
-      throw Error(
-        typeof result === "string"
-          ? result
-          : t("live.finishTheCurrentEditFirst"),
-      );
+      throw typeof result === "string"
+        ? Error(result)
+        : localError("live.finishTheCurrentEditFirst");
     const target = architectureSelection(source, next, wallId, configuration);
     setTool(toolFor(target.type, objects(next, target.type)[target.index]));
     setSelected(target);
@@ -543,50 +524,16 @@ function ManualEditorContent({
       setError(e);
     }
   };
-  const active = (type, index) =>
-    (selected?.type === type && selected.index === index) ||
-    (type === "furniture" && multi.includes(index));
-  const canSelect = (type) =>
-    designMode
-      ? type === "walls" || type === "rooms"
-      : !reviewing || !["lights", "furniture"].includes(type);
-  const clearSelection = () => {
-    setSelected(null);
-    setMulti([]);
-    clearFocus();
-    setPendingDelete(null);
-  };
-  const selectFromCanvas = (target) => {
-    if (!target) return clearSelection();
-    const { type, index } = target;
-    if (!canSelect(type)) return;
-    setQuery("");
-    if (type === "furniture") {
-      const group = document.furniture.items[index]?.edit_group;
-      setMulti(
-        group
-          ? document.furniture.items.flatMap((f, i) =>
-              f.edit_group === group ? [i] : [],
-            )
-          : [],
-      );
-    }
-    select(type, index);
-  };
-  const selection = {
-    canSelect,
-    clearSelection,
-    selectFromCanvas,
-    tool,
-    selected,
-    item,
-    active,
+  const selection = editorSelection(picking, {
+    designMode,
+    reviewing,
+    clearFocus,
+    document,
     select,
+    item,
     locate,
-    multi,
-    setMulti,
-    locked,
-  };
+  });
+  const { canSelect, clearSelection, selectFromCanvas } = selection;
   const transform = useEditorTransforms({
     draft,
     selection,
@@ -667,10 +614,12 @@ function ManualEditorContent({
     Object.assign(target, updatePlacedDesign(target, design, preserveSize));
     reconcileFurnitureRoom(next, target);
     if (!withinFurnitureLimits(next.furniture.items))
-      throw Error(t("live.layoutPartLimit"));
+      throw localError("live.layoutPartLimit");
     const result = commitParameter(next);
     if (result !== true)
-      throw Error(typeof result === "string" ? result : t("live.finishTheCurrentEditFirst"));
+      throw typeof result === "string"
+        ? Error(result)
+        : localError("live.finishTheCurrentEditFirst");
     setSelected({ type: "furniture", index });
   };
   const addFurniture = () => {
@@ -680,48 +629,22 @@ function ManualEditorContent({
       setError(e);
     }
   };
-  const remove = () => {
-    if (!item || busy || locked.includes(`${selected.type}:${selected.index}`))
-      return;
-    setPendingDelete({ ...selected, target: item.edit_id || item });
-    setDeleteFurniture(false);
-  };
-  const confirmRemove = () => {
-    try {
-      draft.commit(
-        removeObject(draft.document, pendingDelete, deleteFurniture),
-      );
-      setSelected(null);
-      setMulti([]);
-
-      setPendingDelete(null);
-      setError("");
-    } catch (e) {
-      setError(e);
-    }
-  };
-  const startDrawing = (type) => {
-    cancelPlacement();
-    cancelOpening();
-    setDrawing({ type, points: [] });
-    setPendingDelete(null);
-    setSelected(null);
-    navigation.reset();
-    setError("");
-  };
-  const finishDrawing = (points = drawing?.points) => {
-    if (!drawing || busy) return;
-    try {
-      const next = drawStructure(draft.document, drawing.type, points, t);
-      const created = next.layout[drawing.type];
-      select(drawing.type, created.length - 1, created.at(-1));
-      draft.commit(next);
-      setDrawing(null);
-      setError("");
-    } catch (e) {
-      setError(e);
-    }
-  };
+  const { remove, confirmRemove } = deletionCommands(picking, {
+    item,
+    busy,
+    draft,
+    setError,
+  });
+  const { startDrawing, finishDrawing } = drawingCommands(picking, {
+    cancelPlacement,
+    cancelOpening,
+    navigation,
+    setError,
+    busy,
+    draft,
+    t,
+    select,
+  });
 
   if (!document)
     return (
@@ -898,11 +821,7 @@ function ManualEditorContent({
           active={isActive}
           placementSize={
             diyOpen.mode === "edit"
-              ? [
-                  diyOpen.item.width,
-                  diyOpen.item.depth,
-                  diyOpen.item.height,
-                ]
+              ? [diyOpen.item.width, diyOpen.item.depth, diyOpen.item.height]
               : null
           }
           initialDesign={diyOpen.item?.diy}
@@ -1163,42 +1082,14 @@ function ManualEditorContent({
         />
       </div>
       {pendingDelete && (
-        <div className="edit-delete-confirm" role="alert">
-          <div>
-            <strong>{t("live.deleteSelection", { name: selectedName })}</strong>
-            <p>
-              {pendingDelete.type === "walls"
-                ? t("live.alsoRemovesAttachedDoorsWindowsOr", {
-                    openings: document.layout.openings.filter(
-                      (o) => o.wall_id === item?.id,
-                    ).length,
-                  })
-                : pendingDelete.type === "rooms"
-                  ? t("live.deletesThisSpaceAndItsFloor", {
-                      items: document.furniture.items.filter(
-                        (f) => f.room_id === item?.id,
-                      ).length,
-                    })
-                  : t("live.youCanUndoTheDeletion")}
-            </p>
-            {pendingDelete.type === "rooms" && (
-              <label>
-                <input
-                  type="checkbox"
-                  checked={deleteFurniture}
-                  onChange={(e) => setDeleteFurniture(e.target.checked)}
-                />
-                {t("live.deleteFurnitureInThisSpaceToo")}
-              </label>
-            )}
-          </div>
-          <button disabled={busy} onClick={confirmRemove}>
-            {t("live.confirmDeletion")}
-          </button>
-          <button disabled={busy} onClick={() => setPendingDelete(null)}>
-            {t("gaussian.cancel")}
-          </button>
-        </div>
+        <DeleteConfirmation
+          picking={picking}
+          selectedName={selectedName}
+          document={document}
+          item={item}
+          busy={busy}
+          confirmRemove={confirmRemove}
+        />
       )}
       <EditorFeedback
         applyHistory={applyHistory}

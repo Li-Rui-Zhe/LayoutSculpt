@@ -62,7 +62,7 @@ try {
   const named = (title) => ({ ...draft, layout: { ...draft.layout, title } });
   await page.evaluate(({ key, local }) => localStorage.setItem(key, JSON.stringify(local)), {
     key,
-    local: { version: 1, document: named("浏览器修改"), baseDocument: named("同步前") },
+    local: { version: 2, document: named("浏览器修改"), baseDocument: named("同步前") },
   });
   const writes = [];
   await page.route(`**/api/drafts/edit:${completed.id}`, (route) => {

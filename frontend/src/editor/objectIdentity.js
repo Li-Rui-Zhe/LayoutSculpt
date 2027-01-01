@@ -39,6 +39,10 @@ export function identifyObjects(document, initial = false) {
   return document;
 }
 export function lockedChange(previous, next) {
+  const key = lockedChangeKey(previous, next);
+  return key ? i18n.t(key) : "";
+}
+export function lockedChangeKey(previous, next) {
   for (const [type, items] of collections(previous)) {
     const values = new Map(
       collections(next)
@@ -47,11 +51,11 @@ export function lockedChange(previous, next) {
     );
     for (const item of items.filter((i) => i.edit_locked)) {
       const after = values.get(item.edit_id);
-      if (!after) return i18n.t("validation.unlockTheAffectedObjectsFirst");
+      if (!after) return "validation.unlockTheAffectedObjectsFirst";
       const { edit_locked: beforeLock, ...before } = item,
         { edit_locked: afterLock, ...rest } = after;
       if (JSON.stringify(before) !== JSON.stringify(rest))
-        return i18n.t("validation.unlockLinkedOrGroupedObjectsBefore");
+        return "validation.unlockLinkedOrGroupedObjectsBefore";
     }
   }
   return "";

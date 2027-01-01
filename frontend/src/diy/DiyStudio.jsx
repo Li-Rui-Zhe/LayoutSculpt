@@ -1,5 +1,5 @@
 import rules from "../../../shared/space-rules.json" with { type: "json" };
-import { displayApiError } from "../apiErrors.js";
+import { displayApiError, localError } from "../apiErrors.js";
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n/index.js";
 import { useEffect, useRef, useState, useMemo } from "react";
@@ -188,9 +188,9 @@ export default function DiyStudio({
         try {
           const value = await api(`/drafts/${draftKey}`, { signal });
           if (!Number.isInteger(value?.revision) || value.revision < 0)
-            throw Error(t("diy.invalidDraftVersion"));
+            throw localError("diy.invalidDraftVersion");
           if (value.document && designIssues(value.document).length)
-            throw Error(t("diy.incompleteDraftData"));
+            throw localError("diy.incompleteDraftData");
           return value;
         } catch (e) {
           if (alive) setDraftOffline(true);
@@ -290,7 +290,7 @@ export default function DiyStudio({
     [design, baseline],
   );
   const unsaved = dirty || hasPendingInput;
-  const issues = useMemo(() => (design ? designIssues(design) : []), [design]);
+  const issues = useMemo(() => (design ? designIssues(design) : []), [design, t]);
   const { items, refresh } = useDiyAssets(asset, setError);
   const loadValue = (value, { newAiDesign = false } = {}) => {
     ++token.current;
@@ -476,7 +476,8 @@ export default function DiyStudio({
       ? designIssues(designRef.current)
       : [];
     if (currentIssues.length) {
-      setError(currentIssues[0]);
+      // Render the current validation issue in the active language.
+      setError("");
       return false;
     }
     return true;
@@ -496,7 +497,7 @@ export default function DiyStudio({
       setBusy(false);
     }
   };
-  const guard = (run, label = i18n.t("diy.discardUnsavedChanges")) => {
+  const guard = (run, label = "diy.discardUnsavedChanges") => {
     if (
       unsaved ||
       root.current?.querySelector('input:invalid, input[aria-invalid="true"]')
@@ -626,7 +627,7 @@ export default function DiyStudio({
           className="secondary-button"
           disabled={busy}
           onClick={() =>
-            onUse ? guard(onClose, t("diy.discardAndGoBack")) : onClose()
+            onUse ? guard(onClose, "diy.discardAndGoBack") : onClose()
           }
         >
           <ArrowLeft size={15} />
@@ -644,7 +645,7 @@ export default function DiyStudio({
         {pending && (
           <div className="diy-confirm" role="alert">
             <span>
-              {pending.message || t("diy.youHaveUnsavedChangesContinue")}
+              {t(pending.message || "diy.youHaveUnsavedChangesContinue")}
             </span>
             <button
               onClick={() => {
@@ -653,7 +654,7 @@ export default function DiyStudio({
                 action();
               }}
             >
-              {pending.label}
+              {t(pending.label)}
             </button>
             <button onClick={() => setPending(null)}>
               {t("diy.backToEditing")}

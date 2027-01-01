@@ -4,6 +4,12 @@
 
 安装、AI 接入和启动方式见 [中文 README](README.zh-CN.md)，功能说明见 [文档索引](docs/README.md)。本项目使用 pnpm，Python 优先使用项目内 `.venv`。
 
+## 共享接口与配置
+
+类型生成需要 Node.js 22.18+。安装前后端依赖后运行 `pnpm typecheck`，脚本会在隔离目录中导出 FastAPI 的 OpenAPI 定义，生成 `frontend/src/generated` 下的类型并检查 TypeScript 模块。生成文件由 Git 忽略。修改接口后可单独运行 `pnpm types:generate` 更新编辑器提示。
+
+在 `shared/languages.json` 登记语言，在 `shared/ai-providers.json` 登记模型命名空间。新增语言需补齐翻译、提示词和素材标签。新增供应商需实现后端适配器、接入设置和测试。共享配置中禁止写入密钥。
+
 ## 开发前
 
 1. 用 `git status` 检查本地修改，保存自己的工作后再同步远程。
@@ -39,6 +45,7 @@
 
 ```sh
 pnpm test:backend
+pnpm typecheck
 pnpm test:frontend
 pnpm build
 pnpm test:prelaunch

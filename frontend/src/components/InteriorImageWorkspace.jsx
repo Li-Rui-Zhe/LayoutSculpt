@@ -1,5 +1,6 @@
+import { viewLabels } from "../sampleLabels.js";
 import { limitText, textLength } from "../text.js";
-import { displayApiError } from "../apiErrors.js";
+import { displayApiError, localError } from "../apiErrors.js";
 import { useTranslation } from "react-i18next";
 import ImageCompare from "./ImageCompare.jsx";
 import { useEffect, useRef, useState } from "react";
@@ -41,7 +42,8 @@ export default function InteriorImageWorkspace({
   onChooseView,
   onConnections,
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const view = viewLabels(reference, i18n.language);
   const [history, setHistory] = useState({
     items: [],
     panoramaBusy: false,
@@ -172,7 +174,7 @@ export default function InteriorImageWorkspace({
       const source = await fetch(reference.image, {
         signal: controller.signal,
       });
-      if (!source.ok) throw Error(t("renders.cannotReadTheSourceImageCapture"));
+      if (!source.ok) throw localError("renders.cannotReadTheSourceImageCapture");
       const form = new FormData();
       form.set("prompt", prompt.trim());
       form.set("view", await source.blob(), "view.jpg");
@@ -375,8 +377,8 @@ export default function InteriorImageWorkspace({
                       : t("renders.currentView")}
                   </span>
                   <h2>
-                    {reference.title || t("renders.interiorView")}
-                    {reference.roomName ? ` · ${reference.roomName}` : ""}
+                    {view.title || t("renders.interiorView")}
+                    {view.roomName ? ` · ${view.roomName}` : ""}
                   </h2>
                 </div>
                 <button
@@ -494,7 +496,7 @@ export default function InteriorImageWorkspace({
               </div>
             )}
             <p className="interior-draft-status" role="status">
-              {draft.status ||
+              {draft.statusLabel ||
                 (draft.loaded
                   ? t("renders.theSourceImageAndDescriptionAre")
                   : t("renders.restoringYourLastSession"))}

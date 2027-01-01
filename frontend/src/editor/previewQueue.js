@@ -41,7 +41,7 @@ export function createPreviewQueue({
             publish({ result, document, revision });
         } catch (error) {
           if (!closed && revision === serial && !signal.aborted)
-            report({ phase: "error", revision, message: error.message });
+            report({ phase: "error", revision, message: error.message, cause: error });
         } finally {
           if (revision === serial) pendingSignature = undefined;
         }

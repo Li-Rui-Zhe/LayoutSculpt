@@ -106,7 +106,10 @@ export function CanvasActions({
           label={t("canvas.compare")}
           active={comparePlan}
           onClick={() => setComparePlan(!comparePlan)}
-        />
+        >
+          <span className="comparison-detail">{t("panels.compare")}</span>
+          <span className="comparison-short">{t("editor.compare")}</span>
+        </ComparisonButton>
       )}
       <div className="canvas-toolbar">
         <EnvironmentPicker

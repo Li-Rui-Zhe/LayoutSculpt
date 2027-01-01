@@ -17,13 +17,17 @@ export function useDraftSync(
   const session = useRef(null);
   const [status, setStatus] = useState({
     phase: "loading",
-    message: i18n.t("draft.loadingDraft"),
+    get message() {
+      return i18n.t("draft.loadingDraft");
+    },
     error: "",
   });
   useEffect(() => {
     setStatus({
       phase: "loading",
-      message: i18n.t("draft.loadingDraft"),
+      get message() {
+        return i18n.t("draft.loadingDraft");
+      },
       error: "",
     });
     if (initialRevision == null) return;

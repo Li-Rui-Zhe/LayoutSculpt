@@ -76,7 +76,7 @@ export default function useInteriorDraft() {
   return {
     ...value,
     loaded,
-    status: status ? t(status) : "",
+    statusLabel: status ? t(status) : "",
     update,
     choose,
     submitted,

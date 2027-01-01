@@ -12,6 +12,7 @@ from pydantic import ValidationError
 
 from backend.app.ai_contracts import CHECKS, LayoutReviewPatch, pack_layout
 from backend.app.config import Settings
+from backend.app.data_schema import SCHEMA_VERSION
 from backend.app.main import create_app
 from backend.app.schemas import Furnishing, Layout, validate_furnishing
 from backend.app.skills import SkillRegistry
@@ -193,6 +194,7 @@ async def fake_builder(
     (workspace / "layout.json").write_text(
         json.dumps(
             {
+                "schema_version": SCHEMA_VERSION,
                 **layout.model_dump(),
                 "furniture": furniture.model_dump()["items"],
                 "furniture_notes": furniture.notes,

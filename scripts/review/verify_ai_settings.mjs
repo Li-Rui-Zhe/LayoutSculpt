@@ -31,6 +31,8 @@ let state = {
   },
 };
 let failCatalog = false;
+let cliFailure = null;
+let installJob = null;
 let omitSelected = false;
 let forceConflict = false;
 let modelTestCount = 0;
@@ -112,6 +114,25 @@ try {
       lens.message = "已就绪";
       return fulfill(lens);
     }
+    if (path === "/api/ai/codex/install" && method === "POST") {
+      expect(request.postDataJSON()).toEqual({ action: "isolated" });
+      expect(installJob).toBeNull();
+      installJob = { id: "test-setup", status: "running", action: "isolated" };
+      return fulfill({ managed: false, job: installJob });
+    }
+    if (path === "/api/ai/codex/installation" && method === "GET") {
+      if (installJob) {
+        installJob.status = "succeeded";
+        state.codex = { ...state.codex, managed: true, available: true,
+          environment: "isolated", runtime: { status: "error", code: "authentication", connected: false } };
+      }
+      return fulfill({ managed: state.codex.managed, environment: state.codex.environment,
+        job: installJob, diagnostics: state.codex.runtime });
+    }
+    if (path === "/api/ai/codex/check" && cliFailure)
+      return fulfill({ diagnostics: { status: "error", code: cliFailure, connected: false } });
+    if (path === "/api/models" && cliFailure && url.searchParams.get("provider") === "codex")
+      return route.fulfill({ status: 503, json: { error_code: "modelsFailed" } });
     if (path === "/api/models" || (path === "/api/ai/test" && failCatalog)) {
       if (failCatalog)
         return route.fulfill({
@@ -445,6 +466,32 @@ try {
   await page.goBack();
   await expect(result).toContainText("Codex · Local Choice");
   checks.push("帮助在工作台内打开，后退还原默认服务与模型");
+  state.revision = 0;
+  state.codex.runtime = { status: "unchecked" };
+  const setup = page.getByRole("button", { name: "准备项目独立环境", exact: true });
+  await page.reload();
+  await expect(codexStatus).toContainText("Codex 已连接");
+  await expect(page.locator(".ai-cli-install")).toHaveCount(0);
+  state.codex.available = false;
+  await page.reload();
+  await expect(setup).toBeEnabled();
+  await setup.click();
+  await expect(page.getByRole("button", { name: "登录并连接 Codex" })).toBeVisible();
+  await expect(page.locator(".ai-cli-install")).toBeHidden();
+  await expect(page.getByText("准备项目独立环境", { exact: true })).toHaveCount(0);
+  expect(installJob.status).toBe("succeeded");
+  installJob = null;
+  state.codex = { ...state.codex, managed: false, available: true,
+    environment: "shared", runtime: { status: "unchecked" } };
+  cliFailure = "incompatible";
+  await page.reload();
+  await expect(codexStatus).toContainText("版本不兼容");
+  await expect(setup).toBeEnabled();
+  cliFailure = "authentication";
+  await page.reload();
+  await expect(page.getByRole("button", { name: "登录并连接 Codex" })).toBeVisible();
+  await expect(page.locator(".ai-cli-install")).toHaveCount(0);
+  checks.push("首次接入优先使用本机 CLI，仅缺失或不兼容时提示准备独立环境，未登录只提示登录");
   expect(errors).toEqual([]);
   expect(blockedWrites).toEqual([]);
   await writeFile(

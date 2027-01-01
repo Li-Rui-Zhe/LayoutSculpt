@@ -23,16 +23,18 @@ import CodexRuntime from "./CodexRuntime.jsx";
 import LayoutLensPanel from "./LayoutLensPanel.jsx";
 import {
   providerNames as names,
+  providerOptions,
   savedModelId,
   readableModelId,
   hasConnectionChanges,
+  needsCodexSetup,
 } from "./connectionState.js";
 import "./ai-connections.css";
 
 export default function AiConnections({ lastLensStatus }) {
   const { t } = useTranslation();
   const [settings, setSettings] = useState(null);
-  const [provider, setProvider] = useState("deepseek");
+  const [provider, setProvider] = useState("codex");
   const [catalog, setCatalog] = useState(null);
   const [defaultCatalog, setDefaultCatalog] = useState(null);
   const [model, setModel] = useState("");
@@ -97,8 +99,57 @@ export default function AiConnections({ lastLensStatus }) {
         signal: controller.signal,
         timeoutMs: 55000,
       });
-      if (token === catalogSequence.current) setCatalog(value);
+      if (token !== catalogSequence.current) return;
+      setCatalog(value);
+      // A working model list already proves the local CLI can speak the protocol.
+      if (
+        source === "codex" &&
+        value.items?.some((item) => item.available !== false)
+      ) {
+        setSettings((previous) => {
+          const runtime = previous?.codex.runtime;
+          if (!runtime || runtime.status !== "unchecked") return previous;
+          return {
+            ...previous,
+            codex: {
+              ...previous.codex,
+              connected: true,
+              runtime: {
+                ...runtime,
+                status: "ready",
+                code: null,
+                action: null,
+                connected: true,
+              },
+            },
+          };
+        });
+      }
     } catch (e) {
+      if (token !== catalogSequence.current) return;
+      // A failed catalog read alone cannot distinguish sign-in from an old CLI.
+      if (source === "codex" && e.status === 503) {
+        try {
+          const { diagnostics, catalog } = await api("/ai/codex/check", {
+            method: "POST",
+            signal: controller.signal,
+            timeoutMs: 65000,
+          });
+          if (token !== catalogSequence.current) return;
+          setSettings((previous) => ({
+            ...previous,
+            codex: {
+              ...previous.codex,
+              runtime: diagnostics,
+              connected: diagnostics.connected,
+            },
+          }));
+          if (catalog) setCatalog({ ...catalog, provider: "codex" });
+          return;
+        } catch {
+          // Keep the original error if the local service itself is unavailable.
+        }
+      }
       if (token === catalogSequence.current) setCatalogError(e);
     } finally {
       if (token === catalogSequence.current) setReadingModels(false);
@@ -123,12 +174,7 @@ export default function AiConnections({ lastLensStatus }) {
       if (current !== sequence.current) return;
       setDefaultCatalog(null);
       setSettings(value);
-      const source =
-        value.revision > 0
-          ? value.default_provider
-          : value.codex.available
-            ? "codex"
-            : "deepseek";
+      const source = value.revision > 0 ? value.default_provider : "codex";
       setProvider(source);
       setKey("");
       setVisible(false);
@@ -274,24 +320,29 @@ export default function AiConnections({ lastLensStatus }) {
       if (current === sequence.current) setPhase("idle");
     }
   };
-  const refreshCodex = async () => {
+  const refreshCodex = async (reloadModels = false) => {
     const value = await api("/ai/settings");
     setSettings((previous) =>
       previous ? { ...previous, codex: value.codex } : previous,
     );
+    if (reloadModels && value.codex.runtime?.status === "ready")
+      await readSavedCatalog("codex");
   };
   const codexReport = settings?.codex.runtime;
+  const setupRequired = settings && needsCodexSetup(settings.codex);
   const codexStatus =
-    codexReport?.status === "ready"
-      ? t("connections.connected")
-      : codexReport?.status === "disconnected"
-        ? t("connections.disconnected")
-        : codexReport?.action === "login" ||
-            codexReport?.code === "authentication"
-          ? t("connections.signIn")
-          : settings?.codex.available
-            ? t("connections.installed")
-            : t("connections.install");
+    !settings?.codex.available || codexReport?.code === "not_installed"
+      ? t("connections.install")
+      : codexReport?.code === "incompatible"
+        ? t("connections.incompatible")
+        : codexReport?.status === "ready"
+          ? t("connections.connected")
+          : codexReport?.status === "disconnected"
+            ? t("connections.disconnected")
+            : codexReport?.action === "login" ||
+                codexReport?.code === "authentication"
+              ? t("connections.signIn")
+              : t("connections.installed");
   return (
     <section
       className="settings-page ai-connections ai-simple"
@@ -354,40 +405,43 @@ export default function AiConnections({ lastLensStatus }) {
                 role="group"
                 aria-label={t("connections.provider")}
               >
-                {[
-                  [
-                    "deepseek",
-                    Cloud,
-                    configured
-                      ? t("connections.configured")
-                      : t("connections.configure"),
-                  ],
-                  ["codex", Monitor, codexStatus],
-                ].map(([id, Icon, status]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    disabled={busy}
-                    aria-pressed={provider === id}
-                    onClick={() => choose(id)}
-                    className="ai-provider-card"
-                  >
-                    <span className="ai-provider-icon" aria-hidden="true">
-                      <Icon size={18} />
-                    </span>
-                    <span className="ai-provider-label">
-                      <strong>{names[id]}</strong>
-                      <span>{status}</span>
-                    </span>
-                    {settings.revision > 0 &&
-                      !reloadNeeded &&
-                      settings.default_provider === id && (
-                        <span className="ai-default-tag">
-                          {t("connections.default")}
-                        </span>
-                      )}
-                  </button>
-                ))}
+                {providerOptions
+                  .map(([id, spec]) =>
+                    spec.connection === "runtime"
+                      ? [id, Monitor, codexStatus]
+                      : [
+                          id,
+                          Cloud,
+                          settings[id]?.configured
+                            ? t("connections.configured")
+                            : t("connections.configure"),
+                        ],
+                  )
+                  .map(([id, Icon, status]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      disabled={busy}
+                      aria-pressed={provider === id}
+                      onClick={() => choose(id)}
+                      className="ai-provider-card"
+                    >
+                      <span className="ai-provider-icon" aria-hidden="true">
+                        <Icon size={18} />
+                      </span>
+                      <span className="ai-provider-label">
+                        <strong>{names[id]}</strong>
+                        <span>{status}</span>
+                      </span>
+                      {settings.revision > 0 &&
+                        !reloadNeeded &&
+                        settings.default_provider === id && (
+                          <span className="ai-default-tag">
+                            {t("connections.default")}
+                          </span>
+                        )}
+                    </button>
+                  ))}
               </div>
               <h2 id="ai-provider-title">
                 {t("connections.providerTitle", { name: names[provider] })}
@@ -541,6 +595,7 @@ export default function AiConnections({ lastLensStatus }) {
                         className="ai-text-button"
                         disabled={
                           busy ||
+                          (provider === "codex" && setupRequired) ||
                           readingModels ||
                           (provider === "deepseek" &&
                             !configured &&
@@ -555,7 +610,9 @@ export default function AiConnections({ lastLensStatus }) {
                       </button>
                     </div>
                     {catalogError && (
-                      <p className="ai-catalog-error">{displayApiError(catalogError, t)}</p>
+                      <p className="ai-catalog-error">
+                        {displayApiError(catalogError, t)}
+                      </p>
                     )}
                     {missingModel && (
                       <p className="ai-catalog-error">
@@ -659,7 +716,7 @@ export default function AiConnections({ lastLensStatus }) {
                       missingModel ||
                       selected?.available === false ||
                       (provider === "deepseek" && !configured && !key.trim()) ||
-                      (provider === "codex" && !settings.codex.available)
+                      (provider === "codex" && setupRequired)
                     }
                     onClick={() => send()}
                   >

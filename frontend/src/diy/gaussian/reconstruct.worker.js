@@ -6,6 +6,9 @@ self.onmessage = ({ data: { frames, options } }) => {
     );
     self.postMessage({ buffer }, [buffer]);
   } catch (error) {
-    self.postMessage({ error: error.message, code: error.code });
+    self.postMessage({
+      errorCode:
+        error?.reconstructionCode || "orbitReconstructionFailedSelectTheSource",
+    });
   }
 };

@@ -227,3 +227,45 @@ test("识别诊断切换语言和调整顺序时保留与系统提示相同的�
     "墙体 ID 必须唯一",
   ]);
 });
+
+test("缺少详情和旧版校验堆栈的报错随语言切换", () => {
+  for (const detail of [undefined, [], legacyError]) {
+    const error = responseError({ detail }, 422);
+    const en = displayApiError(error, i18n.getFixedT("en"));
+    assert.doesNotMatch(en, /\p{Script=Han}|pydantic|undefined/u);
+    assert.match(displayApiError(error, i18n.getFixedT("zh")), /\p{Script=Han}/u);
+  }
+});
+
+test("切换界面语言后重新显示已有草稿错误，无需重复写入", async (t) => {
+  const { createDraftSession } = await import("../src/hooks/draftSession.js");
+  const states = [];
+  const session = createDraftSession(
+    "edit:test",
+    1,
+    async () => { throw responseError({ error_code: "offline" }, 503); },
+    (state) => states.push(state),
+  );
+  t.after(async () => {
+    await session.close();
+    await i18n.changeLanguage("zh");
+  });
+  session.schedule({ test: 1 });
+  await session.flush();
+  const failure = states.at(-1);
+  assert.match(failure.error, /\p{Script=Han}/u);
+  await i18n.changeLanguage("en");
+  assert.doesNotMatch(states[0].message + failure.message + failure.error, /\p{Script=Han}/u);
+  assert.equal(states.length, 2);
+});
+
+test("已有的自定义材质校验错误可直接切换中英文", async () => {
+  const { customMaterial } = await import("../src/materials/custom.js");
+  assert.throws(() => customMaterial("invalid"), (error) => {
+    for (const lang of ["zh", "en"]) {
+      const translate = i18n.getFixedT(lang);
+      assert.equal(displayApiError(error, translate), translate("validation.hexColor"));
+    }
+    return true;
+  });
+});

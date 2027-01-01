@@ -168,3 +168,41 @@ test("手绘事务被取消时结束等待并释放连接，不把失败当成�
     globalThis.indexedDB = original;
   }
 });
+
+test("新建方案离开页面时复用已打开的草稿库并立即提交，升级后重新连接", async (t) => {
+  const { browserDraftStore } = await import("../src/hooks/browserDraftStore.js");
+  const original = globalThis.indexedDB;
+  t.after(() => {
+    globalThis.indexedDB = original;
+  });
+  const events = [];
+  let db;
+  globalThis.indexedDB = {
+    open() {
+      events.push("open");
+      db = {
+        close: () => events.push("close"),
+        transaction() {
+          const tx = {
+            objectStore: () => ({}),
+            commit: () => events.push("commit"),
+          };
+          queueMicrotask(() => tx.oncomplete());
+          return tx;
+        },
+      };
+      const request = { result: db };
+      queueMicrotask(() => request.onsuccess());
+      return request;
+    },
+  };
+  const store = browserDraftStore("drafts-test", { reuse: true });
+  await store("readonly", () => ({}));
+  const saved = store("readwrite", () => ({}));
+  await Promise.resolve();
+  assert.deepEqual(events, ["open", "commit"]);
+  await saved;
+  db.onversionchange();
+  await store("readonly", () => ({}));
+  assert.deepEqual(events, ["open", "commit", "close", "open"]);
+});

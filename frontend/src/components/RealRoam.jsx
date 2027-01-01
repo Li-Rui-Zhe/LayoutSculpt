@@ -1,3 +1,4 @@
+import { sampleRooms, viewLabels } from "../sampleLabels.js";
 import { usePanoramaQueue } from "./usePanoramaQueue.js";
 import { displayApiError, generationError } from "../apiErrors.js";
 import { useTranslation } from "react-i18next";
@@ -67,7 +68,12 @@ export default function RealRoam({
           url: job?.result?.model_url,
         };
   const [previews, setPreviews] = useState(() => new Map());
-  const [rooms, setRooms] = useState([]);
+  const [sourceRooms, setRooms] = useState([]);
+  const isSample = project.id === "sample";
+  const rooms = useMemo(
+    () => isSample ? sampleRooms(sourceRooms, i18n.language) : sourceRooms,
+    [isSample, sourceRooms, i18n.language],
+  );
   const [roomId, setRoomId] = useState("");
   const [versionId, setVersionId] = useUrlContext("roamVersion", "");
   const [roomListOpen, setRoomListOpen] = useState(false);
@@ -131,7 +137,7 @@ export default function RealRoam({
       id === versionId && (status === "ready" || status === "failed"),
   );
   const viewRoom = historical ? findRoom(historical) : room;
-  const viewName = viewRoom?.name || historical?.context.roomName || room?.name;
+  const viewName = viewRoom?.name || viewLabels(historical?.context, i18n.language)?.roomName || room?.name;
   const { latest, ready, matching, outdated } =
     roomStates.find((item) => item.room.id === roomId) || {};
   const roomRecord = historical || latest;
@@ -178,8 +184,11 @@ export default function RealRoam({
   const heading = viewContext?.heading;
   const pitch = viewContext?.pitch ?? (compactRoom ? -20 : -6);
   const doors = useMemo(
-    () => panoramaDoors(viewRoom, viewContext),
-    [viewRoom, viewContext],
+    () => {
+      const targets = panoramaDoors(viewRoom, viewContext);
+      return isSample ? sampleRooms(targets, i18n.language) : targets;
+    },
+    [viewRoom, viewContext, isSample, i18n.language],
   );
   const awaitingReview = job?.status === "awaiting_review";
   const previewingEdit = !!pendingEdit && loadedUrl === browseUrl;
@@ -399,7 +408,7 @@ export default function RealRoam({
     [
       generating &&
         t("roam.generatingRoom", {
-          room: generating.context.roomName || t("roam.fallback"),
+          room: viewLabels(generating.context, i18n.language).roomName || t("roam.fallback"),
         }),
       waitingText,
     ]
@@ -463,9 +472,11 @@ export default function RealRoam({
         <button
           type="button"
           className="secondary-button export-button"
+          aria-label={t("roam.history")}
+          title={t("roam.history")}
           onClick={() => setHistoryOpen(true)}
         >
-          <History size={15} /> {t("roam.history")}
+          <History size={15} /> <span>{t("roam.history")}</span>
         </button>
       </div>
     </header>

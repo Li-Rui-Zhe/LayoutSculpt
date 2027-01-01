@@ -119,7 +119,7 @@ try {
     await expect(page.locator(".edit-issues")).toBeHidden();
     await page.getByRole("button", { name: "撤销设计", exact: true }).click();
     await expect(page.locator(".edit-check-summary")).toContainText(
-      "布局检查通过",
+      "几何与通行检查通过",
     );
     await stable("消除问题不应改变画布高度");
     checks.push("问题出现、展开、收起与消除时，画布高度变化小于 1px");
@@ -249,6 +249,7 @@ try {
   }
 
   const count = (await saved()).layout.openings.length;
+  await page.getByRole("button", { name: "添加", exact: true }).click();
   await choice.selectOption("short");
   await page.getByRole("button", { name: "门", exact: true }).click();
   await expect(page.locator(".opening-feedback")).toContainText("超出墙体");
@@ -320,6 +321,7 @@ try {
     .getByRole("button", { name: /墙体 3/ })
     .click();
   await page.getByRole("button", { name: "门窗", exact: true }).click();
+  await page.getByRole("button", { name: "添加", exact: true }).click();
   await expect(choice).toHaveValue("w3");
   await page.getByRole("button", { name: "窗户", exact: true }).click();
   await page.getByRole("button", { name: "确认添加窗户", exact: true }).click();
@@ -380,6 +382,7 @@ try {
     name: "添加开口的墙体",
     exact: true,
   });
+  await reviewPage.getByRole("button", { name: "添加", exact: true }).click();
   await reviewChoice.selectOption("short");
   await reviewPage.getByRole("button", { name: "门", exact: true }).click();
   await expect(
@@ -416,6 +419,7 @@ try {
     offset: 2.6,
   });
   await expect(confirmReview).toBeEnabled();
+  await reviewPage.getByRole("button", { name: "添加", exact: true }).click();
   await reviewPage.getByRole("button", { name: "窗户", exact: true }).click();
   await reviewPage.setViewportSize({ width: 390, height: 844 });
   const mobileComposer = reviewPage.getByRole("region", {

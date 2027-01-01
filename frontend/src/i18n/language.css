@@ -15,6 +15,16 @@
   background: color-mix(in srgb, currentColor 10%, transparent);
 }
 
+@media (min-width: 701px) {
+  html:lang(en) .studio-shell {
+    --studio-nav-width: 112px;
+  }
+
+  html:lang(en) .studio-shell .navigation-strip button {
+    padding-inline: 8px;
+  }
+}
+
 html:lang(en) .studio-shell .navigation-strip button {
   min-width: 0;
   white-space: normal;
@@ -31,11 +41,25 @@ html:lang(en) .studio-shell .task-filters button {
   gap: 2px;
 }
 
+html:lang(en) .studio-shell .generation-footer {
+  --review-width: 296px;
+}
+
+html:lang(en) .studio-shell .review-modes {
+  grid-template-columns: 1fr 1.35fr;
+}
+
 html:lang(en) .studio-shell .review-modes label span,
 html:lang(en) .studio-shell .generation-actions button {
   white-space: normal;
   text-wrap: balance;
   line-height: 1.25;
+}
+
+@container generation-form (max-width: 360px) {
+  html:lang(en) .studio-shell .new-task-page .generation-actions button {
+    padding-block: 4px;
+  }
 }
 
 @media (max-width: 700px) {
@@ -45,7 +69,7 @@ html:lang(en) .studio-shell .generation-actions button {
   }
 
   html:lang(en) .studio-shell .navigation-strip button {
-    padding-block: 2px;
+    padding: 3px 4px 1px;
     font-size: 10px;
   }
 }

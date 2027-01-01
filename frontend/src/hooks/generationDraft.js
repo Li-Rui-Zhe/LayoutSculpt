@@ -1,6 +1,6 @@
 import { browserDraftStore } from "./browserDraftStore.js";
 
-const ordered = browserDraftStore("layoutsculpt-generation");
+const ordered = browserDraftStore("layoutsculpt-generation", { reuse: true });
 function draftKey(mode, replacementId) {
   if (replacementId) return `replacement:${mode}:${replacementId}`;
   return mode === "roam" ? "roam" : "current";

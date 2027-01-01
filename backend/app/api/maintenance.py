@@ -20,6 +20,7 @@ from ..data_maintenance import (
     snapshots,
     verified_snapshot,
 )
+from ..data_schema import IncompatibleData
 from ..public_errors import ApiError, diagnostic
 
 
@@ -68,6 +69,8 @@ def install_maintenance_routes(app, settings):
                     raise
             except BaseException as exc:
                 path.unlink(missing_ok=True)
+                if isinstance(exc, IncompatibleData):
+                    raise ApiError(409, exc.code) from exc
                 if isinstance(exc, (ValueError, OSError)):
                     raise ApiError(409, "backupFailed", detail=exc) from exc
                 raise
@@ -102,6 +105,8 @@ def install_maintenance_routes(app, settings):
                     raise ApiError(404, "backupUnavailable")
                 try:
                     await asyncio.to_thread(verified_snapshot, root, body.id)
+                except IncompatibleData as exc:
+                    raise ApiError(409, exc.code) from exc
                 except (ValueError, OSError) as exc:
                     raise ApiError(409, "backupFailed", detail=exc) from exc
             await asyncio.to_thread(atomic_json, path, body.model_dump())

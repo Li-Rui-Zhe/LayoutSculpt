@@ -1,4 +1,10 @@
 {
+  "floor_rotation": { "zh": "{{room}} 的地板旋转角度应在 −180° 至 180° 之间。", "en": "Set the floor rotation in {{room}} to −180° through 180°." },
+  "floor_scale": { "zh": "{{room}} 的地板纹理缩放应为 0.1–10 倍。", "en": "Set the floor texture scale in {{room}} to 0.1–10×." },
+  "floor_tile_width": { "zh": "{{room}} 的地砖宽度应为 0.05–3 米。", "en": "Set the tile width in {{room}} to 0.05–3 m." },
+  "floor_tile_depth": { "zh": "{{room}} 的地砖进深应为 0.05–3 米。", "en": "Set the tile depth in {{room}} to 0.05–3 m." },
+  "floor_grout": { "zh": "{{room}} 的砖缝宽度应为 0–20 毫米。", "en": "Set the grout width in {{room}} to 0–20 mm." },
+  "lightTemperature": { "zh": "灯具色温请选择 2700、3000、4000 或 6500 K。", "en": "Choose a light temperature of 2700, 3000, 4000 or 6500 K." },
   "rotationMustBeFinite": { "zh": "旋转角度必须是有限数字。", "en": "Rotation must be finite." },
   "theOutlineCrossesItselfDoublesBack": { "zh": "户型轮廓自交、折返或面积不足 2 ㎡。", "en": "The outline crosses itself, doubles back or covers less than 2 m²." },
   "outlineCoordinatesMustBeBetween60": { "zh": "轮廓坐标必须在 -60～60 米之间。", "en": "Outline coordinates must be between −60 and 60 m." },

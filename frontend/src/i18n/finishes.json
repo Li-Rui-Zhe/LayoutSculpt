@@ -9,7 +9,7 @@
   "importTexture": { "zh": "导入贴图", "en": "Import texture" },
   "use": { "zh": "材质用途", "en": "Material use" },
   "search": { "zh": "搜索材质", "en": "Search materials" },
-  "hint": { "zh": "搜索木地板、瓷砖、木饰面、墙布", "en": "Wood flooring, tile, wood veneer, wall coverings" },
+  "hint": { "zh": "搜索木地板、瓷砖、木饰面、墙布", "en": "Search wood, tile or wallpaper" },
   "wallTitle": { "zh": "墙面材质", "en": "Wall finishes" },
   "floorTitle": { "zh": "地板材质", "en": "Floor finishes" },
   "fabricTitle": { "zh": "软装搭配", "en": "Textile combinations" },

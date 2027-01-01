@@ -30,7 +30,8 @@ export default function ArchitecturePreview({
       disposed = false;
     const scene = new THREE.Scene();
     const textures = new Set();
-    const safeHeight = Math.max(0.3, Math.min(4.5, Number(height) || 0.3));
+    const minimumHeight = opening ? 0.1 : 0.3;
+    const safeHeight = Math.max(minimumHeight, Math.min(4.5, Number(height) || minimumHeight));
     const safeThickness = Math.max(
       0.06,
       Math.min(0.6, Number(thickness) || 0.06),
@@ -204,13 +205,16 @@ export default function ArchitecturePreview({
           h = Math.max(1, container.clientHeight);
         renderer.setSize(w, h);
         camera.aspect = w / h;
-        camera.updateProjectionMatrix();
         const vertical = displayHeight + 0.32,
           horizontal = width + 0.46;
         const distance =
           (Math.max(vertical, horizontal / camera.aspect) /
             (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)))) *
           1.24;
+        const maxDistance = Math.max(30, distance * 1.5);
+        if (controls) controls.maxDistance = maxDistance;
+        camera.far = Math.max(60, maxDistance + horizontal + vertical);
+        camera.updateProjectionMatrix();
         camera.position
           .copy(target)
           .add(
@@ -230,7 +234,6 @@ export default function ArchitecturePreview({
         controls.enablePan = false;
         controls.enableDamping = false;
         controls.minDistance = 2;
-        controls.maxDistance = 30;
         controls.target.copy(target);
         controls.addEventListener("change", draw);
       }

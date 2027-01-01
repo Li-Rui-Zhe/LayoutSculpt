@@ -52,8 +52,8 @@ export function DiyFooter({
           disabled={busy || generating}
           onClick={() =>
             setPending({
-              label: t("diy.removeFromLibrary"),
-              message: t("diy.removeThisAssetCopiesInLayouts"),
+              label: "diy.removeFromLibrary",
+              message: "diy.removeThisAssetCopiesInLayouts",
               run: () =>
                 act(async () => {
                   await api(`/diy/assets/${asset.id}/archive`, json({}));
@@ -139,7 +139,7 @@ export function DiyFooter({
           onClick={() =>
             guard(
               () => onLibrary(asset.id),
-              t("diy.discardChangesAndViewLibrary"),
+              "diy.discardChangesAndViewLibrary",
             )
           }
         >

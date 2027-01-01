@@ -37,7 +37,13 @@ from backend.app.store import Store
 from backend.app.wall_evidence import apply_wall_detail
 from backend.tests.test_structure_review import payload, pending
 from backend.tests.test_workflow import (
-    FakeCodex, app_for, create_job, furniture_data, image_bytes, layout_data, wait_job,
+    FakeCodex,
+    app_for,
+    create_job,
+    furniture_data,
+    image_bytes,
+    layout_data,
+    wait_job,
 )
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -295,8 +301,13 @@ def test_backend_uses_codes_for_business_fields(directory):
         for node in ast.walk(tree):
             if isinstance(node, ast.Compare):
                 operands = [node.left, *node.comparators]
+            elif isinstance(node, ast.Dict):
+                operands = node.keys
+            elif isinstance(node, ast.Subscript):
+                operands = [node.slice]
             elif isinstance(node, ast.Call) and field_name(node.func) in {
-                "startswith", "endswith", "find", "match", "search", "fullmatch"
+                "startswith", "endswith", "find", "rfind", "index", "get", "setdefault",
+                "match", "search", "fullmatch", "compile", "findall", "finditer",
             }:
                 operands = node.args[:1]
             elif isinstance(node, ast.MatchValue):
@@ -575,3 +586,33 @@ def test_wall_detail_checks_original_patch_ids_before_renaming():
     ]
     with pytest.raises(ValueError, match="疑点区域外"):
         apply_wall_detail(candidate, LayoutReviewPatch.model_validate(patch), *region)
+
+
+def test_warning_identity_tracks_codes_parameters_and_origins_across_locales():
+    from backend.app.public_errors import (
+        diagnostic,
+        diagnostic_language,
+        message_entry,
+        unique_messages,
+    )
+    from backend.app.store import message_fields
+    from backend.app.workflows.warnings import job_warnings
+
+    def localized(language):
+        token = diagnostic_language.set(language)
+        try:
+            return message_fields("reviewTimeout"), message_entry(diagnostic("source_low_resolution", width=500, height=401))
+        finally:
+            diagnostic_language.reset(token)
+
+    zh, warning = localized("zh")
+    en, translated = localized("en")
+    assert zh["message"] != en["message"]
+    assert unique_messages([zh, en, warning, translated]) == [zh, warning]
+    authored = {"message": warning["message"]}
+    distinct = [authored, warning, {**warning, "source": "layout"}, {**warning, "source": "furniture"}]
+    assert unique_messages(distinct) == distinct
+    counts = [message_fields("wallSegments", count=n) for n in (1, 2)]
+    assert unique_messages(counts) == counts
+    state = {"layout_messages": [zh], "ai_review": {**en, "status": "timed_out"}}
+    assert job_warnings(state, [])["warnings"] == [zh["message"]]

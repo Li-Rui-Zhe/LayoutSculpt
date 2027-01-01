@@ -31,8 +31,15 @@ CONNECTION_ERRORS = {
 }
 
 
+# Room numbers, dimensions and counts can coincide with HTTP status codes.
+_HTTP_STATUS = re.compile(
+    r"(?:\b(?:http(?:/\d+(?:\.\d+)?)?|status(?:[ _-]?code)?)\b[\s:=]+|^\s*(?=\d{3}\s*$))"
+    r"(400|401|402|403|429|500|502|503|504)\b"
+)
+
+
 def _message_code(message, kind, status):
-    if "schema" in message and ("invalid" in message or "400" in message):
+    if "schema" in message and ("invalid" in message or status == 400):
         return "invalid_contract"
     if "not supported" in message or "unsupported" in message:
         return "model_unavailable"
@@ -91,7 +98,7 @@ def classify_ai_error(error):
         and not kind
         and not isinstance(error, (ValueError, OSError))
     ):
-        match = re.search(r"\b(400|401|402|403|429|500|502|503|504)\b", message)
+        match = _HTTP_STATUS.search(message)
         status = int(match.group(1)) if match else None
     # 结构化错误优先。只有供应商缺失类型信息时，才解释其自由文本。
     code = (

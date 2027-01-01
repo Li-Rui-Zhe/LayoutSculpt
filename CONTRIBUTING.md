@@ -4,6 +4,12 @@
 
 See the [README](README.md) for installation, AI setup, and startup instructions. The [documentation index (in Chinese)](docs/README.md) covers individual features. Use pnpm for JavaScript dependencies and prefer the project's `.venv` for Python.
 
+## Shared contracts
+
+Use Node.js 22.18+ for type generation. After installing the backend and frontend dependencies, run `pnpm typecheck`. This exports FastAPI’s OpenAPI schema into an isolated workspace, generates ignored types in `frontend/src/generated`, and checks the TypeScript modules. Use `pnpm types:generate` to refresh editor hints after schema changes.
+
+Register language metadata in `shared/languages.json` and model namespaces in `shared/ai-providers.json`. Supply translations, prompts and catalog labels for each locale. Pair each provider with a backend adapter, connection settings and its own tests. Keep secrets out of shared configuration.
+
 ## Before you start
 
 1. Run `git status` to check for local changes. Save your work before pulling updates.
@@ -39,6 +45,7 @@ Filter and save built-in assets by stable English IDs. Keep furniture categories
 
 ```sh
 pnpm test:backend
+pnpm typecheck
 pnpm test:frontend
 pnpm build
 pnpm test:prelaunch

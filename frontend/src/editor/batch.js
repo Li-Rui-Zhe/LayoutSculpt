@@ -1,3 +1,4 @@
+import { localError } from "../apiErrors.js";
 import { limitText } from "../text.js";
 import { withinFurnitureLimits } from "./placementRules.js";
 import { i18n } from "../i18n/index.js";
@@ -26,7 +27,7 @@ export function batchFurniture(document, indices, operation, delta = {}) {
   }
   if (operation === "copy") {
     if (!withinFurnitureLimits(next.furniture.items, items))
-      throw Error(i18n.t("structure.tooMuchFurnitureOrganizeObjectsFirst"));
+      throw localError("structure.tooMuchFurnitureOrganizeObjectsFirst");
     const copies = items.map((item) => ({
       ...structuredClone(item),
       edit_id: crypto.randomUUID(),

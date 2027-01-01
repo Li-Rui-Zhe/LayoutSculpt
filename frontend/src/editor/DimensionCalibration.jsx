@@ -1,3 +1,4 @@
+import { displayApiError, localError } from "../apiErrors.js";
 import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import {
@@ -132,18 +133,18 @@ export default function DimensionCalibration({ document, wall, onApply }) {
               },
             );
             if (onApply(next) !== true)
-              throw Error(t("editor.finishDraggingOrWaitForSaving"));
-            setMessage(
-              t("editor.calibratedFurnitureDimensionsPreservedCheckPlacement"),
-            );
+              throw localError("editor.finishDraggingOrWaitForSaving");
+            setMessage({
+              localKey: "editor.calibratedFurnitureDimensionsPreservedCheckPlacement",
+            });
           } catch (error) {
-            setMessage(error.message);
+            setMessage(error);
           }
         }}
       >
         {t("editor.applyCalibration")}
       </button>
-      {message && <p role="status">{message}</p>}
+      {message && <p role="status">{displayApiError(message, t)}</p>}
     </details>
   );
 }

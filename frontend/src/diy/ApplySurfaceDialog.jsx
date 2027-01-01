@@ -1,3 +1,4 @@
+import { readEditDraft } from "../editor/draftCache.js";
 import { displayApiError } from "../apiErrors.js";
 import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
@@ -36,12 +37,16 @@ export default function ApplySurfaceDialog({
       return;
     }
     try {
-      const local = JSON.parse(localStorage.getItem(`habitat-edit:${jobId}`));
+      const local = readEditDraft(localStorage, `habitat-edit:${jobId}`);
       if (restorableDraft(local?.document)) {
         setLoaded({ jobId, document: local.document });
         return;
       }
-    } catch {
+    } catch (cause) {
+      if (cause?.code === "draftIncompatible") {
+        setError(cause);
+        return;
+      }
       /* 缓存不可用时读取服务端。 */
     }
     const controller = new AbortController();

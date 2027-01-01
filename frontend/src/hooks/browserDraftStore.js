@@ -14,26 +14,41 @@ function open(name) {
   });
 }
 
-async function transaction(name, mode, action) {
-  const db = await open(name);
+async function transaction(db, mode, action, reuse) {
   try {
     return await new Promise((resolve, reject) => {
       const tx = db.transaction("drafts", mode);
       const request = action(tx.objectStore("drafts"));
+      if (mode === "readwrite") tx.commit?.();
       tx.oncomplete = () => resolve(request.result);
       tx.onerror = tx.onabort = () =>
         reject(tx.error || new Error(i18n.t("renders.draftSaveInterrupted")));
     });
   } finally {
-    db.close();
+    if (!reuse) db.close();
   }
 }
 
 // 每个数据库独立排队。单次读写失败后，后续操作仍能继续。
-export function browserDraftStore(name) {
+export function browserDraftStore(name, { reuse = false } = {}) {
+  // A form may unmount immediately before navigation. Reuse its read connection
+  // so the final write can start without waiting for a new IndexedDB open event.
+  let connection;
+  async function run(mode, action) {
+    if (connection) return transaction(connection, mode, action, true);
+    const db = await open(name);
+    if (reuse) {
+      connection = db;
+      db.onclose = db.onversionchange = () => {
+        if (connection === db) connection = undefined;
+        db.close();
+      };
+    }
+    return transaction(db, mode, action, reuse);
+  }
   let queue = Promise.resolve();
   return (mode, action) => {
-    const result = queue.then(() => transaction(name, mode, action));
+    const result = queue.then(() => run(mode, action));
     queue = result.catch(() => {});
     return result;
   };

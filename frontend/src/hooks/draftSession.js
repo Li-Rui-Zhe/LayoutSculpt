@@ -1,3 +1,4 @@
+import { displayApiError, localError } from "../apiErrors.js";
 import { i18n } from "../i18n/index.js";
 // Each loaded draft owns its revision and pending writes, including after navigation.
 import { mergeDraft } from "./mergeDraft.js";
@@ -28,7 +29,9 @@ export function createDraftSession(
           if (encoded === saved) {
             report({
               phase: "saved",
-              message: i18n.t("draft.draftSavedLocally"),
+              get message() {
+                return i18n.t("draft.draftSavedLocally");
+              },
               error: "",
             });
             continue;
@@ -43,11 +46,13 @@ export function createDraftSession(
             failures = 0;
             report({
               phase: "saved",
-              message: i18n.t("draft.syncedLocally", {
-                time: new Date(result.updated_at).toLocaleTimeString(
-                  i18n.language,
-                ),
-              }),
+              get message() {
+                return i18n.t("draft.syncedLocally", {
+                  time: new Date(result.updated_at).toLocaleTimeString(
+                    i18n.language,
+                  ),
+                });
+              },
               error: "",
               syncedDocument: JSON.parse(encoded),
               syncedRevision: revision,
@@ -73,20 +78,22 @@ export function createDraftSession(
                     pending = JSON.stringify(merged.document);
                     report({
                       phase: "saving",
-                      message: i18n.t(
-                        "draft.mergedIndependentEditsFromOtherTabs",
-                      ),
+                      get message() {
+                        return i18n.t(
+                          "draft.mergedIndependentEditsFromOtherTabs",
+                        );
+                      },
                       error: "",
                       document: merged.document,
                     });
                     continue;
                   }
-                  error.message = i18n.t(
-                    "draft.conflictsCurrentDraftKeptBackUp",
-                    {
+                  error = Object.assign(
+                    localError("draft.conflictsCurrentDraftKeptBackUp", () => ({
                       total: merged.conflicts.length,
-                      fields: merged.conflicts.slice(0, 3).join("、"),
-                    },
+                      fields: merged.conflicts.slice(0, 3).join(i18n.language === "zh" ? "、" : ", "),
+                    })),
+                    { status: 409 },
                   );
                 }
               } catch (mergeError) {
@@ -99,10 +106,14 @@ export function createDraftSession(
             blocked = !retryable;
             report({
               phase: retryable ? "offline" : "conflict",
-              message: retryable
-                ? i18n.t("draft.syncResumesWhenConnected")
-                : i18n.t("draft.pendingServerSync"),
-              error: error.message,
+              get message() {
+                return retryable
+                  ? i18n.t("draft.syncResumesWhenConnected")
+                  : i18n.t("draft.pendingServerSync");
+              },
+              get error() {
+                return displayApiError(error, i18n.t);
+              },
             });
             if (retryable && !closed) {
               timer = setTimeout(
@@ -135,7 +146,9 @@ export function createDraftSession(
         pending = null;
         report({
           phase: "saved",
-          message: i18n.t("draft.draftSavedLocally"),
+          get message() {
+            return i18n.t("draft.draftSavedLocally");
+          },
           error: "",
         });
         return;
@@ -143,7 +156,9 @@ export function createDraftSession(
       pending = encoded;
       report({
         phase: "saving",
-        message: i18n.t("draft.savingDraft"),
+        get message() {
+          return i18n.t("draft.savingDraft");
+        },
         error: "",
       });
       clearTimeout(timer);

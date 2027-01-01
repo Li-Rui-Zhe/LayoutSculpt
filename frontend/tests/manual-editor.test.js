@@ -307,3 +307,38 @@ test("提示家具越界与门窗重叠，识别交叉地板和损坏草稿", ()
   d.layout.rooms[0].polygon = p;
   assert.ok(problems(d).some((i) => i.type === "rooms"));
 });
+
+test("旧草稿的地板参数遵循服务端范围，砖缝以米存储", () => {
+  const doc = fixture();
+  for (const [field, min, max] of [
+    ["floor_rotation", -180, 180],
+    ["floor_scale", 0.1, 10],
+    ["floor_tile_width", 0.05, 3],
+    ["floor_tile_depth", 0.05, 3],
+    ["floor_grout", 0, 0.02],
+  ]) {
+    for (const value of [min, max, min - 0.001, max + 0.001, null, NaN]) {
+      doc.layout.rooms[0][field] = value;
+      assert.equal(problems(doc).some((issue) => issue.code === field),
+        value !== min && value !== max, field);
+    }
+    delete doc.layout.rooms[0][field];
+  }
+  assert.deepEqual(problems(doc), []);
+});
+
+test("灯光和开门参数保留零值，拒绝服务端不支持的色温和非有限数", () => {
+  const doc = fixture();
+  const light = { x: 1, y: 2, name: "Lamp", elevation: 0.3, lumens: 0 };
+  doc.layout.lights = [light];
+  const door = doc.layout.openings[0];
+  Object.assign(door, { kind: "door", bottom: 0, angle: 0 });
+  for (const temperature of [2700, 3000, 4000, 6500]) {
+    light.temperature = temperature;
+    assert.deepEqual(problems(doc), []);
+  }
+  Object.assign(light, { temperature: 3500, lumens: NaN });
+  Object.assign(door, { angle: 111, offset: NaN });
+  assert.deepEqual(problems(doc).map((issue) => issue.code).sort(),
+    ["light_parameters", "light_temperature", "opening_angle", "opening_bounds"]);
+});

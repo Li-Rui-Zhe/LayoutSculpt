@@ -1,3 +1,4 @@
+import { languages, defaultLanguage, languageCodes } from "./languages.js";
 import rules from "../../../shared/space-rules.json" with { type: "json" };
 import { createInstance } from "i18next";
 import { initReactI18next } from "react-i18next";
@@ -94,9 +95,10 @@ const storageKey = "layoutsculpt.language";
 
 function initialLanguage() {
   try {
-    return globalThis.localStorage?.getItem(storageKey) === "en" ? "en" : "zh";
+    const saved = globalThis.localStorage?.getItem(storageKey);
+    return languageCodes.includes(saved) ? saved : defaultLanguage;
   } catch {
-    return "zh";
+    return defaultLanguage;
   }
 }
 
@@ -114,18 +116,17 @@ function resourcesFor(language) {
 export const i18n = createInstance();
 i18n.use(initReactI18next).init({
   lng: initialLanguage(),
-  supportedLngs: ["zh", "en"],
-  fallbackLng: "zh",
-  resources: {
-    zh: { translation: resourcesFor("zh") },
-    en: { translation: resourcesFor("en") },
-  },
+  supportedLngs: languageCodes,
+  fallbackLng: defaultLanguage,
+  resources: Object.fromEntries(
+    languageCodes.map((code) => [code, { translation: resourcesFor(code) }]),
+  ),
   interpolation: { escapeValue: false, defaultVariables: { limits: rules } },
   initAsync: false,
 });
 
 export function changeLanguage(language) {
-  if (language !== "zh" && language !== "en") return;
+  if (!languageCodes.includes(language)) return;
   try {
     localStorage.setItem(storageKey, language);
   } catch {
@@ -135,7 +136,7 @@ export function changeLanguage(language) {
 }
 
 function syncDocument() {
-  document.documentElement.lang = i18n.language === "zh" ? "zh-CN" : "en";
+  document.documentElement.lang = languages[i18n.language].tag;
   document.title = i18n.t("shell.title");
   const description = document.querySelector('meta[name="description"]');
   if (description) description.content = i18n.t("shell.description");

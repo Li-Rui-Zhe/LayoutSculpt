@@ -1,4 +1,4 @@
-import { i18n } from "../i18n/index.js";
+import { localError } from "../apiErrors.js";
 import { useEffect, useRef, useState } from "react";
 import { batchFurniture } from "./batch.js";
 import { applySceneEdit } from "./sceneEdits.js";
@@ -127,7 +127,7 @@ export function useEditorTransforms({
     if (!gesture) return;
     try {
       if (gesture.document !== draft.document)
-        throw Error(i18n.t("draft.designUpdatedDragCanceledTryAgain"));
+        throw localError("draft.designUpdatedDragCanceledTryAgain");
       const next = followAttachments(
         gesture.document,
         applySceneEdit(gesture.document, gesture.selection, transform),

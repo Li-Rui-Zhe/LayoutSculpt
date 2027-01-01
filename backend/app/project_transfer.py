@@ -15,6 +15,7 @@ from pydantic import ValidationError
 
 from .archive_limits import MAX_COMPRESSED, MAX_ENTRIES, MAX_UNCOMPRESSED
 from .config import ROOT
+from .data_schema import SCHEMA_VERSION, IncompatibleData, load_project
 from .library_models import load_glb
 from .project_labels import project_label
 from .public_errors import ApiError, diagnostic
@@ -51,7 +52,7 @@ def read_project_archive(content):
             ]:
                 if archive.getinfo(name).file_size > limit:
                     raise ValueError(diagnostic("archiveLayoutLimit"))
-            data = json.loads(archive.read("layout.json"))
+            data = load_project(archive.read("layout.json"))
             if not isinstance(data, dict):
                 raise TypeError("Invalid layout document")
             layout = Layout.model_validate(
@@ -178,6 +179,7 @@ def install_transfer_routes(app, store, settings, public, normalize_image):
             data,
         )
         data = {
+            "schema_version": SCHEMA_VERSION,
             **layout.model_dump(),
             "furniture": furniture.model_dump()["items"],
             "style": "natural",
@@ -275,6 +277,8 @@ def install_transfer_routes(app, store, settings, public, normalize_image):
             options.output_language = request_language(request)
             intent = await asyncio.to_thread(archived_intent, content, layout)
             source = await asyncio.to_thread(normalize_image, source)
+        except IncompatibleData:
+            raise
         except ValueError as exc:
             raise ApiError(422, "importProject", detail=exc) from exc
         identifier = uuid4().hex
@@ -302,6 +306,7 @@ def install_transfer_routes(app, store, settings, public, normalize_image):
                     "layout": layout.model_dump(),
                     "furniture": furniture.model_dump(),
                     "operation": "import",
+                    "schema_version": SCHEMA_VERSION,
                     **({"design_intent": intent.model_dump()} if intent else {}),
                     "preserve_design": True,
                     "render_style": options.render_style,

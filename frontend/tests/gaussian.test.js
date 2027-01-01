@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { readAsset, exportAsset } from "../src/diy/gaussian/asset.js";
 import { reconstruct } from "../src/diy/gaussian/reconstruct.js";
-import { reconstructPhoto } from "../src/diy/gaussian/capture.js";
+import { orderedPhotos, reconstructPhoto } from "../src/diy/gaussian/capture.js";
 import { displayApiError } from "../src/apiErrors.js";
 import { i18n } from "../src/i18n/index.js";
 
@@ -102,6 +102,17 @@ test("高斯单图接口保留错误码，已显示的错误可切换语言", as
     },
   );
 });
+test("环拍帧顺序按文件名数字排序，不依赖系统语言或选择顺序", () => {
+  const files = ["背面10.jpg", "侧面2.jpg", "背面2.jpg", "背面02.jpg"].map(
+    (name) => ({ name }),
+  );
+  const names = (list) => orderedPhotos(list).map((file) => file.name);
+  const expected = ["侧面2.jpg", "背面02.jpg", "背面2.jpg", "背面10.jpg"];
+  assert.deepEqual(names(files), expected);
+  assert.deepEqual(names([...files].reverse()), expected);
+  assert.equal(files[0].name, "背面10.jpg");
+});
+
 function image(angle, clip = false) {
   const w = 80,
     h = 80,
@@ -126,9 +137,15 @@ test("CPU 环拍对轮廓求交，输出有深度的彩色高斯，并拒绝静�
   const a = readAsset(reconstruct(views, { elevation: 0 }), "capture.splat");
   assert.ok(a.count > 1000);
   assert.ok(a.max[0] - a.min[0] > 1.4 * (a.max[2] - a.min[2]));
-  assert.throws(() => reconstruct(views.slice(0, 3)), /8 至 48/);
-  assert.throws(() => reconstruct(Array(12).fill(views[0])), /几乎相同/);
-  assert.throws(() => reconstruct(Array(12).fill(image(0, true))), /画面边缘/);
+  assert.throws(() => reconstruct(views.slice(0, 3)), {
+    reconstructionCode: "use8To48DistinctAngles",
+  });
+  assert.throws(() => reconstruct(Array(12).fill(views[0])), {
+    reconstructionCode: "viewsAreTooSimilarCaptureA",
+  });
+  assert.throws(() => reconstruct(Array(12).fill(image(0, true))), {
+    reconstructionCode: "theSubjectTouchesTheEdgesIn",
+  });
 });
 test("内置青绿扶手椅使用有效的标准 SPLAT", async () => {
   const file = await readFile(

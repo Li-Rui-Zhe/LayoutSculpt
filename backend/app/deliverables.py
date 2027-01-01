@@ -15,7 +15,9 @@ from starlette.background import BackgroundTask
 
 from .architecture import visible_document
 from .archive_limits import PortableArchive
+from .data_schema import read_project
 from .dimension_status import dimension_label, furniture_size_label
+from .languages import LANGUAGES
 from .library_models import snapshot_file
 from .plan_drawing import plan_dxf, plan_svg
 from .public_errors import ApiError
@@ -54,7 +56,7 @@ def floor_spec(room, lang="zh"):
 
 def report_html(job, data, lang="zh"):
     labels = REPORT_LABELS[lang]
-    document_lang = "en" if lang == "en" else "zh-CN"
+    document_lang = LANGUAGES[lang]["tag"]
 
     def esc(value):
         return html.escape(str(value))
@@ -127,9 +129,7 @@ def install_delivery_routes(app, store, settings):
         path = settings.workspace(job_id.hex) / "layout.json"
         if not job or job["status"] != "succeeded" or not path.is_file():
             raise ApiError(409, "finishVersion")
-        return job, json.loads(
-            await asyncio.to_thread(path.read_text, encoding="utf-8")
-        )
+        return job, await asyncio.to_thread(read_project, path)
 
     @app.get("/api/jobs/{job_id}/report", response_class=HTMLResponse)
     async def report(job_id: UUID, lang: ReportLanguage = "zh"):

@@ -26,7 +26,7 @@ export default function ContextRecovery({
       event.preventDefault();
       lostCallback.current?.();
       setLost(true);
-      setMessage(t("tours.value3DDisplayInterruptedYourDesign"));
+      setMessage("tours.value3DDisplayInterruptedYourDesign");
     };
     const restored = () => {
       clearTimeout(timeout.current);
@@ -63,15 +63,15 @@ export default function ContextRecovery({
     } catch {
       /* 保留提示，可再次尝试。 */
     }
-    setMessage(t("tours.restoring3DDisplayYourDesign"));
+    setMessage("tours.restoring3DDisplayYourDesign");
     timeout.current = setTimeout(
-      () => setMessage(t("tours.cannotRestoreYetCloseOther3")),
+      () => setMessage("tours.cannotRestoreYetCloseOther3"),
       5000,
     );
   };
   return (
     <div className="context-recovery" role="alert">
-      <p>{message}</p>
+      <p>{t(message)}</p>
       <button className="secondary-button" onClick={recover}>
         {t("tours.restore3DPreview")}
       </button>

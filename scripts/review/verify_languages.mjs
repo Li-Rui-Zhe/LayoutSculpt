@@ -20,6 +20,21 @@ export async function reviewLanguages(releasePlanning) {
       if (path.endsWith(".glb")) models.push(path);
     });
     const button = (name) => page.getByRole("button", { name, exact: true });
+    async function checkControls(selector, widths) {
+      const original = page.viewportSize();
+      const controls = page.locator(selector);
+      for (const width of widths) {
+        await page.setViewportSize({ width, height: original.height });
+        await expect(controls.first()).toBeVisible();
+        const clipped = await controls.evaluateAll((nodes) =>
+          nodes
+            .filter((node) => node.scrollWidth > node.clientWidth + 1)
+            .map((node) => node.innerText),
+        );
+        expect(clipped, selector + " at " + width).toEqual([]);
+      }
+      await page.setViewportSize(original);
+    }
     const toEnglish = () => button("Switch to English").click();
     const toChinese = () => button("切换到简体中文").click();
     await page.goto(base + "/#new-model");
@@ -30,25 +45,54 @@ export async function reviewLanguages(releasePlanning) {
     await expect(
       page.getByRole("heading", { name: "New project" }),
     ).toBeVisible();
-    for (const width of [360, 768, 1024, 1440]) {
+    for (const width of [320, 360, 600, 768, 820, 1024, 1440]) {
       await page.setViewportSize({ width, height: 960 });
       await expect(button("切换到简体中文")).toBeVisible();
       await expect(button("Generate 3D model")).toBeVisible();
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth),
       ).toBeLessThanOrEqual(width);
+      const clipped = await page
+        .locator(
+          ".style-choice, .style-choice b, .connection, .generation-footer, .navigation-strip button",
+        )
+        .evaluateAll((nodes) =>
+          nodes
+            .filter((node) => node.scrollWidth > node.clientWidth + 1)
+            .map((node) => node.innerText),
+        );
+      expect(clipped, "Clipped controls at " + width).toEqual([]);
+      if (width > 700) {
+        const inset = await page
+          .locator(".navigation-strip .new-project")
+          .evaluate((button) => {
+            const text = button.querySelector("span").getBoundingClientRect();
+            return text.left - button.getBoundingClientRect().left;
+          });
+        expect(inset).toBeGreaterThanOrEqual(8);
+      }
       await page.screenshot({
         path: "data/visual-review/bilingual/new-" + width + ".png",
       });
     }
     const form = page.locator(".new-task-page > form");
     const footer = form.locator(".generation-footer");
-    for (const width of [285, 500, 560, 600, 800, 1100]) {
+    for (const width of [285, 300, 320, 500, 560, 600, 700, 702, 800, 1100]) {
       await form.evaluate((node, w) => {
         node.style.width = w + "px";
       }, width);
       const initialHeight = (await footer.boundingBox()).height;
+      const reviewLines = () =>
+        footer.locator(".review-modes label span").evaluateAll((labels) =>
+          labels.map((label) => {
+            const range = document.createRange();
+            range.selectNodeContents(label.lastChild);
+            return range.getClientRects().length;
+          }),
+        );
+      expect(await reviewLines(), "Automatic at " + width).toEqual([1, 1]);
       await page.getByRole("radio", { name: "Review plan first" }).check();
+      expect(await reviewLines(), "Manual at " + width).toEqual([1, 1]);
       expect(
         (await footer.boundingBox()).height,
         "Review mode at " + width,
@@ -129,6 +173,17 @@ export async function reviewLanguages(releasePlanning) {
     const job = await (await page.request.get(base + path)).json();
     expect(job.stage_code).toBe("complete");
     expect(job.result.consistency.source_reviewed).toBe(false);
+    for (const width of [320, 360, 390, 540, 701, 820, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 960 });
+      const bar = page.locator(".canvas-actionbar");
+      const compare = await bar.locator(".comparison-toggle").boundingBox();
+      const output = await bar.locator(".canvas-toolbar").boundingBox();
+      expect(
+        compare.x + compare.width <= output.x + 1 ||
+          compare.y + compare.height <= output.y + 1,
+        "Compare and render controls overlap at " + width,
+      ).toBe(true);
+    }
     const loadedAfterPlanning = models.length;
     for (const width of [1251, 1250, 1024]) {
       await page.setViewportSize({ width, height: 960 });
@@ -169,7 +224,7 @@ export async function reviewLanguages(releasePlanning) {
     const draftKey = "habitat-edit:" + created.id;
     const previousDraft = await page.evaluate((key) => {
       const saved = localStorage.getItem(key);
-      localStorage.setItem(key, JSON.stringify({ version: 1, document: { layout: {} } }));
+      localStorage.setItem(key, JSON.stringify({ version: 2, document: { layout: {} } }));
       return saved;
     }, draftKey);
     await button("Download latest package").click();
@@ -257,6 +312,7 @@ export async function reviewLanguages(releasePlanning) {
     );
     await page.goto(base + "/?assetType=models#library");
     expect((await catalog).ok()).toBe(true);
+    await checkControls(".library-actions > button", [320, 390, 600]);
     const search = page.locator(".library-search input").first();
     await page
       .getByLabel("Furniture category", { exact: true })
@@ -352,6 +408,14 @@ export async function reviewLanguages(releasePlanning) {
     await button("Dining chair").click();
     const assetName = page.getByLabel("DIY asset name", { exact: true });
     await assetName.fill("餐椅 · My chair");
+    await button("Dining chair").click();
+    const discardPrompt = page.locator(".diy-confirm");
+    await expect(discardPrompt).toContainText("Discard unsaved changes");
+    await toChinese();
+    await expect(discardPrompt).toContainText("舍弃未保存修改");
+    await toEnglish();
+    await expect(discardPrompt).toContainText("You have unsaved changes. Continue?");
+    await discardPrompt.getByRole("button", { name: "Back to editing" }).click();
     await toChinese();
     await expect(page.getByLabel("DIY 素材名称", { exact: true })).toHaveValue(
       "餐椅 · My chair",
@@ -376,6 +440,10 @@ export async function reviewLanguages(releasePlanning) {
       await expect(
         page.locator(".surface-base-grid strong").first(),
       ).toBeVisible();
+      await checkControls(
+        ".surface-studio-layout, .surface-base-grid button",
+        [320, 701, 1024],
+      );
       await page.screenshot({
         path: "data/visual-review/bilingual/" + category + ".png",
       });
@@ -524,6 +592,15 @@ export async function reviewLanguages(releasePlanning) {
     await page
       .locator(".generation-ai")
       .screenshot({ path: "data/visual-review/bilingual/model-options.png" });
+    await page.route("**/api/client-access?*", (route) => route.abort());
+    await page.goto(base + "/#help");
+    await page.reload();
+    const notice = page.locator(".connection-notice strong");
+    await expect(notice).toHaveText("Workspace service unavailable.");
+    await toChinese();
+    await expect(notice).toHaveText("暂时无法连接工作台服务。");
+    await toEnglish();
+    await expect(notice).toHaveText("Workspace service unavailable.");
     expect(errors).toEqual([]);
     console.log(
       "通过双语创建、初稿复用、历史恢复、漫游单次核对、素材筛选、AI 接入、帮助、家具与墙地面 DIY、高斯环拍及效果图验收",

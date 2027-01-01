@@ -15,6 +15,7 @@ from pydantic import ValidationError
 
 from ..architecture import validate_generated_structure
 from ..consistency import source_hash, structure_hash
+from ..data_schema import SCHEMA_VERSION, IncompatibleData, read_project, read_seed
 from ..modeling import preview_directory
 from ..project_labels import project_label
 from ..public_errors import ApiError, PublicInputError
@@ -29,8 +30,19 @@ from ..source_provenance import read_origin, validate_origin
 from ..store import TERMINAL, now
 from ..workflows.warnings import inherited_messages
 from ..workspace import register_workspace
+from .history import JobResponse
 from .revisions import install_revision_routes
 from .runtime import read_furniture_catalog
+
+
+async def layout_response(path, *, preview=False):
+    await asyncio.to_thread(read_project, path)
+    headers = (
+        {"Cache-Control": "no-store"}
+        if preview else {"Content-Disposition": f'attachment; filename="{path.name}"'}
+    )
+    return FileResponse(path, media_type="application/json", headers=headers)
+
 
 ARTIFACTS = {
     "source-alignment.json",
@@ -69,7 +81,7 @@ def prepare_workspace(workspace, source, seed):
             (workspace / "source.png").write_bytes(source)
         if seed is not None:
             (workspace / "rebuild-seed.json").write_text(
-                json.dumps(seed, ensure_ascii=False), encoding="utf-8"
+                json.dumps({**seed, "schema_version": SCHEMA_VERSION}, ensure_ascii=False), encoding="utf-8"
             )
     except (OSError, TypeError, ValueError):
         shutil.rmtree(workspace, ignore_errors=True)
@@ -108,7 +120,7 @@ def install_job_routes(
             raise ApiError(404, "notFound")
         return job
 
-    @app.post("/api/jobs", status_code=201)
+    @app.post("/api/jobs", status_code=201, response_model=JobResponse)
     async def upload(
         request: Request,
         file: Annotated[UploadFile, File()],
@@ -185,7 +197,7 @@ def install_job_routes(
             name, options, normalized, message_code="uploaded"
         )
 
-    @app.get("/api/jobs/{job_id}")
+    @app.get("/api/jobs/{job_id}", response_model=JobResponse)
     async def detail(job_id: UUID):
         return public(await require_job(job_id.hex))
 
@@ -194,7 +206,7 @@ def install_job_routes(
         items = await store.events(job_id.hex, event_cursor(after), recent=recent)
         return {"items": items, "recent": True} if recent else {"items": items}
 
-    @app.post("/api/jobs/{job_id}/cancel")
+    @app.post("/api/jobs/{job_id}/cancel", response_model=JobResponse)
     async def cancel(job_id: UUID, request: Request):
         async with transition_lock(job_id):
             job = await require_job(job_id.hex)
@@ -202,7 +214,7 @@ def install_job_routes(
                 await request.app.state.runner.cancel(job_id.hex)
             return public(await store.get(job_id.hex))
 
-    @app.post("/api/jobs/{job_id}/confirm-structure")
+    @app.post("/api/jobs/{job_id}/confirm-structure", response_model=JobResponse)
     async def confirm_structure(
         job_id: UUID, document: StructureConfirmation, request: Request
     ):
@@ -211,9 +223,7 @@ def install_job_routes(
             if job["status"] != "awaiting_review":
                 raise ApiError(409, "notInReview")
             workspace = settings.workspace(job_id.hex)
-            original = json.loads(
-                (workspace / "structure.json").read_text(encoding="utf-8")
-            )
+            original = read_project(workspace / "structure.json")
             if document.revision != structure_hash(original):
                 raise ApiError(409, "staleStructure")
             if not document.layout.rooms or not document.layout.walls:
@@ -225,8 +235,10 @@ def install_job_routes(
             except ValueError as exc:
                 raise ApiError(422, "planInvalid", detail=exc) from exc
             try:
-                seed = json.loads((workspace / "review-seed.json").read_text(encoding="utf-8"))
+                seed = read_seed(workspace / "review-seed.json")
                 validate_origin(seed)
+            except IncompatibleData:
+                raise
             except (OSError, TypeError, ValueError) as exc:
                 raise ApiError(409, "corruptOrigin") from exc
             if seed.get("source_sha256") and seed["source_sha256"] != source_hash(
@@ -248,7 +260,7 @@ def install_job_routes(
             )
             seed.pop("result", None)
             temporary = workspace / "rebuild-seed.json.tmp"
-            temporary.write_text(json.dumps(seed, ensure_ascii=False), encoding="utf-8")
+            temporary.write_text(json.dumps({**seed, "schema_version": SCHEMA_VERSION}, ensure_ascii=False), encoding="utf-8")
             temporary.replace(workspace / "rebuild-seed.json")
             claimed = await store.update(
                 job_id.hex,
@@ -265,7 +277,7 @@ def install_job_routes(
             request.app.state.runner.schedule(job_id.hex)
             return public(await store.get(job_id.hex))
 
-    @app.post("/api/jobs/{job_id}/recognition-review")
+    @app.post("/api/jobs/{job_id}/recognition-review", response_model=JobResponse)
     async def open_recognition_review(job_id: UUID):
         async with transition_lock(job_id):
             job = await require_job(job_id.hex)
@@ -303,7 +315,7 @@ def install_job_routes(
                 raise ApiError(409, "stale")
             return public(await store.get(job_id.hex))
 
-    @app.post("/api/jobs/{job_id}/continue")
+    @app.post("/api/jobs/{job_id}/continue", response_model=JobResponse)
     async def continue_generation(
         job_id: UUID, document: ContinueRequest, request: Request
     ):
@@ -388,11 +400,11 @@ def install_job_routes(
         path = preview_directory(settings.workspace(job_id.hex), preview) / filename
         if not path.is_file():
             raise ApiError(404, "previewMissing")
+        if filename == "layout.json":
+            return await layout_response(path, preview=True)
         return FileResponse(
             path,
-            media_type="model/gltf-binary"
-            if filename == "model.glb"
-            else "application/json",
+            media_type="model/gltf-binary",
             headers={"Cache-Control": "no-store"},
         )
 
@@ -418,11 +430,12 @@ def install_job_routes(
         path = settings.workspace(job_id.hex) / filename
         if not path.is_file():
             raise ApiError(404, "fileMissing")
+        if filename in {"layout.json", "structure.json"}:
+            return await layout_response(path)
         media = {
             "model.glb": "model/gltf-binary",
             "source.png": "image/png",
             "local-floorplan-mask.png": "image/png",
-            "layout.json": "application/json",
             "manifest.json": "application/json",
             "furniture-report.json": "application/json",
             "quality-report.json": "application/json",

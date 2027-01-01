@@ -8,7 +8,7 @@
   "clean": { "zh": "清理可重建的 AI 缓存（{{size}}）", "en": "Clear rebuildable AI cache ({{size}})" },
   "cleanNote": { "zh": "清理范围仅限可重新生成的 AI 结果缓存。方案、素材和草稿会保留。", "en": "Only cached AI results that can be regenerated are cleared. Designs, assets and drafts are kept." },
   "searchManaged": { "zh": "搜索可管理素材", "en": "Search managed assets" },
-  "searchHint": { "zh": "搜索导入家具或墙地面材质", "en": "Imported furniture or wall and floor materials" },
+  "searchHint": { "zh": "搜索导入家具或墙地面材质", "en": "Search furniture and materials" },
   "archived": { "zh": "（已归档）", "en": "(Archived)" },
   "newName": { "zh": "素材新名称", "en": "New asset name" },
   "save": { "zh": "保存名称", "en": "Save name" },

@@ -96,6 +96,8 @@ try {
   if (lightIndex < 0) throw Error("验收项目需含原始高精度灯高");
   const lightId = fixture.lights[lightIndex].id;
   const drag = async (cancel = false) => {
+    // 拖动前选中目标灯具，撤销或取消后也重新确认选择。
+    await page.getByLabel("设计对象列表").getByRole("button").nth(lightIndex).click();
     const start = await page.evaluate((id) => {
       const { rt } = window.__dragReview;
       let proxy;
@@ -132,7 +134,7 @@ try {
   await expect(page.locator(".scene-sync")).toHaveText("已同步", { timeout: 60000 });
   expect(previews).toHaveLength(0); expect(errors).toEqual([]); expect(writes).toEqual([]);
   await page.screenshot({ path: path.join(output, "drag.png") });
-  await page.getByRole("button", { name: "保存并生成三维", exact: true }).click();
+  await page.getByRole("button", { name: "生成最新三维效果", exact: true }).click();
   await expect.poll(() => saves.length).toBe(1);
   expect(saves[0].layout.lights).toEqual(draft.layout.lights);
   console.log(JSON.stringify({ sourceId, metrics, previewRequests: previews.length, result: "实际生成户型及旧草稿：连续平移、取消、撤销、刷新恢复和保存通过" }));

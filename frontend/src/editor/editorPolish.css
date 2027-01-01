@@ -490,6 +490,30 @@
     display: none;
   }
 }
+@media (max-width: 700px) {
+  html:lang(en) .manual-editor .edit-tool-tabs button {
+    white-space: normal;
+    text-wrap: balance;
+    line-height: 1.25;
+    padding-inline: 3px;
+  }
+  html:lang(en) .manual-editor .edit-tool-tabs button svg {
+    flex: none;
+  }
+}
+@media (max-width: 519px) {
+  html:lang(en) .manual-editor .edit-tool-tabs:not([hidden]) {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  html:lang(en) .manual-editor .edit-tool-tabs:has(> :nth-child(4):last-child) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  html:lang(en) .manual-editor .edit-tool-tabs button {
+    flex-direction: row;
+    min-height: 38px;
+  }
+}
 @media (max-width: 410px) {
   .manual-editor .edit-tool-tabs .space-detail {
     display: none;

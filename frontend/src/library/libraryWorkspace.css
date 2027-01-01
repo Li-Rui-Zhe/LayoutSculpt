@@ -154,9 +154,8 @@
   line-height: 1.5;
   margin: 4px 3px 0;
   color: #8a9681;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  overflow: hidden;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .library-workspace.asset-library-page .library-card-dimensions {
   margin: 6px 3px 0;
@@ -330,8 +329,9 @@
     flex-direction: column;
     gap: 4px;
     min-width: 0;
-    padding-inline: 2px;
-    white-space: nowrap;
+    padding-inline: 4px;
+    white-space: normal;
+    text-wrap: balance;
   }
   .library-workspace.asset-library-page .library-heading > button {
     margin-left: auto;
@@ -341,6 +341,17 @@
     .library-material-filters
     .library-search {
     flex-basis: 100%;
+  }
+}
+@media (max-width: 420px) {
+  html:lang(en) .library-workspace.asset-library-page .library-heading
+    .library-actions:has(> :nth-child(4)) {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  html:lang(en) .library-workspace.asset-library-page .library-heading
+    .library-actions:has(> :nth-child(4)) > button {
+    flex-direction: row;
   }
 }
 @media (500px <= width <= 900px) and (max-height: 520px) {

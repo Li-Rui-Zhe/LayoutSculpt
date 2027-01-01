@@ -30,6 +30,7 @@ jobs:
         if: runner.os == 'macOS'
       - run: python -m pip install -r backend/requirements.lock.txt -r backend/requirements-dev.txt
       - run: python -m pytest backend/tests -q --tb=short
+      - run: pnpm typecheck
       - run: pnpm test:frontend
       - run: pnpm build
       - run: pnpm test:prelaunch

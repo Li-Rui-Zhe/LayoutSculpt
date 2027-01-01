@@ -9,9 +9,10 @@ from pathlib import Path
 from uuid import uuid4
 from weakref import WeakValueDictionary
 
+from .data_schema import SCHEMA_VERSION
 from .store import now
 
-PIPELINE_VERSION = "independent-parallel-read-v2"
+PIPELINE_VERSION = f"independent-parallel-read-v2-schema-{SCHEMA_VERSION}"
 
 
 def compact_json(value):

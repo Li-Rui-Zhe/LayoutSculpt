@@ -1,4 +1,4 @@
-import { i18n } from "../i18n/index.js";
+import { localError } from "../apiErrors.js";
 import {
   center,
   clone,
@@ -71,7 +71,7 @@ export function applySceneEdit(document, selection, transform) {
     ) ||
     Math.min(scale.x, scale.y, scale.z) <= 0
   )
-    throw Error(i18n.t("live.dimensionsMustBePositiveModelsCannot"));
+    throw localError("live.dimensionsMustBePositiveModelsCannot");
   const angle = ((rotation - pose.rotation) * Math.PI) / 180,
     local = (pose.rotation * Math.PI) / 180;
   const point = (p) => {

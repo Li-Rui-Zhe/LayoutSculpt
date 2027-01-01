@@ -18,6 +18,7 @@ from backend.app.data_maintenance import (
     snapshots,
     verified_snapshot,
 )
+from backend.app.data_schema import SCHEMA_VERSION, IncompatibleData
 from backend.app.interior_image_gallery import InteriorImageGallery
 from scripts.report_pipeline import summarize
 
@@ -25,6 +26,7 @@ from scripts.report_pipeline import summarize
 def seed(root, value="first"):
     root.mkdir(exist_ok=True)
     with closing(sqlite3.connect(root / "studio.sqlite3")) as db:
+        db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
         db.execute("CREATE TABLE IF NOT EXISTS sample(value TEXT)")
         db.execute("DELETE FROM sample")
         db.execute("INSERT INTO sample VALUES(?)", (value,))
@@ -83,7 +85,7 @@ def test_backup_restores_gallery_without_submitting_old_requests(tmp_path):
     verified_snapshot(tmp_path, identifier)
 
 
-def test_restore_old_snapshot_preserves_gallery_but_new_empty_one_clears_it(tmp_path):
+def test_restore_rejects_old_snapshot_but_new_empty_one_clears_gallery(tmp_path):
     seed(tmp_path)
     old = create_snapshot(tmp_path)
     path = tmp_path / "backups" / old / "manifest.json"
@@ -91,7 +93,8 @@ def test_restore_old_snapshot_preserves_gallery_but_new_empty_one_clears_it(tmp_
     empty = create_snapshot(tmp_path)
     gallery = InteriorImageGallery(tmp_path)
     record = gallery.create("day", b"view")
-    restore_snapshot(tmp_path, old)
+    with pytest.raises(IncompatibleData):
+        restore_snapshot(tmp_path, old)
     assert gallery.read(record["id"])["prompt"] == "day"
     restore_snapshot(tmp_path, empty)
     assert gallery.list(None) == []

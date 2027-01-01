@@ -1,3 +1,4 @@
+import { viewLabels } from "../sampleLabels.js";
 import { displayApiError } from "../apiErrors.js";
 import { useTranslation } from "react-i18next";
 import ImageCompare from "./ImageCompare.jsx";
@@ -35,6 +36,9 @@ export default function InteriorImageGallery({
   sending,
 }) {
   const { t, i18n } = useTranslation();
+  items = items.map((item) => item.context?.projectId === "sample"
+    ? { ...item, context: viewLabels(item.context, i18n.language) }
+    : item);
   const dates = new Intl.DateTimeFormat(i18n.language, {
     dateStyle: "medium",
     timeStyle: "short",

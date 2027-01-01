@@ -1,3 +1,4 @@
+import { localError } from "../apiErrors.js";
 import rules from "../../../shared/space-rules.json" with { type: "json" };
 import { architectureLabel } from "../library/architectureLabels.js";
 import lights from "../library/lights.en.json" with { type: "json" };
@@ -133,7 +134,7 @@ export function architecturePlacementAt(
   let item = null;
   try {
     if (!preset)
-      throw Error(i18n.t("placement.chooseAValidArchitecturalElement"));
+      throw localError("placement.chooseAValidArchitecturalElement");
     if (!point)
       return {
         valid: false,
@@ -142,13 +143,13 @@ export function architecturePlacementAt(
           : i18n.t("placement.moveToPositionClickToPlace"),
       };
     if (![point.x, point.y, rotation].every(Number.isFinite))
-      throw Error(i18n.t("placement.invalidPositionOrAngle"));
+      throw localError("placement.invalidPositionOrAngle");
     let next, selection;
     if (preset.opening) {
       if (document.layout.openings.length >= rules.maxOpenings)
-        throw Error(i18n.t("live.openingLimit"));
+        throw localError("live.openingLimit");
       const target = nearestArchitectureWall(document.layout, point);
-      if (!target) throw Error(i18n.t("placement.moveNearOrClickTheMounting"));
+      if (!target) throw localError("placement.moveNearOrClickTheMounting");
       const { wall, along, dx, dy } = target;
       const width = configuration.width ?? preset.opening.width;
       const offset = round(
@@ -173,9 +174,9 @@ export function architecturePlacementAt(
     } else {
       const length = configuration.length ?? DEFAULT_WALL_LENGTH;
       if (!Number.isFinite(length) || length < 0.1 || length > 30)
-        throw Error(i18n.t("placement.newWallSegmentsMustBe0"));
+        throw localError("placement.newWallSegmentsMustBe0");
       if (document.layout.walls.length >= rules.maxWalls)
-        throw Error(i18n.t("live.wallLimit"));
+        throw localError("live.wallLimit");
       const angle = (rotation * Math.PI) / 180,
         dx = (Math.cos(angle) * length) / 2,
         dy = (Math.sin(angle) * length) / 2;
@@ -202,7 +203,7 @@ export function architecturePlacementAt(
           (v) => Math.abs(v) > 60,
         )
       )
-        throw Error(i18n.t("placement.wallEndpointsMustLieBetween60"));
+        throw localError("placement.wallEndpointsMustLieBetween60");
       next = structuredClone(document);
       next.layout.walls.push(wall);
       next = applyArchitecture(next, wall.id, configuration);
@@ -235,15 +236,15 @@ export function architecturePlacementAt(
         Math.min(item.width, item.height, item.depth) <= 0)
     )
       item = null;
-    return { valid: false, item, message: error.message };
+    return { valid: false, item, message: error.message, cause: error };
   }
 }
 
 export function commitArchitecturePlacement(result) {
   if (!result?.valid)
-    throw Error(
-      result?.message || i18n.t("placement.chooseAValidLocationFirst"),
-    );
+    throw result?.cause ?? (result?.message
+      ? Error(result.message)
+      : localError("placement.chooseAValidLocationFirst"));
   const next = structuredClone(result.next);
   const object = next.layout[result.selection.type][result.selection.index];
   if (result.selection.type === "walls")

@@ -8,8 +8,8 @@ from pathlib import Path
 from fastapi import HTTPException
 from fastapi.responses import JSONResponse
 
-from ..ai_providers import model_provider
 from ..codex import CodexError
+from ..provider_registry import PROVIDERS, model_provider
 from ..public_errors import ApiError
 from ..runtime_identity import instance_id, project_id
 
@@ -41,9 +41,11 @@ async def model_catalog(codex, refresh: bool = False, provider: str | None = Non
 
 
 async def resolve_model(settings, codex, options, require_image=True):
-    catalog = await model_catalog(
-        codex, provider=model_provider(options.model) if options.model else None
-    )
+    try:
+        provider = model_provider(options.model) if options.model else None
+    except CodexError:
+        raise ApiError(422, "providerChoice") from None
+    catalog = await model_catalog(codex, provider=provider)
     selected = options.model or catalog["default_model"]
     item = next((m for m in catalog["items"] if m["id"] == selected), None)
     if not item:
@@ -128,8 +130,9 @@ def install_runtime_routes(app, settings, codex, registry, allowed_origins):
     @app.post("/api/runtime/check")
     async def check_runtime():
         try:
-            if codex.connections.data["default_provider"] == "deepseek":
-                await codex.list_models(provider="deepseek")
+            provider = codex.connections.data["default_provider"]
+            if PROVIDERS[provider]["connection"] != "runtime":
+                await codex.list_models(provider=provider)
             else:
                 await codex.ensure_started()
         except Exception as exc:

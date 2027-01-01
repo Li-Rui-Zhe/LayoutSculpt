@@ -6,7 +6,8 @@ import { Search, Check, ArrowRight } from "lucide-react";
 import { api } from "../api.js";
 import { displayApiError } from "../apiErrors.js";
 import { toDraft } from "../editor/geometry.js";
-import { isGlassBoundary } from "../editor/balcony.js";
+import { openingParameterErrors } from "../editor/openingPlacement.js";
+import { boundaryProblem, isGlassBoundary } from "../editor/balcony.js";
 import {
   architectureItems,
   architectureCategories,
@@ -107,6 +108,11 @@ export default function ArchitectureLibrary({
         }
       : {}),
   };
+  const placementError = isOpening
+    ? openingParameterErrors({ ...selected.opening, ...configuration })[0]
+    : !Number.isFinite(length) || length < 0.1 || length > 30
+      ? t("placement.newWallSegmentsMustBe0")
+      : boundaryProblem({ boundary_type: selected.boundary_type || selected.id, height, thickness, sill_height: glass ? sill : 0 }, [])?.text;
   const signature = JSON.stringify(configuration);
   useEffect(() => {
     setReplaceKey("");
@@ -510,6 +516,7 @@ export default function ArchitectureLibrary({
                       ? t("architecture.attach")
                       : t("architecture.place")}
                   </p>
+                  {placementError && <p className="form-error" role="alert">{placementError}</p>}
                   <div className="architecture-entry-actions">
                     {[
                       ["plan", t("library.placePlan")],
@@ -520,6 +527,7 @@ export default function ArchitectureLibrary({
                         className="primary-button"
                         disabled={
                           !document ||
+                          !!placementError ||
                           !onApply ||
                           applying
                         }

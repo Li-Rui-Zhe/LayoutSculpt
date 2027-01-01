@@ -1,7 +1,7 @@
 import { fit, mountPreview } from "./previewRuntime.js";
 import { buildDesignParts } from "./designParts.js";
 import { disposeModel } from "../viewer/modelResources.js";
-import { displayApiError } from "../apiErrors.js";
+import { displayApiError, localError } from "../apiErrors.js";
 import { useTranslation } from "react-i18next";
 import OperationStatus from "../components/OperationStatus.jsx";
 import WhiteModelCaption from "../components/WhiteModelCaption.jsx";
@@ -160,8 +160,9 @@ export default function DiyPreview({
       modelDocument,
       cutaway,
       onUnavailable() {
-        setError({ localKey: "diy.value3DPreviewIsUnavailableOn" });
-        callbacks.current.onModelError?.(t("diy.value3DPreviewIsUnavailableOn"));
+        const failure = localError("diy.value3DPreviewIsUnavailableOn");
+        setError(failure);
+        callbacks.current.onModelError?.(failure);
       },
     });
   }, []);
@@ -227,13 +228,13 @@ export default function DiyPreview({
     const manager = new THREE.LoadingManager();
     manager.setURLModifier((url) => {
       if (url.startsWith("blob:") || url.startsWith("data:")) return url;
-      throw Error(t("diy.thisGlbLinksToExternalResources"));
+      throw localError("diy.thisGlbLinksToExternalResources");
     });
     const load = async () => {
       const response = await fetch(modelUrl, {
         signal: AbortSignal.any([abort.signal, timeout]),
       });
-      if (!response.ok) throw Error(t("diy.cannotReadTheModelRefreshThe"));
+      if (!response.ok) throw localError("diy.cannotReadTheModelRefreshThe");
       const buffer = await response.arrayBuffer();
       if (!alive) return;
       const gltf = await new GLTFLoader(manager).parseAsync(buffer, "");
@@ -256,7 +257,7 @@ export default function DiyPreview({
         center = bounds.getCenter(new THREE.Vector3());
       if (bounds.isEmpty() || ![...size].every(Number.isFinite)) {
         disposeModel(gltf.scene);
-        throw Error(t("diy.noValidGeometryToPreview"));
+        throw localError("diy.noValidGeometryToPreview");
       }
       if (modelDocument) {
         const origin = planOrigin(modelDocument);
@@ -340,8 +341,8 @@ export default function DiyPreview({
       .catch((e) => {
         if (alive) {
           const message = timeout.aborted
-            ? t("diy.loadingTimedOutTryAgainYour")
-            : e.message || t("diy.modelPreviewFailed");
+            ? localError("diy.loadingTimedOutTryAgainYour")
+            : e.message ? e : localError("diy.modelPreviewFailed");
           setError(message);
           callbacks.current.onModelError?.(message, modelUrl);
         }
